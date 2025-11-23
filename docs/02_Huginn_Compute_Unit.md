@@ -23,7 +23,7 @@ status: Draft
 
 O **Huginn** representa o cérebro operacional ("Pensamento") do Bifrost. É uma unidade de computação estritamente **stateless** projetada para orquestrar fluxos de pagamento.
 
-Nesta versão v3, o Huginn abandona o acesso remoto a dados. Ele opera em simbiose com o **Yggdrasil Sidecar**, acessando todos os dados necessários (Merchant, Roteamento, Configuração) via `localhost`, eliminando a latência de rede e a necessidade de caches manuais (Memcached/Redis) no código da aplicação.
+Nesta versão, o Huginn abandona o acesso remoto a dados. Ele opera em simbiose com o **Yggdrasil Sidecar**, acessando todos os dados necessários (Merchant, Roteamento, Configuração) via `localhost`, eliminando a latência de rede e a necessidade de caches manuais (Memcached/Redis) no código da aplicação.
 
 ---
 

@@ -186,11 +186,20 @@ stateDiagram-v2
     end note
 ```
 
-### 5.2 Garantias
+### 5.2 Garantias e Requisitos de Implantação (StatefulSet)
 
-Durabilidade: O uso de Persistent Volumes (PV) no K8s garante que, mesmo se o Pod reiniciar, os dados do buffer não são perdidos.
+Para que o mecanismo de SiP funcione, a implementação física no Kubernetes deve obedecer estritamente aos requisitos abaixo.
 
-Ordem: O buffer é processado em ordem FIFO (First-In, First-Out) por Tenant para manter a integridade temporal das transações.
+- **Mandatório: Uso de StatefulSets**
+    A camada de computação (Huginn + Sidecar) **deve** ser implantada como um **StatefulSet** (e não um Deployment comum).
+  - **Identidade Persistente:** O StatefulSet garante que, se o Pod `huginn-0` morrer (crash) ou for reiniciado para uma atualização de versão (rollout), o novo Pod herdará a mesma identidade de rede e storage.
+  - **Reconexão ao Volume (Sticky Storage):** O Kubernetes garante que a nova instância reconecte automaticamente ao **mesmo Persistent Volume Claim (PVC)** da instância anterior. Isso é crítico para garantir que os dados "bufferizados" pela versão antiga (ou falhada) estejam disponíveis para serem drenados pela nova versão.
+
+- **Durabilidade**
+    O uso de Persistent Volumes (PV) desacopla o ciclo de vida do dado do ciclo de vida do processo. Mesmo em caso de falha total do container, os eventos gravados no disco permanecem seguros até que o processo de recuperação (Draining) entre em ação.
+
+- **Ordem (FIFO)**
+    O buffer é processado estritamente em ordem FIFO (First-In, First-Out) por Tenant para manter a integridade temporal e sequencial das transações financeiras.
 
 ### 5.3 Schema Físico (YugabyteDB)
 
