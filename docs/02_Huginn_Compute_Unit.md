@@ -65,6 +65,24 @@ Nesta versão v3, o Huginn abandona o acesso remoto a dados. Ele opera em simbio
 - Agrupamento de Eventos: Para evitar IO excessivo, não grave eventos intermediários técnicos (ex: "Recebi do SDK", "Enviei p/ Cielo") no banco síncrono. Mantenha-os em log de observabilidade (OpenTelemetry).
 - Evento Atômico de Negócio: Grave apenas o evento que finaliza o ciclo síncrono: TransactionAuthorized ou TransactionDeclined. Isso mantém a escrita única (1 RTT) no banco
 
+### 3.5 Estratégia de Escala e Resiliência dos Conectores (Anti-Gargalo)
+
+A decisão de isolar os conectores em Pods dedicados (item 3.2) introduz o risco de "Efeito Funil", onde a escalabilidade elástica do Huginn pode saturar a capacidade fixa dos túneis TCP com as adquirentes. Para mitigar isso, duas implementações são mandatórias:
+
+#### A. Autoscaling Baseado em Profundidade de Fila (KEDA / Custom Metrics)
+
+O escalonamento horizontal (HPA) dos conectores **não deve** se basear apenas em CPU/RAM, pois o gargalo geralmente é I/O ou limites de concorrência upstream.
+
+- **Métrica de Gatilho:** Utilizar métricas customizadas (ex: via Prometheus Adapter ou KEDA) monitorando a `outbound_queue_depth` (mensagens aguardando envio no buffer interno do conector).
+- **Hard Limit (Teto):** O `maxReplicas` deve ser calculado estritamente baseado no limite contratual de soquetes simultâneos da Adquirente (ex: Se a Cielo permite 50 conexões e cada Pod abre 2, o teto é 25 Pods).
+
+#### B. Backpressure e Fail-Fast (gRPC ResourceExhausted)
+
+O Orquestrador (Huginn) deve ser impedido de enfileirar requisições em um Conector já saturado, o que causaria _Timeouts_ e latência alta.
+
+- **Rejeição Ativa:** O Conector deve monitorar sua própria saúde (soquetes livres/tamanho da fila). Ao atingir a saturação, deve rejeitar novas chamadas gRPC imediatamente com o status code `ResourceExhausted` (8).
+- **Reação do Huginn:** Ao receber `ResourceExhausted`, o Huginn não deve fazer retries cegos. Ele deve acionar o _Circuit Breaker_ para aquela rota e falhar a transação imediatamente (_Fail Fast_) ou tentar um provedor de contingência, preservando a UX e os recursos do cluster.
+
 ---
 
 ## 4. Diagrama de Componentes (Nível 3)
