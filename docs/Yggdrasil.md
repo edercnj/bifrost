@@ -284,8 +284,7 @@ message GetProjectionResponse {
   bytes state_snapshot_json = 3; // O objeto "Payment" consolidado
   bool is_archived = 4;
 }
-
----
+```
 
 ## Z. Dependências Explícitas
 
@@ -303,20 +302,21 @@ Este diagrama ilustra como a inteligência de alocação (onde os dados vão mor
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Admin as 👤 Backoffice / API
-    participant Onboarding as 📦 Huginn Onboarding
-    participant Controller as 🎮 Yggdrasil Controller
-    participant FDB as 📚 FoundationDB (Map)
+    %% Adicione aspas nas descrições para evitar erros de parse com Emojis e Espaços
+    participant Admin as "👤 Backoffice / API"
+    participant Onboarding as "📦 Huginn Onboarding"
+    participant Controller as "🎮 Yggdrasil Controller"
+    participant FDB as "📚 FoundationDB (Map)"
     
-    %% O componente que faltava:
-    participant Sidecar as 🧭 Yggdrasil Sidecar
+    participant Sidecar as "🧭 Yggdrasil Sidecar"
     
-    participant Yugabyte as 🐘 YugabyteDB (Cluster)
+    participant Yugabyte as "🐘 YugabyteDB (Cluster)"
 
     Note over Admin, Onboarding: Início do Cadastro
     Admin->>Onboarding: POST /merchants (Dados, Endereço: BR)
     
-    Note over Onboarding, Controller: Decisão de Placement
+    %% Remova o espaço após a vírgula no Note over para compatibilidade máxima
+    Note over Onboarding,Controller: Decisão de Placement
     Onboarding->>Controller: RequestAllocation(Region=BR, Tier=Standard)
     
     activate Controller
@@ -329,9 +329,8 @@ sequenceDiagram
     Controller-->>Onboarding: AllocationSuccess {ShardKey="br-south"}
     deactivate Controller
 
-    Note over Onboarding, Yugabyte: Persistência Física via Sidecar
+    Note over Onboarding,Yugabyte: Persistência Física via Sidecar
     
-    %% CORREÇÃO AQUI: O Onboarding fala com o Sidecar, não com o DB
     Onboarding->>Sidecar: Command(CreateMerchant, Payload)
     
     Note right of Sidecar: Sidecar anexa mTLS e<br/>roteia para o Shard correto
