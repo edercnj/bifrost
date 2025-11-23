@@ -334,5 +334,3 @@ sequenceDiagram
     
     Huginn-->>SDK: 200 OK
 ```
-
-## Fim do Documento
