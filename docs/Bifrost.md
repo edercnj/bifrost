@@ -71,9 +71,44 @@ Diferente da versão anterior (agnóstica à infraestrutura), a V2.0 adota o par
 - **Motivação:** Reduzir o _Blast Radius_. A falha de uma região ou do backbone de rede não deve derrubar a plataforma globalmente.
 - **Referência:** _Building Evolutionary Architectures_ (Ford/Parsons) - Princípio de desacoplamento de falha.
 
-### 3.3 Event Consistency & Projections
+### 3.3 Event Consistency & Projections (CQRS)
 
-- **Definição:** A escrita é sempre um APPEND (Insert) de um evento. O estado (Status) é uma projeção de leitura.
+**Decisão:** A plataforma adota o padrão **CQRS** (Command Query Responsibility Segregation). A escrita é sempre um _APPEND_ (Insert) de um evento imutável, enquanto o estado (Status) é uma projeção de leitura reconstruída.
+
+- **Write Side (Crítico):** O foco é a latência de gravação. O Sidecar grava o evento no Journal (Append-Only) e simultaneamente atualiza o cache local (RAM), garantindo a semântica **"Read-Your-Own-Writes"**. O cliente não precisa esperar o processamento assíncrono para ver o resultado da sua ação.
+- **Read Side (Projeção):** Processos em background (Projectors) leem o stream de eventos e atualizam visões de leitura otimizadas (ex: Relatórios, Dashboards) em consistência eventual.
+
+#### Figura 3.3.1 - Fluxo de Escrita e Projeção (Event Sourcing)
+
+```mermaid
+flowchart TD
+    %% --- ESTILOS GERAIS ---
+    classDef compute fill:#fff,stroke:#333,stroke-width:2px,color:#000
+    classDef storage fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#000
+    classDef cache fill:#fffde7,stroke:#fbc02d,stroke-width:2px,stroke-dasharray: 5 5,color:#000
+    classDef note fill:#fff9c4,stroke:#fbc02d,color:#000
+
+    subgraph Write_Side ["Write Side (Latency Critical)"]
+        direction TB
+        style Write_Side fill:#ffebee,stroke:#d32f2f,color:#000
+        
+        Huginn[🐦 Huginn Orchestrator]:::compute -->|1. Gera Evento| Sidecar[🧭 Sidecar]:::compute
+        Sidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: Journal)]:::storage
+    end
+    
+    subgraph Read_Side ["Read Side (Projeção Async)"]
+        direction TB
+        style Read_Side fill:#e3f2fd,stroke:#1976d2,color:#000
+        
+        Journal -.->|Async Stream / CDC| Projector[🎥 Projector Service]:::compute
+        Projector -->|Upsert State| ReadDB[(Redis/Cache L2<br/>State View)]:::storage
+        Sidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]:::cache
+    end
+    
+    NoteNode["📝 Read-Your-Own-Writes:<br/>Sidecar atualiza cache local<br/>imediatamente após o Append."]:::note
+    Sidecar -.- NoteNode
+    L1_Cache -.- NoteNode
+```
 
 ### 3.4 Banco de Dados Distribuído (YugabyteDB)
 
@@ -96,7 +131,13 @@ Diferente da versão anterior (agnóstica à infraestrutura), a V2.0 adota o par
 
 **Motivação:** Aproveitar a performance máxima das LSM Trees (Log-Structured Merge-trees), onde Appends são muito mais rápidos que Random Updates.
 
----
+### 3.7 Estratégia "Everything on Kubernetes" (Universal Compute Plane)
+
+**Decisão:** Todos os componentes da plataforma, incluindo cargas de trabalho stateful (Banco de Dados YugabyteDB, Filas), devem rodar dentro de clusters Kubernetes gerenciados.
+
+- **Motivação (Portabilidade):** O Bifrost deve ser capaz de rodar na AWS, Azure, GCP ou Bare Metal sem reescrever scripts de provisionamento (Terraform de VM proprietário). O Kubernetes atua como o "Sistema Operacional do Data Center", abstraindo a infraestrutura subjacente.
+- **Motivação (Operação Unificada):** O **Brokkr** (nosso Operador) gerencia o ciclo de vida da aplicação e do banco da mesma forma (Manifestos YAML, CRDs), simplificando a stack de SRE.
+- **Exceção:** Apenas recursos de "Commodity" da nuvem (Load Balancers L4, Object Storage S3/Blob) podem ser consumidos como PaaS externo, pois são interfaces padronizadas.
 
 ## 4. Visão Arquitetural (C4 Model)
 
@@ -130,58 +171,101 @@ C4Context
 Visão da distribuição Multi-Cloud e separação de Compute (Huginn) e Data (Yggdrasil).
 
 ```mermaid
- C4Container
-    title Diagrama de Containers - Bifrost Multi-Cloud (Corrigido V3)
-
-    Person(device, "Payment Device", "Smart Client SDK")
-
-    Boundary(aws_region, "Cloud A (AWS) - Home Region", "us-east-1") {
-
-        Boundary(pod, "Pod: Compute Unit", "K8s") {
-            Container(huginn, "Huginn App", "Go/Node", "Orquestração de Pagamentos. Stateless.")
-            Container(sidecar, "Yggdrasil Sidecar", "Go Proxy", "Data Plane. Gerencia Cache, SiP, e Conexão SQL.")
-        }
-
-        Container(connectors, "Acquirer Connectors", "Gateway", "Mantém túneis TCP persistentes.")
-
-        ContainerDb(shards_hot, "Hot Data Shards", "YugabyteDB", "Tablet Leader Geo-pinned na região.")
-    }
-
-    Boundary(control_plane, "Global Control Plane", "Multi-Region") {
-        Container(yggdrasil_ctrl, "Yggdrasil Controller", "K8s Operator", "Gerencia topologia global.")
-        ContainerDb(fdb, "Topology Store", "FoundationDB", "Mapa de Tenants e Shards.")
-    }
-
-    %% Fluxo de Transação
-    Rel(device, huginn, "1. Transação (HTTPS)", "JSON/Protobuf")
-    
-    %% Comunicação Interna no Pod (A Correção Chave)
-    Rel(huginn, sidecar, "2. GetProjection / PublishEvent", "gRPC (localhost)")
-    Rel(huginn, connectors, "3. Authorize", "gRPC")
-    
-    %% Acesso a Dados (Feito pelo Sidecar)
-    Rel(sidecar, shards_hot, "4. Persistência (mTLS)", "SQL/YSQL")
-    
-    %% Plano de Controle (Fala com o Sidecar)
-    Rel(yggdrasil_ctrl, sidecar, "Push Topologia", "gRPC Stream")
-```
-
-```mermaid
-flowchart TD
-    subgraph "Write Side (Latency Critical)"
-        Huginn[🐦 Huginn Orchestrator] -->|1. Gera Evento| Sidecar[🧭 Sidecar]
-        Sidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: Journal)]
+graph TB
+    %% --- CAMADA 1: CLIENTE E BORDA ---
+    subgraph Client_Layer ["📱 Dispositivos Globais"]
+        style Client_Layer fill:#f9f9f9,stroke:#666,color:#000
+        SDK["📦 Muninn SDK"]
     end
-    
-    subgraph "Read Side (Projections)"
-        Journal -.->|Async Stream / CDC| Projector[🎥 Projector Service]
-        Projector -->|Upsert State| ReadDB[(Redis/Cache L2<br/>State View)]
-        Sidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]
+
+    subgraph Edge_Layer ["☁️ Global Edge / CDN"]
+        style Edge_Layer fill:#e3f2fd,stroke:#2196f3,color:#000
+        Heimdall_CDN["🦅 Heimdall Discovery<br/>(Arquivos de Topologia)"]
+        WAF["🛡️ Global Traffic Manager<br/> (Anycast)"]
     end
+
+    %% --- CAMADA 2: CÉREBRO (CONTROL PLANE) ---
+    subgraph Global_CP ["🌍 K8s Global (Gestão)"]
+        style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
+        
+        FDB[("📚 FoundationDB<br/>Global Map")]
+        Ygg_Ctrl["🎮 Yggdrasil Controller<br/>(Orquestrador Mestre)"]
+        
+        Ygg_Ctrl <--> FDB
+        Ygg_Ctrl -->|Publica Topologia| Heimdall_CDN
+    end
+
+    %% --- CAMADA 3: FACTORY FLOORS (MULTI-CLOUD) ---
     
-    NoteNode["Read-Your-Own-Writes:<br/>Sidecar atualiza cache local<br/>imediatamente após o Append."]
-    Sidecar -.- NoteNode
-    L1_Cache -.- NoteNode
+    %% REGIÃO 1: AWS (US)
+    subgraph Cloud_AWS ["☁️ AWS: us-east-1"]
+        style Cloud_AWS fill:#fff3e0,stroke:#ff9800,color:#000
+        
+        subgraph AWS_Core ["K8s Cluster A"]
+            style AWS_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
+            
+            Brokkr_AWS["🔨 Brokkr US"]
+            Ingress_AWS["🚪 Ingress US"]
+            YB_AWS[("🐘 YugabyteDB<br/>Shard US")]
+            
+            Cells_AWS["🔹 Active UBCs<br/>(Processamento US)"]
+        end
+    end
+
+    %% REGIÃO 2: AZURE (BR)
+    subgraph Cloud_Azure ["☁️ Azure: brazil-south"]
+        style Cloud_Azure fill:#e1f5fe,stroke:#039be5,color:#000
+        
+        subgraph Azure_Core ["K8s Cluster B"]
+            style Azure_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
+            
+            Brokkr_BR["🔨 Brokkr BR"]
+            Ingress_BR["🚪 Ingress BR"]
+            YB_BR[("🐘 YugabyteDB<br/>Shard BR")]
+            
+            Cells_BR["🔹 Active UBCs<br/>(Processamento BR)"]
+        end
+    end
+
+    %% REGIÃO 3: GCP (EU)
+    subgraph Cloud_GCP ["☁️ GCP: europe-west3"]
+        style Cloud_GCP fill:#f3e5f5,stroke:#8e24aa,color:#000
+        
+        subgraph GCP_Core ["K8s Cluster C"]
+            style GCP_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
+            
+            Brokkr_EU["🔨 Brokkr EU"]
+            Ingress_EU["🚪 Ingress EU"]
+            YB_EU[("🐘 YugabyteDB<br/>Shard EU")]
+            
+            Cells_EU["🔹 Active UBCs<br/>(Processamento EU)"]
+        end
+    end
+
+    %% --- CONEXÕES ---
+
+    %% 1. Cliente acessa Borda
+    SDK -->|1. Discovery| Heimdall_CDN
+    SDK -->|2. Roteamento Inteligente| WAF
+
+    %% 2. Borda distribui para Regiões (Geo-Routing)
+    WAF -->|Latência < 50ms| Ingress_AWS
+    WAF -->|Latência < 50ms| Ingress_BR
+    WAF -->|Latência < 50ms| Ingress_EU
+
+    %% 3. Fluxo Interno nas Regiões (Simplificado)
+    Ingress_AWS --> Cells_AWS --> YB_AWS
+    Ingress_BR --> Cells_BR --> YB_BR
+    Ingress_EU --> Cells_EU --> YB_EU
+
+    %% 4. Gestão Global (Control Plane -> Regiões)
+    Ygg_Ctrl -.->|Sync & Comandos| Brokkr_AWS
+    Ygg_Ctrl -.->|Sync & Comandos| Brokkr_BR
+    Ygg_Ctrl -.->|Sync & Comandos| Brokkr_EU
+
+    %% 5. Replicação de Dados (Opcional / Async)
+    %% As linhas pontilhadas representam a replicação X-Cluster do Yugabyte se configurada
+    YB_AWS -.- YB_BR -.- YB_EU
 ```
 
 ## 5. Governança de Tenants
@@ -333,4 +417,132 @@ sequenceDiagram
     Sidecar->>Yugabyte: INSERT INTO payment_journal (Tenant, PayID...)
     
     Huginn-->>SDK: 200 OK
+```
+
+## 6. Topologia de Infraestrutura Física
+
+A plataforma Bifrost adota uma topologia **Multi-Region & Cell-Based**. A infraestrutura é segregada hierarquicamente para minimizar latência e reduzir o raio de explosão (Blast Radius) de falhas.
+
+A arquitetura física divide-se em três camadas lógicas:
+
+### 6.1 Camadas de Infraestrutura
+
+1. **Nível 1: Borda e Cliente (The Edge)**
+    - **Responsabilidade:** Entrada de baixo custo e alta disponibilidade.
+    - **Componentes:**
+        - **Muninn SDK:** Roda no dispositivo do cliente (não gerenciado).
+        - **CDN (Heimdall):** Entrega arquivos estáticos de topologia.
+        - **WAF Global:** Proteção contra DDoS e roteamento de borda (Anycast) para a região mais próxima.
+
+2. **Nível 2: Plano de Controle Global (The Brain)**
+    - **Responsabilidade:** "Fonte da Verdade" sobre onde estão os dados e inquilinos (Tenants). Não processa transações financeiras.
+    - **Características:** Cluster Kubernetes pequeno, porém altamente redundante (Multi-AZ).
+    - **Componentes:** FoundationDB (Mapa de Shards), Keycloak (Identidade) e Controladores Globais.
+
+3. **Nível 3: Clusters Regionais (The Factory)**
+    - **Responsabilidade:** Processamento pesado, persistência de dados e conexão com adquirentes.
+    - **Isolamento:** Cada Região Física (ex: `aws-us-east-1`, `azure-br-south`) possui seu próprio **Cluster Kubernetes independente**.
+    - **Subdivisões:**
+        - **Núcleo da Região:** Recursos compartilhados gerenciados pelo **Brokkr** (Ingress, Operadores de Banco, Nós de Dados YugabyteDB).
+        - **Células (UBCs):** Namespaces isolados contendo a aplicação **Huginn**, **Sidecars** e **Conectores**.
+
+### 6.2 Diagrama de Implantação Física
+
+O diagrama abaixo ilustra a relação entre os componentes globais e regionais, destacando o isolamento das Células (UBCs) dentro de um Cluster Regional.
+
+```mermaid
+graph TB
+    %% --- NÍVEL 1: CLIENTE E BORDA ---
+    subgraph Client_Layer ["📱 Dispositivos & Clientes"]
+        style Client_Layer fill:#f9f9f9,stroke:#666,color:#000
+        SDK["📦 Muninn SDK"]
+    end
+
+    subgraph Edge_Layer ["☁️ Edge Network / CDN"]
+        style Edge_Layer fill:#e3f2fd,stroke:#2196f3,color:#000
+        Heimdall_CDN["🦅 Heimdall Discovery Files"]
+        WAF["🛡️ Web App Firewall"]
+    end
+
+    %% --- NÍVEL 2: CONTROL PLANE ---
+    subgraph Global_CP ["🌍 K8s Global (Gestão)"]
+        style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
+        
+        FDB[("📚 FoundationDB<br/>Topology Map")]
+        Ygg_Ctrl["🎮 Yggdrasil Controller"]
+        Heimdall_Pub["📢 Heimdall Publisher"]
+        Keycloak["🔐 Keycloak Identity"]
+
+        Ygg_Ctrl --> FDB
+        Heimdall_Pub -->|Push| Heimdall_CDN
+    end
+
+    %% --- NÍVEL 3: CLUSTER REGIONAL ---
+    subgraph Region_AWS ["🏗️ K8s AWS: us-east-1"]
+        style Region_AWS fill:#fff3e0,stroke:#ff9800,color:#000
+        
+        subgraph Region_Core ["Núcleo da Região (Shared)"]
+            style Region_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
+            
+            Brokkr["🔨 Brokkr Operator"]
+            Ingress["🚪 Ingress Controller"]
+            
+            subgraph Data_Nodes ["Data Layer"]
+                style Data_Nodes fill:none,stroke:#ffecb3,color:#000
+                YB_Op["🤖 Yugabyte Operator"]
+                Yuga_TServer[("🐘 YugabyteDB<br/>Tablet Servers (NVMe)")]
+            end
+        end
+
+        %% CÉLULA 01 (ORIGINAL)
+        subgraph UBC_01 ["🔹 UBC-01 (Namespace)"]
+            style UBC_01 fill:#f5f5f5,stroke:#333,stroke-dasharray: 5 5,color:#000
+
+            subgraph Pod_Huginn_01 ["Pod: Huginn Unit"]
+                style Pod_Huginn_01 fill:#fff,stroke:#999,color:#000
+                Huginn1["🐦 Huginn App"]
+                Sidecar1["🧭 Yggdrasil Sidecar"]
+                SiP1[("💾 PVC: SiP Buffer")]
+            end
+            
+            subgraph Pod_Conn_01 ["Pod: Conectores"]
+                style Pod_Conn_01 fill:#fff,stroke:#999,color:#000
+                Conn_Cielo1["🔌 Conector Cielo"]
+            end
+        end
+
+        %% CÉLULA 02 (CLONE COMPLETO)
+        subgraph UBC_02 ["🔹 UBC-02 (Namespace)"]
+            style UBC_02 fill:#f5f5f5,stroke:#333,stroke-dasharray: 5 5,color:#000
+            
+            subgraph Pod_Huginn_02 ["Pod: Huginn Unit"]
+                style Pod_Huginn_02 fill:#fff,stroke:#999,color:#000
+                Huginn2["🐦 Huginn App"]
+                Sidecar2["🧭 Yggdrasil Sidecar"]
+                SiP2[("💾 PVC: SiP Buffer")]
+            end
+
+            subgraph Pod_Conn_02 ["Pod: Conectores"]
+                style Pod_Conn_02 fill:#fff,stroke:#999,color:#000
+                Conn_Cielo2["🔌 Conector Cielo"]
+            end
+        end
+    end
+
+    %% --- CONEXÕES ---
+
+    %% 1. Discovery & Entrada
+    SDK -->|1. Get Topology| Heimdall_CDN
+    SDK -->|2. Authorize| WAF
+    WAF --> Ingress
+    Ingress -->|Roteia p/ Célula| Huginn1
+    Ingress -.->|Failover/Scale| Huginn2
+
+    %% 2. Gestão de Dados (Operators)
+    YB_Op -.->|Gerencia| Yuga_TServer
+
+    %% 3. Internals UBC-01
+    Huginn1 <-->|localhost| Sidecar1
+    Sidecar1 <-->|Persistência| SiP1
+    Huginn1 -->|gRPC| Conn_Cielo1
 ```

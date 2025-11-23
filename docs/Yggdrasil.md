@@ -85,34 +85,92 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio nu
 
 ---
 
-## 4. Implantação Física (K8s View)
+## 4. Implantação Física (Database on Kubernetes)
 
-Como o Yggdrasil é implantado no cluster Kubernetes para garantir resiliência e a mecânica do SiP.
+O Yggdrasil adota uma arquitetura **Cloud-Native Database**. O YugabyteDB não roda em VMs isoladas (EC2/Droplets), mas sim como containers orquestrados dentro do Kubernetes.
+
+### 4.1 O Padrão Operator (DBA as Code)
+
+Não gerenciamos Pods de banco manualmente. Utilizamos o **YugabyteDB Operator** oficial.
+
+| Componente | Responsabilidade |
+| :--- | :--- |
+| **CRD (Custom Resource Definition)** | Estende a API do K8s. Permite declarar `kind: YBCluster` no manifesto. |
+| **Operator Controller** | O "Robô" que vigia o estado. Se um nó cair, ele provisiona outro. Ele gerencia Upgrades (Rolling Updates) sem downtime e rebalanceamento de dados. |
+| **StatefulSet** | O recurso nativo do K8s que garante identidade de rede estável (`yb-tserver-0`, `yb-tserver-1`) e persistência de dados através de reboots. |
+
+### 4.2 Armazenamento de Alta Performance (Local PV)
+
+Rodar banco no K8s exige cuidado com I/O. Não utilizamos discos de rede padrão (ex: EBS gp2, Azure Disk Standard) devido à latência variável.
+
+**Estratégia de Storage:**
+
+1. **Local NVMe SSD:** Os nós do Kubernetes (Node Pools) dedicados ao Yggdrasil devem possuir discos SSD fisicamente acoplados à máquina (Instance Store / Ephemeral Storage).
+2. **Local Persistent Volumes:** O Kubernetes "pina" o Pod do banco ao nó que possui o disco físico.
+   - _Vantagem:_ Performance de "Bare Metal" (milhões de IOPS).
+   - _Trade-off:_ Se o nó físico morrer permanentemente, o dado daquele nó é reconstruído em outro nó via replicação do Yugabyte (Raft), não via montagem de disco.
+
+### 4.3 Diagrama Físico do Cluster (K8s View)
+
+Este diagrama ilustra como o **Operador**, os **Nós de Dados** e os **Discos Locais** interagem dentro do cluster regional.
 
 ```mermaid
-graph TD
-    subgraph cluster_k8s [Kubernetes Cluster - Region: us-east-1]
-        style cluster_k8s fill:#f9f9f9,stroke:#333
+graph TB
+    subgraph K8s_Cluster ["Kubernetes Cluster - Region: sa-east-1"]
+        style K8s_Cluster fill:#fcfcfc,stroke:#666,color:#000
 
-        subgraph pod_huginn [Pod: Compute Unit]
-            style pod_huginn fill:#fff,stroke:#333
-
-            container_app(<b>App Container</b><br/>Business Logic)
-            container_sidecar(<b>Sidecar Container</b><br/>Yggdrasil Data Plane)
-            volume_sip[(<b>PV: SiP Buffer</b><br/>Local SSD)]
-
-            container_app <-->|localhost| container_sidecar
-            container_sidecar -->|Write/Drain| volume_sip
+        %% Camada de Gestão (Control Plane do DB)
+        subgraph Management_Layer ["Namespace: yugabyte-operator"]
+            style Management_Layer fill:#e0f7fa,stroke:#006064,color:#000
+            Operator["🤖 Yugabyte Operator<br/>(Controller Loop)"]
         end
 
-        subgraph db_layer [Physical Data Layer]
-            style db_layer fill:#e3f2fd,stroke:#1565c0
-            db_primary[(<b>Shard DB</b><br/>Tenant Tablet Leader)]
+        %% Camada de Dados (Onde os dados vivem)
+        subgraph Data_Layer ["Namespace: yugabyte-db"]
+            style Data_Layer fill:#e8eaf6,stroke:#1a237e,color:#000
+            
+            %% Nó 1
+            subgraph K8s_Node_1 ["Node Físico A (NVMe)"]
+                style K8s_Node_1 fill:#fff,stroke:#333,color:#000
+                TServer_0["🐘 Pod: yb-tserver-0"]
+                SSD_1[("💾 Local PV<br/>NVMe SSD")]
+                TServer_0 <--> SSD_1
+            end
+
+            %% Nó 2
+            subgraph K8s_Node_2 ["Node Físico B (NVMe)"]
+                style K8s_Node_2 fill:#fff,stroke:#333,color:#000
+                TServer_1["🐘 Pod: yb-tserver-1"]
+                SSD_2[("💾 Local PV<br/>NVMe SSD")]
+                TServer_1 <--> SSD_2
+            end
+
+            %% Nó 3
+            subgraph K8s_Node_3 ["Node Físico C (NVMe)"]
+                style K8s_Node_3 fill:#fff,stroke:#333,color:#000
+                TServer_2["🐘 Pod: yb-tserver-2"]
+                SSD_3[("💾 Local PV<br/>NVMe SSD")]
+                TServer_2 <--> SSD_3
+            end
         end
 
-        container_sidecar ==>|mTLS / SQL| db_primary
+        %% Camada de Aplicação (Consumidor)
+        subgraph App_Layer ["Namespace: ubc-01"]
+            Sidecar["🧭 Yggdrasil Sidecar"]
+        end
     end
-````
+
+    %% Relacionamentos
+    Operator -.->|1. Watch & Heal| TServer_0
+    Operator -.->|1. Watch & Heal| TServer_1
+    Operator -.->|1. Watch & Heal| TServer_2
+
+    Sidecar ==>|"2. SQL / mTLS (ClusterIP)"| TServer_0
+    
+    %% Replicação Interna
+    TServer_0 -.->|"3. Raft Consensus"| TServer_1
+    TServer_1 -.->|"3. Raft Consensus"| TServer_2
+```
 
 ## 5. Stand-in Processing (SiP) - Detalhe Técnico
 
