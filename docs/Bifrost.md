@@ -22,36 +22,68 @@ status: Draft
 
 | Termo | Definição |
 |---|---|
-| **Bifrost** | Plataforma global de Payments-as-Infrastructure multi-tenant. |
-| **Huginn Node** | Unidade computacional (Compute Shard) stateless onde roda lógica de domínio. |
-| **Yggdrasil Data Mesh** | Plataforma distribuída de dados (Data Shard) com roteamento global e CQRS. |
-| **Célula / UBC** | Unidade Básica de Capacidade: shard lógico com isolamento e limites finos de escala. |
-| **Sidecar** | Data Plane local ao Pod que resolve localização, cache, TLS, SiP e acesso ao shard. |
-| **Home Region / Tablet Leader** | Região/célula que contém o primário de dados de um tenant/merchant. |
-| **SiP** | Stand‑in Processing: modo offline com buffer em PV e reconciliação posterior. |
-| **Adquirente** | Rede/processadora que fala ISO8583 com o Huginn via conectores dedicados. |
-| **Event Sourcing** | Paradigma de persistência onde eventos imutáveis são armazenados em um Journal e projetões são reconstruídos a partir desses eventos. Histórico imutável como fonte da verdade|
-| **Event Journal** | Tabela append-only que armazena todos os eventos de negócio emitidos pelo sistema. |
-| **Projection** | Projeção é uma representação materializada de um estado atualizado de um modelo de negócio. |
+| **Bifrost** | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo. |
+| **Huginn** | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio. |
+| **Muninn** | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB). |
+| **Yggdrasil** | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global. |
+| **Heimdall** | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. |
+| **Brokkr** | O "Ferreiro". Kubernetes Operator responsável por provisionar, escalar e curar as Células (UBCs) automaticamente. |
+| **UBC / Célula** | _Unidade Básica de Capacidade_. Um shard lógico e isolado (Namespace K8s) contendo Huginn, Sidecars e Conectores. É a menor unidade de escala. |
+| **Survival Unit** | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo. |
+| **Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP). |
+| **Geo-Partitioning** | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência. |
+| **Locality-Aware** | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados. |
+| **CQRS** | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas). |
+| **Event Sourcing** | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_). |
+| **SiP** | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível. |
+| **Anycast** | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário. |
+| **Tablet Leader** | O nó físico do YugabyteDB que detém a autoridade de escrita para um determinado grupo de dados (Shard). |
+| **Blast Radius** | "Raio de Explosão". O alcance do impacto de uma falha. A arquitetura celular visa reduzir isso a zero (apenas uma célula falha, não a plataforma). |
+| **Idempotency Key** | Chave única gerada pelo SDK para garantir que uma transação não seja processada duas vezes em caso de retentativas. |
 
 ---
 
 ## 1. Sumário Executivo
 
-O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, projetada para oferecer infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado e distribuído (Multi-Tenant Physical).
+O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, projetada sob uma **Arquitetura Celular Bio-Inspirada**. Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost opera como um organismo descentralizado, onde a inteligência é empurrada para as pontas e a infraestrutura se autogerencia.
 
-Adota o paradigma **"Bring Compute to Data"**. O sistema reconhece a gravidade dos dados e impõe que o processamento transacional síncrono ocorra fisicamente próximo ao local de armazenamento primário, garantindo latência de autorização sub-200ms e conformidade com leis de residência de dados (GDPR/LGPD).
+A solução entrega infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado (Multi-Tenant Physical), alicerçada em quatro pilares estratégicos:
+
+### 1.1 Inteligência na Borda (Edge-First)
+
+Eliminamos os Load Balancers centralizados (SPOF). O roteamento é resolvido no dispositivo do cliente pelo **Muninn SDK** (Client-Side Load Balancing), guiado pelo mapa de topologia estático do **Heimdall**. Isso garante que a transação sempre viaje pelo caminho mais curto até o Data Center, sem "saltos" desnecessários.
+
+### 1.2 Gravidade de Dados (Locality-Aware)
+
+Adotamos o paradigma **"Bring Compute to Data"**. O sistema reconhece a soberania dos dados e impõe que o processamento transacional ocorra fisicamente na região de domicílio do Merchant, garantindo latência de autorização **sub-200ms** e conformidade nativa com leis de residência (GDPR/LGPD).
+
+### 1.3 Sobrevivência Autônoma (Survival Units)
+
+Cada Célula (UBC) é uma unidade de sobrevivência isolada. Graças ao **Yggdrasil Sidecar** e ao mecanismo de **Stand-in Processing (SiP)**, uma célula pode continuar processando e bufferizando vendas localmente mesmo se desconectada do Banco de Dados Global ou da Internet, garantindo disponibilidade (AP) em cenários de catástrofe.
+
+### 1.4 Infraestrutura Orgânica (Mitose)
+
+Não dependemos de intervenção humana para escalar. O Operador Regional **Brokkr** monitora a saturação das células e executa a "Mitose Celular" — provisionando, configurando e ativando novas unidades de capacidade automaticamente dentro do cluster Kubernetes.
 
 ---
 
 ## 2. Stack Tecnológico Global
 
-| Domínio             | Tecnologia       | Justificativa                                                                    |
-| :------------------ | :--------------- | :------------------------------------------------------------------------------- |
-| **Cloud Providers** | AWS, Azure, GCP  | Estratégia agnóstica para evitar _Vendor Lock-in_ e permitir geo-redundância.    |
-| **Orquestração**    | Kubernetes (K8s) | Padrão de indústria para gestão de ciclo de vida de containers e _self-healing_. |
-| **Identity**        | Keycloak         | Gestão centralizada de identidade (OIDC/OAuth2) para devices e operadores.       |
-| **Observabilidade** | OpenTelemetry    | Rastreamento distribuído (Tracing) unificado entre nuvens e componentes.         |
+A plataforma adota uma estratégia **Polyglot mas Padronizada**, escolhendo a ferramenta certa para cada camada da arquitetura.
+
+| Domínio | Componente | Tecnologia / Padrão | Justificativa |
+| :--- | :--- | :--- | :--- |
+| **Client & Edge** | **Muninn SDK** | **Mobile:** Kotlin (Android), Swift (iOS)<br>**Backend:** Java, .NET, Node.js (TS), Python<br>**Embedded:** C++ | Cobertura total de ecossistemas de pagamento (POS, Mobile, E-commerce e IoT). |
+| | **Discovery** | CDN Global (Cloudflare/CloudFront) + Anycast | Entrega de topologia estática com latência de borda (< 5ms). |
+| **Compute** | **Runtime** | **Go (Golang) 1.21+** | Baixo footprint de memória e alta concorrência para Sidecars e Gateway. |
+| | **Orquestração** | **Kubernetes (K8s)** | Abstração de nuvem e gestão de ciclo de vida (StatefulSets/Operators). |
+| | **Comunicação** | gRPC (Interno) / ISO 8583 (Externo) | Performance binária interna vs. Compatibilidade bancária externa. |
+| **Data Plane** | **Distributed DB** | **YugabyteDB** (LSM-Tree) | Geo-distribuição nativa, compatibilidade PostgreSQL e alta vazão de escrita. |
+| | **Topology Store** | **FoundationDB** | Banco Chave-Valor ACID ultra-rápido para metadados globais de roteamento. |
+| | **Cache** | Redis Cluster (L2) / In-Memory (L1) | Camadas de proteção para evitar _hot-spots_ no banco de dados. |
+| **Infra & Ops** | **Automation** | **Brokkr** (K8s Operator SDK) | Automação "NoOps" para gestão de Células e Banco de Dados. |
+| | **Security** | Keycloak (OIDC) / SPIRE (mTLS) | Identidade unificada e arquitetura Zero-Trust entre serviços. |
+| | **Observability** | OpenTelemetry / Prometheus | Rastreamento distribuído e métricas agnósticas de vendor. |
 
 ---
 
@@ -139,7 +171,7 @@ flowchart TD
 - **Motivação (Operação Unificada):** O **Brokkr** (nosso Operador) gerencia o ciclo de vida da aplicação e do banco da mesma forma (Manifestos YAML, CRDs), simplificando a stack de SRE.
 - **Exceção:** Apenas recursos de "Commodity" da nuvem (Load Balancers L4, Object Storage S3/Blob) podem ser consumidos como PaaS externo, pois são interfaces padronizadas.
 
-## 4. Visão Arquitetural (C4 Model)
+## 4. Visão Arquitetural (Contexto e Containers Multi-Cloud)
 
 ### 4.1 Diagrama de Contexto (Nível 1)
 
@@ -268,164 +300,13 @@ graph TB
     YB_AWS -.- YB_BR -.- YB_EU
 ```
 
-## 5. Governança de Tenants
-
-### 5.1 Alocação e "Vizinho Barulhento"
-
-Para evitar que um Tenant sature o banco de dados compartilhado:
-
-Resource Quotas: Limites de IOPS e CPU impostos no nível do banco de dados (via Operator).
-
-Blocklist de Queries: O Yggdrasil Sidecar bloqueia automaticamente queries sem índice (Full Table Scan) antes que cheguem ao banco.
-
-5.2 Migração de Região (Geo-Rebalancing)
-
-Se um Tenant precisar mover da AWS (EUA) para Azure (Europa):
-
-O Control Plane altera a Zone Config do Tenant.
-
-O Banco de Dados inicia a replicação em background dos dados (migração do Tablet Leader).
-
-Apenas após a sincronia, o DNS global vira o tráfego para a nova região, minimizando downtime.
-
-## X. Especificação de Contratos (Contract‑First)
-
-Esta seção complementa o SAD com contratos formais mínimos para geração por IA.  
-Os contratos abaixo são normativos e devem ser usados para gerar stubs e validação.
-
-### X.1 Contrato Público SDK → Huginn (Gateway)
-
-```protobuf
-syntax = "proto3";
-package bifrost.public.v1;
-
-service PaymentGateway {
-  rpc Authorize (AuthorizeRequest) returns (AuthorizeResponse);
-  rpc Confirm   (ConfirmRequest)   returns (ConfirmResponse);
-  rpc Cancel    (CancelRequest)    returns (CancelResponse);
-  rpc Reverse   (ReverseRequest)   returns (ReverseResponse);
-}
-
-message AuthorizeRequest {
-  string tenant_id = 1;
-  string merchant_id = 2;
-  string device_id = 3;
-  string product = 4;      // CREDIT|DEBIT|VOUCHER
-  string pan_token = 5;    // E2EE payload/token
-  string pan_bin = 6;      // opcional
-  string card_brand = 7;   // opcional
-  double amount = 8;
-  string idempotency_key = 9;
-  string correlation_id = 10;
-}
-
-message AuthorizeResponse {
-  string payment_id = 1;
-  bool approved = 2;
-  string response_code = 3;
-  string processed_by_cell = 4; // Huginn/Cell
-  string processed_by_acquirer = 5;
-}
-
-message ConfirmRequest { string tenant_id=1; string payment_id=2; string correlation_id=3; }
-message ConfirmResponse { string payment_id=1; bool confirmed=2; string response_code=3; }
-
-message CancelRequest { string tenant_id=1; string payment_id=2; string correlation_id=3; }
-message CancelResponse { string payment_id=1; bool canceled=2; string response_code=3; }
-
-message ReverseRequest { string tenant_id=1; string payment_id=2; string correlation_id=3; }
-message ReverseResponse { string payment_id=1; bool reversed=2; string response_code=3; }
-```
-
-### X.2 Contrato Discovery (SDK → Control Plane)
-
-```protobuf
-syntax = "proto3";
-package bifrost.discovery.v1;
-
-service CellDiscovery {
-  rpc ResolveCell (ResolveCellRequest) returns (ResolveCellResponse);
-}
-
-message ResolveCellRequest {
-  string tenant_id = 1;
-  string merchant_id = 2;
-  string device_id = 3;
-  string region_hint = 4; // opcional
-}
-
-message ResolveCellResponse {
-  string huginn_base_url = 1;
-  string cell_id = 2;
-  string ttl_seconds = 3;
-}
-```
-
----
-
-## Y. Dependências Explícitas
-
-- Huginn Nodes dependem do Yggdrasil Sidecar para qualquer leitura/escrita.
-- Yggdrasil usa FoundationDB como roteamento global.
-- SDK consome CellDiscovery e PaymentGateway.
-- Conectores de adquirentes usam ISO8583/TCP persistente.
-
-## Diagramas
-
-### Fluxo Completo de Transação em Failover (Cross-Cell)
-
-Este diagrama demonstra a resiliência. O Merchant é da Célula 01, mas está sendo atendido pela Célula 02. O Sidecar da Célula 02 usa o FoundationDB para descobrir onde buscar os dados no Yugabyte global.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant SDK as 📱 Smart SDK
-    box "UBC-02 (Célula de Failover)" #f4f6f7
-        participant Huginn as 🐦 Huginn Orch
-        participant Sidecar as 🧭 Yggdrasil Sidecar
-    end
-    participant FDB as 📚 FoundationDB (Global Map)
-    participant Yugabyte as 🐘 YugabyteDB (Global Data)
-    participant Connector as 🔌 Acquirer Conn
-
-    Note over SDK, Huginn: Failover: SDK detecta UBC-01 offline
-    SDK->>Huginn: Authorize(Merchant="M-01", UBC="02")
-    
-    Huginn->>Sidecar: GetContext(Merchant="M-01")
-    
-    Note right of Sidecar: Cache Miss Local (Dados não são daqui)
-    Sidecar->>FDB: GetTopology("M-01")
-    FDB-->>Sidecar: { Home: "UBC-01", Region: "us-east" }
-    
-    Note right of Sidecar: Leitura Transversal (Cross-Region)
-    Sidecar->>Yugabyte: SELECT * FROM Merchant WHERE ID="M-01"
-    Yugabyte-->>Sidecar: {Result (via RPC interno)}
-    
-    Sidecar-->>Huginn: Contexto Enriquecido
-    
-    Huginn->>Huginn: Executa Regras de Negócio
-    Huginn->>Connector: Processar Pagamento (ISO8583)
-    Connector-->>Huginn: Aprovado
-    
-    Note over Huginn, Yugabyte: Event Sourcing (Persistência do Fato)
-    
-    %% CORREÇÃO: Publicação de Evento em vez de Save Genérico
-    Huginn->>Sidecar: PublishEvent(Type="AUTHORIZED", Payload={...})
-    
-    %% CORREÇÃO: Insert no Journal (Append-Only)
-    Note right of Yugabyte: Partition Key roteia para<br/>Shard da UBC-01 (Home)
-    Sidecar->>Yugabyte: INSERT INTO payment_journal (Tenant, PayID...)
-    
-    Huginn-->>SDK: 200 OK
-```
-
-## 6. Topologia de Infraestrutura Física
+## 5. Topologia de Infraestrutura Física
 
 A plataforma Bifrost adota uma topologia **Multi-Region & Cell-Based**. A infraestrutura é segregada hierarquicamente para minimizar latência e reduzir o raio de explosão (Blast Radius) de falhas.
 
 A arquitetura física divide-se em três camadas lógicas:
 
-### 6.1 Camadas de Infraestrutura
+### 5.1 Camadas de Infraestrutura
 
 1. **Nível 1: Borda e Cliente (The Edge)**
     - **Responsabilidade:** Entrada de baixo custo e alta disponibilidade.
@@ -446,7 +327,7 @@ A arquitetura física divide-se em três camadas lógicas:
         - **Núcleo da Região:** Recursos compartilhados gerenciados pelo **Brokkr** (Ingress, Operadores de Banco, Nós de Dados YugabyteDB).
         - **Células (UBCs):** Namespaces isolados contendo a aplicação **Huginn**, **Sidecars** e **Conectores**.
 
-### 6.2 Diagrama de Implantação Física
+### 5.2 Diagrama de Implantação Física
 
 O diagrama abaixo ilustra a relação entre os componentes globais e regionais, destacando o isolamento das Células (UBCs) dentro de um Cluster Regional.
 
@@ -546,3 +427,154 @@ graph TB
     Sidecar1 <-->|Persistência| SiP1
     Huginn1 -->|gRPC| Conn_Cielo1
 ```
+
+## 6. Governança de Tenants
+
+### 6.1 Alocação e "Vizinho Barulhento"
+
+Para evitar que um Tenant sature o banco de dados compartilhado:
+
+Resource Quotas: Limites de IOPS e CPU impostos no nível do banco de dados (via Operator).
+
+Blocklist de Queries: O Yggdrasil Sidecar bloqueia automaticamente queries sem índice (Full Table Scan) antes que cheguem ao banco.
+
+### 6.2 Migração de Região (Geo-Rebalancing)
+
+Se um Tenant precisar mover da AWS (EUA) para Azure (Europa):
+
+O Control Plane altera a Zone Config do Tenant.
+
+O Banco de Dados inicia a replicação em background dos dados (migração do Tablet Leader).
+
+Apenas após a sincronia, o DNS global vira o tráfego para a nova região, minimizando downtime.
+
+## 7. Visão Dinâmica (Fluxos Críticos)
+
+### 7.1 Fluxo Completo de Transação em Failover (Cross-Cell)
+
+Este diagrama demonstra a resiliência. O Merchant é da Célula 01, mas está sendo atendido pela Célula 02. O Sidecar da Célula 02 usa o FoundationDB para descobrir onde buscar os dados no Yugabyte global.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as 📱 Smart SDK
+    box "UBC-02 (Célula de Failover)" #f4f6f7
+        participant Huginn as 🐦 Huginn Orch
+        participant Sidecar as 🧭 Yggdrasil Sidecar
+    end
+    participant FDB as 📚 FoundationDB (Global Map)
+    participant Yugabyte as 🐘 YugabyteDB (Global Data)
+    participant Connector as 🔌 Acquirer Conn
+
+    Note over SDK, Huginn: Failover: SDK detecta UBC-01 offline
+    SDK->>Huginn: Authorize(Merchant="M-01", UBC="02")
+    
+    Huginn->>Sidecar: GetContext(Merchant="M-01")
+    
+    Note right of Sidecar: Cache Miss Local (Dados não são daqui)
+    Sidecar->>FDB: GetTopology("M-01")
+    FDB-->>Sidecar: { Home: "UBC-01", Region: "us-east" }
+    
+    Note right of Sidecar: Leitura Transversal (Cross-Region)
+    Sidecar->>Yugabyte: SELECT * FROM Merchant WHERE ID="M-01"
+    Yugabyte-->>Sidecar: {Result (via RPC interno)}
+    
+    Sidecar-->>Huginn: Contexto Enriquecido
+    
+    Huginn->>Huginn: Executa Regras de Negócio
+    Huginn->>Connector: Processar Pagamento (ISO8583)
+    Connector-->>Huginn: Aprovado
+    
+    Note over Huginn, Yugabyte: Event Sourcing (Persistência do Fato)
+    
+    %% CORREÇÃO: Publicação de Evento em vez de Save Genérico
+    Huginn->>Sidecar: PublishEvent(Type="AUTHORIZED", Payload={...})
+    
+    %% CORREÇÃO: Insert no Journal (Append-Only)
+    Note right of Yugabyte: Partition Key roteia para<br/>Shard da UBC-01 (Home)
+    Sidecar->>Yugabyte: INSERT INTO payment_journal (Tenant, PayID...)
+    
+    Huginn-->>SDK: 200 OK
+```
+
+## X. Especificação de Contratos (Contract‑First)
+
+Esta seção complementa o SAD com contratos formais mínimos para geração por IA.  
+Os contratos abaixo são normativos e devem ser usados para gerar stubs e validação.
+
+### X.1 Contrato Público SDK → Huginn (Gateway)
+
+```protobuf
+syntax = "proto3";
+package bifrost.public.v1;
+
+service PaymentGateway {
+  rpc Authorize (AuthorizeRequest) returns (AuthorizeResponse);
+  rpc Confirm   (ConfirmRequest)   returns (ConfirmResponse);
+  rpc Cancel    (CancelRequest)    returns (CancelResponse);
+  rpc Reverse   (ReverseRequest)   returns (ReverseResponse);
+}
+
+message AuthorizeRequest {
+  string tenant_id = 1;
+  string merchant_id = 2;
+  string device_id = 3;
+  string product = 4;      // CREDIT|DEBIT|VOUCHER
+  string pan_token = 5;    // E2EE payload/token
+  string pan_bin = 6;      // opcional
+  string card_brand = 7;   // opcional
+  double amount = 8;
+  string idempotency_key = 9;
+  string correlation_id = 10;
+}
+
+message AuthorizeResponse {
+  string payment_id = 1;
+  bool approved = 2;
+  string response_code = 3;
+  string processed_by_cell = 4; // Huginn/Cell
+  string processed_by_acquirer = 5;
+}
+
+message ConfirmRequest { string tenant_id=1; string payment_id=2; string correlation_id=3; }
+message ConfirmResponse { string payment_id=1; bool confirmed=2; string response_code=3; }
+
+message CancelRequest { string tenant_id=1; string payment_id=2; string correlation_id=3; }
+message CancelResponse { string payment_id=1; bool canceled=2; string response_code=3; }
+
+message ReverseRequest { string tenant_id=1; string payment_id=2; string correlation_id=3; }
+message ReverseResponse { string payment_id=1; bool reversed=2; string response_code=3; }
+```
+
+### X.2 Contrato Discovery (SDK → Control Plane)
+
+```protobuf
+syntax = "proto3";
+package bifrost.discovery.v1;
+
+service CellDiscovery {
+  rpc ResolveCell (ResolveCellRequest) returns (ResolveCellResponse);
+}
+
+message ResolveCellRequest {
+  string tenant_id = 1;
+  string merchant_id = 2;
+  string device_id = 3;
+  string region_hint = 4; // opcional
+}
+
+message ResolveCellResponse {
+  string huginn_base_url = 1;
+  string cell_id = 2;
+  string ttl_seconds = 3;
+}
+```
+
+---
+
+## Y. Dependências Explícitas
+
+- Huginn Nodes dependem do Yggdrasil Sidecar para qualquer leitura/escrita.
+- Yggdrasil usa FoundationDB como roteamento global.
+- SDK consome CellDiscovery e PaymentGateway.
+- Conectores de adquirentes usam ISO8583/TCP persistente.
