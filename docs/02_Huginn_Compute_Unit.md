@@ -14,7 +14,7 @@ status: Draft
 
 **Tipo:** Documento de Componente de Software
 **Versão:** 2.1.0 (Zero-Latency)
-**Dependência:** Yggdrasil Data Mesh v3
+**Dependência:** Yggdrasil Data Mesh
 **Status:** Draft
 
 ---
@@ -68,6 +68,21 @@ Nesta versão, o Huginn abandona o acesso remoto a dados. Ele opera em simbiose 
 ### 3.5 Estratégia de Escala e Resiliência dos Conectores (Anti-Gargalo)
 
 A decisão de isolar os conectores em Pods dedicados (item 3.2) introduz o risco de "Efeito Funil", onde a escalabilidade elástica do Huginn pode saturar a capacidade fixa dos túneis TCP com as adquirentes. Para mitigar isso, duas implementações são mandatórias:
+
+### 3.6 Tratamento de Transações Órfãs em Failover (Pattern: Blind Reversal)
+
+**Cenário de Falha:** Uma Célula (ex: UBC-01) sofre falha total (Pod Crash) enquanto opera em modo Offline (SiP). Transações aprovadas ficam "presas" no volume persistente (PV) inacessível até a recuperação do Pod. O SDK, detectando a falha, migra para uma Célula vizinha (ex: UBC-02) solicitando o cancelamento imediato da compra.
+
+**Problema:** A UBC-02 não encontra a transação original no banco global (pois ainda não foi sincronizada) e não tem acesso ao disco da UBC-01.
+
+**Decisão (Blind Reversal):** O Huginn deve aceitar a intenção de cancelamento baseada na prova criptográfica portada pelo SDK, priorizando a consistência final (Eventual Consistency) sobre a consistência de leitura imediata.
+
+1. **Trust & Verify:** O Huginn na UBC-02 valida o token da transação (E2EE/JWT) enviado pelo SDK. Se a assinatura for válida, assume-se que a transação existiu na origem.
+2. **Execução Cega:** O conector dispara o comando de estorno (Void/0400) diretamente para a Adquirente utilizando os dados do pedido (NSU, Authorization Code), sem exigir a presença do registro original no banco local.
+3. **Convergência de Eventos:**
+    - A UBC-02 grava o evento `TransactionReversed` no banco global (ou em seu próprio buffer SiP).
+    - Quando a UBC-01 se recuperar e drenar seu buffer, publicará o evento `TransactionAuthorized` atrasado.
+    - **Resultado:** O histórico global conterá ambos os eventos (`Authorized` + `Reversed`), resultando em um saldo final correto (zero/anulado), independente da ordem de chegada.
 
 #### A. Autoscaling Baseado em Profundidade de Fila (KEDA / Custom Metrics)
 
