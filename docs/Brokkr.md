@@ -4,7 +4,8 @@ title: Brokkr
 type: Service-Spec 
 version: 1.0.0 
 tech_stack: [ "Go", "Kubernetes Operator SDK", "Prometheus", "Terraform" ] 
-domain: Infrastructure-Core owners: [ "Platform Engineering Team" ] 
+domain: Infrastructure-Core
+owners: [ "Platform Engineering Team" ] 
 status: Draft
 ---
 
