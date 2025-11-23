@@ -13,7 +13,7 @@ status: Draft
 # 📦 Muninn
 
 **Tipo:** Documento de Biblioteca de Software  
-**Versão:** 1.1 (Thin Client & Smart Routing)  
+**Versão:** 2.1.0 (Thin Client & Smart Routing)
 **Linguagens Suportadas:** Java, .NET, Node.js, Python, Go  
 
 ---
@@ -65,7 +65,7 @@ Para garantir resiliência sem um Load Balancer central (que seria um ponto úni
 ### 3.1 O Serviço de Descoberta (Heimdall)
 
 O SDK não consulta o Huginn (Transacional) para saber a topologia. Ele consulta o Heimdall, um serviço estático servido via CDN/Edge, desenhado para alta disponibilidade e cache agressivo.
-Endpoint: GET /v1/topology?merchantId={id}
+Endpoint: GET /v1/topology/{merchant_id}.json
 Contrato de Resposta (JSON):
 
 ```json
@@ -117,7 +117,7 @@ sequenceDiagram
     SDK->>SDK: Verifica Cache Local
 
     alt Cache Vazio ou Expirado
-        SDK->>CDN: GET /topology?merchant=M123
+        SDK->>CDN: GET /topology/M123.json
         CDN-->>SDK: 200 OK {Home: UBC-01, Spare: [UBC-02]}
         SDK->>SDK: Persiste Mapa (TTL 1h)
     end
@@ -133,7 +133,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SDK as Bifrost SDK
+    participant SDK as Muninn SDK
     participant UBC1 as UBC-01 (Home - DOWN)
     participant UBC2 as UBC-02 (Spare - UP)
     participant DB as Yggdrasil Mesh
@@ -165,7 +165,7 @@ sequenceDiagram
 
 ```mermaid
 classDiagram
-    class BifrostClient {
+    class MuninnClient {
         +init(merchantId, apiKey)
         +authorize(amount, cardData) : TransactionResult
     }
@@ -181,15 +181,15 @@ classDiagram
         +signRequest(data)
     }
 
-    BifrostClient --> SecurityLayer : 1. Encrypt E2EE
-    BifrostClient --> TopologyAwareRouter : 2. Select Target UBC
+    MuninnClient --> SecurityLayer : 1. Encrypt E2EE
+    MuninnClient --> TopologyAwareRouter : 2. Select Target UBC
 ```
 
 ### 4.1 Exemplo de Uso (Pseudo-código)
 
 ```java
 // 1. Inicialização (Dados Estáticos ficam na config local ou nuvem)
-var client = new BifrostClient("MERCHANT-123", "API-KEY-XYZ");
+var client = new MuninnClient("MERCHANT-123", "API-KEY-XYZ");
 
 // 2. Transação (Apenas dados de jornada)
 var result = client.Authorize(new TransactionRequest {
@@ -210,7 +210,7 @@ if (result.Success) {
 A interface abaixo é o contrato mínimo que toda implementação deve seguir.
 
 ```typescript
-interface BifrostClient {
+interface MuninnClient {
   authorize(req: AuthorizeRequest): Promise<AuthorizeResponse>;
   confirm(req: ConfirmRequest): Promise<ConfirmResponse>;
   cancel(req: CancelRequest): Promise<CancelResponse>;

@@ -4,7 +4,7 @@ title: Bifrost
 type: Solution-Architecture
 version: 2.1.0
 compatibility: [ "huginn-v2.1", "yggdrasil-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Kubernetes", "Go 1.21", "Rust (sidecars)", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
+tech_stack: [ "Kubernetes", "Go 1.21", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
 domain: Payments-PaaS
 owners: [ "Bifrost Platform Team" ]
 status: Draft
@@ -139,7 +139,7 @@ Visão da distribuição Multi-Cloud e separação de Compute (Huginn) e Data (Y
 
         Boundary(pod, "Pod: Compute Unit", "K8s") {
             Container(huginn, "Huginn App", "Go/Node", "Orquestração de Pagamentos. Stateless.")
-            Container(sidecar, "Yggdrasil Sidecar", "Rust Proxy", "Data Plane. Gerencia Cache, SiP, e Conexão SQL.")
+            Container(sidecar, "Yggdrasil Sidecar", "Go Proxy", "Data Plane. Gerencia Cache, SiP, e Conexão SQL.")
         }
 
         Container(connectors, "Acquirer Connectors", "Gateway", "Mantém túneis TCP persistentes.")

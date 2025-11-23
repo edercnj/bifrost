@@ -4,7 +4,7 @@ title: Huginn
 type: Solution-Architecture
 version: 2.1.0
 compatibility: [ "huginn-v2.1", "yggdrasil-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Kubernetes", "Go 1.21", "Rust (sidecars)", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
+tech_stack: [ "Kubernetes", "Go 1.21", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
 domain: Payments-PaaS
 owners: [ "Bifrost Platform Team" ]
 status: Draft
@@ -29,12 +29,12 @@ Nesta versão, o Huginn abandona o acesso remoto a dados. Ele opera em simbiose 
 
 ## 2. Stack Tecnológico
 
-| Componente              | Tecnologia             | Detalhe                                                         |
-| :---------------------- | :--------------------- | :-------------------------------------------------------------- |
-| **Runtime**             | Go (Golang) ou Node.js | Alta concorrência e baixo footprint de memória.                 |
-| **Comunicação Interna** | gRPC                   | Protocolo binário de alta performance para falar com o Sidecar. |
-| **Comunicação Externa** | ISO 8583 / TCP         | Sockets persistentes para adquirentes.                          |
-| **Autenticação**        | JWT / mTLS             | Validação de tokens via Keycloak e mTLS service-to-service.     |
+| Componente              | Tecnologia                  | Detalhe                                                         |
+| :---------------------- | :-------------------------- | :-------------------------------------------------------------- |
+| **Runtime**             | Runtime Go (Golang) 1.21    | Alta concorrência e baixo footprint de memória.                 |
+| **Comunicação Interna** | gRPC                        | Protocolo binário de alta performance para falar com o Sidecar. |
+| **Comunicação Externa** | ISO 8583 / TCP              | Sockets persistentes para adquirentes.                          |
+| **Autenticação**        | JWT / mTLS                  | Validação de tokens via Keycloak e mTLS service-to-service.     |
 
 ---
 
@@ -198,7 +198,7 @@ C4Component
 
         Component(app_logic, "Business Logic", "Go/Node", "Regras de validação, cálculo de taxas e decisão.")
 
-        Boundary(sidecar_boundary, "Yggdrasil Sidecar (Data Plane)", "Rust") {
+        Boundary(sidecar_boundary, "Yggdrasil Sidecar (Data Plane)", "Go") {
             Component(api_adapter, "Local gRPC API", "Server", "Interface localhost.")
             Component(l1_cache, "L1 Cache", "RAM", "Cache de topologia e dados quentes.")
             Component(sip_manager, "SiP Manager", "Logic", "Detecta falha e ativa buffer offline.")

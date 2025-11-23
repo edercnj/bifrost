@@ -88,7 +88,7 @@ GET https://{any-ubc-endpoint}/v1/topology?merchantId={merchant_id}
 ```json
 {
   "meta": {
-    "version": "2025-11-23-build.892",
+    "version": "2025-11-23-v55",
     "generated_at": "2025-11-23T14:00:00Z",
     "ttl_seconds": 3600,
     "strategy": "sticky_primary"

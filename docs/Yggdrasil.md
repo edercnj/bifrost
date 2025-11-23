@@ -4,7 +4,7 @@ title: Yggdrasil
 type: Data-Platform-Spec
 version: 2.1.0
 compatibility: [ "huginn-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Kubernetes", "Rust Sidecar", "Go Control Plane", "FoundationDB", "CDC", "Memcached (L2 optional)", "YugabyteDB"]
+tech_stack: [ "Kubernetes", "Go Sidecar", "Go Control Plane", "FoundationDB", "CDC", "Memcached (L2 optional)", "YugabyteDB"]
 domain: Global-Data-Plane
 owners: [ "Bifrost Data Team" ]
 status: Draft
@@ -23,7 +23,7 @@ status: Draft
 | Termo | Definição |
 |---|---|
 | **Data Mesh**                   | Plataforma de dados distribuída controlada centralmente e acessada localmente.  |
-| **Sidecar Data Plane**          | Proxy local (Rust) que executa cache, roteamento, TLS, SiP e pooling.           |
+| **Sidecar Data Plane**          | Proxy local (Go) que executa cache, roteamento, TLS, SiP e pooling.           |
 | **Shard**                       | Banco físico/cluster que armazena subconjunto de tenants/merchants.             |
 | **Tablet Leader / Home Region** | Primário responsável por escritas do shard.                                     |
 | **CDC**                         | Change Data Capture para replicação assíncrona entre shards/regions.            |
@@ -43,7 +43,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio nu
 
 | Componente         | Tecnologia             | Função                                                                        |
 | :----------------- | :--------------------- | :---------------------------------------------------------------------------- |
-| **Sidecar Proxy**  | Rust / Go              | Proxy de alta performance, baixo overhead de memória.                         |
+| **Sidecar Proxy**  | Go (Golang) 1.21       | Proxy de alta performance, baixo overhead de memória.                         |
 | **Topology Store** | FoundationDB           | Banco Chave-Valor ultra-rápido para guardar o mapa de "Onde estão os dados?". |
 | **Distributed DB** | YugabyteDB             | Armazenamento físico distribuído, shardeado e geo-distribuído.                |
 | **Cache L2**       | Redis Cluster          | Cache compartilhado entre Pods da mesma zona (AZ).                            |
