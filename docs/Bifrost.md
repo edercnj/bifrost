@@ -40,7 +40,7 @@ status: Draft
 
 O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, projetada para oferecer infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado e distribuído (Multi-Tenant Physical).
 
-Diferente da versão anterior (agnóstica à infraestrutura), a V2.0 adota o paradigma **"Bring Compute to Data"**. O sistema reconhece a gravidade dos dados e impõe que o processamento transacional síncrono ocorra fisicamente próximo ao local de armazenamento primário, garantindo latência de autorização sub-200ms e conformidade com leis de residência de dados (GDPR/LGPD).
+Adota o paradigma **"Bring Compute to Data"**. O sistema reconhece a gravidade dos dados e impõe que o processamento transacional síncrono ocorra fisicamente próximo ao local de armazenamento primário, garantindo latência de autorização sub-200ms e conformidade com leis de residência de dados (GDPR/LGPD).
 
 ---
 
