@@ -2,8 +2,8 @@
 id: yggdrasil-data-mesh
 title: Yggdrasil Data Mesh (Storage Layer)
 type: Data-Platform-Spec
-version: 3.1.0
-compatibility: [ "huginn-v3.2", "bifrost-sdk-v1.1" ]
+version: 2.1.0
+compatibility: [ "huginn-v2.1", "bifrost-sdk-v2.1" ]
 tech_stack: [ "Kubernetes", "Rust Sidecar", "Go Control Plane", "FoundationDB", "CDC", "Memcached (L2 optional)", "YugabyteDB"]
 domain: Global-Data-Plane
 owners: [ "Bifrost Data Team" ]
@@ -12,8 +12,9 @@ status: Draft
 # 🌳 Yggdrasil Data Mesh (Storage Layer)
 
 **Tipo:** Documento de Infraestrutura de Dados  
-**Versão:** 3.0 (Sidecar-Based)  
-**Conceito:** "Centralized Control, Decentralized Access"  
+**Versão:** 2.1.0 (Sidecar-Based)  
+**Conceito:** "Centralized Control, Decentralized Access"
+**Status:** Draft
 
 ---
 
@@ -59,10 +60,11 @@ A V3 introduz o conceito de **"Data Plane as a Sidecar"**. A aplicação de neg�
 
 ### 3.2 Read-Your-Own-Writes (Cache Consistency)
 
-**Decisão:** Atualização imediata do cache local após escrita.
+**Decisão:** O Sidecar atua como um "Projector" em tempo real.
 
-- **Problema:** Em sistemas distribuídos com réplicas assíncronas, o usuário paga e logo em seguida vê o saldo antigo (Consistência Eventual ruim para UX).
-- **Solução:** Quando o Sidecar realiza uma escrita (`INSERT/UPDATE`), ele atualiza imediatamente seu Cache L1 (RAM) e o Cache L2 (Redis) com o novo valor, garantindo que a leitura subsequente do mesmo usuário seja consistente.
+- **Como funciona:** Ao receber um novo evento (PublishEvent), o Sidecar não apenas o grava no banco, mas também o aplica ao estado atual da transação residente na memória (L1 Cache).
+
+- **Resultado:** Se o SDK pedir o status da transação 1ms depois, o Sidecar retorna o estado calculado (Soma dos Eventos) direto da RAM, sem precisar ler o Journal no disco novamente.
 
 ### 3.3 Segurança Zero-Trust
 
@@ -76,6 +78,10 @@ A V3 introduz o conceito de **"Data Plane as a Sidecar"**. A aplicação de neg�
 **Decisão:** Credenciais de banco nunca são expostas à App.
 
 - **Implementação:** O Sidecar usa certificados mTLS de curta duração (SPIFFE/SPIRE) para se autenticar no banco de dados. A aplicação fala com o Sidecar via Loopback sem criptografia pesada, simplificando o desenvolvimento.
+
+### 3.5 Pooling de Conexões
+
+- Schema do Banco (Nova Seção): Definir a tabela payment_journal (como discutido anteriormente) usando chaves compostas ((tenant_id, payment_id), sequence_id) para garantir que eventos da mesma transação fiquem no mesmo Shard do Yugabyte (Data Locality).
 
 ---
 
@@ -111,6 +117,10 @@ graph TD
 ## 5. Stand-in Processing (SiP) - Detalhe Técnico
 
 O SiP é o mecanismo de sobrevivência gerenciado pelo Yggdrasil Sidecar para garantir disponibilidade mesmo em falha total do banco.
+
+O buffer do SiP agora armazena uma fila de eventos sequenciais.
+
+A reconciliação (Drain) é apenas um Replay desses eventos no banco principal. Isso simplifica muito o SiP, pois não há risco de sobrescrever um estado mais novo com um velho (conflito de update).
 
 ### 5.1 Máquina de Estados do SiP
 
@@ -182,6 +192,35 @@ Durabilidade: O uso de Persistent Volumes (PV) no K8s garante que, mesmo se o Po
 
 Ordem: O buffer é processado em ordem FIFO (First-In, First-Out) por Tenant para manter a integridade temporal das transações.
 
+### 5.3 Schema Físico (YugabyteDB)
+
+Para suportar alta ingestão e leituras rápidas por transação, utilizamos uma chave primária composta que garante **Data Locality** (todos os eventos de uma venda ficam no mesmo Tablet/Shard).
+
+```sql
+CREATE TABLE payment_journal (
+    tenant_id           UUID NOT NULL,
+    payment_id          UUID NOT NULL, -- Stream ID
+    sequence_id         INT NOT NULL,  -- Ordenação Cronológica
+    event_type          VARCHAR(50) NOT NULL,
+    
+    -- Payload JSONB permite evolução do schema sem ALTER TABLE
+    payload             JSONB NOT NULL,
+    metadata            JSONB,
+    
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+
+    -- PRIMARY KEY COMPOSTA (Clusterização):
+    -- (tenant_id, payment_id) -> HASH (Partition Key): Distribui carga entre nós.
+    -- sequence_id -> ASC (Clustering Key): Ordena eventos no disco para leitura rápida.
+    PRIMARY KEY ((tenant_id, payment_id) HASH, sequence_id ASC)
+);
+
+-- Índice para buscas rápidas por idempotência (evitar duplicidade)
+CREATE INDEX idx_journal_idempotency 
+ON payment_journal ((metadata->>'idempotency_key')) 
+WHERE sequence_id = 1; -- Apenas no evento de criação
+```
+
 ## X. Máquina de Estados SiP (Tabela Normativa)
 
 | Estado Atual | Evento gatilho | Próximo Estado | Ação normativa do código |
@@ -194,42 +233,48 @@ Ordem: O buffer é processado em ordem FIFO (First-In, First-Out) por Tenant par
 
 ---
 
-## Y. Contratos Sidecar ↔ Shards (Contract‑First)
+## Y. Contratos Sidecar ↔ Shards (Event Sourcing Contract)
+
+O contrato interno deixa de ser orientado a "Salvar Estado" e passa a ser orientado a "Publicar Fatos" e "Projetar Estados".
 
 ```protobuf
 syntax = "proto3";
-package yggdrasil.v1;
+package yggdrasil.events.v1;
 
-service ShardDataPlane {
-  rpc Query (ShardQueryRequest) returns (ShardQueryResponse);
-  rpc Command (ShardCommandRequest) returns (ShardCommandResponse);
+service EventStore {
+  // Escrita: O Huginn publica um fato imutável.
+  rpc PublishEvent (PublishEventRequest) returns (PublishEventResponse);
+  
+  // Leitura: O Huginn pede o estado atual (reconstruído/projetado).
+  rpc GetProjection (GetProjectionRequest) returns (GetProjectionResponse);
 }
 
-message ShardQueryRequest {
+message PublishEventRequest {
   string tenant_id = 1;
-  string domain = 2;      // merchant|device|payment|routing|...
-  string key = 3;         // id / key composto
-  string correlation_id = 4;
+  string stream_id = 2;       // O ID da Transação (PaymentID)
+  string event_type = 3;      // AUTHORIZED, CAPTURED, REVERSED
+  int32  expected_version = 4; // Concorrência Otimista (0 para novo)
+  bytes  payload_json = 5;    // O dado do negócio (Request + Response)
+  map<string, string> metadata = 6; // TraceID, UserID, OriginIP
 }
 
-message ShardQueryResponse {
-  bytes payload_json = 1; // DTO serialized
-  bool cache_hit = 2;
+message PublishEventResponse {
+  bool success = 1;
+  int32 current_version = 2; // A nova versão após inserção
+  string error_reason = 3;
 }
 
-message ShardCommandRequest {
+message GetProjectionRequest {
   string tenant_id = 1;
-  string domain = 2;
-  bytes payload_json = 3;
-  string idempotency_key = 4;
-  string correlation_id = 5;
+  string stream_id = 2;
 }
 
-message ShardCommandResponse {
-  string status = 1; // CREATED|UPDATED|DELETED|DUPLICATE|REJECTED
-  bytes payload_json = 2;
+message GetProjectionResponse {
+  string stream_id = 1;
+  int32 last_version = 2;
+  bytes state_snapshot_json = 3; // O objeto "Payment" consolidado
+  bool is_archived = 4;
 }
-```
 
 ---
 

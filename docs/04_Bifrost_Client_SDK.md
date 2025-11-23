@@ -2,8 +2,8 @@
 id: bifrost-smart-sdk
 title: Bifrost Smart SDK (Client Integration)
 type: Client-SDK-Spec
-version: 1.2.0
-compatibility: [ "huginn-v3.2", "cell-discovery-v1" ]
+version: 2.1.0
+compatibility: [ "huginn-v2.1", "cell-discovery-v2.1" ]
 tech_stack: [ "Java", ".NET", "Node.js", "Python", "Go", "mTLS", "CSLB", "YugabyteDB"]
 domain: Edge-Integration
 owners: [ "Bifrost SDK Team" ]
@@ -155,6 +155,8 @@ type AuthorizeResponse = {
 };
 ```
 
+Embora o SDK receba Approved: true, internamente isso significa que o evento AUTHORIZED foi persistido.
+
 ```mermaid
 flowchart LR
     subgraph Physical_Layer [Camada Física - POS/Pinpad]
@@ -197,6 +199,9 @@ flowchart LR
 * **Timeout de chamada ao Huginn:**  
   * retry idempotente *somente* para Commands com `idempotencyKey`;  
   * Queries podem ser reexecutadas livremente.
+
+* **Tratamento de Idempotência:**  
+  * O uso de Idempotency-Key é obrigatório para todos os comandos. No Event Sourcing, se recebermos o mesmo comando duas vezes, o Sidecar verifica no idx_journal_idempotency. Se encontrar, ele não reprocessa. Ele reconstrói a resposta original (Projection) e retorna 200 OK com o payload original, garantindo que o client (SDK) receba a confirmação mesmo em caso de timeout de rede na resposta anterior.
 
 ---
 

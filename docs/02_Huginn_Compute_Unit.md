@@ -1,9 +1,9 @@
 ---
 id: bifrost-platform
-title: Bifrost Payment Platform (Conecta 2.0)
+title: Bifrost Payment Platform
 type: Solution-Architecture
 version: 2.1.0
-compatibility: [ "huginn-v3.2", "yggdrasil-v3", "bifrost-sdk-v1.1" ]
+compatibility: [ "huginn-v2.1", "yggdrasil-v2.1", "bifrost-sdk-v2.1" ]
 tech_stack: [ "Kubernetes", "Go 1.21", "Rust (sidecars)", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
 domain: Payments-PaaS
 owners: [ "Bifrost Platform Team" ]
@@ -13,8 +13,9 @@ status: Draft
 # 🐦 Huginn Compute Node (Execution Unit)
 
 **Tipo:** Documento de Componente de Software
-**Versão:** 3.0 (Zero-Latency)
+**Versão:** 2.1.0 (Zero-Latency)
 **Dependência:** Yggdrasil Data Mesh v3
+**Status:** Draft
 
 ---
 
@@ -52,6 +53,17 @@ Nesta versão v3, o Huginn abandona o acesso remoto a dados. Ele opera em simbio
 
 - **Motivação:** Conexões TCP com mainframes legados são frágeis e caras para restabelecer. O deploy de uma nova regra de negócio no Huginn não pode derrubar o túnel com a Visa/Mastercard.
 - **Referência:** _Release It!_ (Michael Nygard) - Padrão "Bulkheads" (Anteparas).
+
+### 3.3 Lógica de Negócio
+
+- O Huginn não decide o "novo estado", ele constata o "fato ocorrido".
+- Exemplo: Em vez de transacao.status = "APROVADA", o Huginn cria o objeto TransactionAuthorizedEvent contendo todo o payload da request e da resposta do adquirente
+- Ao precisar tomar uma decisão (ex: Posso capturar esta transação?), o Huginn chama GetProjection. O Sidecar lê os eventos brutos do payment_journal, aplica a função de redução (reduce) em memória e retorna o objeto Payment com o saldo atualizado, sem que o Huginn precise somar eventos manualmente.
+
+### 3.4 Mitigação de Latência (Crucial)
+
+- Agrupamento de Eventos: Para evitar IO excessivo, não grave eventos intermediários técnicos (ex: "Recebi do SDK", "Enviei p/ Cielo") no banco síncrono. Mantenha-os em log de observabilidade (OpenTelemetry).
+- Evento Atômico de Negócio: Grave apenas o evento que finaliza o ciclo síncrono: TransactionAuthorized ou TransactionDeclined. Isso mantém a escrita única (1 RTT) no banco
 
 ---
 
@@ -116,12 +128,14 @@ O Huginn executa as validações de negócio (limites, fraude simples, produto) 
 
 O Huginn comunica-se com o adquirente (ex: Cielo) através de um conector dedicado (isolado em outro processo) para autorizar a compra financeiramente.
 
-##### 5.1.2.5 Persistência Assíncrona (Otimização Crítica)
+##### 5.1.2.5 Persistência Assíncrona (Event Sourcing)
 
-Após receber o "Aprovado" do adquirente, o Huginn envia o comando de salvar para o Sidecar. O fluxo então se divide em duas ações paralelas para otimizar a resposta:
+Após receber o "Aprovado" do adquirente, o Huginn monta um **Evento de Negócio** (`TransactionAuthorized`) contendo o request original e a resposta do adquirente. Ele publica este evento imutável para o Sidecar.
 
-- **Background (Plano de Fundo):** O Sidecar inicia a gravação segura no banco de dados global (**YugabyteDB**).
-- **Foreground (Resposta Imediata):** O Sidecar confirma o recebimento (`202 Accepted`) e o Huginn responde imediatamente (`200 OK`) para o cliente.
+O Sidecar orquestra o fluxo dividindo-o em duas ações paralelas para otimizar a latência:
+
+- **Foreground (Projection & Ack):** O Sidecar aplica o evento imediatamente ao seu **Cache L1 (RAM)**, atualizando a "Projeção" do estado da transação para garantir leituras subsequentes consistentes (_Read-Your-Own-Writes_). Ele retorna `202 Accepted` instantaneamente, permitindo que o Huginn responda `200 OK` para o cliente.
+- **Background (Journaling):** Simultaneamente, o Sidecar inicia a gravação segura (Append-Only) deste evento na tabela `payment_journal` do banco de dados global (**YugabyteDB**).
 
 ---
 
@@ -134,44 +148,34 @@ Após receber o "Aprovado" do adquirente, o Huginn envia o comando de salvar par
 ```mermaid
 sequenceDiagram
     autonumber
-    participant D as Device / SDK
+    participant SDK as 📱 SDK
+    participant Huginn as 🐦 Huginn
+    participant Sidecar as 🧭 Sidecar
+    participant DB as 🐘 YugabyteDB (Journal)
+
+    SDK->>Huginn: Authorize(Dados)
+    Huginn->>Sidecar: GetContext() (Leitura Rápida)
+    Sidecar-->>Huginn: Contexto
     
-    box "Kubernetes Pod (Compute Unit)" #e6f7ff
-        participant H as 🐦 Huginn (App)
-        participant S as 🧭 Sidecar (Data Plane)
-    end
+    Huginn->>Huginn: Lógica + Chamada Adquirente (Cielo)
     
-    participant C as 🔌 Connector (Cielo)
-    participant DB as 🐘 YugabyteDB (Global)
+    Note right of Huginn: Adquirente respondeu "OK".<br/>Huginn monta o EVENTO.
 
-    Note over D, H: 1. Request
-    D->>H: POST /transaction (E2EE Payload)
-
-    Note over H, S: 2. Contexto (Zero Latency)
-    H->>S: GetPaymentContext(MerchantID, BIN)
-    S->>S: Read L1 RAM Cache
-    S-->>H: Context {Limits, Config, Routes}
-    Note right of S: Retorno em < 1ms (localhost)
-
-    Note over H, H: 3. Lógica
-    H->>H: Valida Limites, Anti-Fraude, Produto
-
-    Note over H, C: 4. Externo
-    H->>C: Authorize (ISO8583)
-    C-->>H: Approved (AuthCode: 123456)
-
-    Note over H, S: 5. Persistência Assíncrona
-    H->>S: SaveTransaction(Result=Approved)
+    Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED", Payload={...})
     
-    par Async Write
-        S->>DB: INSERT Transaction (Background)
-    and Response to Client
-        S-->>H: 202 Accepted (Ack)
-        H-->>D: 200 OK (Transação Aprovada)
+    par Write Path
+        Sidecar->>DB: INSERT INTO Journal (Partition: Tenant+PayID)
+    and Cache Update (Otimização)
+        Sidecar->>Sidecar: Atualiza Cache L1 (Projection em RAM)
+    and Response
+        Sidecar-->>Huginn: 202 Accepted
+        Huginn-->>SDK: 200 OK (Aprovado)
     end
 ```
 
 ### 5.2 Modo Offline (Stand-in Processing)
+
+O buffer do SiP armazena uma fila ordenada de Eventos (Protobuf/JSON). Durante a reconciliação, o Sidecar apenas reproduz (Replay) esses eventos contra o banco global.
 
 #### 5.2.1 Resumo Arquitetural: Fluxo de Modo Offline (Stand-in Processing - SiP)
 
@@ -234,7 +238,7 @@ sequenceDiagram
     Note over D, H: Request Inicial (Implicito)
     Note over H: Processamento concluído (Aprovado no Adquirente)
     
-    H->>S: SaveTransaction(Result=Approved)
+    H->>S: PublishEvent(Type=AUTHORIZED, Payload=...)
 
     rect rgb(255, 230, 230)
         Note right of S: Tentativa de Escrita Falha
@@ -260,7 +264,7 @@ sequenceDiagram
     
     loop Draining Buffer
         S->>PVC: Read Batch
-        S->>DB: INSERT Transaction (Reconciliação)
+        S->>DB: INSERT INTO payment_journal
         DB-->>S: Commit OK
     end
 ```

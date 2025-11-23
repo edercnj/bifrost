@@ -1,20 +1,20 @@
 ---
 id: bifrost-platform
-title: Bifrost Payment Platform (Conecta 2.0)
+title: Bifrost Payment Platform
 type: Solution-Architecture
 version: 2.1.0
-compatibility: [ "huginn-v3.2", "yggdrasil-v3", "bifrost-sdk-v1.1" ]
+compatibility: [ "huginn-v2.1", "yggdrasil-v2.1", "bifrost-sdk-v2.1" ]
 tech_stack: [ "Kubernetes", "Go 1.21", "Rust (sidecars)", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
 domain: Payments-PaaS
 owners: [ "Bifrost Platform Team" ]
 status: Draft
 ---
 
-# 🌈 Bifrost Payment Platform (Conecta 2.0)
+# 🌈 Bifrost Payment Platform
 
 **Tipo:** Documento de Arquitetura de Solução (SAD)  
-**Versão:** 2.0 (Locality-Aware)  
-**Status:** Aprovado  
+**Versão:** 2.1.0 (Locality-Aware)  
+**Status:** Draft  
 
 ---
 
@@ -30,6 +30,9 @@ status: Draft
 | **Home Region / Tablet Leader** | Região/célula que contém o primário de dados de um tenant/merchant. |
 | **SiP** | Stand‑in Processing: modo offline com buffer em PV e reconciliação posterior. |
 | **Adquirente** | Rede/processadora que fala ISO8583 com o Huginn via conectores dedicados. |
+| **Event Sourcing** | Paradigma de persistência onde eventos imutáveis são armazenados em um Journal e projetões são reconstruídos a partir desses eventos. Histórico imutável como fonte da verdade|
+| **Event Journal** | Tabela append-only que armazena todos os eventos de negócio emitidos pelo sistema. |
+| **Projection** | Projeção é uma representação materializada de um estado atualizado de um modelo de negócio. |
 
 ---
 
@@ -68,22 +71,30 @@ Diferente da versão anterior (agnóstica à infraestrutura), a V2.0 adota o par
 - **Motivação:** Reduzir o _Blast Radius_. A falha de uma região ou do backbone de rede não deve derrubar a plataforma globalmente.
 - **Referência:** _Building Evolutionary Architectures_ (Ford/Parsons) - Princípio de desacoplamento de falha.
 
-### 3.3 Consistência Híbrida
+### 3.3 Event Consistency & Projections
 
-### 3.4 Decisão Arquitetural: YugabyteDB como banco distribuído único
+- **Definição:** A escrita é sempre um APPEND (Insert) de um evento. O estado (Status) é uma projeção de leitura.
 
-**Decisão:** Padronizar o armazenamento distribuído do Bifrost em **YugabyteDB** (Apache 2.0), substituindo CockroachDB e Postgres shardeado.
+### 3.4 Banco de Dados Distribuído (YugabyteDB)
 
-- **Motivação:** manter a plataforma **100% free/open-source**, sem restrições de licenciamento para recursos críticos de _geo-partitioning_.
-- **Implicação:** o conceito de **Tablet Leader** (líder Raft local) passa a ser a âncora de locality para leituras/escritas, utilizado pelo Yggdrasil Sidecar para “Bring Compute to Data”.
-- **Referência:** Comparativo interno Bifrost; arquitetura inspirada em Spanner/Raft.
+**Decisão:** Padronizar o armazenamento distribuído do Bifrost em YugabyteDB (Apache 2.0), substituindo CockroachDB e Postgres shardeado.
+
+**Motivação:** Manter a plataforma 100% free/open-source, sem restrições de licenciamento para recursos críticos de geo-partitioning.
+
+### 3.5 Modelo de Consistência (CAP Theorem)
 
 **Decisão:**
 
-- **Saldo/Transação:** Consistência Forte (CP - CAP Theorem) dentro da região.
-- **Cadastros/Config:** Consistência Eventual (AP) com cache agressivo na borda.
-- **Motivação:** Não é necessário pagar o custo de consenso global para alterar o endereço de uma loja, mas é vital para evitar gasto duplo no saldo.
-- **Referência:** _Designing Data-Intensive Applications_ (Martin Kleppmann).
+- Saldo/Transação (Eventos): Consistência Forte (CP) dentro da região (Home Region).
+- Cadastros/Config (Master Data): Consistência Eventual (AP) com cache agressivo na borda.
+
+**Motivação:** Não é necessário pagar o custo de consenso global para alterar o endereço de uma loja, mas é vital para evitar gasto duplo (Double Spending) no saldo.
+
+### 3.6 Otimização de Escrita (LSM Trees)
+
+**Decisão:** O YugabyteDB será modelado com tabelas otimizadas para Time-Series/Sequential Writes (payment_journal).
+
+**Motivação:** Aproveitar a performance máxima das LSM Trees (Log-Structured Merge-trees), onde Appends são muito mais rápidos que Random Updates.
 
 ---
 
@@ -145,7 +156,7 @@ Visão da distribuição Multi-Cloud e separação de Compute (Huginn) e Data (Y
     Rel(device, huginn, "1. Transação (HTTPS)", "JSON/Protobuf")
     
     %% Comunicação Interna no Pod (A Correção Chave)
-    Rel(huginn, sidecar, "2. GetContext/Save", "gRPC (localhost)")
+    Rel(huginn, sidecar, "2. GetProjection / PublishEvent", "gRPC (localhost)")
     Rel(huginn, connectors, "3. Authorize", "gRPC")
     
     %% Acesso a Dados (Feito pelo Sidecar)
@@ -153,6 +164,24 @@ Visão da distribuição Multi-Cloud e separação de Compute (Huginn) e Data (Y
     
     %% Plano de Controle (Fala com o Sidecar)
     Rel(yggdrasil_ctrl, sidecar, "Push Topologia", "gRPC Stream")
+```
+
+```mermaid
+flowchart TD
+    subgraph "Write Side (Latency Critical)"
+        Huginn[🐦 Huginn Orchestrator] -->|1. Gera Evento| Sidecar[🧭 Sidecar]
+        Sidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: Journal)]
+    end
+    
+    subgraph "Read Side (Projections)"
+        Journal -.->|Async Stream / CDC| Projector[🎥 Projector Service]
+        Projector -->|Upsert State| ReadDB[(Redis/Cache L2<br/>State View)]
+        Sidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]
+    end
+    
+    NoteNode["Read-Your-Own-Writes:<br/>Sidecar atualiza cache local<br/>imediatamente após o Append."]
+    Sidecar -.- NoteNode
+    L1_Cache -.- NoteNode
 ```
 
 ## 5. Governança de Tenants
@@ -285,7 +314,7 @@ sequenceDiagram
     FDB-->>Sidecar: { Home: "UBC-01", Region: "us-east" }
     
     Note right of Sidecar: Leitura Transversal (Cross-Region)
-    Sidecar->>Yugabyte: SELECT * FROM Merch WHERE ID="M-01"
+    Sidecar->>Yugabyte: SELECT * FROM Merchant WHERE ID="M-01"
     Yugabyte-->>Sidecar: {Result (via RPC interno)}
     
     Sidecar-->>Huginn: Contexto Enriquecido
@@ -294,9 +323,14 @@ sequenceDiagram
     Huginn->>Connector: Processar Pagamento (ISO8583)
     Connector-->>Huginn: Aprovado
     
-    Note over Huginn, Yugabyte: Persistência Assíncrona
-    Huginn->>Sidecar: SaveTransaction(Result)
-    Sidecar->>Yugabyte: INSERT INTO Ledger...
+    Note over Huginn, Yugabyte: Event Sourcing (Persistência do Fato)
+    
+    %% CORREÇÃO: Publicação de Evento em vez de Save Genérico
+    Huginn->>Sidecar: PublishEvent(Type="AUTHORIZED", Payload={...})
+    
+    %% CORREÇÃO: Insert no Journal (Append-Only)
+    Note right of Yugabyte: Partition Key roteia para<br/>Shard da UBC-01 (Home)
+    Sidecar->>Yugabyte: INSERT INTO payment_journal (Tenant, PayID...)
     
     Huginn-->>SDK: 200 OK
 ```
