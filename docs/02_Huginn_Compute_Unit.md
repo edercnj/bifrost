@@ -75,7 +75,7 @@ A decisão de isolar os conectores em Pods dedicados (item 3.2) introduz o risco
 
 **Problema:** A UBC-02 não encontra a transação original no banco global (pois ainda não foi sincronizada) e não tem acesso ao disco da UBC-01.
 
-**Decisão (Blind Reversal):** O Huginn deve aceitar a intenção de cancelamento baseada na prova criptográfica portada pelo SDK, priorizando a consistência final (Eventual Consistency) sobre a consistência de leitura imediata.
+**Decisão (Blind Reversal):** O Huginn deve aceitar a intenção de cancelamento/desfazimento baseada na prova criptográfica portada pelo SDK, priorizando a consistência final (Eventual Consistency) sobre a consistência de leitura imediata.
 
 1. **Trust & Verify:** O Huginn na UBC-02 valida o token da transação (E2EE/JWT) enviado pelo SDK. Se a assinatura for válida, assume-se que a transação existiu na origem.
 2. **Execução Cega:** O conector dispara o comando de estorno (Void/0400) diretamente para a Adquirente utilizando os dados do pedido (NSU, Authorization Code), sem exigir a presença do registro original no banco local.

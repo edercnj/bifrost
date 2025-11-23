@@ -58,22 +58,106 @@ Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os *
 
 ---
 
-## 3. Arquitetura de Roteamento e Failover
+## 3. Arquitetura de Roteamento e Descoberta (Heimdall)
 
-### 3.1 Topologia Inteligente
+Para garantir resiliência sem um Load Balancer central (que seria um ponto único de falha), o SDK implementa uma arquitetura de Client-Side Load Balancing. A inteligência de "para onde enviar a transação" reside no cliente, alimentada por um serviço de descoberta altamente disponível chamado Heimdall.
 
-O SDK baixa periodicamente um **Mapa de Células** assinado digitalmente pelo Control Plane.
+### 3.1 O Serviço de Descoberta (Heimdall)
 
-* **Home Cell:** A UBC onde o Merchant foi cadastrado (ex: `UBC-01`). É a preferencial para maximizar performance (Cache Hit).
-* **Spare Cells:** Lista de UBCs vizinhas que podem assumir em caso de falha (ex: `UBC-02`, `UBC-03`).
+O SDK não consulta o Huginn (Transacional) para saber a topologia. Ele consulta o Heimdall, um serviço estático servido via CDN/Edge, desenhado para alta disponibilidade e cache agressivo.
+Endpoint: GET /v1/topology?merchantId={id}
+Contrato de Resposta (JSON):
 
-### 3.2 Lógica de Failover (Onde o Merchant está?)
+```json
+{
+  "version": "2025-11-23-v55",
+  "ttl_seconds": 3600,
+  "home_cell": { 
+    "id": "UBC-01", 
+    "endpoint": "https://ubc01.bifrost.api" 
+  },
+  "spare_cells": [
+    { "id": "UBC-02", "endpoint": "https://ubc02.bifrost.api" },
+    { "id": "UBC-03", "endpoint": "https://ubc03.bifrost.api" }
+  ]
+}
+```
 
-Se a `UBC-01` (Home) falhar, o SDK redireciona para a `UBC-02`.
+### 3.2 Estratégia de Atualização de Topologia
 
-* **Desafio:** A `UBC-02` não tem os dados do Merchant em memória.
-* **Solução:** O SDK envia o `MerchantID`. O backend da `UBC-02`, através do **Yggdrasil Data Mesh**, busca os dados no Shard original da `UBC-01`.
-* **Impacto:** A primeira transação de failover terá uma latência ligeiramente maior (Cold Cache), mas será aprovada com sucesso.
+O SDK deve gerenciar o mapa de células localmente para evitar latência na transação. A estratégia de atualização segue o modelo "Lazy Refresh with Panic Mode":
+
+| Cenário | Ação do SDK | Impacto na Latência |
+| --- | --- | --- |
+| Boot / Inicialização | Bloqueante. Consulta o Heimdall antes de liberar o SDK. Se falhar, o SDK não inicializa. | Médio (1x por boot) |
+| Transação Normal | Lê do Cache Local (RAM/Disco). | Zero |
+| TTL Expirado (Soft) | Continua usando o mapa atual, mas dispara uma thread em background para atualizar. | Zero |
+| Panic Mode | Se Home e Spare falharem (todas 5xx/Timeout), o SDK força uma atualização síncrona no Heimdall e tenta novamente. | Alto (Último recurso) |
+| Otimização HTTP | Uso de ETag (If-None-Match). Se a topologia não mudou, o Heimdall retorna 304 Not Modified (payload vazio). | Baixo consumo de dados |
+
+### 3.3 Fluxo de Failover e Contexto
+
+Quando a Home Cell falha, o SDK assume a responsabilidade de redirecionar o tráfego para uma Spare Cell.
+
+1. Detecção: O SDK recebe Timeout, Connection Refused ou 5xx da Home Cell.
+2. Seleção: O SDK seleciona a primeira Spare Cell disponível na lista.
+3. Propagação de Contexto: O SDK DEVE adicionar o header x-failover-origin: {Home-Cell-ID} na requisição para a Spare Cell. Isso sinaliza ao backend que ele deve buscar as configurações do Merchant no Shard original via Data Mesh, aceitando a latência de "Cold Cache"
+
+### 3.4 Diagramas de Sequência
+
+#### A. Fluxo de Inicialização (Happy Path)
+
+```mermaid
+sequenceDiagram
+    participant SDK as Bifrost SDK
+    participant CDN as Heimdall (Discovery)
+    participant UBC1 as UBC-01 (Home)
+
+    Note over SDK: 1. Inicialização (Boot)
+    SDK->>SDK: Verifica Cache Local
+
+    alt Cache Vazio ou Expirado
+        SDK->>CDN: GET /topology?merchant=M123
+        CDN-->>SDK: 200 OK {Home: UBC-01, Spare: [UBC-02]}
+        SDK->>SDK: Persiste Mapa (TTL 1h)
+    end
+
+    Note over SDK: 2. Transação
+    SDK->>SDK: Seleciona Home (UBC-01)
+    SDK->>UBC1: POST /authorize (Payload E2EE)
+    UBC1-->>SDK: 200 OK (Authorized)
+```
+
+#### B. Fluxo de Failover (Resiliência)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as Bifrost SDK
+    participant UBC1 as UBC-01 (Home - DOWN)
+    participant UBC2 as UBC-02 (Spare - UP)
+    participant DB as Yggdrasil Mesh
+
+    Note over SDK: Transação Iniciada
+    
+    SDK->>UBC1: POST /authorize
+    UBC1--xSDK: Timeout / 503 Service Unavailable
+    
+    Note over SDK: Detectou Falha
+    SDK->>SDK: Seleciona Spare (UBC-02)
+    
+    SDK->>UBC2: POST /authorize
+    Note right of SDK: Header: x-failover-origin: UBC-01
+    
+    Note over UBC2: Cache Miss (Cold)
+    UBC2->>DB: Busca Config do Merchant (Shard UBC-01)
+    DB-->>UBC2: Retorna Config
+    
+    UBC2->>UBC2: Processa Transação
+    UBC2-->>SDK: 200 OK (Authorized)
+    
+    Note over SDK: Sucesso (Transparente p/ usuário)
+```
 
 ---
 
@@ -207,8 +291,8 @@ flowchart LR
 
 ## Z. Dependências Explícitas
 
-* SDK depende de **CellDiscovery** e **PaymentGateway**.  
-* SDK deve propagar `Idempotency‑Key` e `Correlation‑Id`.  
+* SDK depende de Heimdall Discovery Service (Topologia) e Huginn Gateway (Transacional).
+* SDK deve propagar Idempotency‑Key e Correlation‑Id.
 * SDK não contém lógica de negócio nem dados persistentes.
 
 ## Anexo A: Especificação do Campo panToken (E2EE Blob)
