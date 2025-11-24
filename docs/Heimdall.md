@@ -51,6 +51,8 @@ O Heimdall opera em um modelo de Resiliência em Camadas.
 
 ### 2.1 Fluxo de Publicação Automatizada (The Publisher)
 
+>Nota: Heimdall Publisher se beneficia de "Follower Reads" para agilizar a publicação. Como o cluster é esticado, uma instância do Heimdall Publisher rodando na Europa pode ler os dados de topologia diretamente do nó local do YugabyteDB Global (Europa), sem pagar latência de ir aos EUA, desde que aceite uma staleness de milissegundos (o que é aceitável para topologia DNS).
+
 Ninguém edita arquivos JSON manualmente. O **Heimdall Publisher** é um worker no Control Plane que reage a eventos do Operador **Brokkr**.
 
 ```mermaid

@@ -150,7 +150,14 @@ flowchart TD
 
 **Decisão:** Padronizar o armazenamento distribuído do Bifrost em YugabyteDB (Apache 2.0), substituindo CockroachDB e Postgres shardeado.
 
+**Metadados Globais (Topologia/Leases):** Consistência Forte (CP) em nível global. Sacrificamos latência de escrita (RTT transatlântico) para garantir que dois Sindris nunca provisionem recursos conflitantes (Split-Brain)
+
 **Motivação:** Manter a plataforma 100% free/open-source, sem restrições de licenciamento para recursos críticos de geo-partitioning.
+
+#### 3.4.1 Tuning de Latência Global
+
+- Para viabilizar o Cluster Esticado, os parâmetros de `raft_heartbeat_interval_ms` e `leader_lease_duration_ms` devem ser ajustados para acomodar o pior caso de latência WAN (ex: 300ms).
+- Configuração Recomendada: Heartbeat = 1.5s, Election Timeout = 5s. Isso significa que uma falha global leva ~5s para ser recuperada, o que é aceitável para o Control Plane (Metadados).
 
 ### 3.5 Modelo de Consistência (CAP Theorem)
 
@@ -212,16 +219,24 @@ Visão da distribuição Multi-Cloud e separação de Compute (Huginn) e Data (Y
 
 ```mermaid
 graph TB
-    %% --- CAMADA 1: CLIENTE E BORDA ---
-    subgraph Client_Layer ["📱 Dispositivos Globais"]
-        style Client_Layer fill:#f9f9f9,stroke:#666,color:#000
-        SDK["📦 Muninn SDK"]
-    end
+%% --- CAMADA 2: CÉREBRO DISTRIBUÍDO (Stretched) ---
+    subgraph Global_CP ["🌍 Global Control Plane (Multi-Region)"]
+        style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
+        
+        subgraph CP_Consensus ["Stretched Metadata Store (RF=3)"]
+            YB_Global_US[("YB Global (US)")]
+            YB_Global_EU[("YB Global (EU)")]
+            YB_Global_BR[("YB Global (BR)")]
+            
+            YB_Global_US -.- YB_Global_EU -.- YB_Global_BR
+        end
 
-    subgraph Edge_Layer ["☁️ Global Edge / CDN"]
-        style Edge_Layer fill:#e3f2fd,stroke:#2196f3,color:#000
-        Heimdall_CDN["🦅 Heimdall Discovery<br/>(Arquivos de Topologia)"]
-        WAF["🛡️ Global Traffic Manager<br/> (Anycast)"]
+        Sindri["🔥 Sindri (Active Leader)"]
+        Ygg_Ctrl["🎮 Yggdrasil Controller"]
+        
+        %% Sindri usa o cluster global para lock
+        Sindri -->|Lease & Lock| CP_Consensus
+        Ygg_Ctrl -->|Read Topology| CP_Consensus
     end
 
     %% --- CAMADA 2: CÉREBRO (CONTROL PLANE) ---

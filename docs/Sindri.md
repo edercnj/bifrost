@@ -187,7 +187,9 @@ O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 
 O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede *autoscale*, mas não para as vendas.
 
-### 7.1 Estratégia Active-Passive (Global Lock)
+### 7.1 Estratégia Multi-Region Consensus (Raft)
+
+>Nota: Cluster Global deve abranger **no mínimo 3 regiões (ex: US, EU, BR)** para garantir quórum em caso de falha completa de uma região. Com 2 regiões, não há maioria simples para eleição de líder.A q  uantidade de regiões que o cluster global deve abranger é configurada através de parametros. O líder do Raft Group gere as escritas. Se uma região cair, as outras duas formam quórum automaticamente.
 
 Para evitar conflitos de provisionamento (Split-Brain na Cloud API):
 
@@ -195,6 +197,50 @@ Para evitar conflitos de provisionamento (Split-Brain na Cloud API):
 2. **State:** O estado da infraestrutura (Terraform State) é armazenado em Object Storage com Replicação Global (Cross-Region Replication).
 3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global** como árbitro. Elas competem para adquirir um *Lease* (registro com TTL) em uma tabela de controle (`sindri_leader_lease`).
 4. **Failover:** Se o Líder na região `us-east` falhar e parar de renovar o Lease (Heartbeat), o Sindri da região `eu-west` detecta a expiração, adquire o lock atomicamente e assume o controle da frota.
+
+#### 7.1.1 Diagrama de Cluster Global
+
+```mermaid
+graph TD
+    subgraph Global_Control_Plane ["🌍 Global Stretched Control Plane"]
+        direction TB
+        
+        subgraph Region_US ["Region: US-East (Leader)"]
+            style Region_US fill:#e8f5e9,stroke:#4caf50
+            Sindri_US["🔥 Sindri Instance A"]
+            YB_Node_1[("🐘 YB Node 1<br/>(Tablet Leader)")]
+        end
+
+        subgraph Region_BR ["Region: SA-East (Follower)"]
+            style Region_BR fill:#fff3e0,stroke:#ff9800
+            Sindri_BR["🔥 Sindri Instance B"]
+            YB_Node_2[("🐘 YB Node 2<br/>(Follower)")]
+        end
+
+        subgraph Region_EU ["Region: EU-West (Follower)"]
+            style Region_EU fill:#e1f5fe,stroke:#039be5
+            Sindri_EU["🔥 Sindri Instance C"]
+            YB_Node_3[("🐘 YB Node 3<br/>(Follower)")]
+        end
+
+        %% Consenso Raft
+        YB_Node_1 <-->|Raft Consensus<br/>Sync Replication| YB_Node_2
+        YB_Node_1 <-->|Raft Consensus<br/>Sync Replication| YB_Node_3
+        YB_Node_2 <--> YB_Node_3
+
+        %% Aplicação conecta localmente ou no líder
+        Sindri_US -->|Local Write Fast| YB_Node_1
+        Sindri_BR -.->|Remote Write| YB_Node_1
+        Sindri_EU -.->|Remote Write| YB_Node_1
+        
+        %% Leitura de Lease
+        Sindri_BR -->|Follower Read| YB_Node_2
+    end
+
+    Note["RPO = 0<br/>Se US cair, BR ou EU assumem a liderança<br/>automaticamente via eleição Raft."]
+```
+
+#### 7.1.2 Scripts de Lock no YugabyteDB
 
 ```sql
 -- Exemplo da Tabela de Lock no YugabyteDB

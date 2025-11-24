@@ -50,7 +50,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 | Componente | Tecnologia | Função |
 | :--- | :--- | :--- |
 | **Sidecar Proxy** | **Go (Golang) 1.21** | Proxy de alta performance, baixo overhead de memória. |
-| **Topology Store** | YugabyteDB Global | Metadados globais replicados via xCluster. |
+| **Topology Store** | **YugabyteDB Global Stretched** | Metadados globais com replicação síncrona multi-região (RF>1). |
 | **Distributed DB** | **YugabyteDB** | Armazenamento físico distribuído, shardeado e compatível com PostgreSQL. |
 | **Orchestration** | **K8s Operator** | Gestão automatizada de clusters de banco e *Self-Healing*. |
 
@@ -161,9 +161,9 @@ Com a introdução de múltiplos *Infrastructure Stamps* por região, o Yggdrasi
 
 | Tipo de Dado | Exemplo | Estratégia de Replicação | Comportamento em Failover |
 | :--- | :--- | :--- | :--- |
-| **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Broadcast (xCluster):** Replicado para *todos* os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente. |
+| **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Bynchronous Geo-Distribution (Stretched Cluster):** Replicado para *todos* os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente. |
 | **Tier 1: Hot Data** | Payment Journal, Idempotency Keys recentes. | **Local (Pinned):** Mantido apenas no Stamp de origem (Home). | **Blind/Fresh:** Stamp B inicia um novo histórico. Não vê o passado do Stamp A. |
-| **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?). | **Broadcast:** Replicado para a tabela `sys_topology` de todos os Stamps via xCluster. | **Local Lookup:** Stamp B consulta seu próprio banco para descobrir o endereço do Stamp A. |
+| **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?). | **Global Stretched (Source of Truth)** -> xCluster Async Broadcast (Local Cache) | Leitura Local (AP) sempre disponível. Escrita (CP) depende de quórum global. |
 
 ### 5.2 Replicação Assíncrona (xCluster)
 
@@ -215,7 +215,7 @@ graph TB
     Admin -->|1. Update Config| YB_A
     
     %% 2. Replicação xCluster (Só Config)
-    M_Data_A -.->|2. xCluster Rep (Async)| M_Data_B
+    M_Data_A -.->|2. xCluster Rep Async| M_Data_B
     
     %% 3. Journal é Isolado
     J_Data_A x-.-x J_Data_B
@@ -232,6 +232,66 @@ Quando o Sindri cria um novo Stamp (Stamp C):
 1. Ele configura o xCluster Replication apontando dos Stamps existentes para o Stamp C.
 2. O Stamp C começa a "sugar" o Master Data histórico.
 3. O Sindri monitora o lag de replicação. Apenas quando a sincronia inicial dos dados cadastrais estiver concluída, o Sindri autoriza o Brokkr a iniciar a publicação das Células no Heimdall.
+
+### 5.5 Fluxo de Dados
+
+A tabela sys_topology reside no Cluster Global (Stretched). Configuramos streams de replicação xCluster (Async) que 'descem' os dados do Global para cada Cluster Local. Isso garante que o Sidecar tenha leitura local (<1ms), enquanto o Control Plane tem consistência global.
+
+```mermaid
+graph TD
+    %% --- GLOBAL CONTROL PLANE (Source of Truth) ---
+    %% Consistência Forte (CP): Escritas dependem de quórum global (3 Regiões)
+    subgraph Global_Layer ["🌍 Global Stretched Cluster (CP - Forte/Seguro)"]
+        style Global_Layer fill:#e8f5e9,stroke:#4caf50, color:#000
+        
+        %% Raft Group - Mínimo 3 nós para Quorum
+        Leader_US[("🐘 YB Global Leader<br/>(US-East)")]
+        Follower_EU[("🐘 YB Global Follower<br/>(EU-West)")]
+        Follower_BR[("🐘 YB Global Follower<br/>(SA-East)")]
+        
+        %% Links de Consenso Síncrono
+        Leader_US <-->|Raft Sync Consensus| Follower_EU
+        Leader_US <-->|Raft Sync Consensus| Follower_BR
+        Follower_EU -.- Follower_BR
+        
+        %% Atores do Control Plane
+        Sindri["🔥 Sindri (Provisioner)"] -->|Write Metadata Slow| Leader_US
+        Heimdall["🦅 Heimdall Pub"] -->|Read Topology| Follower_EU
+    end
+
+    %% --- REPLICATION LAYER (The Bridge) ---
+    %% O dado desce do Global para o Local via CDC (Assíncrono)
+    %% Isso desacopla a latência de escrita global da leitura local
+    Follower_BR ==================>|CDC / xCluster Async Broadcast| Local_YB_BR
+
+    %% --- LOCAL DATA PLANE (Fast Access) ---
+    %% Disponibilidade (AP): Leitura local garantida mesmo se Global cair
+    subgraph Local_Stamp_BR ["🏗️ Local Stamp: SA-East (AP - Rápido)"]
+        style Local_Stamp_BR fill:#fff3e0,stroke:#ff9800,color:#000
+        
+        Local_YB_BR[("🐘 YugabyteDB Local<br/>(Read-Only Copy of Meta)")]
+        
+        subgraph Pod_Compute ["📦 Application Pod"]
+            direction TB
+            Huginn["🐦 Huginn"]
+            Sidecar["🧭 Sidecar"]
+            
+            Huginn -->|gRPC Local| Sidecar
+        end
+        
+        %% O Caminho Crítico: Leitura em <1ms
+        Sidecar <-->|SELECT * FROM topology<br/>Latency < 1ms| Local_YB_BR
+    end
+
+    %% Annotations para clareza
+    classDef note fill:#fff9c4,stroke:#fbc02d,color:#000
+    Note_W["WRITE PATH (Control Plane):<br/>Síncrono & Global.<br/>Garante que não haja <br/>Split-Brain na definição <br/>da topologia."]:::note
+
+    Note_R["READ PATH (Data Plane):<br/>Assíncrono & Local.<br/>Sidecar nunca acessa WAN<br/> para rotear uma transação."]:::note
+    
+    Sindri -.- Note_W
+    Sidecar -.- Note_R
+```
 
 ## 6. Stand-in Processing (SiP) - Detalhe Técnico
 

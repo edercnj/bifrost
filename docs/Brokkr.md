@@ -50,6 +50,8 @@ O Brokkr não toma decisões baseadas em "feeling". Ele utiliza métricas rígid
 
 ### 2.1 O Ciclo de Vida da Mitose
 
+>Nota: Ao registrar a nova célula (Passo 5), o Brokkr comunica-se com a API do Heimdall. Esta API é o gateway para o Global Stretched Cluster. O Brokkr deve implementar retries exponenciais, pois durante uma eleição de líder global (falha de região), a API de escrita pode ficar indisponível por 3-5 segundos.
+
 1. **Monitoramento (Watch):** O Brokkr observa o TPS (Transactions Per Second) e uso de CPU/RAM de todas as UBCs ativas na região via métricas do Prometheus.
 2. **Gatilho (Threshold):** Regra ex: `UBC-01 > 85% Capacidade` por `30s` (Janela de Estabilização).
 3. **Ação (The Forge):** O Brokkr aplica os manifestos K8s para criar a `UBC-02` (Namespace, Pods, Services).

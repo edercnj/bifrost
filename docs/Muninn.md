@@ -183,6 +183,7 @@ Se o DNS da CDN falhar, o SDK não consegue baixar o mapa. Solução: O Muninn p
 - Falha em Discovery (CDN): Tentar Seed Nodes. Se falhar, erro NO_NET_CONNECTION.
 - Falha em Transação (Home Cell): Tentar Spare Cell com header de failover.
 - Idempotência: Em caso de timeout (sem resposta), o SDK DEVE realizar o retry automático (até 3x) enviando a mesma idempotencyKey. O servidor garante que não haverá duplicidade de cobrança.
+- Backoff com Jitter: "Ao falhar a conexão com a CDN, o SDK NÃO DEVE conectar imediatamente aos Seed Nodes. Deve-se aplicar um algoritmo de Exponential Backoff com Jitter (aleatoriedade) entre 0ms e 5000ms. Isso evita que milhões de dispositivos ataquem os Seed Nodes simultaneamente no instante exato de uma falha global da CDN."
 
 ## X. Interface Pública (Contrato)
 

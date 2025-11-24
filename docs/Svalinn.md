@@ -40,7 +40,7 @@ Em vez de "fazer login", cada dispositivo (SDK) e cada microserviço possui uma 
 | **Core PKI** | **HashiCorp Vault** | Engine de segredos open-source que armazena as chaves privadas e assina certificados. |
 | **Segurança Mestra** | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
 | **Intermediate CA** | **Svalinn Service (Go)** | Interface de negócio que valida regras antes de pedir ao Vault para assinar. |
-| **Storage** | **YugabyteDB Global** | Armazena metadados de auditoria e logs de emissão (o Vault usa seu próprio storage backend, geralmente Consul ou o próprio YB). |
+| **Storage** | **YugabyteDB Global Stretched** | Armazena metadados de auditoria e logs de emissão (o Vault usa seu próprio storage backend, geralmente Consul ou o próprio YB). |
 | **Protocolo** | **ACME / SCEP** | Padrões de automação para renovação de certificados sem intervenção humana. |
 
 ## 3. Arquitetura de Confiança
@@ -145,6 +145,8 @@ sequenceDiagram
 ```
 
 ## 6. Governança e Revogação
+
+>Nota: Logs de emissão de certificados são gravados com garantia de persistência multi-regional. É matematicamente impossível um atacante comprometer uma região e apagar os rastros da emissão de um certificado malicioso, pois o log já terá sido replicado para outra região.
 
 O que acontece se um POS for roubado?
 
