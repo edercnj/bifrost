@@ -3,8 +3,8 @@ id: bifrost-smart-sdk
 title: Muninn
 type: Client-SDK-Spec
 version: 2.1.0
-compatibility: [ "huginn-v2.1", "cell-discovery-v2.1" ]
-tech_stack: [ "Java", ".NET", "Node.js", "Python", "Go", "mTLS", "CSLB", "YugabyteDB"]
+compatibility: [ "huginn-v2.1", "heimdall-v2.1" ]
+tech_stack: [ "Kotlin (Android)", "Swift (iOS)", "C++ (POS)", "Java", ".NET", "Node.js", "Go" ]
 domain: Edge-Integration
 owners: [ "Bifrost SDK Team" ]
 status: Draft
@@ -12,9 +12,9 @@ status: Draft
 
 # 📦 Muninn
 
-**Tipo:** Documento de Biblioteca de Software  
-**Versão:** 2.1.0 (Thin Client & Smart Routing)
-**Linguagens Suportadas:** Java, .NET, Node.js, Python, Go  
+**Tipo:** Biblioteca de Software (Smart SDK)  
+**Versão:** 2.1.0 (Thin Client & Smart Routing)  
+**Plataformas:** Mobile (Android/iOS), POS (Linux/Proprietário) e Backend.
 
 ---
 
@@ -22,224 +22,26 @@ status: Draft
 
 | Termo | Definição |
 |---|---|
-| **Smart SDK** | Cliente oficial que faz discovery e roteamento para a célula certa. |
-| **CSLB** | Client‑Side Load Balancing; resolve célula sem LB central. |
-| **Cell Discovery** | Serviço do Control Plane que retorna endpoint do Huginn. |
-| **Idempotency‑Key** | Chave única por comando para evitar duplicidade. |
-| **E2EE Payload** | Token/criptograma do PAN recebido pelo dispositivo. |
+| **Smart SDK** | Cliente oficial que executa lógica de CSLB e segurança na borda. |
+| **CSLB** | *Client‑Side Load Balancing*. O cliente decide para qual servidor (UBC) enviar a requisição. |
+| **Heimdall** | Serviço que fornece o Mapa de Topologia assinado digitalmente. |
+| **Seed Node** | Endereço DNS fixo (Hardcoded) usado para bootstrapping em caso de falha da CDN. |
+| **Idempotency‑Key** | Chave única gerada no dispositivo para garantir "Exactly-Once Delivery". |
+| **panToken** | O envelope criptografado (E2EE) contendo os dados sensíveis do cartão. |
 
 ---
 
 ## 1. Sumário Executivo
 
-O **Muninn** é a única porta de entrada para a plataforma. Ele foi desenhado sob o princípio de **"Thin Client, Fat Backend"**: o SDK coleta apenas os dados dinâmicos da jornada (o "quê" e o "quanto"), enquanto toda a inteligência estática (quem é o merchant, regras de negócio, configurações de device) reside segura no backend.
+O **Muninn** é a única porta de entrada para a plataforma Bifrost. Ele foi desenhado sob o princípio de **"Thin Client, Fat Backend"**: o SDK coleta apenas os dados dinâmicos da jornada (o "quê" e o "quanto"), enquanto toda a inteligência estática reside no backend.
 
-O SDK implementa o padrão **Client-Side Load Balancing (CSLB)** para distribuir carga entre as Células (UBCs) e garantir alta disponibilidade sem a necessidade de hardware de balanceamento centralizado.
+O SDK implementa o padrão **Client-Side Load Balancing (CSLB)** para distribuir carga entre as Células (UBCs) e garantir alta disponibilidade sem a necessidade de hardware de balanceamento centralizado, utilizando mapas de topologia seguros fornecidos pelo **Heimdall**.
 
 ---
 
 ## 2. Princípio "Thin Client" (Coleta Mínima)
 
-Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os **dados de jornada**:
-
-| Dado | Origem | Descrição |
-| :--- | :--- | :--- |
-| **Merchant ID** | Configuração | Identificador único injetado na inicialização do SDK. |
-| **Valor** | Input | O valor da transação capturado no momento da venda. |
-| **Dados do Cartão** | Input (Pinpad/Form) | PAN/CVV criptografados na origem (E2EE). O SDK nunca vê o cartão aberto. |
-| **Metadados de Jornada** | Automático | IP, Geo-localização, Fingerprint do Device, Timestamp. |
-
-**O que o SDK NÃO envia (Está no Backend):**
-
-* Dados cadastrais do Merchant (CNPJ, Endereço).
-* Regras de parcelamento ou taxas.
-* Configurações de adquirente (Chaves da Cielo/Rede).
-* Dados completos do Device (Modelo, Serial - O backend resolve isso pelo ID).
-
----
-
-## 3. Arquitetura de Roteamento e Descoberta (Heimdall)
-
-Para garantir resiliência sem um Load Balancer central (que seria um ponto único de falha), o SDK implementa uma arquitetura de Client-Side Load Balancing. A inteligência de "para onde enviar a transação" reside no cliente, alimentada por um serviço de descoberta altamente disponível chamado Heimdall.
-
-### 3.1 O Serviço de Descoberta (Heimdall)
-
-O SDK não consulta o Huginn (Transacional) para saber a topologia. Ele consulta o Heimdall, um serviço estático servido via CDN/Edge, desenhado para alta disponibilidade e cache agressivo.
-Endpoint: GET /v1/topology/{merchant_id}.json
-Contrato de Resposta (JSON):
-
-```json
-{
-  "version": "2025-11-23-v55",
-  "ttl_seconds": 3600,
-  "home_cell": { 
-    "id": "UBC-01", 
-    "endpoint": "https://ubc01.bifrost.api" 
-  },
-  "spare_cells": [
-    { "id": "UBC-02", "endpoint": "https://ubc02.bifrost.api" },
-    { "id": "UBC-03", "endpoint": "https://ubc03.bifrost.api" }
-  ]
-}
-```
-
-### 3.2 Estratégia de Atualização de Topologia
-
-O SDK deve gerenciar o mapa de células localmente para evitar latência na transação. A estratégia de atualização segue o modelo "Lazy Refresh with Panic Mode":
-
-| Cenário | Ação do SDK | Impacto na Latência |
-| --- | --- | --- |
-| Boot / Inicialização | Bloqueante. Consulta o Heimdall antes de liberar o SDK. Se falhar, o SDK não inicializa. | Médio (1x por boot) |
-| Transação Normal | Lê do Cache Local (RAM/Disco). | Zero |
-| TTL Expirado (Soft) | Continua usando o mapa atual, mas dispara uma thread em background para atualizar. | Zero |
-| Panic Mode | Se Home e Spare falharem (todas 5xx/Timeout), o SDK força uma atualização síncrona no Heimdall e tenta novamente. | Alto (Último recurso) |
-| Otimização HTTP | Uso de ETag (If-None-Match). Se a topologia não mudou, o Heimdall retorna 304 Not Modified (payload vazio). | Baixo consumo de dados |
-
-### 3.3 Fluxo de Failover e Contexto
-
-Quando a Home Cell falha, o SDK assume a responsabilidade de redirecionar o tráfego para uma Spare Cell.
-
-1. Detecção: O SDK recebe Timeout, Connection Refused ou 5xx da Home Cell.
-2. Seleção: O SDK seleciona a primeira Spare Cell disponível na lista.
-3. Propagação de Contexto: O SDK DEVE adicionar o header x-failover-origin: {Home-Cell-ID} na requisição para a Spare Cell. Isso sinaliza ao backend que ele deve buscar as configurações do Merchant no Shard original via Data Mesh, aceitando a latência de "Cold Cache"
-
-### 3.4 Diagramas de Sequência
-
-#### A. Fluxo de Inicialização (Happy Path)
-
-```mermaid
-sequenceDiagram
-    participant SDK as Bifrost SDK
-    participant CDN as Heimdall (Discovery)
-    participant UBC1 as UBC-01 (Home)
-
-    Note over SDK: 1. Inicialização (Boot)
-    SDK->>SDK: Verifica Cache Local
-
-    alt Cache Vazio ou Expirado
-        SDK->>CDN: GET /topology/M123.json
-        CDN-->>SDK: 200 OK {Home: UBC-01, Spare: [UBC-02]}
-        SDK->>SDK: Persiste Mapa (TTL 1h)
-    end
-
-    Note over SDK: 2. Transação
-    SDK->>SDK: Seleciona Home (UBC-01)
-    SDK->>UBC1: POST /authorize (Payload E2EE)
-    UBC1-->>SDK: 200 OK (Authorized)
-```
-
-#### B. Fluxo de Failover (Resiliência)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant SDK as Muninn SDK
-    participant UBC1 as UBC-01 (Home - DOWN)
-    participant UBC2 as UBC-02 (Spare - UP)
-    participant DB as Yggdrasil Mesh
-
-    Note over SDK: Transação Iniciada
-    
-    SDK->>UBC1: POST /authorize
-    UBC1--xSDK: Timeout / 503 Service Unavailable
-    
-    Note over SDK: Detectou Falha
-    SDK->>SDK: Seleciona Spare (UBC-02)
-    
-    SDK->>UBC2: POST /authorize
-    Note right of SDK: Header: x-failover-origin: UBC-01
-    
-    Note over UBC2: Cache Miss (Cold)
-    UBC2->>DB: Busca Config do Merchant (Shard UBC-01)
-    DB-->>UBC2: Retorna Config
-    
-    UBC2->>UBC2: Processa Transação
-    UBC2-->>SDK: 200 OK (Authorized)
-    
-    Note over SDK: Sucesso (Transparente p/ usuário)
-```
-
----
-
-## 4. Diagrama de Classes e Fluxo
-
-```mermaid
-classDiagram
-    class MuninnClient {
-        +init(merchantId, apiKey)
-        +authorize(amount, cardData) : TransactionResult
-    }
-
-    class TopologyAwareRouter {
-        -Cell homeCell
-        -List~Cell~ spareCells
-        +routeRequest(request)
-    }
-
-    class SecurityLayer {
-        +encryptPayload(data)
-        +signRequest(data)
-    }
-
-    MuninnClient --> SecurityLayer : 1. Encrypt E2EE
-    MuninnClient --> TopologyAwareRouter : 2. Select Target UBC
-```
-
-### 4.1 Exemplo de Uso (Pseudo-código)
-
-```java
-// 1. Inicialização (Dados Estáticos ficam na config local ou nuvem)
-var client = new MuninnClient("MERCHANT-123", "API-KEY-XYZ");
-
-// 2. Transação (Apenas dados de jornada)
-var result = client.Authorize(new TransactionRequest {
-    Amount = 100.50,
-    CardToken = "E2EE_PAYLOAD_...",
-    Installments = 1
-});
-
-if (result.Success) {
-    Console.WriteLine("Aprovado na UBC: " + result.ProcessedBy);
-}
-```
-
----
-
-## X. Interface Pública do SDK (Contract‑First)
-
-A interface abaixo é o contrato mínimo que toda implementação deve seguir.
-
-```typescript
-interface MuninnClient {
-  authorize(req: AuthorizeRequest): Promise<AuthorizeResponse>;
-  confirm(req: ConfirmRequest): Promise<ConfirmResponse>;
-  cancel(req: CancelRequest): Promise<CancelResponse>;
-  reverse(req: ReverseRequest): Promise<ReverseResponse>;
-}
-
-type AuthorizeRequest = {
-  tenantId: string;
-  merchantId: string;
-  deviceId: string;
-  product: "CREDIT" | "DEBIT" | "VOUCHER";
-  panToken: string;
-  panBin?: string;
-  cardBrand?: string;
-  amount: number;
-  idempotencyKey: string;
-  correlationId?: string;
-};
-
-type AuthorizeResponse = {
-  paymentId: string;
-  approved: boolean;
-  responseCode: string;
-  processedByCell: string;
-  processedByAcquirer: string;
-};
-```
-
-Embora o SDK receba Approved: true, internamente isso significa que o evento AUTHORIZED foi persistido.
+Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os **dados de jornada**. O SDK nunca possui acesso às chaves de criptografia do cartão (apenas transporta o blob fechado).
 
 ```mermaid
 flowchart LR
@@ -250,7 +52,7 @@ flowchart LR
         E[Menu] -->|Seleciona| F(Product: Credit/Debit)
     end
 
-    subgraph SDK_Layer [Bifrost Smart SDK]
+    subgraph SDK_Layer [Muninn SDK]
         B --> P1(pan_token)
         D --> P2(amount)
         F --> P3(product)
@@ -259,41 +61,156 @@ flowchart LR
         H{Gerador UUID} -->|Cria| P6(idempotency_key)
     end
 
-    subgraph API_Layer [Huginn Protocol]
-        P1 & P2 & P3 & P4 & P5 & P6 --> Request[[AuthorizeRequest Proto]]
-    end
-
     Physical_Layer --> SDK_Layer
-    SDK_Layer --> API_Layer
 ```
 
----
+**O que o SDK NÃO envia (Está no Backend):**
 
-## Y. Tratamento de Falhas (Normativo)
+- Dados cadastrais do Merchant (CNPJ, Endereço).
+- Regras de parcelamento ou taxas.
+- Chaves de Adquirente.
 
-* **Falha em Discovery:**  
-  * tentar novamente com backoff até `discovery_ttl`;  
-  * se persistir → retornar erro `NO_CELL_AVAILABLE`.
+## 3. Arquitetura de Roteamento e Descoberta (Via Heimdall)
 
-* **Falha total de células (todas 5xx/timeout):**  
-  * retornar erro `ALL_CELLS_UNREACHABLE`;  
-  * **não** armazenar dados sensíveis localmente;  
-  * opcionalmente emitir evento local de telemetria para o device.
+O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall (CDN) para obter um Mapa de Topologia assinado.
 
-* **Timeout de chamada ao Huginn:**  
-  * retry idempotente *somente* para Commands com `idempotencyKey`;  
-  * Queries podem ser reexecutadas livremente.
+### 3.1 Contrato de Topologia (JSON Assinado)
 
-* **Tratamento de Idempotência:**  
-  * O uso de Idempotency-Key é obrigatório para todos os comandos. No Event Sourcing, se recebermos o mesmo comando duas vezes, o Sidecar verifica no idx_journal_idempotency. Se encontrar, ele não reprocessa. Ele reconstrói a resposta original (Projection) e retorna 200 OK com o payload original, garantindo que o client (SDK) receba a confirmação mesmo em caso de timeout de rede na resposta anterior.
+O SDK deve validar o campo integrity antes de aceitar o mapa.
 
----
+Endpoint: GET ```/v1/topology/{merchant_id}.json```
+
+```json
+{
+  "meta": {
+    "version": "2025-11-23-v55",
+    "ttl_seconds": 3600,
+    "strategy": "sticky_primary"
+  },
+  "home_cell": { 
+    "id": "UBC-01", 
+    "endpoint": "[https://ubc01.bifrost.api](https://ubc01.bifrost.api)",
+    "weight": 100 
+  },
+  "spare_cells": [
+    { "id": "UBC-02", "endpoint": "[https://ubc02.bifrost.api](https://ubc02.bifrost.api)", "role": "failover" }
+  ],
+  "integrity": {
+    "alg": "ECDSA-SHA256",
+    "signature": "MEUCIQD..." // Assinatura digital do payload
+  }
+}
+```
+
+### 3.2 Algoritmo de CSLB (Client-Side Load Balancing)
+
+Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
+
+1. Validação: Verificar assinatura (integrity.signature) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
+2. Home First: Tentar sempre a home_cell.
+3. Failover: Em caso de erro de rede (Timeout/5xx), iterar sobre spare_cells na ordem da lista.
+4. Sticky Context: Ao mudar para uma Spare Cell, adicionar o header x-failover-origin: {Home-Cell-ID} para avisar o backend que ele precisa buscar dados de outra região.
+
+### 3.3 Estratégia de Atualização (Lazy Refresh)
+
+| Cenário | Ação do SDK |
+| --- | --- |
+| Boot | Bloqueante. Baixa e valida o mapa. Se falhar, tenta Seed Nodes. |
+| Transação | Usa Cache em Memória. |
+| TTL Expirado | Dispara thread em background para atualizar (não bloqueia venda). |
+| Panic | Se todas as células falharem, força atualização síncrona ignorando cache. |
+
+### 4. Diagrama de Sequência e Clas ses
+
+#### 4.1 Fluxo de Inicialização e Segurança
+
+```mermaid
+sequenceDiagram
+    participant SDK as Muninn SDK
+    participant CDN as Heimdall (CDN)
+    participant UBC1 as UBC-01 (Home)
+
+    Note over SDK: 1. Boot
+    SDK->>CDN: GET /topology/M123.json
+    CDN-->>SDK: 200 OK (Payload + Signature)
+    
+    Note over SDK: 2. Security Check
+    SDK->>SDK: VerifySignature(PubKey)
+    
+    alt Assinatura Inválida
+        SDK->>SDK: Panic Error (Possible Attack)
+    else Assinatura Válida
+        SDK->>SDK: Salva Mapa em Cache
+    end
+
+    Note over SDK: 3. Transação
+    SDK->>UBC1: POST /authorize
+    UBC1-->>SDK: 200 OK
+```
+
+#### 4.2 Exemplo de Uso (Pseudo-código)
+
+```java
+// 1. Inicialização 
+var client = new MuninnClient.Builder()
+    .setMerchant("M-123")
+    .setEnvironment(Env.PRODUCTION) // Define Seed Nodes e PubKeys
+    .build();
+
+// 2. Transação 
+try {
+    var result = client.authorize(new TransactionRequest(
+        amount: 100.50,
+        panToken: "E2EE_BLOB...",
+        installments: 1
+    ));
+    print("Aprovado: " + result.paymentId);
+} catch (NoCellsAvailableException e) {
+    print("Erro Fatal de Rede: " + e.message);
+}
+```
+
+## 5. Resiliência e Bootstrapping
+
+### 5.1 O Problema do "Ovo e Galinha"
+
+Se o DNS da CDN falhar, o SDK não consegue baixar o mapa. Solução: O Muninn possui uma lista hardcoded de Seed Nodes (IPs/DNS de emergência) que servem apenas para entregar a topologia.
+
+### 5.2 Tratamento de Falhas (Normativo)
+
+- Falha em Discovery (CDN): Tentar Seed Nodes. Se falhar, erro NO_NET_CONNECTION.
+- Falha em Transação (Home Cell): Tentar Spare Cell com header de failover.
+- Idempotência: Em caso de timeout (sem resposta), o SDK DEVE realizar o retry automático (até 3x) enviando a mesma idempotencyKey. O servidor garante que não haverá duplicidade de cobrança.
+
+## X. Interface Pública (Contrato)
+
+```typescript
+interface MuninnClient {
+  authorize(req: AuthorizeRequest): Promise<AuthorizeResponse>;
+  confirm(req: ConfirmRequest): Promise<ConfirmResponse>;
+  cancel(req: CancelRequest): Promise<CancelResponse>;
+}
+
+type AuthorizeRequest = {
+  merchantId: string;
+  amount: number;
+  panToken: string; // Opaque E2EE Blob
+  idempotencyKey: string; // UUID v4
+};
+
+type AuthorizeResponse = {
+  paymentId: string;
+  approved: boolean;
+  responseCode: string; // ISO Code
+  processedByCell: string; // Debug Info
+};
+```
 
 ## Z. Dependências Explícitas
 
-* SDK depende de Heimdall Discovery Service (Topologia) e Huginn Gateway (Transacional).
-* SDK deve propagar Idempotency‑Key e Correlation‑Id.
-* SDK não contém lógica de negócio nem dados persistentes.
+- SDK depende de Heimdall (Topologia/Segurança) e Huginn (Transacional).
+- SDK deve embarcar a Chave Pública do Heimdall (rotação via App Store update).
+- SDK não contém regras de negócio (parcelamento, juros).
 
 ## Anexo A: Especificação do Campo panToken (E2EE Blob)
 
@@ -367,9 +284,9 @@ A tabela abaixo descreve o que reside dentro do bloco criptografado. A seguranç
 
 #### Notas de Implementação e Segurança
 
-* **Integridade:** O token deve possuir um **MAC (Message Authentication Code)** ou assinatura digital para garantir que não foi alterado em trânsito (Man-in-the-Middle).
-* **Formato:** O `panToken` deve ser tratado como uma string única. O SDK não deve tentar fazer "parse" ou concatenação manual de partes dele.
-* **Rotação de Chaves:** Utiliza-se **DUKPT (Derived Unique Key Per Transaction)**. Cada transação gera uma chave de criptografia nova, garantindo que, se uma chave for comprometida, as transações passadas e futuras continuam seguras (*Forward Secrecy*).
+- **Integridade:** O token deve possuir um **MAC (Message Authentication Code)** ou assinatura digital para garantir que não foi alterado em trânsito (Man-in-the-Middle).
+- **Formato:** O `panToken` deve ser tratado como uma string única. O SDK não deve tentar fazer "parse" ou concatenação manual de partes dele.
+- **Rotação de Chaves:** Utiliza-se **DUKPT (Derived Unique Key Per Transaction)**. Cada transação gera uma chave de criptografia nova, garantindo que, se uma chave for comprometida, as transações passadas e futuras continuam seguras (*Forward Secrecy*).
 
 ### Tabela Mestra de Tags EMV (Data Dictionary)
 
