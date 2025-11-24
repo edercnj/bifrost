@@ -231,7 +231,7 @@ Quando o Sindri cria um novo Stamp (Stamp C):
 
 1. Ele configura o xCluster Replication apontando dos Stamps existentes para o Stamp C.
 2. O Stamp C começa a "sugar" o Master Data histórico.
-3. O Brokkr só marca o Stamp C como "Healthy" no Heimdall após a sincronia inicial dos dados cadastrais estar concluída
+3. O Sindri monitora o lag de replicação. Apenas quando a sincronia inicial dos dados cadastrais estiver concluída, o Sindri autoriza o Brokkr a iniciar a publicação das Células no Heimdall.
 
 ## 6. Stand-in Processing (SiP) - Detalhe Técnico
 

@@ -89,15 +89,15 @@ Endpoint: GET ```/v1/topology/{merchant_id}.json```
   },
   "home_cell": { 
     "id": "UBC-01", 
-    "endpoint": "[https://ubc01.bifrost.api](https://ubc01.bifrost.api)",
+    "endpoint": "https://ubc01.bifrost.api",
     "weight": 100 
   },
   "spare_cells": [
-    { "id": "UBC-02", "endpoint": "[https://ubc02.bifrost.api](https://ubc02.bifrost.api)", "role": "failover" }
+    { "id": "UBC-02", "endpoint": "https://ubc02.bifrost.api", "role": "failover" }
   ],
   "integrity": {
     "alg": "ECDSA-SHA256",
-    "signature": "MEUCIQD..." // Assinatura digital do payload
+    "signature": "MEUCIQD..." 
   }
 }
 ```

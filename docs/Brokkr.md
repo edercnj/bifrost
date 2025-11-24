@@ -200,7 +200,7 @@ spec:
       - type: Pods
           value: 1
           periodSeconds: 600 # Max 1 célula a cada 10 min
-    maxCellsPerRegion: 50
+    maxCellsPerStamp: 50 # Limite físico deste cluster Kubernetes
 ```
 
 ### X.2 UnifiedBusinessCell (State)
