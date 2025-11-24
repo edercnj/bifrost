@@ -1,0 +1,230 @@
+---
+id: sindri-global-provisioner
+title: Sindri
+type: Infrastructure-Spec version: 1.0.0
+tech_stack: [ "Go 1.21", "Crossplane / Terraform", "Cluster API (CAPI)", "Prometheus Federation" ]
+domain: Infrastructure-Core
+owners: [ "Platform Engineering Team" ] status: Draft
+---
+
+# 🔥 Sindri
+
+Tipo: Global Infrastructure Provisioner / Multi-Cluster Orchestrator
+
+Escopo: Global (Control Plane)
+
+Responsabilidade: Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
+
+## 0. Glossário Ubíquo (Domain Dictionary)
+
+| Termo | Definição
+|---|---
+| Sindri | O "Arquiteto". Operador global que gerencia o ciclo de vida da infraestrutura física (Cloud Resources).|
+| Infrastructure Stamp | Unidade física padronizada e isolada contendo: 1 Cluster K8s + 1 Cluster YugabyteDB + VPC.|
+| Regional Capacity | A soma da capacidade de todos os Stamps ativos em uma região geográfica (ex: us-east-1).|
+| Stamp Rotation | Processo de criar um Stamp novo e destruir um antigo para atualizações de versão (Blue/Green de Clusters).|
+| Bootstrap | O processo de inicializar um cluster virgem instalando os componentes base (Ingress, Prometheus e Brokkr).|
+
+## 1. Sumário Executivo
+
+O Sindri é a entidade soberana de infraestrutura do Bifrost. Enquanto o Brokkr gerencia o interior dos clusters (Células), o Sindri gerencia a existência dos próprios clusters.
+
+Ele resolve o problema de "Limites Físicos do Kubernetes". Em vez de crescer um único cluster regional indefinidamente (criando um SPOF gigante), o Sindri monitora a saturação da região e, proativamente, "forja" novos Clusters (Stamps) na nuvem. Isso garante que o Blast Radius de uma falha crítica de infraestrutura seja limitado a um único Stamp, e não à região inteira.
+
+## 2. Stack Tecnológico
+
+| Componente | Tecnologia | Função
+|---|---|---
+| Orchestration | Crossplane (ou Terraform Controller) | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s.
+| Cluster Lifecycle | Cluster API (CAPI) | Padrão declarativo para criar e atualizar clusters Kubernetes.
+| Monitoring | Thanos / Prometheus Federation | Agregação global de métricas vindas de todos os Brokkrs regionais.
+| Runtime | Go (Golang) | Lógica de decisão de auto-scaling de infraestrutura.
+
+## 3. Arquitetura de Decisão (Global Auto-Scaling)
+
+O Sindri opera em um loop de controle global, observando métricas agregadas de todos os Stamps existentes.
+
+### 3.1 O Modelo "Stamp" (Unidade de Infraestrutura)
+
+Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cria um ambiente completo.
+
+Composição de um Stamp (v1):
+
+- **Rede**: VPC dedicada, Subnets Privadas/Públicas, NAT Gateway.
+- **Compute**: Cluster Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
+- **Dados**: Cluster YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
+- **Base Apps**: Brokkr, Ingress Controller, Cert-Manager, Fluentd.
+
+### 3.2 Máquina de Estados de Provisionamento
+
+1. **Monitoramento (Watch)**: O Sindri soma a capacidade de todos os Brokkrs da região sa-east-1.
+Ex: Stamp A (45/50 UBCs) + Stamp B (48/50 UBCs) = 93% Ocupado.
+2. **Decisão (Trigger)**: Se Ocupação Regional > 80%, iniciar criação do Stamp C
+3. **Forja (Provisioning)**:
+    - Chama API da AWS para criar VPC e EKS.
+    - Chama API do Yugabyte Operator para subir o banco.
+4. **Bootstrap**: Instala o Brokkr no novo cluster.
+5. **Ativação**: Registra o novo Stamp no Heimdall Global e no DNS.
+
+```mermaid
+graph TB
+    subgraph Global_Control_Plane ["🌍 Control Plane (O Olimpo)"]
+        style Global_Control_Plane fill:#e8f5e9,stroke:#4caf50,color:#000
+        Sindri["🔥 Sindri (Global Provisioner)"]
+        Metrics["📊 Global Metrics Aggregator"]
+    end
+
+    subgraph AWS_Cloud ["☁️ AWS Region: us-east-1"]
+        style AWS_Cloud fill:#fff3e0,stroke:#ff9800,color:#000
+        
+        subgraph Cluster_1 ["Stamp 1 (Cluster Cheio)"]
+            Brokkr1["🔨 Brokkr (Local)"]
+            UBCs1["🏢 50 Células Ativas"]
+        end
+
+        subgraph Cluster_2 ["Stamp 2 (Cluster Novo)"]
+            style Cluster_2 stroke-dasharray: 5 5,color:#000
+            Brokkr2["🔨 Brokkr (Local)"]
+            UBCs2["🏗️ Células sendo criadas..."]
+        end
+    end
+
+    %% Fluxo de Decisão
+    Brokkr1 -->|1. Reporta: Estou Cheio!| Metrics
+    Metrics -->|2. Alerta de Capacidade| Sindri
+    
+    Sindri -->|3. Terraform/Crossplane| Cluster_2
+    
+    %% O Sindri instala o Brokkr no novo cluster
+    Sindri -.->|4. Bootstraps| Brokkr2
+    
+    %% O Brokkr assume dali pra frente
+    Brokkr2 -->|5. Cria Namespaces| UBCs2
+```
+
+## 4. Ciclo de Vida: The Forge (Provisionamento)
+
+O Sindri abstrai a complexidade de múltiplos provedores de nuvem.
+
+### 4.1 Pipeline de Criação de Stamp
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Metrics as 📊 Thanos (Metrics)
+    participant Sindri as 🔥 Sindri
+    participant Cloud as ☁️ AWS/Azure API
+    participant NewK8s as 🏗️ Novo Cluster
+    participant Brokkr as 🔨 Novo Brokkr
+
+    loop Monitoring
+        Sindri->>Metrics: GetRegionalCapacity(Region="BR")
+        Metrics-->>Sindri: 92% Used
+    end
+
+    Note over Sindri: Threshold Excedido! Iniciando Forja.
+
+    rect rgb(240, 248, 255)
+        Note over Sindri: Fase 1: Infra Física (Lenta ~15min)
+        Sindri->>Cloud: CreateVPC()
+        Sindri->>Cloud: CreateK8sCluster(EKS)
+        Cloud-->>Sindri: Cluster Ready (Kubeconfig)
+    end
+
+    rect rgb(255, 250, 230)
+        Note over Sindri: Fase 2: Dados
+        Sindri->>NewK8s: Install(Yugabyte-Operator)
+        Sindri->>NewK8s: Apply(YBCluster CRD)
+        Note right of NewK8s: Provisionando SSDs e Pods de Banco...
+    end
+
+    rect rgb(230, 255, 230)
+        Note over Sindri: Fase 3: Bootstrap (Entrega ao Brokkr)
+        Sindri->>NewK8s: Helm Install (Brokkr, Ingress, Prometheus)
+        NewK8s-->>Brokkr: Start Process
+        Brokkr->>Sindri: Heartbeat (I am Alive & Empty)
+    end
+
+    Sindri->>Metrics: RegisterNewCapacity(+50 Slots)
+```
+
+## 5. Resiliência e Manutenção (Stamp Rotation)
+
+Além de crescer, o Sindri é responsável pela manutenção segura da infraestrutura via Imutable Infrastructure.
+
+### 5.1 Atualização de Kubernetes (Blue/Green Clusters)
+
+Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O Sindri executa a rotação:
+
+1. **Criação**: Sindri cria um Stamp V2 (K8s v1.30) ao lado do Stamp V1 (K8s v1.29).
+2. **Drenagem**: Sindri ordena ao Brokkr V1: "Entre em Drain Mode".
+    - O Brokkr V1 para de criar novas células.
+    - O Brokkr V1 começa a migrar (ou recriar) UBCs no Stamp V2 (via orquestração do Sindri).
+3. **Destruição**: Quando o Stamp V1 estiver vazio (0 UBCs), o Sindri chama a API da Cloud para DestroyCluster().
+
+## 6. Governança e Custos
+
+O Sindri atua como o "Guardrail Financeiro" da nuvem.
+
+### 6.1 Políticas de Limite (Budget Cap)
+
+Antes de criar um novo cluster, o Sindri verifica:
+
+- Global Max Stamps: Existe um limite físico de clusters? (Ex: Max 10 por região).
+- Budget API: (Futuro) Consultar API de Billing da AWS para ver se há orçamento disponível.
+
+### 6.2 Padronização de T-Shirt Sizing
+
+O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
+
+| Tamanho | Nós K8s | Banco de Dados | Capacidade Alvo |
+| --- | --- | --- | --- |
+| Stamp S | 3 Workers (m5.xlarge) | 3 Nós YB (i3.xlarge) | ~10 UBCs |
+| Stamp M | 10 Workers (m5.2xlarge) | 5 Nós YB (i3.2xlarge) | ~30 UBCs |
+| Stamp L | 50 Workers (m5.4xlarge) | 9 Nós YB (i3.4xlarge) | ~100 UBCs |
+
+## X. Especificação de CRDs (Infrastructure Contract)
+
+O Sindri é configurado via manifestos no Control Plane Global.
+
+### X.1 InfrastructurePolicy
+
+Define as regras de engajamento para uma região.
+
+```yaml
+apiVersion: sindri.io/v1alpha1
+kind: InfrastructurePolicy
+metadata:
+  name: policy-brazil-south
+spec:
+  region: aws-sa-east-1
+  stampTemplate: "stamp-size-m" # Template padrão
+  scaling:
+    minStamps: 2       # Sempre ter 2 clusters ativos (HA)
+    maxStamps: 10      # Teto de custo
+    scaleUpThreshold: 80 # % de ocupação agregada
+  maintenance:
+    window: "Sun:02:00-06:00"
+    strategy: "BlueGreen"
+```
+
+### X.2 StampStatus (Read-Only)
+
+Reflete o estado atual da frota.
+
+```yaml
+status:
+  totalStamps: 3
+  totalCapacity: 150 UBCs
+  usedCapacity: 112 UBCs (74%)
+  health:
+    stamp-br-01: Healthy (v1.29)
+    stamp-br-02: Healthy (v1.29)
+    stamp-br-03: Provisioning (v1.30)
+```
+
+## Y. Dependências Explícitas
+
+- Cloud Provider API: Credenciais de Administrator na AWS/Azure/GCP (armazenadas em Vault).
+- Metrics Provider: Acesso ao Thanos/Prometheus Global para decisão.
+- Brokkr Helm Chart: O artefato que o Sindri instala no cluster novo.
