@@ -4,7 +4,7 @@ title: Bifrost
 type: Solution-Architecture
 version: 2.1.0
 compatibility: [ "huginn-v2.1", "yggdrasil-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Kubernetes", "Go 1.21", "gRPC/Protobuf", "ISO8583", "FoundationDB", "Memcached", "Keycloak", "YugabyteDB"]
+tech_stack: [ "Kubernetes", "Go 1.21", "gRPC/Protobuf", "ISO8583", "Memcached", "Keycloak", "YugabyteDB"]
 domain: Payments-PaaS
 owners: [ "Bifrost Platform Team" ]
 status: Draft
@@ -361,6 +361,7 @@ graph TB
         Ygg_Ctrl["🎮 Yggdrasil Controller"]
         Heimdall_Pub["📢 Heimdall Publisher"]
         
+        %% MUDANÇA: FDB Removido. Ygg_Ctrl gerencia topologia internamente (YB Global)
         Sindri -->|Cria Stamps| Region_AWS
         Ygg_Ctrl -->|Sync Topologia| Heimdall_Pub
         Heimdall_Pub -->|Push| Heimdall_CDN
