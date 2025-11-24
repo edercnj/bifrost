@@ -82,8 +82,8 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**, escolhendo a fe
 | **Compute** | **Runtime** | **Go (Golang) 1.21+** | Baixo footprint de memória e alta concorrência para Sidecars e Gateway. |
 | | **Orquestração** | **Kubernetes (K8s)** | Abstração de nuvem e gestão de ciclo de vida (StatefulSets/Operators). |
 | | **Comunicação** | gRPC (Interno) / ISO 8583 (Externo) | Performance binária interna vs. Compatibilidade bancária externa. |
-| **Data Plane** | **Distributed DB** | **YugabyteDB** (LSM-Tree) | Geo-distribuição nativa, compatibilidade PostgreSQL e alta vazão de escrita. |
-| | **Topology Store** | **FoundationDB** | Banco Chave-Valor ACID ultra-rápido para metadados globais de roteamento. |
+| **Data Plane** | **Distributed DB** | **YugabyteDB** (LSM-Tree) | Dados Transacionais (Hot) e Dados de Topologia/Config (Replicados). |
+| | **Topology Store** | **YugabyteDB Global** | Metadados globais replicados via xCluster. |
 | | **Cache** | Redis Cluster (L2) / In-Memory (L1) | Camadas de proteção para evitar _hot-spots_ no banco de dados. |
 | **Infra & Ops** | **Automation** | **Sindri** (Global) + **Brokkr** (Local) | Sindri gerencia Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas (K8s Operator). |
 | | **Security** | Keycloak (OIDC) / SPIRE (mTLS) | Identidade unificada e arquitetura Zero-Trust entre serviços. |
@@ -224,11 +224,13 @@ graph TB
     subgraph Global_CP ["🌍 K8s Global (Gestão)"]
         style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
         
-        FDB[("📚 FoundationDB<br/>Global Map")]
-        Ygg_Ctrl["🎮 Yggdrasil Controller<br/>(Orquestrador Mestre)"]
+        Sindri["🔥 Sindri (Provisioner)"]
+        Ygg_Ctrl["🎮 Yggdrasil Controller<br/>(Global Topology Manager)"]
+        Heimdall_Pub["📢 Heimdall Publisher"]
         
-        Ygg_Ctrl <--> FDB
-        Ygg_Ctrl -->|Publica Topologia| Heimdall_CDN
+        Sindri -->|Cria Stamps| Region_AWS
+        Ygg_Ctrl -->|Sync Topologia| Heimdall_Pub
+        Heimdall_Pub -->|Push| Heimdall_CDN
     end
 
     %% --- CAMADA 3: FACTORY FLOORS (MULTI-CLOUD) ---
@@ -322,7 +324,7 @@ A arquitetura física divide-se em três camadas lógicas:
 2. **Nível 2: Plano de Controle Global (The Brain)**
     - **Responsabilidade:** "Fonte da Verdade" sobre onde estão os dados e inquilinos (Tenants). Não processa transações financeiras.
     - **Características:** Cluster Kubernetes pequeno, porém altamente redundante (Multi-AZ).
-    - **Componentes:** FoundationDB (Mapa de Shards), Keycloak (Identidade) e Controladores Globais.
+    - **Componentes:** Yggdrasil Controller (Gestão de Topologia), Keycloak (Identidade) e Heimdall Publisher.
 
 3. **Nível 3: Regional Infrastructure Stamps (The Factory)**
     - **Responsabilidade:** Processamento pesado e persistência.
@@ -360,6 +362,7 @@ graph TB
         Heimdall_Pub["📢 Heimdall Publisher"]
         
         Sindri -->|Cria Stamps| Region_AWS
+        Ygg_Ctrl -->|Sync Topologia| Heimdall_Pub
         Heimdall_Pub -->|Push| Heimdall_CDN
     end
 
@@ -422,32 +425,37 @@ Apenas após a sincronia, o DNS global vira o tráfego para a nova região, mini
 
 ### 7.1 Fluxo Completo de Transação em Failover (Cross-Cell)
 
-Este diagrama demonstra a resiliência. O Merchant é da Célula 01, mas está sendo atendido pela Célula 02. O Sidecar da Célula 02 usa o FoundationDB para descobrir onde buscar os dados no Yugabyte global.
+Este diagrama demonstra a resiliência. O Merchant é do **Stamp A** (Offline), mas está sendo atendido pelo **Stamp B**.
+
+Graças à estratégia de _Topology-as-Master-Data_, o Sidecar não precisa consultar o Control Plane Global. Ele consulta sua réplica local da topologia para descobrir onde rotear a transação.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant SDK as 📱 Smart SDK
-    box "UBC-02 (Célula de Failover)" #f4f6f7
+    box "Stamp B (Célula de Failover)" #f4f6f7
         participant Huginn as 🐦 Huginn Orch
         participant Sidecar as 🧭 Yggdrasil Sidecar
+        participant LocalYB as 🐘 Local YB (Topology)
     end
-    participant FDB as 📚 FoundationDB (Global Map)
-    participant Yugabyte as 🐘 YugabyteDB (Global Data)
+    
+    participant RemoteYB as 🐘 Remote YB (Data/Stamp A)
     participant Connector as 🔌 Acquirer Conn
 
-    Note over SDK, Huginn: Failover: SDK detecta UBC-01 offline
-    SDK->>Huginn: Authorize(Merchant="M-01", UBC="02")
+    Note over SDK, Huginn: Failover: SDK detecta Stamp A offline
+    SDK->>Huginn: Authorize(Merchant="M-01", Stamp="B")
     
     Huginn->>Sidecar: GetContext(Merchant="M-01")
     
-    Note right of Sidecar: Cache Miss Local (Dados não são daqui)
-    Sidecar->>FDB: GetTopology("M-01")
-    FDB-->>Sidecar: { Home: "UBC-01", Region: "us-east" }
+    Note right of Sidecar: Cache Miss Local.<br/>Consultando Topologia Local.
     
-    Note right of Sidecar: Leitura Transversal (Cross-Region)
-    Sidecar->>Yugabyte: SELECT * FROM Merchant WHERE ID="M-01"
-    Yugabyte-->>Sidecar: {Result (via RPC interno)}
+    %% MUDANÇA: Consulta Local (SQL) em vez de RPC Remoto
+    Sidecar->>LocalYB: SELECT home_stamp FROM sys_topology WHERE id="M-01"
+    LocalYB-->>Sidecar: { Home: "Stamp-A", IP: "10.x.x.x" }
+    
+    Note right of Sidecar: Leitura Transversal (Cross-Stamp)
+    Sidecar->>RemoteYB: SELECT * FROM Merchant WHERE ID="M-01"
+    RemoteYB-->>Sidecar: {Result (via RPC direto)}
     
     Sidecar-->>Huginn: Contexto Enriquecido
     
@@ -455,14 +463,13 @@ sequenceDiagram
     Huginn->>Connector: Processar Pagamento (ISO8583)
     Connector-->>Huginn: Aprovado
     
-    Note over Huginn, Yugabyte: Event Sourcing (Persistência do Fato)
+    Note over Huginn, RemoteYB: Event Sourcing (Persistência do Fato)
     
-    %% CORREÇÃO: Publicação de Evento em vez de Save Genérico
     Huginn->>Sidecar: PublishEvent(Type="AUTHORIZED", Payload={...})
     
-    %% CORREÇÃO: Insert no Journal (Append-Only)
-    Note right of Yugabyte: Partition Key roteia para<br/>Shard da UBC-01 (Home)
-    Sidecar->>Yugabyte: INSERT INTO payment_journal (Tenant, PayID...)
+    %% Escrita direcionada ao Stamp de Origem
+    Note right of RemoteYB: Dados são gravados no Home Stamp<br/>mesmo processados no Stamp B
+    Sidecar->>RemoteYB: INSERT INTO payment_journal (Tenant...)
     
     Huginn-->>SDK: 200 OK
 ```
@@ -545,6 +552,6 @@ message ResolveCellResponse {
 ## Y. Dependências Explícitas
 
 - Huginn Nodes dependem do Yggdrasil Sidecar para qualquer leitura/escrita.
-- Yggdrasil usa FoundationDB como roteamento global.
+- Yggdrasil usa YugabyteDB Local como cache de roteamento global (Topologia Replicada).
 - SDK consome CellDiscovery e PaymentGateway.
 - Conectores de adquirentes usam ISO8583/TCP persistente.

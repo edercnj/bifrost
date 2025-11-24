@@ -4,7 +4,7 @@ title: Yggdrasil
 type: Data-Platform-Spec
 version: 2.1.0 (Sidecar-Based)
 compatibility: [ "huginn-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Kubernetes", "Go Sidecar", "FoundationDB", "YugabyteDB Operator", "Local PV" ]
+tech_stack: [ "Kubernetes", "Go Sidecar", "YugabyteDB Operator", "Local PV" ]
 domain: Global-Data-Plane
 owners: [ "Bifrost Data Team" ]
 status: Draft
@@ -50,7 +50,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 | Componente | Tecnologia | Função |
 | :--- | :--- | :--- |
 | **Sidecar Proxy** | **Go (Golang) 1.21** | Proxy de alta performance, baixo overhead de memória. |
-| **Topology Store** | **FoundationDB** | Banco Chave-Valor ACID para guardar o mapa global ("Onde estão os dados?"). |
+| **Topology Store** | YugabyteDB Global | Metadados globais replicados via xCluster. |
 | **Distributed DB** | **YugabyteDB** | Armazenamento físico distribuído, shardeado e compatível com PostgreSQL. |
 | **Orchestration** | **K8s Operator** | Gestão automatizada de clusters de banco e *Self-Healing*. |
 
@@ -163,7 +163,7 @@ Com a introdução de múltiplos *Infrastructure Stamps* por região, o Yggdrasi
 | :--- | :--- | :--- | :--- |
 | **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Broadcast (xCluster):** Replicado para *todos* os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente. |
 | **Tier 1: Hot Data** | Payment Journal, Idempotency Keys recentes. | **Local (Pinned):** Mantido apenas no Stamp de origem (Home). | **Blind/Fresh:** Stamp B inicia um novo histórico. Não vê o passado do Stamp A. |
-| **Tier 2: Global Meta** | Mapa de Topologia (Qual Merchant está em qual Stamp?). | **FoundationDB:** Global Control Plane. | **Read-Only:** Stamp B consulta o Control Plane se necessário. |
+| **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?). | **Broadcast:** Replicado para a tabela `sys_topology` de todos os Stamps via xCluster. | **Local Lookup:** Stamp B consulta seu próprio banco para descobrir o endereço do Stamp A. |
 
 ### 5.2 Replicação Assíncrona (xCluster)
 
@@ -287,19 +287,21 @@ sequenceDiagram
     autonumber
     participant Admin as "👤 Backoffice"
     participant Controller as "🎮 Yggdrasil Controller"
-    participant FDB as "📚 FoundationDB (Map)"
-    participant Sidecar as "🧭 Sidecar"
-    participant Yugabyte as "🐘 YugabyteDB"
+    participant Sidecar as "🧭 Sidecar (Stamp A)"
+    participant Yugabyte as "🐘 YugabyteDB (Stamp A)"
 
     Admin->>Controller: Criar Merchant (Region=BR)
     
-    Controller->>Controller: Seleciona Shard "br-south-1"
-    Controller->>FDB: Map {M-999 -> br-south-1}
+    Controller->>Controller: Aloca Shard "br-south-1"
     
-    Note over Sidecar: Sidecar recebe update de topologia
+    Note over Controller, Sidecar: Replicação de Metadados (xCluster/Broadcast)
+    %% Controller grava na tabela de topologia, que será replicada
+    Controller->>Yugabyte: INSERT INTO sys_topology (M-999 -> Stamp A)
+    
+    Note over Sidecar: Sidecar agora vê o novo Merchant localmente
     
     Admin->>Sidecar: CreateMerchant(M-999)
-    Sidecar->>Yugabyte: INSERT INTO br-south-1...
+    Sidecar->>Yugabyte: INSERT INTO br-south-1 (Business Data)...
 ```
 
 ## X. Contratos (API Interna: Sidecar ↔ Shards)
@@ -353,6 +355,6 @@ message GetProjectionResponse {
 
 ## Y. Dependências Explícitas
 
-- Storage: YugabyteDB (Dados), FoundationDB (Metadados).
+- Storage: YugabyteDB (Dados e Metadados).
 - Network: Conectividade L3 entre Sidecar e Nós do Banco.
 - Volume: PVC SSD obrigatório para SiP.

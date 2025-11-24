@@ -183,6 +183,39 @@ O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 | Stamp M | 10 Workers (m5.2xlarge) | 5 Nós YB (i3.2xlarge) | ~30 UBCs |
 | Stamp L | 50 Workers (m5.4xlarge) | 9 Nós YB (i3.4xlarge) | ~100 UBCs |
 
+## 7. Alta Disponibilidade (Disaster Recovery)
+
+O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede *autoscale*, mas não para as vendas.
+
+### 7.1 Estratégia Active-Passive (Global Lock)
+
+Para evitar conflitos de provisionamento (Split-Brain na Cloud API):
+
+1. **Deploy:** O Sindri é implantado em duas regiões de gestão (ex: `mgmt-us-east` e `mgmt-eu-west`).
+2. **State:** O estado da infraestrutura (Terraform State) é armazenado em Object Storage com Replicação Global (Cross-Region Replication).
+3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global** como árbitro. Elas competem para adquirir um *Lease* (registro com TTL) em uma tabela de controle (`sindri_leader_lease`).
+4. **Failover:** Se o Líder na região `us-east` falhar e parar de renovar o Lease (Heartbeat), o Sindri da região `eu-west` detecta a expiração, adquire o lock atomicamente e assume o controle da frota.
+
+```sql
+-- Exemplo da Tabela de Lock no YugabyteDB
+CREATE TABLE sindri_leader_lease (
+    service_group VARCHAR(50) PRIMARY KEY, -- ex: 'global-provisioner'
+    leader_id     VARCHAR(50),             -- ex: 'sindri-pod-us-east-1a'
+    expires_at    TIMESTAMPTZ,
+    version       BIGINT
+);
+
+-- Query de Renovação (Heartbeat)
+UPDATE sindri_leader_lease 
+SET expires_at = NOW() + INTERVAL '30 seconds', version = version + 1
+WHERE service_group = 'global-provisioner' AND leader_id = 'meu-id';
+
+-- Query de Tomada de Posse (Failover)
+UPDATE sindri_leader_lease 
+SET leader_id = 'meu-novo-id', expires_at = NOW() + INTERVAL '30 seconds'
+WHERE service_group = 'global-provisioner' AND expires_at < NOW();
+```
+
 ## X. Especificação de CRDs (Infrastructure Contract)
 
 O Sindri é configurado via manifestos no Control Plane Global.
