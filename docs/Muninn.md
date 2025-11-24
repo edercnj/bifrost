@@ -28,6 +28,8 @@ status: Draft
 | **Seed Node** | Endereço DNS fixo (Hardcoded) usado para bootstrapping em caso de falha da CDN. |
 | **Idempotency‑Key** | Chave única gerada no dispositivo para garantir "Exactly-Once Delivery". |
 | **panToken** | O envelope criptografado (E2EE) contendo os dados sensíveis do cartão. |
+| **Svalinn** | Serviço de PKI que emite o certificado digital do dispositivo durante o Onboarding. |
+| **Secure Enclave** | Hardware seguro do celular/POS onde a chave privada é gerada e armazenada. |
 
 ---
 
@@ -151,22 +153,22 @@ sequenceDiagram
 #### 4.2 Exemplo de Uso (Pseudo-código)
 
 ```java
-// 1. Inicialização 
+// 1. Inicialização (Carrega Identidade mTLS do Keystore seguro)
+var identity = KeyStore.load("bifrost-identity"); // Certificado + Chave Privada
+
 var client = new MuninnClient.Builder()
     .setMerchant("M-123")
-    .setEnvironment(Env.PRODUCTION) // Define Seed Nodes e PubKeys
+    .setIdentity(identity) // Autenticação via mTLS
     .build();
 
-// 2. Transação 
+// 2. Transação
 try {
     var result = client.authorize(new TransactionRequest(
         amount: 100.50,
         panToken: "E2EE_BLOB...",
         installments: 1
     ));
-    print("Aprovado: " + result.paymentId);
-} catch (NoCellsAvailableException e) {
-    print("Erro Fatal de Rede: " + e.message);
+    // ...
 }
 ```
 
@@ -211,6 +213,7 @@ type AuthorizeResponse = {
 - SDK depende de Heimdall (Topologia/Segurança) e Huginn (Transacional).
 - SDK deve embarcar a Chave Pública do Heimdall (rotação via App Store update).
 - SDK não contém regras de negócio (parcelamento, juros).
+- SDK depende de Svalinn para Onboarding e Renovação de Certificados.
 
 ## Anexo A: Especificação do Campo panToken (E2EE Blob)
 

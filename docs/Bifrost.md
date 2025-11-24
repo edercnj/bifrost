@@ -86,7 +86,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**, escolhendo a fe
 | | **Topology Store** | **YugabyteDB Global** | Metadados globais replicados via xCluster. |
 | | **Cache** | Redis Cluster (L2) / In-Memory (L1) | Camadas de proteção para evitar _hot-spots_ no banco de dados. |
 | **Infra & Ops** | **Automation** | **Sindri** (Global) + **Brokkr** (Local) | Sindri gerencia Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas (K8s Operator). |
-| | **Security** | Keycloak (Regional) / SPIRE | Identidade replicada por Stamp; Validação Stateless na borda. |
+| **Security** | Keycloak (Backoffice) / **Svalinn (PKI)** | Keycloak para humanos; Svalinn (mTLS) para autenticação Zero-Trust de dispositivos e serviços. |
 | | **Observability** | OpenTelemetry / Prometheus | Rastreamento distribuído e métricas agnósticas de vendor. |
 
 ---
@@ -190,15 +190,19 @@ C4Context
 
     System_Boundary(bifrost_boundary, "Bifrost Payment Platform") {
         System(bifrost, "Bifrost Core", "Plataforma global de pagamentos e infraestrutura financeira.")
+        System(svalinn, "Svalinn (PKI)", "Autoridade Certificadora Global.")
     }
 
-    System_Ext(idp, "Keycloak (IDP)", "Gestão de Identidade e Acesso (IAM)")
-    System_Ext(acquirer, "Adquirentes", "Cielo, Rede, Stone, Getnet (Processamento Financeiro)")
-    System_Ext(cloud_provider, "Cloud Providers", "AWS, Azure, GCP (Infraestrutura)")
+    System_Ext(idp, "Keycloak (IDP)", "Gestão de Acesso Humano (Backoffice)")
+    System_Ext(acquirer, "Adquirentes", "Cielo, Rede, Stone")
 
-    Rel(shopper, bifrost, "Realiza Pagamento (Card/Pix)", "HTTPS/ISO")
-    Rel(merchant, bifrost, "Gerencia Conta e Vendas", "HTTPS/Portal")
-    Rel(bifrost, idp, "Autentica Devices e Usuários", "OIDC/mTLS")
+    Rel(shopper, bifrost, "Realiza Pagamento", "NFC/Chip")
+    Rel(merchant, idp, "Autentica no Portal", "OIDC")
+    Rel(merchant, bifrost, "Gerencia Vendas", "HTTPS")
+    
+    %% MUDANÇA: Devices falam com Svalinn para identidade
+    Rel(bifrost, svalinn, "Emite/Valida Certificados", "gRPC/mTLS")
+    
     Rel(bifrost, acquirer, "Autoriza Transações", "ISO 8583 / TCP")
 ```
 
@@ -360,6 +364,7 @@ graph TB
         Sindri["🔥 Sindri (Provisioner)"]
         Ygg_Ctrl["🎮 Yggdrasil Controller"]
         Heimdall_Pub["📢 Heimdall Publisher"]
+        Svalinn["🛡️ Svalinn (PKI Authority)"]
         
         Sindri -->|Cria Stamps| Region_AWS
         Ygg_Ctrl -->|Sync Topologia| Heimdall_Pub
@@ -381,7 +386,6 @@ graph TB
                 Huginn1["🐦 Huginn"]
             end
             
-            %% Keycloak usa o banco local (que é replicado)
             KC_01 --> YB_01
         end
 
@@ -401,6 +405,9 @@ graph TB
     %% --- CONEXÕES ---
     SDK --> WAF --> Stamp_01
     WAF --> Stamp_02
+    
+    %% SDK usa Certificados do Svalinn
+    SDK -.->|1. Onboarding| Svalinn
     
     Brokkr1 -.->|Reporta Capacidade| Sindri
     Brokkr2 -.->|Reporta Capacidade| Sindri

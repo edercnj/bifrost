@@ -75,7 +75,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 
 **Decisão:** Credenciais de banco nunca são expostas à App. A conexão física é criptografada e autenticada mutuamente.
 
-- **Implementação:** O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE) para se autenticar no YugabyteDB.
+- **Implementação:** O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE)
 - **Benefício:** A aplicação fala com o Sidecar via Loopback (texto plano ou gRPC simples), simplificando o desenvolvimento, enquanto o tráfego que sai do Pod para a rede é fortemente criptografado.
 
 ### 3.4 Smart Routing (Tablet-Awareness)
