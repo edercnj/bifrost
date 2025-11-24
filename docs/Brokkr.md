@@ -120,9 +120,9 @@ Em casos extremos (ex: um único Merchant gigante saturando a UBC-01), o Brokkr 
 
 Para evitar que o "Aprendiz de Feiticeiro" inunde a nuvem de máquinas:
 
-1. Region Cap (Teto Regional): Limite hardcoded de células por região (ex: Max 50). Se atingir, dispara alerta P0 para intervenção humana (SRE).
-2. Cool-down Period: Após criar uma célula, o Brokkr entra em "resfriamento" por X minutos (ex: 10 min) para evitar criar outra se a métrica não baixar instantaneamente.
-3. Anti-Flapping: Janela de estabilização de métricas (30s a 60s) para evitar disparos por picos momentâneos de CPU.
+1. **Stamp Cap (Teto do Cluster):** Limite físico de células por Stamp (ex: Max 50 UBCs neste cluster). Se atingido, o Brokkr para de escalar e sinaliza saturação ao Sindri (que criará um novo Stamp).
+2. **Cool-down Period:** Após criar uma célula, o Brokkr entra em "resfriamento" por X minutos (ex: 10 min) para evitar criar outra se a métrica não baixar instantaneamente.
+3. **Anti-Flapping:** Janela de estabilização de métricas (30s a 60s) para evitar disparos por picos momentâneos de CPU.
 
 ## 6. Diagrama de Sequência Detalhado
 

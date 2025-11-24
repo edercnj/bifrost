@@ -62,9 +62,12 @@ Adotamos o paradigma **"Bring Compute to Data"**. O sistema reconhece a soberani
 
 Cada Célula (UBC) é uma unidade de sobrevivência isolada. Graças ao **Yggdrasil Sidecar** e ao mecanismo de **Stand-in Processing (SiP)**, uma célula pode continuar processando e bufferizando vendas localmente mesmo se desconectada do Banco de Dados Global ou da Internet, garantindo disponibilidade (AP) em cenários de catástrofe.
 
-### 1.4 Infraestrutura Orgânica (Mitose)
+### 1.4 Infraestrutura Orgânica (Mitose em Camadas)
 
-Não dependemos de intervenção humana para escalar. O Operador Regional **Brokkr** monitora a saturação das células e executa a "Mitose Celular" — provisionando, configurando e ativando novas unidades de capacidade automaticamente dentro do cluster Kubernetes.
+Não dependemos de intervenção humana para escalar. O sistema opera em dois níveis de reprodução:
+
+1. **Micro-Escala (Células):** O **Brokkr** cria novas Células (UBCs) dentro dos clusters existentes.
+2. **Macro-Escala (Stamps):** O **Sindri** cria novos Clusters Físicos (Stamps) na nuvem quando a capacidade regional se esgota, garantindo escala infinita horizontal.
 
 ---
 
