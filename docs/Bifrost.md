@@ -86,7 +86,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**, escolhendo a fe
 | | **Topology Store** | **YugabyteDB Global** | Metadados globais replicados via xCluster. |
 | | **Cache** | Redis Cluster (L2) / In-Memory (L1) | Camadas de proteção para evitar _hot-spots_ no banco de dados. |
 | **Infra & Ops** | **Automation** | **Sindri** (Global) + **Brokkr** (Local) | Sindri gerencia Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas (K8s Operator). |
-| | **Security** | Keycloak (OIDC) / SPIRE (mTLS) | Identidade unificada e arquitetura Zero-Trust entre serviços. |
+| | **Security** | Keycloak (Regional) / SPIRE | Identidade replicada por Stamp; Validação Stateless na borda. |
 | | **Observability** | OpenTelemetry / Prometheus | Rastreamento distribuído e métricas agnósticas de vendor. |
 
 ---
@@ -361,7 +361,6 @@ graph TB
         Ygg_Ctrl["🎮 Yggdrasil Controller"]
         Heimdall_Pub["📢 Heimdall Publisher"]
         
-        %% MUDANÇA: FDB Removido. Ygg_Ctrl gerencia topologia internamente (YB Global)
         Sindri -->|Cria Stamps| Region_AWS
         Ygg_Ctrl -->|Sync Topologia| Heimdall_Pub
         Heimdall_Pub -->|Push| Heimdall_CDN
@@ -376,10 +375,14 @@ graph TB
             style Stamp_01 fill:#fff,stroke:#333,stroke-dasharray: 5 5,color:#000
             Brokkr1["🔨 Brokkr Local"]
             YB_01[("🐘 YugabyteDB A")]
+            KC_01["🔐 Keycloak Local"]
             
             subgraph UBC_01 ["🔹 UBC-01"]
                 Huginn1["🐦 Huginn"]
             end
+            
+            %% Keycloak usa o banco local (que é replicado)
+            KC_01 --> YB_01
         end
 
         %% STAMP 02
@@ -387,6 +390,7 @@ graph TB
             style Stamp_02 fill:#fff,stroke:#333,stroke-dasharray: 5 5,color:#000
             Brokkr2["🔨 Brokkr Local"]
             YB_02[("🐘 YugabyteDB B")]
+            KC_02["🔐 Keycloak Local"]
             
             subgraph UBC_51 ["🔹 UBC-51"]
                 Huginn51["🐦 Huginn"]

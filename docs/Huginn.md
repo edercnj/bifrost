@@ -47,7 +47,7 @@ Nesta versão, o Huginn abandona o acesso remoto a dados. Ele opera em simbiose 
 | **Runtime** | **Go (Golang) 1.21** | Alta concorrência (Goroutines) e baixo footprint de memória. |
 | **Protocolo Interno** | **gRPC / Protobuf** | Comunicação binária eficiente com o Sidecar e Conectores. |
 | **Protocolo Externo** | **ISO 8583 / TCP** | Sockets persistentes e multiplexados para adquirentes. |
-| **Segurança** | **mTLS / JWT** | Zero-Trust entre Pods; Validação de Token do SDK. |
+| **Segurança** | **mTLS / JWT Stateless** | Zero-Trust entre Pods; Validação de Token local via JWKS (sem call-home). |
 
 ---
 

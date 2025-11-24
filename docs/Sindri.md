@@ -53,7 +53,7 @@ Composição de um Stamp (v1):
 - **Rede**: VPC dedicada, Subnets Privadas/Públicas, NAT Gateway.
 - **Compute**: Cluster Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
 - **Dados**: Cluster YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
-- **Base Apps**: Brokkr, Ingress Controller, Cert-Manager, Fluentd.
+- **Base Apps**: Brokkr, Ingress Controller, Cert-Manager, Fluentd, Keycloak (Identity Provider).
 
 ### 3.2 Máquina de Estados de Provisionamento
 
