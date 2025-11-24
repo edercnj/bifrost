@@ -2,58 +2,75 @@
 id: heimdall-discovery-service 
 title: Heimdall 
 type: Service-Spec 
-version: 1.0.0 
-tech_stack: [ "CDN", "Object Storage", "Go", "Edge Computing" ] 
+version: 2.1.0 
+tech_stack: [ "CDN (Cloudflare/AWS)", "Object Storage", "Go", "Crypto/Signing" ] 
 domain: Edge-Integration 
 owners: [ "Bifrost Platform Team" ] 
 status: Draft
 ---
 # 🦅 Heimdall
 
-Tipo: Serviço de Infraestrutura / Discovery
+**Tipo:** Serviço de Infraestrutura / Discovery  
+**Arquitetura:** Híbrida (CDN Static First + P2P Fallback)  
+**Responsabilidade:** Fornecer a topologia de rede atualizada (Cell Map) de forma segura e assinada para os SDKs clientes.
 
-Arquitetura: Híbrida (CDN Static First + P2P Fallback)
+---
 
-Responsabilidade: Fornecer a topologia de rede atualizada (Cell Map) para os SDKs clientes.
+## 0. Glossário Ubíquo (Domain Dictionary)
+
+| Termo | Definição |
+|---|---|
+| **Cell Map / Topologia** | Arquivo JSON contendo endereços IPs/DNS das células (UBCs) ativas para um Merchant. |
+| **Publisher** | Worker do Control Plane que escuta eventos do Brokkr e gera/assina os arquivos JSON. |
+| **Seed Node** | Endereço DNS fixo (ex: `seed.bifrost.io`) que aponta para um Load Balancer regional, usado apenas em emergências (Fallback). |
+| **Map Signing** | Processo criptográfico onde o Publisher assina o JSON com uma chave privada para garantir que o mapa não foi adulterado na CDN. |
+| **Sticky Strategy** | Estratégia de roteamento que tenta manter o cliente conectado à mesma célula para maximizar o cache local. |
+
+---
 
 ## 1. Visão Geral e Propósito
 
-O Heimdall é o componente responsável por garantir que o Muninn saiba exatamente para onde rotear as transações.
+O **Heimdall** é o componente responsável por garantir que o **Muninn SDK** saiba exatamente para onde rotear as transações.
 
-Em vez de utilizar Load Balancers centralizados (que adicionam latência e SPOF), o Bifrost utiliza Client-Side Load Balancing. O Heimdall é a "Fonte da Verdade" que informa ao cliente qual é a sua Home Cell (Célula Preferencial) e quais são as Spare Cells (Células de Contingência).
+Em vez de utilizar Load Balancers centralizados (que adicionam latência e SPOF), o Bifrost utiliza **Client-Side Load Balancing**. O Heimdall é a "Fonte da Verdade" que informa ao cliente qual é a sua Home Cell (Célula Preferencial) e quais são as Spare Cells (Células de Contingência).
 
 ### 1.1 Princípios de Design
 
-1. Alta Disponibilidade Extrema: O serviço de discovery deve ser mais resiliente que o serviço transacional. Se o Heimdall cai, novos SDKs não "bootam".
-Latência Zero no Hot-Path: A consulta de topologia não deve ocorrer durante a transação financeira.
-Zero Human Touch: A atualização da topologia deve ser automática, baseada no estado real da infraestrutura.
+1. **Alta Disponibilidade Extrema:** O serviço de discovery deve ser mais resiliente que o serviço transacional. Se o Heimdall cai, novos SDKs não "bootam".
+2. **Segurança de Borda:** O mapa de rede não pode ser falsificado. Todo arquivo entregue deve possuir verificação de integridade (Anti-Tampering).
+3. **Zero Human Touch:** A atualização da topologia é disparada automaticamente pelo **Brokkr**.
+
+---
 
 ## 2. Arquitetura Híbrida (CDN + Fallback)
 
 O Heimdall opera em um modelo de Resiliência em Camadas.
 
-1. Camada Primária (CDN): Arquivos JSON estáticos hospedados em Object Storage (S3/Azure Blob) e distribuídos via Global CDN (Cloudflare/CloudFront/Akamai).
-2. Camada de Fallback (Peer-to-Peer): Caso as CDNs globais falhem, as próprias Células (UBCs) possuem um endpoint de contingência (/topology) para servir o mapa.
+1. **Camada Primária (CDN):** Arquivos JSON estáticos hospedados em Object Storage (S3/Azure Blob) e distribuídos via Global CDN (Cloudflare/CloudFront). Esta camada absorve 99.9% do tráfego de leitura.
+2. **Camada de Fallback (Peer-to-Peer):** Caso as CDNs globais falhem, as próprias Células (UBCs) possuem um endpoint de contingência (`/topology`) para servir o mapa.
 
 ### 2.1 Fluxo de Publicação Automatizada (The Publisher)
 
-Ninguém edita arquivos JSON manualmente. O Heimdall Publisher é um worker no Control Plane que reage a eventos de infraestrutura.
+Ninguém edita arquivos JSON manualmente. O **Heimdall Publisher** é um worker no Control Plane que reage a eventos do Operador **Brokkr**.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as Infra Orchestrator
+    participant Brokkr as Brokkr Operator
     participant Pub as Heimdall Publisher
+    participant KMS as Key Management (Private Key)
     participant Storage as Object Storage (Origin)
     participant CDN as Edge Network
-    participant SDK as Bifrost Client
+    participant SDK as Muninn SDK
 
-    Note over K8s: Evento: UBC-05 Provisionada (Region: Sul)
-    K8s->>Pub: Notify(New_Cell_Active, UBC-05)
+    Note over Brokkr: Evento: UBC-05 Provisionada
+    Brokkr->>Pub: Notify(New_Cell_Active, UBC-05)
     
-    Note over Pub: 1. Recálculo de Topologia
-    Pub->>Pub: Identifica Merchants afetados
-    Pub->>Pub: Gera novos JSONs (v56)
+    Note over Pub: 1. Recálculo e Segurança
+    Pub->>Pub: Gera novo JSON (v56)
+    Pub->>KMS: Sign(JSON_Hash)
+    KMS-->>Pub: Assinatura Digital (Base64)
+    Pub->>Pub: Anexa assinatura ao JSON
     
     Note over Pub: 2. Publicação (Multi-Cloud)
     par Upload e Purge
@@ -64,17 +81,18 @@ sequenceDiagram
     Note over CDN: 3. Propagação Global (~30s)
     
     SDK->>CDN: GET /maps/merchant-{id}.json
-    CDN-->>SDK: 200 OK (Novo Mapa com UBC-05)
+    CDN-->>SDK: 200 OK (Novo Mapa Assinado)
+    SDK->>SDK: VerifySignature(Public_Key)
 ```
 
 ## 3. Especificação da API (Contrato)
 
-O SDK consome este contrato via HTTP GET.
+O SDK consome este contrato via HTTP GET. A segurança é baseada em integridade (assinatura), não em confidencialidade (o mapa de IPs não é segredo de estado, mas não pode ser alterado).
 
 ### 3.1 Endpoint Primário (CDN)
 
 ```http
-GET https://cdn.bifrost.io/v1/topology/{merchant_id}.json
+GET [https://cdn.bifrost.io/v1/topology/](https://cdn.bifrost.io/v1/topology/){merchant_id}.json
 ```
 
 ### 3.2 Endpoint de Fallback (UBC Direta)
@@ -84,6 +102,8 @@ GET https://{any-ubc-endpoint}/v1/topology?merchantId={merchant_id}
 ```
 
 ### 3.3 Estrutura do JSON (Response)
+
+O payload inclui uma assinatura digital para evitar ataques de Man-in-the-Middle ou compromisso da CDN.
 
 ```json
 {
@@ -96,38 +116,51 @@ GET https://{any-ubc-endpoint}/v1/topology?merchantId={merchant_id}
   "home_cell": {
     "id": "UBC-01",
     "region": "sa-east-1",
-    "endpoint": "https://ubc01.bifrost.api",
+    "endpoint": "[https://ubc01.bifrost.api](https://ubc01.bifrost.api)",
     "weight": 100
   },
   "spare_cells": [
     {
       "id": "UBC-02",
-      "endpoint": "https://ubc02.bifrost.api",
+      "endpoint": "[https://ubc02.bifrost.api](https://ubc02.bifrost.api)",
       "role": "failover_immediate"
     },
     {
       "id": "UBC-05",
-      "endpoint": "https://ubc05.bifrost.api",
+      "endpoint": "[https://ubc05.bifrost.api](https://ubc05.bifrost.api)",
       "role": "disaster_recovery"
     }
-  ]
+  ],
+  "integrity": {
+    "alg": "ECDSA-SHA256",
+    "key_id": "kid-2025-a",
+    "signature": "MEUCIQD..." // Assinatura do conteúdo acima
+  }
 }
 ```
 
 ## 4. Comportamento do Cliente (SDK)
 
-O SDK deve implementar a lógica de consumo de forma inteligente para economizar bateria e dados.
+O SDK deve implementar a lógica de consumo de forma inteligente e segura.
 
-### 4.1 Máquina de Estados de Atualização
+### 4.1 Validação de Integridade (Security Check)
+
+Antes de usar qualquer endereço IP listado no JSON, o SDK DEVE:
+
+1. Calcular o hash do objeto JSON (excluindo o campo integrity).
+2. Verificar a signature usando a Chave Pública do Bifrost (embarcada/hardcoded no SDK).
+3. Se a assinatura for inválida, descartar o arquivo e acionar o modo Panic.
+
+### 4.2 Máquina de Estados de Atualização
 
 |Estado|Trigger|Ação do SDK|
 |---|---|---|
-|COLD BOOT|App Iniciando (Sem cache)|"Bloqueante. Chama CDN. Se falhar, tenta Fallback. Se falhar, Fatal Error."|
-|WARM BOOT|App Iniciando (Cache existe)|Usa Cache local. Agenda refresh assíncrono se cache_age > ttl.|
-|IDLE|TTL Expirou|Background. Faz chamada à CDN com header If-None-Match.|
-|PANIC|Todas as Células retornando 5xx|Bloqueante. Força download ignorando cache e tenta conectar novamente.|
+|COLD BOOT|App Iniciando (Sem cache)        |"Bloqueante. Chama CDN. Valida Assinatura. Se falhar, tenta Fallback." |
+|WARM BOOT|App Iniciando (Cache existe)     |"Usa Cache local. Agenda refresh assíncrono se cache_age > ttl."       |
+|IDLE     |TTL Expirou                      |"Background. Faz chamada à CDN com header If-None-Match."              |
+|PANIC    |5xx ou Assinatura Inválida       |"Bloqueante. Força download da origem ou Seeds, ignorando cache."      |
 
-### 4.2 Lógica de Otimização (HTTP Caching)
+### 4.3 Lógica de Otimização (HTTP Caching)
 
 O SDK DEVE utilizar ETag.
 
@@ -141,7 +174,7 @@ O SDK DEVE utilizar ETag.
 
 Para conectar na UBC de Fallback, o SDK precisa de um endereço IP. Mas quem dá o IP é o Heimdall.
 
-**Solução:** O SDK é compilado com uma lista de Seed Nodes rotativos (DNS Records) que apontam para Load Balancers regionais de baixa capacidade, usados apenas para "primeiro contato".
+**Solução (Seed Nodes):** O SDK é compilado com uma lista de Seed Nodes (DNS Records, ex: seed-us.bifrost.io, seed-br.bifrost.io). Estes endereços apontam para Load Balancers regionais de baixa capacidade que servem apenas o endpoint /topology. Eles não processam transações.
 
 ### 5.2 Diagrama de Fallback Total
 
@@ -149,31 +182,43 @@ Para conectar na UBC de Fallback, o SDK precisa de um endereço IP. Mas quem dá
 flowchart TD
     Start(SDK Precisa de Topologia) --> TryCDN{Tentar CDN?}
     
-    TryCDN -->|Sucesso| SaveCache[Salva no Cache Local]
-    TryCDN -->|Falha/Timeout| TrySeed{Tentar Seed Node?}
+    TryCDN -->|Sucesso 200 + Assinatura OK| SaveCache[Salva no Cache Local]
+    TryCDN -->|Falha Rede / Assinatura Inválida| TrySeed{Tentar Seed Node?}
     
-    TrySeed -->|Sucesso| GetFromUBC[UBC responde Mapa da RAM]
+    TrySeed -->|Sucesso| GetFromUBC[UBC responde </br>Mapa Assinado]
     GetFromUBC --> SaveCache
     
-    TrySeed -->|Falha| Error[Erro Fatal: NO_NET_CONNECTION]
+    TrySeed -->|Falha| Error[Erro Fatal: </br>NO_NET_CONNECTION]
     
     SaveCache --> Ready(SDK Pronto para Transacionar)
 ```
 
 ## 6. Procedimentos Operacionais (DevOps)
 
-Como invalidar um mapa corrompido?
-Em caso de emergência (ex: mapa apontando para célula inexistente), o operador executa o comando no Control Plane:
+### 6.1 Rotação de Chaves de Assinatura
+
+Se a chave privada do Publisher for comprometida:
+
+1. SRE gera novo par de chaves no KMS.
+2. Control Plane é atualizado com nova Chave Privada.
+3. SDKs são atualizados via App Store com nova Chave Pública (ou sistema de rotação de chaves via Seed).
+4. Comando rebuild é executado para reassinar todos os mapas.
+
+### 6.2 Comandos de Emergência
+
+Como invalidar um mapa corrompido ou sob ataque? O operador executa o comando no Control Plane:
 
 ```shell
-bifrost-cli topology rebuild --merchant={id} --force-purge
+bifrost-cli topology rebuild --merchant={id} --force-purge --rotate-keys
 ```
 
-Isso dispara o pipeline do Heimdall Publisher instantaneamente.
+Isso dispara o pipeline do Heimdall Publisher instantaneamente, gerando novos mapas e invalidando o cache da CDN.
 
-**Monitoramento**
+### 6.3 Monitoramento
+
 O SDK deve reportar métricas de discovery_source:
 
 - cdn_hit: Sucesso via CDN.
 - cdn_miss: Sucesso via CDN após atualização.
-- fallback_usage: Alerta Crítico (Indica que a CDN está fora).
+- integrity_error: Alerta Crítico de Segurança (Possível ataque Man-in-the-Middle ou arquivo corrompido).
+- fallback_usage: Alerta Crítico de Infraestrutura (CDN fora do ar).
