@@ -27,8 +27,9 @@ status: Draft
 | **Muninn** | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB). |
 | **Yggdrasil** | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global. |
 | **Heimdall** | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. |
-| **Brokkr** | O "Ferreiro". Kubernetes Operator responsável por provisionar, escalar e curar as Células (UBCs) automaticamente. |
-| **UBC / Célula** | _Unidade Básica de Capacidade_. Um shard lógico e isolado (Namespace K8s) contendo Huginn, Sidecars e Conectores. É a menor unidade de escala. |
+| **Sindri** | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota. |
+| **Brokkr** | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp. |
+| **Infrastructure Stamp** | Unidade física de isolamento contendo 1 Cluster K8s e 1 Cluster de Dados. Uma região pode ter múltiplos Stamps. |
 | **Survival Unit** | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo. |
 | **Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP). |
 | **Geo-Partitioning** | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência. |
@@ -81,7 +82,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**, escolhendo a fe
 | **Data Plane** | **Distributed DB** | **YugabyteDB** (LSM-Tree) | Geo-distribuição nativa, compatibilidade PostgreSQL e alta vazão de escrita. |
 | | **Topology Store** | **FoundationDB** | Banco Chave-Valor ACID ultra-rápido para metadados globais de roteamento. |
 | | **Cache** | Redis Cluster (L2) / In-Memory (L1) | Camadas de proteção para evitar _hot-spots_ no banco de dados. |
-| **Infra & Ops** | **Automation** | **Brokkr** (K8s Operator SDK) | Automação "NoOps" para gestão de Células e Banco de Dados. |
+| **Infra & Ops** | **Automation** | **Sindri** (Global) + **Brokkr** (Local) | Sindri gerencia Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas (K8s Operator). |
 | | **Security** | Keycloak (OIDC) / SPIRE (mTLS) | Identidade unificada e arquitetura Zero-Trust entre serviços. |
 | | **Observability** | OpenTelemetry / Prometheus | Rastreamento distribuído e métricas agnósticas de vendor. |
 
@@ -320,9 +321,11 @@ A arquitetura física divide-se em três camadas lógicas:
     - **Características:** Cluster Kubernetes pequeno, porém altamente redundante (Multi-AZ).
     - **Componentes:** FoundationDB (Mapa de Shards), Keycloak (Identidade) e Controladores Globais.
 
-3. **Nível 3: Clusters Regionais (The Factory)**
-    - **Responsabilidade:** Processamento pesado, persistência de dados e conexão com adquirentes.
-    - **Isolamento:** Cada Região Física (ex: `aws-us-east-1`, `azure-br-south`) possui seu próprio **Cluster Kubernetes independente**.
+3. **Nível 3: Regional Infrastructure Stamps (The Factory)**
+    - **Responsabilidade:** Processamento pesado e persistência.
+    - **Isolamento:** Uma Região Física é composta por **N** _Infrastructure Stamps_.
+    - **Definição de Stamp:** Um cluster K8s isolado + um cluster YugabyteDB dedicado. Se um Stamp falha, apenas uma fração da região é afetada.
+    - **Gestão:** O **Sindri** cria novos Stamps; O **Brokkr** preenche os Stamps com Células.
     - **Subdivisões:**
         - **Núcleo da Região:** Recursos compartilhados gerenciados pelo **Brokkr** (Ingress, Operadores de Banco, Nós de Dados YugabyteDB).
         - **Células (UBCs):** Namespaces isolados contendo a aplicação **Huginn**, **Sidecars** e **Conectores**.
@@ -341,7 +344,7 @@ graph TB
 
     subgraph Edge_Layer ["☁️ Edge Network / CDN"]
         style Edge_Layer fill:#e3f2fd,stroke:#2196f3,color:#000
-        Heimdall_CDN["🦅 Heimdall Discovery Files"]
+        Heimdall_CDN["🦅 Heimdall Discovery"]
         WAF["🛡️ Web App Firewall"]
     end
 
@@ -349,83 +352,47 @@ graph TB
     subgraph Global_CP ["🌍 K8s Global (Gestão)"]
         style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
         
-        FDB[("📚 FoundationDB<br/>Topology Map")]
+        Sindri["🔥 Sindri (Provisioner)"]
         Ygg_Ctrl["🎮 Yggdrasil Controller"]
         Heimdall_Pub["📢 Heimdall Publisher"]
-        Keycloak["🔐 Keycloak Identity"]
-
-        Ygg_Ctrl --> FDB
+        
+        Sindri -->|Cria Stamps| Region_AWS
         Heimdall_Pub -->|Push| Heimdall_CDN
     end
 
-    %% --- NÍVEL 3: CLUSTER REGIONAL ---
-    subgraph Region_AWS ["🏗️ K8s AWS: us-east-1"]
+    %% --- NÍVEL 3: REGIONAL STAMPS ---
+    subgraph Region_AWS ["🏗️ Região AWS: us-east-1"]
         style Region_AWS fill:#fff3e0,stroke:#ff9800,color:#000
         
-        subgraph Region_Core ["Núcleo da Região (Shared)"]
-            style Region_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
+        %% STAMP 01
+        subgraph Stamp_01 ["Stamp A (Cluster K8s)"]
+            style Stamp_01 fill:#fff,stroke:#333,stroke-dasharray: 5 5,color:#000
+            Brokkr1["🔨 Brokkr Local"]
+            YB_01[("🐘 YugabyteDB A")]
             
-            Brokkr["🔨 Brokkr Operator"]
-            Ingress["🚪 Ingress Controller"]
-            
-            subgraph Data_Nodes ["Data Layer"]
-                style Data_Nodes fill:none,stroke:#ffecb3,color:#000
-                YB_Op["🤖 Yugabyte Operator"]
-                Yuga_TServer[("🐘 YugabyteDB<br/>Tablet Servers (NVMe)")]
+            subgraph UBC_01 ["🔹 UBC-01"]
+                Huginn1["🐦 Huginn"]
             end
         end
 
-        %% CÉLULA 01 (ORIGINAL)
-        subgraph UBC_01 ["🔹 UBC-01 (Namespace)"]
-            style UBC_01 fill:#f5f5f5,stroke:#333,stroke-dasharray: 5 5,color:#000
-
-            subgraph Pod_Huginn_01 ["Pod: Huginn Unit"]
-                style Pod_Huginn_01 fill:#fff,stroke:#999,color:#000
-                Huginn1["🐦 Huginn App"]
-                Sidecar1["🧭 Yggdrasil Sidecar"]
-                SiP1[("💾 PVC: SiP Buffer")]
-            end
+        %% STAMP 02
+        subgraph Stamp_02 ["Stamp B (Cluster K8s)"]
+            style Stamp_02 fill:#fff,stroke:#333,stroke-dasharray: 5 5,color:#000
+            Brokkr2["🔨 Brokkr Local"]
+            YB_02[("🐘 YugabyteDB B")]
             
-            subgraph Pod_Conn_01 ["Pod: Conectores"]
-                style Pod_Conn_01 fill:#fff,stroke:#999,color:#000
-                Conn_Cielo1["🔌 Conector Cielo"]
-            end
-        end
-
-        %% CÉLULA 02 (CLONE COMPLETO)
-        subgraph UBC_02 ["🔹 UBC-02 (Namespace)"]
-            style UBC_02 fill:#f5f5f5,stroke:#333,stroke-dasharray: 5 5,color:#000
-            
-            subgraph Pod_Huginn_02 ["Pod: Huginn Unit"]
-                style Pod_Huginn_02 fill:#fff,stroke:#999,color:#000
-                Huginn2["🐦 Huginn App"]
-                Sidecar2["🧭 Yggdrasil Sidecar"]
-                SiP2[("💾 PVC: SiP Buffer")]
-            end
-
-            subgraph Pod_Conn_02 ["Pod: Conectores"]
-                style Pod_Conn_02 fill:#fff,stroke:#999,color:#000
-                Conn_Cielo2["🔌 Conector Cielo"]
+            subgraph UBC_51 ["🔹 UBC-51"]
+                Huginn51["🐦 Huginn"]
             end
         end
     end
 
     %% --- CONEXÕES ---
-
-    %% 1. Discovery & Entrada
-    SDK -->|1. Get Topology| Heimdall_CDN
-    SDK -->|2. Authorize| WAF
-    WAF --> Ingress
-    Ingress -->|Roteia p/ Célula| Huginn1
-    Ingress -.->|Failover/Scale| Huginn2
-
-    %% 2. Gestão de Dados (Operators)
-    YB_Op -.->|Gerencia| Yuga_TServer
-
-    %% 3. Internals UBC-01
-    Huginn1 <-->|localhost| Sidecar1
-    Sidecar1 <-->|Persistência| SiP1
-    Huginn1 -->|gRPC| Conn_Cielo1
+    SDK --> WAF --> Stamp_01
+    WAF --> Stamp_02
+    
+    Brokkr1 -.->|Reporta Capacidade| Sindri
+    Brokkr2 -.->|Reporta Capacidade| Sindri
 ```
 
 ## 6. Governança de Tenants

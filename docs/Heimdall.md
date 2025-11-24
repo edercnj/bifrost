@@ -56,18 +56,25 @@ Ninguém edita arquivos JSON manualmente. O **Heimdall Publisher** é um worker 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Brokkr as Brokkr Operator
+    participant BrokkrA as Brokkr (Stamp A)
+    participant BrokkrB as Brokkr (Stamp B)
     participant Pub as Heimdall Publisher
     participant KMS as Key Management (Private Key)
     participant Storage as Object Storage (Origin)
     participant CDN as Edge Network
     participant SDK as Muninn SDK
 
-    Note over Brokkr: Evento: UBC-05 Provisionada
-    Brokkr->>Pub: Notify(New_Cell_Active, UBC-05)
+    %% MUDANÇA: Múltiplos Brokkrs reportam ao mesmo tempo
+    Note over BrokkrA: UBC-05 Criada (Stamp A)
+    BrokkrA->>Pub: Notify(Active, UBC-05)
+
+    Note over BrokkrB: UBC-51 Criada (Stamp B)
+    BrokkrB->>Pub: Notify(Active, UBC-51)
     
-    Note over Pub: 1. Recálculo e Segurança
-    Pub->>Pub: Gera novo JSON (v56)
+    Note over Pub: 1. Agregação, Recálculo e Segurança
+    Pub->>Pub: Consolida Células de todos os Stamps
+    Pub->>Pub: Gera novo JSON Unificado (v56)
+    
     Pub->>KMS: Sign(JSON_Hash)
     KMS-->>Pub: Assinatura Digital (Base64)
     Pub->>Pub: Anexa assinatura ao JSON

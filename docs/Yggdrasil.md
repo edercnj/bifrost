@@ -90,6 +90,8 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 
 ## 4. Implantação Física (Database on Kubernetes)
 
+> **Nota de Arquitetura (Sindri):** O YugabyteDB é implantado seguindo o modelo de **Infrastructure Stamps**. Cada Cluster Kubernetes possui seu próprio cluster YugabyteDB dedicado (ou dedicado àquele Stamp). Isso isola falhas de dados: a corrupção de um cluster de banco não afeta Stamps vizinhos na mesma região.
+
 O Yggdrasil adota uma arquitetura **Cloud-Native Database**. O YugabyteDB não roda em VMs isoladas, mas sim como containers orquestrados dentro do Kubernetes.
 
 ### 4.1 O Padrão Operator (DBA as Code)

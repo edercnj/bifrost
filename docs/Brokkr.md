@@ -11,10 +11,8 @@ status: Draft
 
 # 🔨 Brokkr
 
-**Tipo**: Kubernetes Operator / Infrastructure Manager
-
-**Escopo:** Regional (Um deploy por Cluster/Região)
-
+**Escopo:** Local (Um deploy por Infrastructure Stamp)
+**Hierarquia:** Subordinado ao Sindri (Global Provisioner).
 **Responsabilidade:** Monitorar a saúde das Células (UBCs), executar a "Mitose" (Scale-Out) e garantir a integridade da infraestrutura (Self-Healing).
 
 ---
@@ -28,6 +26,8 @@ status: Draft
 | **UBC Template** | O "DNA" da célula. Um conjunto de manifestos K8s (Deployment, Service, ConfigMap) que define uma célula padrão. |
 | **Drain Mode** | Estado onde uma Célula para de aceitar novos Merchants para aliviar carga, mas continua processando os existentes. |
 | **CRD** | *Custom Resource Definition*. Extensão da API do Kubernetes que permite configurar o comportamento do Brokkr. |
+| **Sindri** | Operador Global que instala ("Bootstraps") o Brokkr quando um novo Cluster é criado. |
+| **Stamp** | O limite físico onde este Brokkr opera. O Brokkr não enxerga Células de outros Stamps. |
 
 ---
 
@@ -59,52 +59,22 @@ O Brokkr não toma decisões baseadas em "feeling". Ele utiliza métricas rígid
 
 ```mermaid
 graph TD
-    subgraph Regional_Cluster
+    subgraph Local_Stamp ["Infrastructure Stamp (Cluster A)"]
         M[Metrics Server] -->|TPS > 300| B(Brokkr Operator)
         U1[UBC-01 - Stressed] -.->|Expose Metrics| M
         
-        B -->|1. Check Quota| Q{Quota OK?}
+        B -->|1. Check Local Quota| Q{Tem Espaço no Stamp?}
         Q -->|Yes| K[K8s API]
-        K -->|2. Spawn Namespace| U2[UBC-02 - New]
+        K -->|2. Spawn Namespace| U2[UBC-02]
         
-        B -->|3. Provision DB| YB[Yugabyte Operator]
-        YB -->|Create User/Schema| DB[(Yugabyte Cluster)]
-        
-        B -->|4. Register| H(Heimdall Publisher)
+        %% CORREÇÃO: Aspas adicionadas no texto da seta
+        Q -->|"No (Stamp Cheio)"| S_Alert[Alerta de Saturação]
     end
     
-    subgraph Global_Control_Plane
-        H -->|Update| CDN[CDN Topology]
+    subgraph Global_CP ["🌍 Global Control Plane"]
+        S_Alert -->|3. Reporta Capacidade| Sindri["🔥 Sindri"]
+        Sindri -->|4. Cria Novo Stamp| New_Stamp[Novo Cluster B]
     end
-
-## 3. Especificação Funcional
-
-### 3.1 Regras de Gatilho (Auto-Scaling Policy)
-
-O arquivo de configuração do Brokkr define os limites:
-
-```yaml
-apiVersion: bifrost.io/v1alpha1
-kind: CellAutoscaler
-metadata:
-  name: regional-policy-br
-spec:
-  targetRef:
-    kind: UnifiedBusinessCell
-  metrics:
-    - type: TPS
-      threshold: 300  # Requisições por segundo
-    - type: Resource
-      resource: cpu
-      targetAverageUtilization: 80
-  behavior:
-    scaleUp:
-      stabilizationWindowSeconds: 60
-      policies:
-        - type: Pods
-          value: 1
-          periodSeconds: 300 # Apenas 1 nova célula a cada 5 min (Anti-Flapping)
-    maxCellsPerRegion: 50
 ```
 
 ### 3.2 Processo de Provisionamento (The Forge)
