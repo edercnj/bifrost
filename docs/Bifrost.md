@@ -78,7 +78,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**, escolhendo a fe
 | Domínio | Componente | Tecnologia / Padrão | Justificativa |
 | :--- | :--- | :--- | :--- |
 | **Client & Edge** | **Muninn SDK** | **Mobile:** Kotlin (Android), Swift (iOS)<br>**Backend:** Java, .NET, Node.js (TS), Python<br>**Embedded:** C++ | Cobertura total de ecossistemas de pagamento (POS, Mobile, E-commerce e IoT). |
-| | **Discovery** | CDN Global (Cloudflare/CloudFront) + Anycast | Entrega de topologia estática com latência de borda (< 5ms). |
+| | **Discovery** | CDN Global (Cloudflare) + DNS Seed Rotation (Fallback) | Entrega de topologia estática com latência de borda (< 5ms). |
 | **Compute** | **Runtime** | **Go (Golang) 1.21+** | Baixo footprint de memória e alta concorrência para Sidecars e Gateway. |
 | | **Orquestração** | **Kubernetes (K8s)** | Abstração de nuvem e gestão de ciclo de vida (StatefulSets/Operators). |
 | | **Comunicação** | gRPC (Interno) / ISO 8583 (Externo) | Performance binária interna vs. Compatibilidade bancária externa. |

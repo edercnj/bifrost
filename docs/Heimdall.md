@@ -22,7 +22,7 @@ status: Draft
 |---|---|
 | **Cell Map / Topologia** | Arquivo JSON contendo endereços IPs/DNS das células (UBCs) ativas para um Merchant. |
 | **Publisher** | Worker do Control Plane que escuta eventos do Brokkr e gera/assina os arquivos JSON. |
-| **Seed Node** | Endereço DNS fixo (ex: `seed.bifrost.io`) que aponta para um Load Balancer regional, usado apenas em emergências (Fallback). |
+| **Seed Node** | Endereço DNS Rotativo (ex: seed-br.bifrost.io) gerenciado via GeoDNS, permitindo alteração dinâmica de IPs em caso de ataque. |
 | **Map Signing** | Processo criptográfico onde o Publisher assina o JSON com uma chave privada para garantir que o mapa não foi adulterado na CDN. |
 | **Sticky Strategy** | Estratégia de roteamento que tenta manter o cliente conectado à mesma célula para maximizar o cache local. |
 
@@ -58,7 +58,7 @@ Ninguém edita arquivos JSON manualmente. O **Heimdall Publisher** é um worker 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant BrokkrA as Brokkr (Stamp A)
+    participant BrokkrA as Brokkr (Stamp A - BR)
     participant BrokkrB as Brokkr (Stamp B)
     participant Pub as Heimdall Publisher
     participant KMS as Key Management (Private Key)
@@ -68,7 +68,10 @@ sequenceDiagram
 
     %% MUDANÇA: Múltiplos Brokkrs reportam ao mesmo tempo
     Note over BrokkrA: UBC-05 Criada (Stamp A)
-    BrokkrA->>Pub: Notify(Active, UBC-05)
+    BrokkrA->>Pub: Notify(Active, UBC-05, Region="sa-east-1")
+
+    Note over Pub: Seleciona Chave: key-br-v1
+    Pub->>KMS: Sign(JSON, KeyID="key-br-v1")
 
     Note over BrokkrB: UBC-51 Criada (Stamp B)
     BrokkrB->>Pub: Notify(Active, UBC-51)
@@ -185,6 +188,8 @@ Para conectar na UBC de Fallback, o SDK precisa de um endereço IP. Mas quem dá
 
 **Solução (Seed Nodes):** O SDK é compilado com uma lista de Seed Nodes (DNS Records, ex: seed-us.bifrost.io, seed-br.bifrost.io). Estes endereços apontam para Load Balancers regionais de baixa capacidade que servem apenas o endpoint /topology. Eles não processam transações.
 
+**Arquitetura DNS-First:** Utilizamos registros DNS A rotativos com TTL curto (60s). Isso nos permite mudar o IP de destino dos Seed Nodes dinamicamente em caso de ataque, realizando um 'Sinkhole' do tráfego malicioso sem precisar atualizar o binário do app.
+
 ### 5.2 Diagrama de Fallback Total
 
 ```mermaid
@@ -202,18 +207,48 @@ flowchart TD
     SaveCache --> Ready(SDK Pronto para Transacionar)
 ```
 
+### 5.3 Diagrama de cliente com Jitter
+
+```mermaid
+flowchart TD
+    Start(App Start) --> TryCDN{GET CDN Success?}
+    
+    TryCDN -->|Yes 200 OK| Validate[Valida Assinatura Regional]
+    Validate -->|OK| Ready(Pronto)
+    
+    TryCDN -->|No 5xx / Timeout| JitterLogic[🎲 Calcular Jitter]
+    
+    JitterLogic --> Wait{Sleep Random<br/>0..5000ms}
+    Wait --> TrySeed{GET Seed Node?}
+    
+    TrySeed -->|Success| Validate
+    TrySeed -->|Fail| Backoff[Exponential Backoff<br/>Wait 2s, 4s, 8s...]
+    Backoff --> TrySeed
+    
+    style JitterLogic fill:#f9f,stroke:#333,stroke-width:2px
+    style Wait fill:#fff3e0,stroke:#ff9800
+```
+
 ## 6. Procedimentos Operacionais (DevOps)
 
-### 6.1 Rotação de Chaves de Assinatura
+### 6.1 Estratégia de Chaves (Blast Radius Containment)
 
-Se a chave privada do Publisher for comprometida:
+Para mitigar o risco de comprometimento da Chave Privada do Publisher, abandonamos a "Chave Mestra Global" em favor de **Chaves Regionais Isoladas**.
 
-1. SRE gera novo par de chaves no KMS.
-2. Control Plane é atualizado com nova Chave Privada.
-3. SDKs são atualizados via App Store com nova Chave Pública (ou sistema de rotação de chaves via Seed).
-4. Comando rebuild é executado para reassinar todos os mapas.
+* **Segregação:** O Publisher usa uma chave KMS distinta para cada região (ex: `signing-key-br`, `signing-key-eu`).
+* **Mapas Locais:** O mapa de topologia da região `sa-east-1` é assinado *apenas* pela chave `signing-key-br`.
+* **Verificação:** O SDK possui um *Keyring* (Chaveiro) de chaves públicas. Ao receber o mapa, ele verifica o header `kid` (Key ID) e usa a chave pública correspondente.
+* **Cenário de Ataque:** Se um atacante roubar a chave do Brasil, ele só consegue falsificar rotas para usuários do Brasil. Usuários na Europa rejeitarão a assinatura (pois esperam a chave EU), contendo o dano.
 
-### 6.2 Comandos de Emergência
+### 6.2 Rotação de Chaves (Key Rotation)
+
+O processo de rotação não exige atualização do App (Binary Update):
+
+1. SRE gera novo par de chaves no KMS (`v2`).
+2. O Publisher passa a assinar novos mapas com `v2`.
+3. O JSON de Topologia inclui, durante um período de transição, a URL para buscar a nova Chave Pública (assinada pela chave antiga ou via canal seguro Seed).
+
+### 6.3 Comandos de Emergência
 
 Como invalidar um mapa corrompido ou sob ataque? O operador executa o comando no Control Plane:
 
@@ -223,11 +258,11 @@ bifrost-cli topology rebuild --merchant={id} --force-purge --rotate-keys
 
 Isso dispara o pipeline do Heimdall Publisher instantaneamente, gerando novos mapas e invalidando o cache da CDN.
 
-### 6.3 Monitoramento
+### 6.4 Monitoramento
 
 O SDK deve reportar métricas de discovery_source:
 
-- cdn_hit: Sucesso via CDN.
-- cdn_miss: Sucesso via CDN após atualização.
-- integrity_error: Alerta Crítico de Segurança (Possível ataque Man-in-the-Middle ou arquivo corrompido).
-- fallback_usage: Alerta Crítico de Infraestrutura (CDN fora do ar).
+* cdn_hit: Sucesso via CDN.
+* cdn_miss: Sucesso via CDN após atualização.
+* integrity_error: Alerta Crítico de Segurança (Possível ataque Man-in-the-Middle ou arquivo corrompido).
+* fallback_usage: Alerta Crítico de Infraestrutura (CDN fora do ar).

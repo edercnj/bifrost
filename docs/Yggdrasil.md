@@ -76,7 +76,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 **Decisão:** Credenciais de banco nunca são expostas à App. A conexão física é criptografada e autenticada mutuamente.
 
 - **Implementação:** O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE)
-- **Benefício:** A aplicação fala com o Sidecar via Loopback (texto plano ou gRPC simples), simplificando o desenvolvimento, enquanto o tráfego que sai do Pod para a rede é fortemente criptografado.
+- **Benefício:** A comunicação localhost (App ↔ Sidecar) é autenticada via Pod Service Token (JWT de curta duração injetado pelo K8s). O Sidecar rejeita comandos gRPC locais que não possuam um token válido do mesmo ServiceAccount, mitigando ataques de injeção mesmo em caso de RCE (Remote Code Execution) no container da aplicação.
 
 ### 3.4 Smart Routing (Tablet-Awareness)
 

@@ -1,20 +1,5 @@
 # Risks
 
-Abaixo apresento uma análise crítica de Pontos Únicos de Falha (SPOF), Fragilidades Arquiteturais e Lacunas de Segurança, baseada nos documentos fornecidos.
-
-## 1. Pontos Únicos de Falha (SPOFs)
-
-Embora a arquitetura Transacional (Data Plane) seja descentralizada, a arquitetura de Gestão e Bootstrapping (Control Plane) apresenta gargalos críticos.
-
-### A. O Cluster "YugabyteDB Global" (SPOF Oculto)
-
-- O documento do Sindri menciona que a eleição de líder e o travamento global dependem de uma tabela sindri_leader_lease no YugabyteDB Global. O Yggdrasil também usa este banco para armazenar a topologia e replicar metadados.
-- **O Risco**: Se o cluster Global do YugabyteDB (responsável por metadados, não transações) ficar indisponível ou sofrer corrupção:
-- O Sindri para de funcionar (Split-Brain ou incapacidade de eleger líder).
-- O Heimdall Publisher não consegue ler a topologia atualizada para gerar novos JSONs.
-- Novos Merchants não conseguem ser onboardados.
-- **Mitigação**: Garantir que o YugabyteDB Global seja implantado em configuração Multi-Region (ex: 3 regiões) com fator de replicação 3 ou 5, aceitando latência maior na escrita de metadados em troca de sobrevivência a falha regional completa.
-
 ### B. Seed Nodes (Gargalo de Bootstrapping)
 
 O Muninn SDK depende de uma lista hardcoded de "Seed Nodes" caso a CDN falhe.

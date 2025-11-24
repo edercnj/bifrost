@@ -25,7 +25,7 @@ status: Draft
 | **Smart SDK** | Cliente oficial que executa lógica de CSLB e segurança na borda. |
 | **CSLB** | *Client‑Side Load Balancing*. O cliente decide para qual servidor (UBC) enviar a requisição. |
 | **Heimdall** | Serviço que fornece o Mapa de Topologia assinado digitalmente. |
-| **Seed Node** | Endereço DNS fixo (Hardcoded) usado para bootstrapping em caso de falha da CDN. |
+| **Seed Node** | Endereço DNS Regional (ex: seed-br.bifrost.io) que resolve via GeoDNS para múltiplos Load Balancers. Não utilizamos IPs fixos para permitir rotação de infraestrutura. |
 | **Idempotency‑Key** | Chave única gerada no dispositivo para garantir "Exactly-Once Delivery". |
 | **panToken** | O envelope criptografado (E2EE) contendo os dados sensíveis do cartão. |
 | **Svalinn** | Serviço de PKI que emite o certificado digital do dispositivo durante o Onboarding. |
@@ -79,6 +79,10 @@ O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall 
 ### 3.1 Contrato de Topologia (JSON Assinado)
 
 O SDK deve validar o campo integrity antes de aceitar o mapa.
+
+Para mitigar o risco da "Chave Mestra Única", o SDK deve suportar validação baseada em `key_id`.
+
+**Lógica:** "O SDK verifica o header `kid` (Key ID) do JWT/Assinatura. Se o mapa foi assinado com `key-br-2025`, o SDK valida contra a chave pública da região BR embarcada no bundle. Isso limita o raio de explosão: se a chave BR vazar, a chave US e EU continuam seguras."
 
 Endpoint: GET ```/v1/topology/{merchant_id}.json```
 
@@ -174,16 +178,23 @@ try {
 
 ## 5. Resiliência e Bootstrapping
 
-### 5.1 O Problema do "Ovo e Galinha"
+### 5.1 Infraestrutura de Seed (DNS Rotativo)
 
-Se o DNS da CDN falhar, o SDK não consegue baixar o mapa. Solução: O Muninn possui uma lista hardcoded de Seed Nodes (IPs/DNS de emergência) que servem apenas para entregar a topologia.
+O Muninn possui uma lista de *Root Hints* (DNS Records, ex: `seed.bifrost.io`) que apontam para a infraestrutura de emergência. Diferente da versão anterior, não usamos IPs fixos (Hardcoded) para permitir a mitigação de DDoS via troca de DNS.
 
 ### 5.2 Tratamento de Falhas (Normativo)
 
-- Falha em Discovery (CDN): Tentar Seed Nodes. Se falhar, erro NO_NET_CONNECTION.
-- Falha em Transação (Home Cell): Tentar Spare Cell com header de failover.
-- Idempotência: Em caso de timeout (sem resposta), o SDK DEVE realizar o retry automático (até 3x) enviando a mesma idempotencyKey. O servidor garante que não haverá duplicidade de cobrança.
-- Backoff com Jitter: "Ao falhar a conexão com a CDN, o SDK NÃO DEVE conectar imediatamente aos Seed Nodes. Deve-se aplicar um algoritmo de Exponential Backoff com Jitter (aleatoriedade) entre 0ms e 5000ms. Isso evita que milhões de dispositivos ataquem os Seed Nodes simultaneamente no instante exato de uma falha global da CDN."
+#### 5.2.1 Proteção Anti-Thundering Herd (Jitter Obrigatório)
+
+Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes:
+
+1. **Random Wait (Jitter):** Antes de realizar a requisição HTTP ao Seed Node, o SDK **DEVE** dormir por um período aleatório entre 0 e 5000ms.
+    - `Thread.sleep(Random.next(0, 5000))`
+2. **Exponential Backoff:** Se o Seed Node falhar, as retentativas devem seguir a fórmula:
+    - `Delay = min(Base * (2 ^ Attempt), MaxDelay) + Jitter`
+    - Ex: 2s -> 4s -> 8s -> 16s (Max).
+
+Isso "espalha" a carga de milhões de conexões ao longo de vários segundos, permitindo que os Load Balancers absorvam o pico.
 
 ## X. Interface Pública (Contrato)
 
