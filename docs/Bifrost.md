@@ -181,6 +181,7 @@ flowchart TD
 - **Motivação (Portabilidade):** O Bifrost deve ser capaz de rodar na AWS, Azure, GCP ou Bare Metal sem reescrever scripts de provisionamento (Terraform de VM proprietário). O Kubernetes atua como o "Sistema Operacional do Data Center", abstraindo a infraestrutura subjacente.
 - **Motivação (Operação Unificada):** O **Brokkr** (nosso Operador) gerencia o ciclo de vida da aplicação e do banco da mesma forma (Manifestos YAML, CRDs), simplificando a stack de SRE.
 - **Exceção:** Apenas recursos de "Commodity" da nuvem (Load Balancers L4, Object Storage S3/Blob) podem ser consumidos como PaaS externo, pois são interfaces padronizadas.
+- **Workload Type:** Utilizamos **StatefulSets** para o Huginn/Sidecar (garantindo persistência do SiP Buffer e identidade de rede estável `huginn-0`) e para o Banco de Dados. Deployments stateless são usados apenas para conectores puros.
 
 ## 4. Visão Arquitetural (Contexto e Containers Multi-Cloud)
 
@@ -219,52 +220,39 @@ Visão da distribuição Multi-Cloud e separação de Compute (Huginn) e Data (Y
 
 ```mermaid
 graph TB
-%% --- CAMADA 2: CÉREBRO DISTRIBUÍDO (Stretched) ---
+    %% --- CAMADA 2: CÉREBRO DISTRIBUÍDO (Stretched) ---
     subgraph Global_CP ["🌍 Global Control Plane (Multi-Region)"]
         style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
-        
+
         subgraph CP_Consensus ["Stretched Metadata Store (RF=3)"]
             YB_Global_US[("YB Global (US)")]
             YB_Global_EU[("YB Global (EU)")]
             YB_Global_BR[("YB Global (BR)")]
-            
+
             YB_Global_US -.- YB_Global_EU -.- YB_Global_BR
         end
 
         Sindri["🔥 Sindri (Active Leader)"]
         Ygg_Ctrl["🎮 Yggdrasil Controller"]
-        
+
         %% Sindri usa o cluster global para lock
         Sindri -->|Lease & Lock| CP_Consensus
         Ygg_Ctrl -->|Read Topology| CP_Consensus
     end
 
-    %% --- CAMADA 2: CÉREBRO (CONTROL PLANE) ---
-    subgraph Global_CP ["🌍 K8s Global (Gestão)"]
-        style Global_CP fill:#e8f5e9,stroke:#4caf50,color:#000
-        
-        Sindri["🔥 Sindri (Provisioner)"]
-        Ygg_Ctrl["🎮 Yggdrasil Controller<br/>(Global Topology Manager)"]
-        Heimdall_Pub["📢 Heimdall Publisher"]
-        
-        Sindri -->|Cria Stamps| Region_AWS
-        Ygg_Ctrl -->|Sync Topologia| Heimdall_Pub
-        Heimdall_Pub -->|Push| Heimdall_CDN
-    end
-
     %% --- CAMADA 3: FACTORY FLOORS (MULTI-CLOUD) ---
-    
+
     %% REGIÃO 1: AWS (US)
     subgraph Cloud_AWS ["☁️ AWS: us-east-1"]
         style Cloud_AWS fill:#fff3e0,stroke:#ff9800,color:#000
-        
+
         subgraph AWS_Core ["K8s Cluster A"]
             style AWS_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
-            
+
             Brokkr_AWS["🔨 Brokkr US"]
             Ingress_AWS["🚪 Ingress US"]
             YB_AWS[("🐘 YugabyteDB<br/>Shard US")]
-            
+
             Cells_AWS["🔹 Active UBCs<br/>(Processamento US)"]
         end
     end
@@ -272,14 +260,14 @@ graph TB
     %% REGIÃO 2: AZURE (BR)
     subgraph Cloud_Azure ["☁️ Azure: brazil-south"]
         style Cloud_Azure fill:#e1f5fe,stroke:#039be5,color:#000
-        
+
         subgraph Azure_Core ["K8s Cluster B"]
             style Azure_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
-            
+
             Brokkr_BR["🔨 Brokkr BR"]
             Ingress_BR["🚪 Ingress BR"]
             YB_BR[("🐘 YugabyteDB<br/>Shard BR")]
-            
+
             Cells_BR["🔹 Active UBCs<br/>(Processamento BR)"]
         end
     end
@@ -287,14 +275,14 @@ graph TB
     %% REGIÃO 3: GCP (EU)
     subgraph Cloud_GCP ["☁️ GCP: europe-west3"]
         style Cloud_GCP fill:#f3e5f5,stroke:#8e24aa,color:#000
-        
+
         subgraph GCP_Core ["K8s Cluster C"]
             style GCP_Core fill:none,stroke:#333,stroke-dasharray: 5 5,color:#000
-            
+
             Brokkr_EU["🔨 Brokkr EU"]
             Ingress_EU["🚪 Ingress EU"]
             YB_EU[("🐘 YugabyteDB<br/>Shard EU")]
-            
+
             Cells_EU["🔹 Active UBCs<br/>(Processamento EU)"]
         end
     end
@@ -320,9 +308,13 @@ graph TB
     Ygg_Ctrl -.->|Sync & Comandos| Brokkr_BR
     Ygg_Ctrl -.->|Sync & Comandos| Brokkr_EU
 
-    %% 5. Replicação de Dados (Opcional / Async)
-    %% As linhas pontilhadas representam a replicação X-Cluster do Yugabyte se configurada
+    %% 5. Replicação de Dados (APENAS MASTER DATA)
     YB_AWS -.- YB_BR -.- YB_EU
+
+    %% NOTAS DE ESCLARECIMENTO
+    classDef note fill:#fff9c4,stroke:#fbc02d,color:#000
+    Note1["⚠️ xCluster Replication:<br/>Apenas para Configurações (Master Data).<br/>Dados Transacionais (Journal) NÃO são replicados."]:::note
+    YB_BR -.- Note1
 ```
 
 ## 5. Topologia de Infraestrutura Física
@@ -428,6 +420,25 @@ graph TB
     Brokkr2 -.->|Reporta Capacidade| Sindri
 ```
 
+### 5.3 O Caminho do Dado (Data Routing Path)
+
+Para eliminar a ambiguidade de quem decide o roteamento:
+
+1. **Muninn SDK (Cliente):** Decide qual **Célula (UBC)** chamar com base no Mapa do Heimdall (Latência/Disponibilidade).
+2. **Yggdrasil Sidecar (Servidor):** Decide qual **Shard de Banco** chamar com base na Topologia Local (Data Locality/Sharding).
+
+```mermaid
+flowchart LR
+    SDK[📱 Muninn SDK] -->|1. Escolhe Célula| Ingress[🚪 Ingress UBC-01]
+    Ingress --> Huginn[🐦 Huginn]
+    Huginn -->|2. Localhost| Sidecar[🧭 Sidecar]
+    
+    Sidecar -->|3. Consulta Topologia Local| Meta[🗺️ Local Meta Store]
+    Meta -.->|"Tenant A está no Shard 5"| Sidecar
+    
+    Sidecar -->|4. Roteia Query| Shard5[("🐘 YB Shard 5")]
+```
+
 ## 6. Governança de Tenants
 
 ### 6.1 Alocação e "Vizinho Barulhento"
@@ -500,6 +511,15 @@ sequenceDiagram
     
     Huginn-->>SDK: 200 OK
 ```
+
+## 8. Matriz de Autenticação (Auth Personas)
+
+| Persona | Método | Provedor | Contexto |
+|---|---|---|---|
+| **Dispositivo (SDK)** | mTLS (X.509) | **Svalinn** | Transações, Bootstrapping. |
+| **Microserviço** | mTLS + SPIFFE | **Svalinn** | Comunicação Leste-Oeste (Pod-to-Pod). |
+| **Operador Humano** | OIDC / Bearer Token | **Keycloak** | Portal Backoffice, Dashboards. |
+| **Admin Sistema** | Bastion / SSH | **Teleport** | Acesso de emergência à infraestrutura. |
 
 ## X. Especificação de Contratos (Contract‑First)
 

@@ -90,8 +90,8 @@ Quando o Brokkr decide criar uma célula, ele orquestra um ambiente completo. Es
     - Gera credenciais aleatórias (User/Pass) para o DB.
     - Executa script de Bootstrap no YugabyteDB (criação de tabelas do payment_journal e si_buffer).
     - Armazena as credenciais em um Kubernetes Secret: ubc-05-db-creds.
-3. **Deploy Computacional:**
-    - Aplica os manifestos do Huginn e Sidecar no novo Namespace.
+3. **Deploy Computacional (Stateful):**
+    - Aplica os manifestos **StatefulSet** para o Huginn e Sidecar. Isso é mandatório para garantir identidade de rede estável (`huginn-0`) e remontagem automática do PVC (Buffer SiP) em caso de restart.
     - Injeta o Secret do banco nas variáveis de ambiente do Sidecar.
 4. **Configuração de Rede:**
     - Cria Services (ClusterIP) e Ingress Rules.

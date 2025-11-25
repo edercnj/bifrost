@@ -380,6 +380,23 @@ service EventStore {
   rpc GetProjection (GetProjectionRequest) returns (GetProjectionResponse);
 }
 
+service ContextLoader {
+  // Chamado pelo Huginn no início da transação para carregar tudo que precisa
+  // sem fazer N+1 queries. O Sidecar resolve Shards e Cache.
+  rpc GetPaymentContext (GetContextRequest) returns (GetContextResponse);
+}
+
+message GetContextRequest {
+  string merchant_id = 1;
+  string device_id = 2;
+}
+
+message GetContextResponse {
+  MerchantConfig merchant = 1; // Taxas, Regras, Home Shard
+  TerminalConfig device = 2;   // Chaves, Capabilities
+  bool is_offline_mode = 3;    // Flag se o Sidecar está operando em SiP
+}
+
 // --- Mensagens de Escrita ---
 
 message PublishEventRequest {

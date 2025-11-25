@@ -117,6 +117,8 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 3. Failover: Em caso de erro de rede (Timeout/5xx), iterar sobre spare_cells na ordem da lista.
 4. Sticky Context: Ao mudar para uma Spare Cell, adicionar o header x-failover-origin: {Home-Cell-ID} para avisar o backend que ele precisa buscar dados de outra região.
 
+>Nota: Ao rotear para uma Spare Cell (Failover), o SDK deve estar ciente de que o Backend executará uma lógica de Blind Reversal (ver Huginn.md Sec 4.3), pois a nova célula não possui o estado da anterior (Cold Start).
+
 ### 3.3 Estratégia de Atualização (Lazy Refresh)
 
 | Cenário | Ação do SDK |

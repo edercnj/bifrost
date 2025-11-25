@@ -166,6 +166,8 @@ sequenceDiagram
 2. Act: Se válido, o Conector envia o estorno para a Adquirente às cegas.
 3. Converge: O evento de estorno é gravado. Quando a UBC-01 voltar, o saldo final será corrigido (Compra + Estorno = 0).
 
+>Nota: Este fluxo é acionado automaticamente quando o Muninn SDK executa sua lógica de Failover (ver Muninn.md Sec 3.2) e redireciona uma transação órfã para esta Célula de Contingência.
+
 ## 5. Modo Offline (Stand-in Processing - SiP)
 
 O mecanismo de sobrevivência gerenciado pelo Sidecar. Se o banco global cair, o Sidecar grava no disco local (PVC).
