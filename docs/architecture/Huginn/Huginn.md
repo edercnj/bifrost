@@ -89,9 +89,77 @@ C4Component
 
 ## 4. Fluxos de Transação e Resiliência
 
-### 4.1 Autorização de Pagamento (Happy Path)
+### 4.1 Estratégia de Autorização (Zero-Latency & Write-Behind)
 
-O foco arquitetural é a baixa latência. O cliente recebe 200 OK assim que o Sidecar aceita o evento (202 Accepted), sem esperar a escrita síncrona no disco global (Write-Behind).
+Este fluxo descreve a orquestração de pagamentos com foco em latência mínima e tratamento de inconsistências temporais.
+
+**Happy Path (Write-Behind):** Para garantir uma experiência de usuário fluida (sub-200ms), o sistema desacopla a resposta do cliente da persistência global.
+
+**Confirmação Otimista:** O Huginn retorna 200 OK ao SDK imediatamente após o Sidecar confirmar o recebimento e validação do evento (202 Accepted).
+
+**Persistência Assíncrona:** O Sidecar se encarrega de persistir o evento no Journal Global (YugabyteDB) em segundo plano. Graças ao buffer local do Sidecar, o risco de perda de dados é mitigado mesmo sem a escrita síncrona no disco remoto.
+
+**Gestão de Latência e "Ghost Transactions":** Existe uma discrepância entre o timeout de UX (15s) e o timeout físico das redes de adquirência (30s). Para resolver isso, adotamos o padrão "Reactive Sync with Late Reversal".
+
+- *O Cenário de "Limbo":* Se a adquirente não responder em 15s, o Huginn encerra o contexto da requisição (Context Deadline Exceeded) e libera o cliente com um erro de Timeout (504 Gateway Timeout).
+- *A Solução (Orfandade Gerenciada):* O Conector, rodando em processo isolado, detecta que o orquestrador (Huginn) encerrou a escuta. Ele mantém a conexão ISO aberta. Se a resposta "Aprovada" chegar tardiamente (ex: aos 25s), o Conector dispara imediatamente um Estorno Automático (Void), garantindo que o cliente não seja cobrado por uma transação que a UI reportou como falha.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as 📱 SDK
+    participant Ingress as 🛡️ Sidecar (Ingress)
+    participant Huginn as 🐦 Huginn Logic
+    participant DB as 🐘 YugabyteDB
+    participant Connector as 🔌 ISO Connector
+    participant Acquirer as 🏛️ Adquirente
+
+    SDK->>Ingress: POST /authorize
+    Ingress->>Huginn: gRPC (Ctx Deadline: 15s)
+    
+    Huginn->>Connector: Send ISO Msg
+    Connector->>Acquirer: 0200 Authorization Request
+    
+    alt Cenário A: Sucesso Rápido (<15s)
+        Acquirer-->>Connector: 0210 Approved (00)
+        Connector-->>Huginn: Response OK
+        Huginn->>Ingress: Publish(AUTHORIZED)
+        Ingress->>DB: INSERT Journal
+        Ingress-->>SDK: 200 OK (Approved)
+
+    else Cenário B: Negada Rápida (<15s)
+        Acquirer-->>Connector: 0210 Declined (51)
+        Connector-->>Huginn: Response Denied
+        Huginn->>Ingress: Publish(DENIED)
+        Ingress-->>SDK: 200 OK (Denied Payload)
+        
+    else Cenário C: Timeout (Ghost Transaction)
+        Note over Huginn: 🕒 15s Expirado
+        Huginn--xIngress: Cancel Context
+        Ingress--xSDK: 504 Gateway Timeout
+        
+        Note right of Connector: Conector detecta orfandade.<br/>Espera Adquirente responder (Late Response).
+        Acquirer-->>Connector: 0210 Approved (Tarde demais)
+        
+        rect rgb(255, 230, 230)
+            Note over Connector: ⚠️ Auto-Reversal Trigger
+            Connector->>Acquirer: 0400 Reversal Request
+            Acquirer-->>Connector: 0410 Reversal OK
+            Connector->>Ingress: Publish(GHOST_REVERSED)
+        end
+    end
+```
+
+### 4.2 Cancelamento Administrativo (Merchant-Initiated)
+
+Este fluxo descreve o processo iniciado pelo Lojista para estornar uma venda previamente aprovada.
+
+**Sincronismo com Adquirente (Confirm-First):** Diferente da autorização (onde priorizamos a velocidade), o cancelamento prioriza a certeza. O Huginn aguarda a confirmação explícita do Adquirente antes de retornar 200 OK ao SDK. Isso previne "Falsos Cancelamentos" onde o App informa sucesso, mas o banco recusa a operação. A persistência no YugabyteDB continua sendo assíncrona (Write-Behind) via Sidecar para não penalizar a latência.
+
+**Imutabilidade (Terminal State):** O cancelamento é uma operação terminal e irreversível.
+
+- **Sem "Undo":** Uma vez que o Adquirente aprova o estorno (Message Type 0410), a transação é finalizada. Não existe fluxo técnico de "Desfazimento de Cancelamento" (Un-void).
+- **Timeout de Cancelamento:** Se houver timeout (15s) durante o pedido de cancelamento, o estado permanece Indeterminado. O SDK deve instruir o usuário a consultar o extrato ou tentar novamente, pois o sistema não pode assumir automaticamente que cancelou sem a prova do Adquirente.
 
 ```mermaid
 sequenceDiagram
@@ -99,60 +167,33 @@ sequenceDiagram
     participant SDK as 📱 SDK
     participant Huginn as 🐦 Huginn
     participant Sidecar as 🧭 Sidecar
-    participant DB as 🐘 YugabyteDB (Journal)
-
-    SDK->>Huginn: Authorize(Dados)
-    Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
-    Sidecar-->>Huginn: Contexto
-    
-    Huginn->>Huginn: Valida Regras + Chama Adquirente
-    
-    Note right of Huginn: Adquirente respondeu "OK".<br/>Huginn monta o EVENTO.
-
-    Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED", Payload={...})
-    
-    par Write Path
-        Sidecar->>DB: INSERT INTO Journal
-    and Cache Update (Otimização)
-        Sidecar->>Sidecar: Atualiza Cache L1 (Projection)
-    and Response
-        Sidecar-->>Huginn: 202 Accepted
-        Huginn-->>SDK: 200 OK (Aprovado)
-    end
-```
-
-### 4.2 Gestão de Latência e "Ghost Transactions"
-
-O mercado financeiro tem timeouts físicos longos (30s), mas a UX exige respostas rápidas (15s). Adotamos o padrão **"Reactive Sync with Late Reversal"**.
-
-- **Cenário**: O Huginn desiste aos 15s (Timeout de Negócio) e libera o cliente. A Adquirente responde "Aprovado" aos 25s.
-- **Solução**: O Conector detecta que o pai (Huginn) já morreu, assume a orfandade e dispara um Estorno Automático (Void) imediato para não cobrar o cliente indevidamente
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant SDK as 📱 SDK / Client
-    participant Huginn as 🐦 Huginn (Orch)
-    participant Connector as 🔌 Connector (Iso)
+    participant Connector as 🔌 ISO Connector
     participant Acquirer as 🏛️ Adquirente
 
-    SDK->>Huginn: 1. Authorize Request
-    Huginn->>Connector: 2. gRPC Call (Deadline: 15s)
-    Connector->>Acquirer: 3. ISO8583 Msg
-
-    Note right of Huginn: 🕒 Clock at 15s (Expired)
-    Huginn-xConnector: 4. CANCEL (Context Deadline Exceeded)
-    Huginn-->>SDK: 5. HTTP 504 Gateway Timeout
-    Note left of SDK: Cliente vai embora.
-
-    Note right of Acquirer: ... Processamento Lento (25s) ...
-    Acquirer-->>Connector: 6. APPROVED (Late)
+    SDK->>Huginn: Cancel(PaymentID)
     
-    rect rgb(255, 230, 230)
-        Note right of Connector: ⚠️ GHOST DETECTED ⚠️
-        Connector->>Acquirer: 7. AUTO-REVERSAL (0400/Void)
-        Acquirer-->>Connector: 8. REVERSAL OK
-        Connector->>Huginn: 9. Publish(GHOST_REVERSED_EVENT)
+    Note over Huginn: 1. Reconstrói Estado
+    Huginn->>Sidecar: GetProjection(PaymentID)
+    Sidecar-->>Huginn: State: AUTHORIZED (Pode cancelar)
+    
+    alt Estado Inválido (Ex: Já estornada)
+        Huginn--xSDK: 409 Conflict
+    else Estado Válido
+        Huginn->>Connector: Reverse Transaction
+        Connector->>Acquirer: 0400 Reversal Request (Void)
+        
+        alt Sucesso Adquirente
+            Acquirer-->>Connector: 0410 Approved
+            Connector-->>Huginn: OK
+            Huginn->>Sidecar: Publish(CANCELED_BY_MERCHANT)
+            Huginn-->>SDK: 200 OK
+        else Timeout/Erro Adquirente
+            Note right of Connector: Adquirente fora do ar?
+            Connector--xHuginn: Error / Timeout
+            Huginn->>Sidecar: Publish(CANCELLATION_FAILED)
+            Huginn--xSDK: 502 Bad Gateway
+            Note right of Huginn: Merchant deve tentar novamente.
+        end
     end
 ```
 

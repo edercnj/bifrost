@@ -244,6 +244,109 @@ O SDK deve monitorar a validade do seu próprio certificado.
 - **Threshold:** Se validity < 30 days.
 - **Action:** O SDK gera um novo par de chaves e chama Svalinn.RotateIdentity(), usando o certificado atual (ainda válido) para autenticar a requisição de renovação.
 
+### 6. Fluxos Transacionais Detalhados
+
+Esta seção descreve o comportamento esperado dos métodos principais do SDK (`authorize` e `cancel`). Compreender estes fluxos é crucial para implementar uma UX resiliente, garantindo que o aplicativo reaja corretamente tanto ao "Caminho Feliz" quanto aos cenários de inconsistência de rede.
+
+### 6.1 Autorização (Sucesso e Recusa)
+
+O método `authorize()` abstrai toda a complexidade de segurança (Criptografia E2EE) e roteamento inteligente (CSLB). Para a aplicação host, a operação é tratada de forma atômica.
+
+- **Abstração**: O SDK decide qual Célula chamar com base no mapa do Heimdall.
+- **Resultado**: O retorno será sempre definitivo (`APPROVED ou DENIED`), exceto em casos de erro de rede.
+- **Ação do App**: Deve exibir o response_code e a mensagem amigável retornada pelo SDK.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App (PDV/Mobile)
+    participant SDK as Muninn SDK
+    participant Sidecar as 🛡️ Bifrost Gateway
+    
+    Note over App, SDK: Início da Venda
+    App->>SDK: Authorize(Amount=100.00)
+    
+    SDK->>SDK: 1. Seleciona Célula (Heimdall)<br/>2. Criptografa (panToken)<br/>3. Assina (mTLS)
+
+    SDK->>Sidecar: POST /authorize (Deadline: 15s)
+    
+    rect rgb(240, 248, 255)
+        Note right of SDK: Processamento no Server...
+        Sidecar-->>SDK: 200 OK (Response Payload)
+    end
+    
+    SDK->>SDK: Valida Assinatura da Resposta
+
+    alt Transação Aprovada
+        SDK-->>App: Result: APPROVED (Code: 00)
+    else Transação Negada (Lógica)
+        SDK-->>App: Result: DENIED (Code: 51 - Saldo Insuficiente)
+    end
+```
+
+### 6.2 O Fluxo de Timeout (A "Regra dos 15 Segundos")
+
+Este é o cenário mais crítico para a integridade financeira. O Bifrost impõe um Hard Deadline de 15 segundos para a resposta de autorização.
+
+- **O Evento**: Se o Adquirente não responder dentro de 15s, o Gateway encerra a conexão com o SDK (`504 Gateway Timeout`), mas o processo pode continuar vivo no backend ("Ghost Transaction").
+- **Responsabilidade do App**: Deve tratar a exceção `TIMEOUT_INDETERMINATE` exibindo uma mensagem neutra (ex: "Sem resposta do servidor. Verifique o extrato."). Não assuma que a venda falhou.
+- **Garantia do Sistema**: O backend Bifrost detectará a orfandade da transação. Se a resposta chegar tardiamente (ex: aos 20s) como "Aprovada", o sistema disparará automaticamente um estorno (Void) para garantir que o cliente não seja cobrado.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App
+    participant SDK as Muninn SDK
+    participant Gateway as 🛡️ Bifrost Gateway
+
+    App->>SDK: Authorize(Amount=50.00)
+    SDK->>Gateway: POST /authorize (Timeout=15s)
+    
+    Note right of Gateway: 🕒 Relógio do Gateway conta até 15s...
+    
+    par Lado do Cliente (Desistência)
+        Note right of Gateway: 15s Esgotado sem resposta do Adquirente.
+        Gateway--xSDK: 504 Gateway Timeout
+        SDK->>SDK: Trata Erro de Rede
+        SDK-->>App: Exception: TIMEOUT_INDETERMINATE
+        Note over App: App deve exibir:<br/>"Erro de comunicação.<br/>Verifique extrato ou tente novamente."
+    and Lado do Servidor (Limpeza)
+        Note right of Gateway: O Bifrost detecta a resposta tardia (20s)<br/>e executa o estorno automático (Void)<br/>para não cobrar o cliente.
+    end
+```
+
+### 6.3 Fluxo de Cancelamento/Estorno (Iniciado pelo Merchant)
+
+O fluxo de cancelamento (Void) é utilizado para estornar transações aprovadas. Diferente da autorização, este fluxo prioriza a consistência; o SDK só confirma o sucesso após validação do Adquirente.
+
+- **Idempotência:** O App pode tentar cancelar a mesma venda múltiplas vezes. Se já estiver cancelada, o SDK retornará um erro de conflito (`409 Conflict`) informando o estado atual, o que deve ser tratado como "Sucesso Lógico" pela UI.
+- **Timeout no Cancelamento:** Se ocorrer timeout neste fluxo, o estado final é desconhecido. O App deve instruir o usuário a consultar o relatório de vendas posteriormente.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App
+    participant SDK as Muninn SDK
+    participant Gateway as 🛡️ Bifrost Gateway
+
+    Note over App: Lojista seleciona venda no histórico
+    App->>SDK: Cancel(PaymentID="PAY-123")
+    
+    SDK->>Gateway: POST /cancel (mTLS)
+    
+    alt Sucesso no Cancelamento
+        Gateway-->>SDK: 200 OK (Status: CANCELED)
+        SDK-->>App: Sucesso: "Venda Estornada"
+    else Erro (Já cancelada ou Negada)
+        Gateway-->>SDK: 409 Conflict (Already Reversed)
+        SDK-->>App: Erro: "Transação já estornada anteriormente"
+    else Timeout no Cancelamento
+        Gateway--xSDK: 504 Timeout
+        SDK-->>App: "Solicitação enviada. Verifique status depois."
+        Note right of SDK: O Bifrost garante a eventual consistência<br/>do cancelamento via retentativas internas.
+    end
+```
+
 ## X. Interface Pública (Contrato)
 
 ```typescript
