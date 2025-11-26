@@ -391,6 +391,9 @@ function drawAllLinks() {
       return (a.is2 ? 1 : 0) - (b.is2 ? 0 : 1)
     })
     ordered.forEach(({ ingress }) => {
+      const k8sEl = ingress.closest('.k8s')
+      const k8sVisible = k8sEl && !k8sEl.classList.contains('mitosis-hidden') && window.getComputedStyle(k8sEl).opacity !== '0'
+      if (!k8sVisible) return
       const count = parseInt(ingress.dataset.wafLinks || '0') || 0
       for (let i = 0; i < count; i++) {
         const ir = ingress.getBoundingClientRect()
@@ -618,14 +621,14 @@ function animateSprout(srcEl, nsEl, container) {
 
   srcEl.classList.add('brokkr-labor')
   nsEl.classList.add('sprout-hidden')
-  nsEl.style.transform = `translate(${dx}px, ${dy}px) scale(0.85)`
+  nsEl.style.transform = `translate(${dx}px, ${dy}px)`
   nsEl.style.clipPath = 'circle(0% at 50% 50%)'
   requestAnimationFrame(() => {
     spark.style.transform = `translate(${dx}px, ${dy}px) scale(1.1)`
     setTimeout(() => { spark.style.opacity = '0' }, 450)
     nsEl.classList.add('sprout-animating')
     nsEl.style.filter = 'blur(0)'
-    nsEl.style.transform = 'translate(0px, 0px) scale(1)'
+    nsEl.style.transform = 'translate(0px, 0px)'
     nsEl.style.clipPath = 'circle(100% at 50% 50%)'
   })
   setTimeout(() => {
@@ -751,6 +754,9 @@ function startWafIngressLinkSequence() {
     if (!allSdkReady) return
     const o = ordered[idx]
     if (o) {
+      const k8sEl = o.ingress.closest('.k8s')
+      const k8sVisible = k8sEl && !k8sEl.classList.contains('mitosis-hidden') && window.getComputedStyle(k8sEl).opacity !== '0'
+      if (!k8sVisible) { idx = (idx + 1) % ordered.length; return }
       const c = parseInt(o.ingress.dataset.wafLinks || '0') || 0
       if (c < 2) { o.ingress.dataset.wafLinks = String(c + 1); drawAllLinks() }
     }
