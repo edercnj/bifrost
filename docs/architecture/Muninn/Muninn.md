@@ -347,6 +347,48 @@ sequenceDiagram
     end
 ```
 
+### 6.4 Desfazimento Técnico (Erro no PDV/Impressora)
+
+Este fluxo ocorre quando a transação é aprovada pelo Bifrost (200 OK), mas o PDV falha em concluir a etapa local (ex: falha na impressora, erro na gravação fiscal ou crash do aplicativo).
+
+- **Regra de Ouro:** Se o PDV não consegue entregar o comprovante ou o produto, ele DEVE chamar o método cancel() imediatamente, passando o motivo do erro.
+- **Retry Automático:** O SDK deve garantir que esse pedido de desfazimento chegue ao servidor. Se houver falha de rede neste momento, o SDK deve persistir a intenção e tentar novamente (Background Queue).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App (PDV)
+    participant SDK as Muninn SDK
+    participant Gateway as 🛡️ Bifrost Gateway
+
+    Note over App, Gateway: Cenário: Venda Aprovada, mas PDV falhou
+
+    App->>SDK: Authorize(Amount=50.00)
+    SDK->>Gateway: POST /authorize
+    Gateway-->>SDK: 200 OK (Status: APPROVED, PayID: 123)
+    SDK-->>App: Sucesso (Transação Aprovada)
+
+    rect rgb(255, 230, 230)
+        Note right of App: ⚠️ CRITICAL ERROR ⚠️<br/>Impressora sem papel ou Travada.
+        App->>App: Catch Exception
+    end
+
+    Note over App: O App inicia o desfazimento automático
+    App->>SDK: Reverse(PaymentID="123", Reason="PRINTER_ERROR")
+
+    SDK->>Gateway: POST /reverse (Reason: TECHNICAL_FAILURE)
+    
+    alt Sucesso no Desfazimento
+        Gateway-->>SDK: 200 OK (Reversed)
+        SDK-->>App: Desfazimento Confirmado
+        Note over App: App exibe: "Erro na impressão.<br/>Venda estornada automaticamente."
+    else Falha de Rede no Desfazimento
+        Gateway--xSDK: Timeout / Network Error
+        Note over SDK: SDK salva em fila persistente<br/>para retentar em background.
+        SDK-->>App: Accepted (Will Retry)
+    end
+```
+
 ## X. Interface Pública (Contrato)
 
 ```typescript

@@ -150,7 +150,9 @@ sequenceDiagram
     end
 ```
 
-### 4.2 Cancelamento Administrativo (Merchant-Initiated)
+## 4.2 Fluxos de Reversão
+
+### 4.2.1 Cancelamento Administrativo (Merchant-Initiated)
 
 Este fluxo descreve o processo iniciado pelo Lojista para estornar uma venda previamente aprovada.
 
@@ -197,15 +199,97 @@ sequenceDiagram
     end
 ```
 
-## 4.3 Failover e Transações Órfãs (Blind Reversal)
+#### 4.2.2 Reversão Técnica (Solicitada pelo PDV)
 
-**Problema**: Se a UBC-01 morre totalmente (crash), o SDK migra para a UBC-02 pedindo cancelamento. A UBC-02 não tem acesso aos dados da UBC-01 (Offline).
+Diferente do cancelamento administrativo (que é uma decisão de negócio), a reversão técnica é um saneamento de erro. O Huginn recebe o comando de reversão segundos após a aprovação.
 
-**Solução (Blind Reversal)**:
+- **Validação de Origem**: O Huginn deve validar se o `device_id` que pede a reversão é o mesmo que originou a venda (Anti-Fraude).
+- **Reason Codes**: É vital armazenar o motivo (`PRINTER_ERROR`, `APP_CRASH`) para relatórios de qualidade dos terminais.
 
-1. Trust: A UBC-02 valida a assinatura criptográfica do Token do SDK.
-2. Act: Se válido, o Conector envia o estorno para a Adquirente às cegas.
-3. Converge: O evento de estorno é gravado. Quando a UBC-01 voltar, o saldo final será corrigido (Compra + Estorno = 0).
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as 📱 Muninn SDK
+    participant Huginn as 🐦 Huginn
+    participant Sidecar as 🧭 Sidecar
+    participant Connector as 🔌 ISO Connector
+    participant Acquirer as 🏛️ Adquirente
+
+    Note over SDK, Huginn: App reporta falha técnica local
+    SDK->>Huginn: Reverse(PayID, Reason="PRINTER_FAIL")
+
+    Huginn->>Sidecar: GetProjection(PayID)
+    Sidecar-->>Huginn: State: AUTHORIZED (Fresh)
+
+    Note over Huginn: Validações de Segurança
+    Huginn->>Huginn: Assert(Request.DeviceID == State.DeviceID)
+
+    alt Dispositivo Diferente (Tentativa de Ataque?)
+        Huginn--xSDK: 403 Forbidden (Device Mismatch)
+    else Dispositivo Válido
+        Huginn->>Connector: Send Reversal (0400)
+        Connector->>Acquirer: 0400 Reversal Request (Reason: Terminal Error)
+        
+        Acquirer-->>Connector: 0410 Approved
+        Connector-->>Huginn: Success
+        
+        Huginn->>Sidecar: Publish(REVERSED_TECHNICAL, Reason="PRINTER_FAIL")
+        Huginn-->>SDK: 200 OK (Desfeita)
+    end
+```
+
+### 4.3 Failover e Transações Órfãs (Blind Reversal)
+
+**Problema**: Se a UBC-01 sofre um crash total logo após o envio da autorização, o SDK fica sem resposta. Seguindo sua lógica de resiliência, o SDK migra para a UBC-02 solicitando o cancelamento para garantir que o cliente não seja cobrado. O desafio é: A UBC-02 não tem acesso ao banco de dados da UBC-01 (dados quentes não são replicados sincronicamente entre células) e, portanto, não sabe se a venda existiu.
+
+**Solução (Blind Reversal)**: Adotamos o protocolo de Confiança Criptográfica:
+
+- **Trust (Confiança)**: A UBC-02 recebe o pedido. Ela não consulta o banco. Ela valida a Assinatura Digital do Token/Payload enviado pelo SDK (garantido pelo mTLS do Svalinn). Se a assinatura é válida, o sistema assume que o pedido é legítimo.
+- **Act (Ação)**: O Huginn da UBC-02 envia um comando de Cancelamento (0400) para o Adquirente "às cegas".
+
+  - **Cenário A**: Se a venda existiu na Adquirente, ela é estornada.
+  - **Cenário B**: Se a venda nunca chegou na Adquirente, ela responde "Transação Inexistente", e o fluxo encerra sem prejuízo.
+  - **Converge (Convergência)**: A UBC-02 grava o evento GHOST_REVERSED. Futuramente, processos de conciliação (Data Lake) unificarão os eventos da UBC-01 (Autorização) e UBC-02 (Estorno), zerando o saldo.
+
+#### 4.3.1 Diagrama de Sequência: Blind Reversal (Cross-Cell)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as 📱 Muninn SDK
+    participant UBC1 as 💀 UBC-01 (Offline)
+    participant UBC2 as 🚑 UBC-02 (Failover)
+    participant Acquirer as 🏛️ Adquirente
+
+    Note over SDK, UBC1: Tentativa de Venda falha (Crash/Timeout)
+    SDK->>UBC1: Authorize(...)
+    UBC1--xSDK: (Sem Resposta / Connection Refused)
+
+    Note over SDK: Lógica de Failover (Muninn)
+    SDK->>SDK: Select(UBC-02)
+    
+    Note over SDK, UBC2: SDK pede socorro à Célula vizinha
+    SDK->>UBC2: Cancel(PaymentID, SignedToken)
+    
+    Note over UBC2: 1. TRUST (Validação Stateless)
+    UBC2->>UBC2: VerifySignature(Token)
+    Note right of UBC2: "Não tenho os dados da UBC-01,<br/>mas a assinatura do SDK é válida."
+    
+    Note over UBC2, Acquirer: 2. ACT (Estorno às Cegas)
+    UBC2->>Acquirer: 0400 Reversal Request
+    
+    alt Venda existia no Adquirente
+        Acquirer-->>UBC2: 0410 Reversal Approved
+        UBC2->>UBC2: Publish(GHOST_REVERSED)
+        UBC2-->>SDK: 200 OK (Estornada)
+    else Venda nunca chegou lá
+        Acquirer-->>UBC2: 0410 Error (Not Found)
+        UBC2-->>SDK: 200 OK (Já estava cancelada)
+    end
+    
+    Note over UBC2: 3. CONVERGE
+    Note right of UBC2: Evento gravado para conciliação futura.
+```
 
 >Nota: Este fluxo é acionado automaticamente quando o Muninn SDK executa sua lógica de Failover (ver Muninn.md Sec 3.2) e redireciona uma transação órfã para esta Célula de Contingência.
 
