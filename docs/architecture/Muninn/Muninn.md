@@ -128,32 +128,70 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 | TTL Expirado | Dispara thread em background para atualizar (não bloqueia venda). |
 | Panic | Se todas as células falharem, força atualização síncrona ignorando cache. |
 
-### 4. Diagrama de Sequência e Clas ses
+### 3.4 Ciclo de Vida da Identidade (Integração Svalinn)
+
+O SDK não pode realizar transações sem uma identidade criptográfica válida.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App/PDV
+    participant SDK as Muninn SDK
+    participant Svalinn as 🛡️ Svalinn API
+    participant KeyStore as 🔐 Secure Enclave
+
+    Note over App, SDK: 1. Input do Lojista
+    App->>SDK: Initialize(ActivationCode="12345")
+    
+    Note over SDK: 2. Geração de Material Criptográfico
+    SDK->>KeyStore: GenerateKeyPair(RSA/ECC)
+    KeyStore-->>SDK: PublicKey + PrivateKey (Bloqueada)
+    SDK->>SDK: Gera CSR (Certificate Signing Request)
+
+    Note over SDK, Svalinn: 3. Troca de Confiança (Bootstrap)
+    SDK->>Svalinn: POST /sign (CSR + ActivationCode)
+    Svalinn-->>SDK: 200 OK (X.509 Certificate + Chain)
+
+    Note over SDK, KeyStore: 4. Persistência
+    SDK->>KeyStore: Store(Certificate)
+    SDK->>App: Ready (Identity Active)
+```
+
+### 4. Diagrama de Sequência e Classses
 
 #### 4.1 Fluxo de Inicialização e Segurança
+
+Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o endereço e a Identidade do Svalinn para abrir a porta.
 
 ```mermaid
 sequenceDiagram
     participant SDK as Muninn SDK
     participant CDN as Heimdall (CDN)
     participant UBC1 as UBC-01 (Home)
+    participant Sidecar as 🛡️ Ingress/Sidecar
 
-    Note over SDK: 1. Boot
+    Note over SDK: 1. Discovery (Via Public Internet)
     SDK->>CDN: GET /topology/M123.json
-    CDN-->>SDK: 200 OK (Payload + Signature)
+    CDN-->>SDK: 200 OK (Signed Map)
+    SDK->>SDK: Valida Assinatura do Mapa (Pub Key Heimdall)
+
+    Note over SDK: 2. Seleção de Rota
+    SDK->>SDK: Select(UBC-01) -> "https://br-south.bifrost.io"
+
+    Note over SDK, Sidecar: 3. Handshake mTLS (Zero Trust)
+    SDK->>Sidecar: ClientHello + 🎫 Certificate (Svalinn-Issued)
     
-    Note over SDK: 2. Security Check
-    SDK->>SDK: VerifySignature(PubKey)
-    
-    alt Assinatura Inválida
-        SDK->>SDK: Panic Error (Possible Attack)
-    else Assinatura Válida
-        SDK->>SDK: Salva Mapa em Cache
+    alt Certificado Inválido/Expirado
+        Sidecar--xSDK: TLS Alert: Bad Certificate (Drop)
+    else Certificado Válido (Assinado pelo Svalinn)
+        Sidecar->>Sidecar: Extrai MerchantID do Certificado
+        Sidecar-->>SDK: ServerHello (Conexão Segura Estabelecida)
     end
 
-    Note over SDK: 3. Transação
-    SDK->>UBC1: POST /authorize
-    UBC1-->>SDK: 200 OK
+    Note over SDK, UBC1: 4. Transação de Negócio (Túnel Autenticado)
+    SDK->>Sidecar: POST /authorize (Payload Assinado)
+    Sidecar->>UBC1: Forward (gRPC Local)
+    UBC1-->>SDK: 200 OK (Approved)
 ```
 
 #### 4.2 Exemplo de Uso (Pseudo-código)
@@ -197,6 +235,14 @@ Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback s
     - Ex: 2s -> 4s -> 8s -> 16s (Max).
 
 Isso "espalha" a carga de milhões de conexões ao longo de vários segundos, permitindo que os Load Balancers absorvam o pico.
+
+### 5.3 Manutenção de Identidade (Auto-Rotation)
+
+O SDK deve monitorar a validade do seu próprio certificado.
+
+- **Check:** A cada inicialização ou diariamente em background.
+- **Threshold:** Se validity < 30 days.
+- **Action:** O SDK gera um novo par de chaves e chama Svalinn.RotateIdentity(), usando o certificado atual (ainda válido) para autenticar a requisição de renovação.
 
 ## X. Interface Pública (Contrato)
 
