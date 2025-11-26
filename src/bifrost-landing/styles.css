@@ -228,4 +228,4 @@ body {
 .node.ns-wide { display: block; width: 100%; margin-top: 8px; }
 .ns-wide-outside { max-width: 100%; }
 .ns-wide-outside { position: absolute; z-index: 2; }
-.ns-wide-outside { box-shadow: 0 0 0 20px transparent; border-radius: 18px; padding: 15px; box-sizing: border-box; }
+.node.ns-wide.ns-wide-outside { box-shadow: 0 0 0 20px transparent; border-radius: 18px; padding: 15px; box-sizing: border-box; }
