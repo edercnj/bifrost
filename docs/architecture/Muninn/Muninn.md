@@ -128,6 +128,37 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 | TTL Expirado | Dispara thread em background para atualizar (não bloqueia venda). |
 | Panic | Se todas as células falharem, força atualização síncrona ignorando cache. |
 
+### 3.4 (Ciclo de Vida da Identidade)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App/PDV
+    participant SDK as Muninn SDK
+    participant Svalinn as 🛡️ Svalinn API
+    participant Vault as 🔐 Vault PKI (Signer)
+
+    Note over App, SDK: 1. Input Inicial (Lojista)
+    App->>SDK: Initialize(ActivationCode="12345")
+    
+    Note over SDK: 2. Geração de Chaves (Hardware)
+    SDK->>SDK: GenerateKeyPair(Secure Enclave)
+    SDK->>SDK: Gera CSR (Certificate Signing Request)
+
+    Note over SDK, Svalinn: 3. Bootstrap de Confiança
+    SDK->>Svalinn: POST /sign (CSR + ActivationCode)
+    
+    Svalinn->>Svalinn: Valida Código (Keycloak)
+    Svalinn->>Vault: Sign(CSR, TTL=30d)
+    Vault-->>Svalinn: Certificado X.509 Assinado
+    
+    Svalinn-->>SDK: 200 OK (Certificate + CA Chain)
+
+    Note over SDK: 4. Persistência Segura
+    SDK->>SDK: Store(Certificate)
+    SDK->>App: Ready (Identity Active)
+```
+
 ### 4. Diagrama de Sequência e Clas ses
 
 #### 4.1 Fluxo de Inicialização e Segurança

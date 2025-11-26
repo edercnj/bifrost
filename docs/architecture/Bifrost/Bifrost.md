@@ -472,42 +472,48 @@ sequenceDiagram
     autonumber
     participant SDK as 📱 Smart SDK
     box "Stamp B (Célula de Failover)" #f4f6f7
-        participant Huginn as 🐦 Huginn Orch
-        participant Sidecar as 🧭 Yggdrasil Sidecar
+        participant Ingress as 🛡️ Sidecar/Ingress
+        participant Huginn as 🐦 Huginn Logic
         participant LocalYB as 🐘 Local YB (Topology)
     end
     
     participant RemoteYB as 🐘 Remote YB (Data/Stamp A)
     participant Connector as 🔌 Acquirer Conn
 
-    Note over SDK, Huginn: Failover: SDK detecta Stamp A offline
-    SDK->>Huginn: Authorize(Merchant="M-01", Stamp="B")
+    Note over SDK, Ingress: 1. Segurança Zero Trust (Svalinn)
+    SDK->>Ingress: Handshake mTLS (Certificado Cliente)
     
-    Huginn->>Sidecar: GetContext(Merchant="M-01")
+    alt Certificado Inválido / Revogado
+        Ingress--xSDK: TLS Alert: Bad Certificate (Drop)
+    else Certificado Válido
+        Ingress->>Ingress: Extrai Merchant-ID do Certificado
+        Ingress->>Huginn: Forward(Payload + Header: X-Merchant-ID)
+    end
     
-    Note right of Sidecar: Cache Miss Local.<br/>Consultando Topologia Local.
+    Note over Huginn: 2. Negócio & Contexto
+    Huginn->>Ingress: GetContext(Header: X-Merchant-ID)
     
-    %% MUDANÇA: Consulta Local (SQL) em vez de RPC Remoto
-    Sidecar->>LocalYB: SELECT home_stamp FROM sys_topology WHERE id="M-01"
-    LocalYB-->>Sidecar: { Home: "Stamp-A", IP: "10.x.x.x" }
+    Note right of Ingress: Cache Miss Local.<br/>Consultando Topologia Local.
     
-    Note right of Sidecar: Leitura Transversal (Cross-Stamp)
-    Sidecar->>RemoteYB: SELECT * FROM Merchant WHERE ID="M-01"
-    RemoteYB-->>Sidecar: {Result (via RPC direto)}
+    Ingress->>LocalYB: SELECT home_stamp FROM sys_topology WHERE id="M-01"
+    LocalYB-->>Ingress: { Home: "Stamp-A" }
     
-    Sidecar-->>Huginn: Contexto Enriquecido
+    Note right of Ingress: Leitura Transversal (Cross-Stamp)
+    Ingress->>RemoteYB: SELECT * FROM Merchant WHERE ID="M-01"
+    RemoteYB-->>Ingress: {Result (via RPC direto)}
+    
+    Ingress-->>Huginn: Contexto Enriquecido
     
     Huginn->>Huginn: Executa Regras de Negócio
     Huginn->>Connector: Processar Pagamento (ISO8583)
     Connector-->>Huginn: Aprovado
     
-    Note over Huginn, RemoteYB: Event Sourcing (Persistência do Fato)
+    Note over Huginn, RemoteYB: Event Sourcing (Persistência)
     
-    Huginn->>Sidecar: PublishEvent(Type="AUTHORIZED", Payload={...})
+    Huginn->>Ingress: PublishEvent(Type="AUTHORIZED", Payload={...})
     
-    %% Escrita direcionada ao Stamp de Origem
-    Note right of RemoteYB: Dados são gravados no Home Stamp<br/>mesmo processados no Stamp B
-    Sidecar->>RemoteYB: INSERT INTO payment_journal (Tenant...)
+    Note right of RemoteYB: Dados gravados no Home Stamp<br/>mesmo processados no Stamp B
+    Ingress->>RemoteYB: INSERT INTO payment_journal (Tenant...)
     
     Huginn-->>SDK: 200 OK
 ```

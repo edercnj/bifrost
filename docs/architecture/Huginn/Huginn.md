@@ -97,27 +97,38 @@ O foco arquitetural é a baixa latência. O cliente recebe 200 OK assim que o Si
 sequenceDiagram
     autonumber
     participant SDK as 📱 SDK
-    participant Huginn as 🐦 Huginn
-    participant Sidecar as 🧭 Sidecar
+    participant Sidecar as 🧭 Sidecar (Data Plane)
+    participant Huginn as 🐦 Huginn (App Logic)
     participant DB as 🐘 YugabyteDB (Journal)
 
-    SDK->>Huginn: Authorize(Dados)
-    Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
-    Sidecar-->>Huginn: Contexto
+    Note over SDK, Sidecar: Camada de Transporte (mTLS)
+    SDK->>Sidecar: POST /authorize (Certificado Svalinn)
     
-    Huginn->>Huginn: Valida Regras + Chama Adquirente
+    Sidecar->>Sidecar: Valida Validade & Revogação (CRL)
+    Sidecar->>Huginn: gRPC Authorize(Ctx, Header: X-Merchant-ID)
     
-    Note right of Huginn: Adquirente respondeu "OK".<br/>Huginn monta o EVENTO.
-
-    Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED", Payload={...})
+    Note over Huginn: Camada de Aplicação (Anti-Spoofing)
+    Huginn->>Huginn: Assert(Payload.id == Header.X-Merchant-ID)
     
-    par Write Path
-        Sidecar->>DB: INSERT INTO Journal
-    and Cache Update (Otimização)
-        Sidecar->>Sidecar: Atualiza Cache L1 (Projection)
-    and Response
-        Sidecar-->>Huginn: 202 Accepted
-        Huginn-->>SDK: 200 OK (Aprovado)
+    alt Identidade Inconsistente
+        Huginn--xSDK: 403 Forbidden (Identity Mismatch)
+    else Identidade Confirmada
+        Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
+        Sidecar-->>Huginn: Contexto
+        
+        Huginn->>Huginn: Valida Regras + Chama Adquirente
+        
+        Note right of Huginn: Adquirente respondeu "OK".
+        Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED")
+        
+        par Write Path
+            Sidecar->>DB: INSERT INTO Journal
+        and Cache Update
+            Sidecar->>Sidecar: Atualiza Cache L1
+        and Response
+            Sidecar-->>Huginn: 202 Accepted
+            Huginn-->>SDK: 200 OK (Aprovado)
+        end
     end
 ```
 
