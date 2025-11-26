@@ -454,15 +454,14 @@ function placeNsWide() {
       const nsWidth = ns.offsetWidth
       if (!outside) {
         outside = document.createElement('div')
-        outside.className = 'node ns-wide ns-wide-outside'
+        outside.className = 'node cylinder ns-wide-outside'
         outside.setAttribute('data-ns-index', String(idx))
         container.appendChild(outside)
       }
-      const ingress = k8s.querySelector('.ingress-cluster')
       const cw = container.clientWidth
       const pad = 8
-      const w0 = ingress ? ingress.offsetWidth : nsWidth
-      const w = Math.max(0, Math.min(w0, cw - pad * 2))
+      const cylW = 144
+      const w = Math.max(0, Math.min(cylW, cw - pad * 2))
       let lx = nsLeft + (nsWidth - w) / 2
       lx = Math.max(pad, Math.min(lx, cw - w - pad))
       const gi = allK8s.indexOf(k8s)
@@ -471,6 +470,7 @@ function placeNsWide() {
       outside.textContent = `Yggdrasil Database ${letter}`
       outside.style.left = lx + 'px'
       outside.style.width = w + 'px'
+      outside.style.height = '96px'
       const outH = outside.offsetHeight
       const bottomGap = 48
       const nsGap = 8
