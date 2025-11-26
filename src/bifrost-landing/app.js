@@ -122,8 +122,8 @@ function startMitosis() {
     setTimeout(() => {
       sindri.classList.add('brokkr-labor')
       animateSpawnFromSindri(sindri, k8s, archVisual)
-      setTimeout(() => { sproutForK8s(k8s) }, 650)
-    }, idx * 900)
+      setTimeout(() => { sproutForK8s(k8s) }, 900)
+    }, idx * 1100)
   })
 }
 
@@ -149,9 +149,9 @@ function animateClone(a, b, container) {
     spark.remove()
     b.classList.remove('mitosis-hidden')
     b.classList.add('mitosis-pop')
-    setTimeout(() => { b.classList.remove('mitosis-pop') }, 600)
+    setTimeout(() => { b.classList.remove('mitosis-pop') }, 800)
     drawAllLinks()
-  }, 650)
+  }, 900)
 }
 
 function animateSpawnFromSindri(srcEl, targetEl, container) {
@@ -170,15 +170,15 @@ function animateSpawnFromSindri(srcEl, targetEl, container) {
     const dx = rt.left - rs.left + rt.width / 2 - rs.width / 2
     const dy = rt.top - rs.top + rt.height / 2 - rs.height / 2
     spark.style.transform = `translate(${dx}px, ${dy}px) scale(1.2)`
-    setTimeout(() => { spark.style.opacity = '0' }, 300)
+    setTimeout(() => { spark.style.opacity = '0' }, 450)
   })
   setTimeout(() => {
     srcEl.classList.remove('brokkr-labor')
     spark.remove()
     targetEl.classList.remove('mitosis-hidden')
     targetEl.classList.add('mitosis-pop')
-    setTimeout(() => { targetEl.classList.remove('mitosis-pop') }, 600)
-  }, 650)
+    setTimeout(() => { targetEl.classList.remove('mitosis-pop') }, 800)
+  }, 900)
 }
 
 const arch = document.querySelector('.architecture .arch-wrap')
@@ -187,7 +187,7 @@ if (arch) {
     entries.forEach(e => {
       if (e.isIntersecting && !cycleTimer) {
         runCycle()
-        cycleTimer = setInterval(runCycle, 60000)
+        cycleTimer = setInterval(runCycle, 35000)
       }
     })
   }, { threshold: 0.3 })
@@ -329,28 +329,80 @@ function drawAllLinks() {
           path.setAttribute('marker-end', 'url(#arrowhead)')
           svg.appendChild(path)
         }
+
+        const nsBox = ns.querySelector('.node.ns-box')
+        if (sidecar && nsBox) {
+          const sr = sidecar.getBoundingClientRect()
+          const br = nsBox.getBoundingClientRect()
+          const sx = sr.left - r.left + sr.width / 2
+          const sy = sr.top - r.top
+          const dx = br.left - r.left + br.width / 2
+          const dy = br.bottom - r.top
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+          path.setAttribute('class', 'link')
+          path.setAttribute('d', `M ${sx} ${sy} L ${dx} ${dy}`)
+          path.setAttribute('stroke-dasharray', 'none')
+          path.setAttribute('marker-end', 'url(#arrowhead_up)')
+          svg.appendChild(path)
+        }
       })
     })
   })
 
   const waf = document.querySelector('.group.edge .node.edge.full') || Array.from(document.querySelectorAll('.group.edge .node.edge')).find(n => /Global\s*WAF/i.test(n.textContent || ''))
   if (waf) {
-    const devices = Array.from(document.querySelectorAll('.group.devices .node.device'))
     const wr = waf.getBoundingClientRect()
-    const dx = wr.left - r.left + wr.width / 2
-    const dy = wr.top - r.top
-    devices.forEach(dev => {
-      const hidden = dev.classList.contains('sprout-hidden') || window.getComputedStyle(dev).opacity === '0'
-      if (hidden) return
-      const dr = dev.getBoundingClientRect()
-      const sx = dr.left - r.left + dr.width / 2
-      const sy = dr.bottom - r.top
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      path.setAttribute('class', 'link')
-      path.setAttribute('d', `M ${sx} ${sy} L ${dx} ${dy}`)
-      path.setAttribute('stroke-dasharray', 'none')
-      path.setAttribute('marker-end', 'url(#arrowhead)')
-      svg.appendChild(path)
+    const dxTop = wr.left - r.left + wr.width / 2
+    const dyTop = wr.top - r.top
+    const dxBottom = wr.left - r.left + wr.width / 2
+    const dyBottom = wr.bottom - r.top
+    const visibleDevices = Array.from(document.querySelectorAll('.group.devices .node.device')).filter(d => !d.classList.contains('sprout-hidden') && window.getComputedStyle(d).opacity !== '0')
+    const ingresses = Array.from(document.querySelectorAll('.cloud .k8s .node.local.ingress-cluster'))
+    ingresses.forEach((ing, ii) => {
+      const d1 = visibleDevices[ii * 2]
+      const d2 = visibleDevices[ii * 2 + 1]
+      ;[d1, d2].forEach(dev => {
+        if (!dev) return
+        const dr = dev.getBoundingClientRect()
+        const sx = dr.left - r.left + dr.width / 2
+        const sy = dr.bottom - r.top
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+        p.setAttribute('class', 'link')
+        p.setAttribute('d', `M ${sx} ${sy} L ${dxTop} ${dyTop}`)
+        p.setAttribute('stroke-dasharray', 'none')
+        p.setAttribute('marker-end', 'url(#arrowhead)')
+        svg.appendChild(p)
+      })
+    })
+
+    const ordered = Array.from(document.querySelectorAll('.cloud .k8s')).map(k => {
+      const t = k.querySelector('.k8s-title')?.textContent || ''
+      const m = t.match(/Cluster\s*Kubernetes\s*([A-F])(2)?/i)
+      const letter = (m?.[1] || '').toUpperCase()
+      const is2 = !!m?.[2]
+      const ingress = k.querySelector('.node.local.ingress-cluster')
+      return { ingress, letter, is2 }
+    }).filter(x => x.ingress && x.letter)
+    const orderMap = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 }
+    ordered.sort((a, b) => {
+      const la = orderMap[a.letter] ?? 99
+      const lb = orderMap[b.letter] ?? 99
+      if (la !== lb) return la - lb
+      return (a.is2 ? 1 : 0) - (b.is2 ? 0 : 1)
+    })
+    ordered.forEach(({ ingress }) => {
+      const count = parseInt(ingress.dataset.wafLinks || '0') || 0
+      for (let i = 0; i < count; i++) {
+        const ir = ingress.getBoundingClientRect()
+        const dx = ir.left - r.left + ir.width / 2
+        const dy = ir.top - r.top
+        const pw = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+        pw.setAttribute('class', 'link')
+        pw.setAttribute('d', `M ${dxBottom} ${dyBottom} L ${dx} ${dy}`)
+        pw.setAttribute('stroke-dasharray', 'none')
+        pw.setAttribute('marker-end', 'url(#arrowhead)')
+        svg.appendChild(pw)
+      }
     })
   }
 }
@@ -417,8 +469,9 @@ function placeNsWide() {
       outside.style.left = lx + 'px'
       outside.style.width = w + 'px'
       const outH = outside.offsetHeight
-      const kH = k8s.offsetHeight
-      const topAligned = Math.max(ns.offsetTop + ns.offsetHeight + 24, kH - outH - pad - container.offsetTop)
+      const bottomGap = 48
+      const nsGap = 8
+      const topAligned = Math.max(ns.offsetTop + ns.offsetHeight + nsGap, k8s.offsetHeight - outH - bottomGap - container.offsetTop)
       outside.style.top = topAligned + 'px'
     })
   })
@@ -467,19 +520,44 @@ function injectCylinders() {
 function placeCylinders() {
   document.querySelectorAll('.k8s .namespaces .namespace').forEach(ns => {
     const cyl = ns.querySelector('.node.cylinder')
-    const huginn = ns.querySelector('.node.cell-work')
-    if (!cyl || !huginn) return
-    const nr = ns.getBoundingClientRect()
-    const hr = huginn.getBoundingClientRect()
+    if (!cyl) return
     const left = 6
-    const top = hr.bottom - nr.top + 6
+    const ch = cyl.offsetHeight
+    const nh = ns.clientHeight
+    const top = Math.max(0, (nh - ch) / 2)
     cyl.style.left = left + 'px'
     cyl.style.top = top + 'px'
   })
 }
+function injectNsBoxes() {
+  document.querySelectorAll('.k8s .namespaces .namespace').forEach(ns => {
+    if (ns.querySelector('.node.ns-box')) return
+    const box = document.createElement('div')
+    box.className = 'node ns-box'
+    box.textContent = 'Cache'
+    ns.appendChild(box)
+  })
+}
+function placeNsBoxes() {
+  document.querySelectorAll('.k8s .namespaces .namespace').forEach(ns => {
+    const box = ns.querySelector('.node.ns-box')
+    const cyl = ns.querySelector('.node.cylinder')
+    if (!box || !cyl) return
+    box.style.width = cyl.offsetWidth + 'px'
+    box.style.height = cyl.offsetHeight + 'px'
+    const nh = ns.clientHeight
+    const bw = cyl.offsetWidth
+    const bh = cyl.offsetHeight
+    const rightGap = 12
+    const left = Math.max(0, ns.clientWidth - bw - rightGap)
+    const top = Math.max(0, (nh - bh) / 2)
+    box.style.left = left + 'px'
+    box.style.top = top + 'px'
+  })
+}
 document.addEventListener('DOMContentLoaded', () => { removeNsId(); setNamespaceLabels(); setDeviceLabels(); placeNsWide(); removeDbNodes(); drawAllLinks() })
-document.addEventListener('DOMContentLoaded', () => { injectCylinders(); placeCylinders() })
-window.addEventListener('resize', () => { placeCylinders() })
+document.addEventListener('DOMContentLoaded', () => { injectCylinders(); placeCylinders(); injectNsBoxes(); placeNsBoxes() })
+window.addEventListener('resize', () => { placeCylinders(); placeNsBoxes() })
 function setupDevicesHidden() {
   document.querySelectorAll('.group.devices .node.device').forEach(d => {
     d.classList.add('sprout-hidden')
@@ -511,7 +589,7 @@ function startSprout() {
       if (!brokkr) return
       const namespaces = Array.from(k8s.querySelectorAll('.namespaces .namespace'))
       namespaces.forEach((ns, ni) => {
-        setTimeout(() => { animateSprout(brokkr, ns, k8s) }, ci * 900 + ki * 700 + ni * 500)
+        setTimeout(() => { animateSprout(brokkr, ns, k8s) }, ci * 1200 + ki * 900 + ni * 700)
       })
     })
   })
@@ -520,7 +598,7 @@ function sproutForK8s(k8s) {
   const brokkr = k8s.querySelector('.node.local.brokkr')
   if (!brokkr) return
   const namespaces = Array.from(k8s.querySelectorAll('.namespaces .namespace'))
-  namespaces.forEach((ns, ni) => { setTimeout(() => { animateSprout(brokkr, ns, k8s) }, ni * 500) })
+  namespaces.forEach((ns, ni) => { setTimeout(() => { animateSprout(brokkr, ns, k8s) }, ni * 700) })
 }
 
 function animateSprout(srcEl, nsEl, container) {
@@ -544,7 +622,7 @@ function animateSprout(srcEl, nsEl, container) {
   nsEl.style.clipPath = 'circle(0% at 50% 50%)'
   requestAnimationFrame(() => {
     spark.style.transform = `translate(${dx}px, ${dy}px) scale(1.1)`
-    setTimeout(() => { spark.style.opacity = '0' }, 300)
+    setTimeout(() => { spark.style.opacity = '0' }, 450)
     nsEl.classList.add('sprout-animating')
     nsEl.style.filter = 'blur(0)'
     nsEl.style.transform = 'translate(0px, 0px) scale(1)'
@@ -557,18 +635,18 @@ function animateSprout(srcEl, nsEl, container) {
     nsEl.classList.remove('sprout-animating')
     nsEl.style.opacity = '1'
     nsEl.classList.add('mitosis-pop')
-    setTimeout(() => {
-      nsEl.classList.remove('mitosis-pop')
-      nsEl.style.clipPath = ''
-      nsEl.style.transform = ''
-      nsEl.style.filter = ''
-      setNamespaceLabels()
-      placeNsWide()
-      removeDbNodes()
-      injectCylinders(); placeCylinders()
-      drawAllLinks()
-    }, 600)
-  }, 700)
+      setTimeout(() => {
+        nsEl.classList.remove('mitosis-pop')
+        nsEl.style.clipPath = ''
+        nsEl.style.transform = ''
+        nsEl.style.filter = ''
+        setNamespaceLabels()
+        placeNsWide()
+        removeDbNodes()
+        injectCylinders(); placeCylinders(); injectNsBoxes(); placeNsBoxes()
+        drawAllLinks()
+      }, 800)
+  }, 900)
 }
 
 function resetCycle() {
@@ -608,9 +686,9 @@ function revealDevicesSequentially() {
     setTimeout(() => {
       d.classList.remove('sprout-hidden')
       d.classList.add('mitosis-pop')
-      setTimeout(() => { d.classList.remove('mitosis-pop') }, 600)
+      setTimeout(() => { d.classList.remove('mitosis-pop') }, 800)
       drawAllLinks()
-    }, i * 400)
+    }, i * 650)
   })
 }
 
@@ -623,14 +701,60 @@ function scheduleDeviceReveal() {
   const lastIdx = orderedK8s.length - 1
   const lastK8s = lastIdx >= 0 ? orderedK8s[lastIdx] : null
   const nsCount = lastK8s ? lastK8s.querySelectorAll('.namespaces .namespace').length : 0
-  const spawnDelay = Math.max(0, lastIdx) * 900
-  const sproutStart = 650
-  const perNsDelay = Math.max(0, nsCount - 1) * 500
-  const animDur = 700
-  const popDur = 600
-  const buffer = 200
+  const spawnDelay = Math.max(0, lastIdx) * 1100
+  const sproutStart = 900
+  const perNsDelay = Math.max(0, nsCount - 1) * 700
+  const animDur = 900
+  const popDur = 800
+  const buffer = 300
   const totalDelay = spawnDelay + sproutStart + perNsDelay + animDur + popDur + buffer
   setTimeout(() => { revealDevicesSequentially() }, totalDelay)
+
+  const deviceCount = document.querySelectorAll('.group.devices .node.device').length
+  const revealWindow = deviceCount * 650 + 1200
+  setTimeout(() => {
+    document.querySelectorAll('.group.devices .node.device').forEach(d => {
+      if (d.classList.contains('sprout-hidden') || window.getComputedStyle(d).opacity === '0') {
+        d.classList.remove('sprout-hidden')
+      }
+    })
+    drawAllLinks()
+  }, totalDelay + revealWindow)
 }
 
 document.addEventListener('DOMContentLoaded', () => { setupDevicesHidden() })
+let wafIngressTimer
+function startWafIngressLinkSequence() {
+  if (wafIngressTimer) { clearInterval(wafIngressTimer); wafIngressTimer = null }
+  const ordered = Array.from(document.querySelectorAll('.cloud .k8s')).map(k => {
+    const t = k.querySelector('.k8s-title')?.textContent || ''
+    const m = t.match(/Cluster\s*Kubernetes\s*([A-F])(2)?/i)
+    const letter = (m?.[1] || '').toUpperCase()
+    const is2 = !!m?.[2]
+    const ingress = k.querySelector('.node.local.ingress-cluster')
+    return { ingress, letter, is2 }
+  }).filter(x => x.ingress && x.letter)
+  const orderMap = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 }
+  ordered.sort((a, b) => {
+    const la = orderMap[a.letter] ?? 99
+    const lb = orderMap[b.letter] ?? 99
+    if (la !== lb) return la - lb
+    return (a.is2 ? 1 : 0) - (b.is2 ? 0 : 1)
+  })
+  let idx = 0
+  wafIngressTimer = setInterval(() => {
+    const devices = Array.from(document.querySelectorAll('.group.devices .node.device'))
+    const visibleDevices = devices.filter(d => !d.classList.contains('sprout-hidden') && window.getComputedStyle(d).opacity !== '0')
+    const allSdkReady = visibleDevices.length >= devices.length
+    const done = ordered.every(o => (parseInt(o.ingress.dataset.wafLinks || '0') || 0) >= 2)
+    if (done) { clearInterval(wafIngressTimer); wafIngressTimer = null; return }
+    if (!allSdkReady) return
+    const o = ordered[idx]
+    if (o) {
+      const c = parseInt(o.ingress.dataset.wafLinks || '0') || 0
+      if (c < 2) { o.ingress.dataset.wafLinks = String(c + 1); drawAllLinks() }
+    }
+    idx = (idx + 1) % ordered.length
+  }, 900)
+}
+document.addEventListener('DOMContentLoaded', () => { startWafIngressLinkSequence() })
