@@ -53,6 +53,11 @@ status: Draft
 | **Event Sourcing**       | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_).                                |
 | **SiP**                  | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível. |
 | **Anycast**              | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário.                       |
+| **Entity**               | Objeto de domínio persistido (ex: Merchant, Terminal). Possui identidade única e ciclo de vida gerenciado.                                     |
+| **Command**              | Intenção de mudança de estado (ex: `CreateMerchant`). Operação de escrita, síncrona ou assíncrona.                                             |
+| **Query**                | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                          |
+| **Projection**           | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                |
+| **Event**                | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                    |
 
 ---
 
@@ -324,12 +329,12 @@ Este fluxo demonstra uma transação completa em cenário de contingência. O Me
 sequenceDiagram
     autonumber
     participant Client as "📱 Cliente"
-    participant WriteSvc as "�️ Write Service"
+    participant WriteSvc as "️ Write Service"
     participant Mongo as "🍃 MongoDB"
-    participant Rabbit as "� RabbitMQ"
+    participant Rabbit as " RabbitMQ"
     participant Consumer as "⚙️ Consumer"
-    participant Redis as "� Redis"
-    participant Elastic as "� Elasticsearch"
+    participant Redis as " Redis"
+    participant Elastic as " Elasticsearch"
 
     Note over Client, WriteSvc: Fluxo de Escrita (Command)
     Client->>WriteSvc: POST /entities (Payload)
@@ -347,9 +352,18 @@ sequenceDiagram
         Consumer->>Redis: Set(Key, Entity)
         Consumer->>Elastic: Index(Entity)
     end
+    Note over Huginn, RemoteYB: Event Sourcing (Persistência)
+    Huginn->>Ingress: PublishEvent(Type="AUTHORIZED", Payload={...})
+
+    Note right of RemoteYB: Dados gravados no Home Stamp<br/>mesmo processados no Stamp B
+    Ingress->>RemoteYB: INSERT INTO payment_journal (Tenant...)
+
+    Huginn-->>SDK: 200 OK
 ```
 
 ### 4.3 Fluxo de Leitura Otimizado (Query)
+
+> [!NOTE] > **Cache Invalidation Strategy:** O cache (Redis) é invalidado ou atualizado de forma reativa (Event-Driven). Quando um comando de escrita é processado com sucesso, um evento é publicado no RabbitMQ. Um consumidor dedicado (`CacheUpdater`) escuta esses eventos e atualiza a entrada correspondente no Redis, garantindo que a leitura subsequente seja consistente.
 
 ```mermaid
 sequenceDiagram
@@ -405,6 +419,31 @@ A arquitetura hierárquica garante matematicamente a limitação de impacto:
 - **Falha de Célula (UBC):** Afeta ~1% dos tenants do Stamp. O Brokkr recria a célula em segundos.
 - **Falha de Stamp:** Afeta uma fração da Região. O Muninn SDK (via Heimdall) redireciona o tráfego para os Stamps vizinhos (Failover).
 - **Falha de Região:** Afeta apenas clientes daquela geografia. O Geo-Partitioning impede que uma falha nos EUA derrube o processamento no Brasil.
+
+### 5.4 Circuit Breakers e Fallbacks
+
+Protegemos o sistema contra falhas em cascata utilizando Circuit Breakers em todas as chamadas externas.
+
+| Dependência                | Configuração (Threshold) | Fallback Strategy                                                             |
+| :------------------------- | :----------------------- | :---------------------------------------------------------------------------- |
+| **YugabyteDB (Write)**     | 5 erros / 10s            | **SiP (Stand-in Processing):** Gravação em disco local (PVC).                 |
+| **Redis (Read)**           | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao MongoDB (com rate limiting).         |
+| **Elasticsearch (Search)** | 5 erros / 10s            | **Degraded Mode:** Retorna lista vazia ou erro amigável "Busca indisponível". |
+| **RabbitMQ (Publish)**     | 3 erros / 5s             | **Local Buffer:** Armazena evento em memória/disco para retry posterior.      |
+
+### 5.5 Consistência Eventual e Garantias
+
+Em um sistema distribuído CQRS, a consistência entre a escrita (Command) e a leitura (Query) é eventual.
+
+- **Delay Esperado:** < 500ms em condições normais de operação (99.9% dos casos).
+- **Garantia:** **At-Least-Once Delivery**. Eventos nunca são perdidos, mas podem ser duplicados. O consumidor deve ser idempotente.
+- **Monitoramento:** O SLI `replication_lag` dispara alertas se o delay exceder 5 segundos.
+
+### 5.6 Disaster Recovery (DR)
+
+- **RPO (Recovery Point Objective):** < 5 minutos (Snapshot de Disco + Replay de Logs).
+- **RTO (Recovery Time Objective):** < 15 minutos (Provisionamento de novo Stamp via Sindri).
+- **Estratégia:** **Active-Passive** para dados frios (Backup S3) e **Active-Active** para dados quentes (Yugabyte xCluster Replication).
 
 ### 5.4 Ciclo de Vida de Entidades (State Machine)
 
@@ -781,15 +820,17 @@ O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de de
 
 A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formalmente. Abaixo, a relação das decisões estruturantes que fundamentam esta solução:
 
-| ID           | Título                             | Impacto neste Componente                                                                        |
-| :----------- | :--------------------------------- | :---------------------------------------------------------------------------------------------- |
-| **[ADR-01]** | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                      |
-| **[ADR-02]** | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.   |
-| **[ADR-03]** | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                          |
-| **[ADR-05]** | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                   |
-| **[ADR-08]** | **Infrastructure Stamps**          | Define a topologia física de escala horizontal e multi-cloud.                                   |
-| **[ADR-09]** | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura.              |
-| **[ADR-10]** | **Separação de Segurança**         | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak).            |
-| **[ADR-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover. |
-| **[ADR-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.     |
-| **[ADR-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.              |
+| ID            | Título                             | Impacto neste Componente                                                                                                                                                              |
+| :------------ | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **[ADR-01]**  | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                                                                                                            |
+| **[ADR-02]**  | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.                                                                                         |
+| **[ADR-03]**  | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                                                                                                                |
+| **[ADR-05]**  | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                                                                                                         |
+| **[ADR-08]**  | **Infrastructure Stamps**          | Define a topologia física de escala horizontal e multi-cloud.                                                                                                                         |
+| **[ADR-09]**  | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura.                                                                                                    |
+| **[ADR-10]**  | **Separação de Segurança**         | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak).                                                                                                  |
+| **[ADR-12]**  | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.                                                                                       |
+| **[ADR-13]**  | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.                                                                                           |
+| **[ADR-14]**  | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                                                                                                    |
+| **[ADR-002]** | **MongoDB vs PostgreSQL**          | Escolha do MongoDB para Projeções (Read Side) devido à flexibilidade de schema (JSON) e performance de leitura desnormalizada, contrastando com o YugabyteDB (SQL) para o Write Side. |
+| **[ADR-003]** | **Redis como Cache Layer**         | Adoção do Redis Cluster como Cache L2 distribuído para reduzir a pressão no banco de dados e prover latência sub-milissegundo para leituras frequentes.                               |
