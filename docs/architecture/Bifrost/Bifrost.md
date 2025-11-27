@@ -180,34 +180,36 @@ C4Context
 Visão da distribuição global, separando o **Controle** (Gestão de Metadados, Global) da **Execução** (Processamento de Vendas, Regional). Note a estratégia Multi-Cloud para evitar dependência de um único provedor.
 
 ```mermaid
-graph TB
-    subgraph Global_CP ["🌍 Global Control Plane (Meta-Region)"]
-        style Global_CP fill:#e8f5e9,stroke:#4caf50
-        Sindri["🔥 Sindri"]
-        Ygg_Ctrl["🎮 Yggdrasil Ctrl"]
-        YB_Global[("🐘 YB Global (Stretched)")]
-        Sindri --> YB_Global
-    end
+C4Container
+    title Diagrama de Containers - Visão Geral Bifrost
 
-    subgraph Region_AWS ["☁️ AWS (US - Factory Floor)"]
-        style Region_AWS fill:#fff3e0,stroke:#ff9800
-        Brokkr_US["🔨 Brokkr US"]
-        Cells_US["🔹 Células US"]
-        YB_US[("🐘 Shard US")]
-    end
+    Person(user, "Usuário/Cliente", "Acessa via Mobile/Web")
 
-    subgraph Region_Azure ["☁️ Azure (BR - Factory Floor)"]
-        style Region_Azure fill:#e1f5fe,stroke:#039be5
-        Brokkr_BR["🔨 Brokkr BR"]
-        Cells_BR["🔹 Células BR"]
-        YB_BR[("🐘 Shard BR")]
-    end
+    System_Boundary(bifrost_boundary, "Bifrost Platform") {
+        Container(gateway, "API Gateway", "Go/Gin", "Roteamento e Auth")
 
-    SDK -->|Roteamento| Cells_US
-    SDK -->|Roteamento| Cells_BR
+        Container(write_svc, "Write Service", "Go/gRPC", "Command Handler (Escrita)")
+        Container(read_svc, "Read Service", "Go/gRPC", "Query Handler (Leitura)")
 
-    Ygg_Ctrl -.->|Sync & Command| Brokkr_US
-    Ygg_Ctrl -.->|Sync & Command| Brokkr_BR
+        ContainerDb(mongo, "MongoDB", "NoSQL", "Primary Store (Entities)")
+        ContainerDb(redis, "Redis", "Cluster", "Cache L2")
+        ContainerDb(elastic, "Elasticsearch", "Index", "Search Engine")
+
+        ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Event Bus")
+    }
+
+    Rel(user, gateway, "HTTPS/JSON", "API REST")
+    Rel(gateway, write_svc, "gRPC", "Commands")
+    Rel(gateway, read_svc, "gRPC", "Queries")
+
+    Rel(write_svc, mongo, "Persiste", "Driver")
+    Rel(write_svc, rabbit, "Publica Evento", "AMQP")
+
+    Rel(read_svc, redis, "Check Cache", "RESP")
+    Rel(read_svc, mongo, "Read Fallback", "Driver")
+    Rel(read_svc, elastic, "Search", "HTTP")
+
+    Rel(rabbit, read_svc, "Consome Evento", "Async Update")
 ```
 
 ### 3.3 Topologia de Infraestrutura Física
@@ -275,57 +277,103 @@ flowchart LR
     Sidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
 ```
 
-### 4.2 Fluxo Transacional Seguro (Zero Trust & Failover)
+### 3.4 Topologia de Deployment (Kubernetes)
+
+```mermaid
+graph TB
+    subgraph K8s_Cluster ["☁️ Kubernetes Cluster"]
+        style K8s_Cluster fill:#fcfcfc,stroke:#666
+
+        subgraph Namespace_App ["Namespace: bifrost-app"]
+            style Namespace_App fill:#e3f2fd,stroke:#2196f3
+
+            Ingress["🚪 Ingress Controller<br/>(LoadBalancer)"]
+            Service["🔌 Service (ClusterIP)"]
+
+            subgraph Deployment ["Deployment: bifrost-core"]
+                Pod1["📦 Pod-1"]
+                Pod2["📦 Pod-2"]
+            end
+
+            ConfigMap["📄 ConfigMap"]
+            Secret["🔒 Secret"]
+        end
+
+        subgraph Namespace_Data ["Namespace: bifrost-data"]
+            style Namespace_Data fill:#fff3e0,stroke:#ff9800
+
+            PVC["💾 PersistentVolumeClaim"]
+            PV["💿 PersistentVolume"]
+        end
+
+        Ingress -- "Route /api" --> Service
+        Service -- "Select Label" --> Pod1
+        Service -- "Select Label" --> Pod2
+
+        Pod1 -.-> ConfigMap
+        Pod1 -.-> Secret
+
+        Pod1 -- "Mount" --> PVC
+        PVC -.-> PV
+    end
+```
 
 Este fluxo demonstra uma transação completa em cenário de contingência. O Merchant pertence ao **Stamp A** (que está Offline), mas o SDK roteou para o **Stamp B** (Failover). O diagrama enfatiza a segurança mTLS e a capacidade de roteamento transversal.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SDK as 📱 Smart SDK
-    box "Stamp B (Célula de Failover)" #f4f6f7
-        participant Ingress as 🛡️ Sidecar/Ingress
-        participant Huginn as 🐦 Huginn Logic
-        participant LocalYB as 🐘 Local YB (Topology)
+    participant Client as "📱 Cliente"
+    participant WriteSvc as "�️ Write Service"
+    participant Mongo as "🍃 MongoDB"
+    participant Rabbit as "� RabbitMQ"
+    participant Consumer as "⚙️ Consumer"
+    participant Redis as "� Redis"
+    participant Elastic as "� Elasticsearch"
+
+    Note over Client, WriteSvc: Fluxo de Escrita (Command)
+    Client->>WriteSvc: POST /entities (Payload)
+
+    WriteSvc->>WriteSvc: Validate(Payload)
+
+    WriteSvc->>Mongo: Insert(Entity)
+    Mongo-->>WriteSvc: OK (ID)
+
+    WriteSvc->>Rabbit: Publish("entity.created", ID)
+    WriteSvc-->>Client: 201 Created
+
+    par Async Processing
+        Rabbit->>Consumer: Consume("entity.created")
+        Consumer->>Redis: Set(Key, Entity)
+        Consumer->>Elastic: Index(Entity)
+    end
+```
+
+### 4.3 Fluxo de Leitura Otimizado (Query)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as "📱 Cliente"
+    participant ReadSvc as "📖 Read Service"
+    participant Redis as "🔴 Redis"
+    participant Mongo as "🍃 MongoDB"
+
+    Note over Client, ReadSvc: Fluxo de Leitura (Query)
+    Client->>ReadSvc: GET /entities/{id}
+
+    ReadSvc->>Redis: GET entity:{id}
+
+    alt Cache Hit
+        Redis-->>ReadSvc: JSON Payload
+    else Cache Miss
+        Redis-->>ReadSvc: (nil)
+        ReadSvc->>Mongo: FindById({id})
+        Mongo-->>ReadSvc: Entity Doc
+        ReadSvc->>Redis: SETEX entity:{id} 3600 Doc
     end
 
-    participant RemoteYB as 🐘 Remote YB (Data/Stamp A)
-    participant Connector as 🔌 Acquirer Conn
-
-    Note over SDK, Ingress: 1. Segurança Zero Trust (Svalinn)
-    SDK->>Ingress: Handshake mTLS (Certificado Cliente)
-
-    alt Certificado Inválido / Revogado
-        Ingress--xSDK: TLS Alert: Bad Certificate (Drop)
-    else Certificado Válido
-        Ingress->>Ingress: Extrai Merchant-ID do Certificado
-        Ingress->>Huginn: Forward(Payload + Header: X-Merchant-ID)
-    end
-
-    Note over Huginn: 2. Negócio & Contexto
-    Huginn->>Ingress: GetContext(Header: X-Merchant-ID)
-
-    Note right of Ingress: Cache Miss Local.<br/>Consultando Topologia Local.
-    Ingress->>LocalYB: SELECT home_stamp FROM sys_topology WHERE id="M-01"
-    LocalYB-->>Ingress: { Home: "Stamp-A" }
-
-    Note right of Ingress: Leitura Transversal (Cross-Stamp)
-    Ingress->>RemoteYB: SELECT * FROM Merchant WHERE ID="M-01"
-    RemoteYB-->>Ingress: {Result (via RPC direto)}
-
-    Ingress-->>Huginn: Contexto Enriquecido
-
-    Huginn->>Huginn: Executa Regras de Negócio
-    Huginn->>Connector: Processar Pagamento (ISO8583)
-    Connector-->>Huginn: Aprovado
-
-    Note over Huginn, RemoteYB: Event Sourcing (Persistência)
-    Huginn->>Ingress: PublishEvent(Type="AUTHORIZED", Payload={...})
-
-    Note right of RemoteYB: Dados gravados no Home Stamp<br/>mesmo processados no Stamp B
-    Ingress->>RemoteYB: INSERT INTO payment_journal (Tenant...)
-
-    Huginn-->>SDK: 200 OK
+    ReadSvc-->>Client: 200 OK (JSON)
 ```
 
 ---
@@ -357,6 +405,23 @@ A arquitetura hierárquica garante matematicamente a limitação de impacto:
 - **Falha de Célula (UBC):** Afeta ~1% dos tenants do Stamp. O Brokkr recria a célula em segundos.
 - **Falha de Stamp:** Afeta uma fração da Região. O Muninn SDK (via Heimdall) redireciona o tráfego para os Stamps vizinhos (Failover).
 - **Falha de Região:** Afeta apenas clientes daquela geografia. O Geo-Partitioning impede que uma falha nos EUA derrube o processamento no Brasil.
+
+### 5.4 Ciclo de Vida de Entidades (State Machine)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Created : POST /entities
+
+    Created --> Active : Approve
+    Active --> Updated : PUT /entities/{id}
+    Updated --> Active : Validate
+
+    Active --> SoftDeleted : DELETE /entities/{id}
+    SoftDeleted --> Active : Restore
+
+    SoftDeleted --> PurgedPermanently : TTL Expired
+    PurgedPermanently --> [*]
+```
 
 ---
 
