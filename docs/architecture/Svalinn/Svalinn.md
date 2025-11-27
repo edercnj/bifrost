@@ -3,18 +3,19 @@ id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
 version: 1.1.0 (Zero-Trust)
-compatibility: [ "bifrost-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Go 1.21", "HashiCorp Vault", "Cert-Manager", "SPIFFE/SPIRE", "YugabyteDB" ]
+compatibility: ["bifrost-v2.1", "muninn-v2.1"]
+tech_stack:
+  ["Go 1.21", "HashiCorp Vault", "Cert-Manager", "SPIFFE/SPIRE", "YugabyteDB"]
 domain: Security-Core
-owners: [ "Bifrost Security Team" ]
+owners: ["Bifrost Security Team"]
 status: Draft
 ---
 
 ## Histórico de Versões
 
-| Versão | Data | Autor | Descrição |
-|---|---|---|---|
-| 1.1.0 | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas C4. |
+| Versão | Data       | Autor             | Descrição                                                                                                      |
+| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas C4. |
 
 # 🛡️ Svalinn
 
@@ -26,16 +27,16 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo | Definição |
-|---|---|
-| **Svalinn** | O "Escudo". Autoridade Certificadora (CA) que emite certificados digitais para proteger a comunicação. |
-| **mTLS** | *Mutual TLS*. Protocolo onde Cliente e Servidor apresentam certificados X.509 para provar identidade antes de trocar dados. |
-| **CSR** | *Certificate Signing Request*. Arquivo gerado no dispositivo contendo a Chave Pública, enviado ao Svalinn para assinatura. |
-| **Secure Enclave** | Área de hardware do dispositivo (Mobile/POS) onde a Chave Privada é gerada e nunca sai. |
-| **SPIFFE ID** | Identificador padronizado (URI) embutido no certificado (ex: `spiffe://bifrost.io/merchant/M-123/device/POS-01`). |
-| **CRL / OCSP** | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração. |
-| **Shamir (SSS)** | *Shamir's Secret Sharing*. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
-| **Offline Root CA** | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima. |
+| Termo               | Definição                                                                                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Svalinn**         | O "Escudo". Autoridade Certificadora (CA) que emite certificados digitais para proteger a comunicação.                                                                                  |
+| **mTLS**            | _Mutual TLS_. Protocolo onde Cliente e Servidor apresentam certificados X.509 para provar identidade antes de trocar dados.                                                             |
+| **CSR**             | _Certificate Signing Request_. Arquivo gerado no dispositivo contendo a Chave Pública, enviado ao Svalinn para assinatura.                                                              |
+| **Secure Enclave**  | Área de hardware do dispositivo (Mobile/POS) onde a Chave Privada é gerada e nunca sai.                                                                                                 |
+| **SPIFFE ID**       | Identificador padronizado (URI) embutido no certificado (ex: `spiffe://bifrost.io/merchant/M-123/device/POS-01`).                                                                       |
+| **CRL / OCSP**      | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração.                                                                                                   |
+| **Shamir (SSS)**    | _Shamir's Secret Sharing_. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
+| **Offline Root CA** | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima.                                                                                          |
 
 ---
 
@@ -55,13 +56,13 @@ O sistema opera sob o princípio de **"Identity as Perimeter"**: não existem re
 
 A arquitetura de segurança utiliza componentes de mercado robustos para gestão de chaves e segredos, evitando implementações criptográficas proprietárias ("Don't roll your own crypto").
 
-| Domínio | Componente | Tecnologia / Padrão | Justificativa Arquitetural |
-| :--- | :--- | :--- | :--- |
-| **Core PKI** | **PKI Engine** | **HashiCorp Vault** | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados. |
+| Domínio              | Componente           | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                        |
+| :------------------- | :------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| **Core PKI**         | **PKI Engine**       | **HashiCorp Vault**         | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
 | **Segurança Mestra** | **Unseal Mechanism** | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
-| **Intermediate CA** | **Service Layer** | **Go (Golang) 1.21+** | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar. |
-| **Storage** | **Audit Log** | **YugabyteDB Global** | Armazena metadados de auditoria e logs de emissão com replicação multi-regional. |
-| **Protocolo** | **Automation** | **ACME / SCEP** | Padrões de automação para renovação de certificados sem intervenção humana. |
+| **Intermediate CA**  | **Service Layer**    | **Go (Golang) 1.21+**       | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
+| **Storage**          | **Audit Log**        | **YugabyteDB Global**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
+| **Protocolo**        | **Automation**       | **ACME / SCEP**             | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
 
 ---
 
@@ -113,7 +114,7 @@ Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor cr
 graph TB
     subgraph Control_Plane ["🔒 Control Plane"]
         style Control_Plane fill:#e8f5e9,stroke:#4caf50
-        
+
         Svalinn_Svc["🛡️ Svalinn Service (Go)"]
         Vault["🔐 HashiCorp Vault (PKI)"]
         YB_Audit[("🐘 YugabyteDB (Audit Log)")]
@@ -163,25 +164,25 @@ sequenceDiagram
 
     Note over User, SDK: 1. Instalação e Ativação
     User->>SDK: Digita Código de Ativação
-    
+
     Note over SDK: 2. Geração de Chaves (Hardware)
     SDK->>SDK: GenerateKeyPair() -> (PrivKey, PubKey)
     SDK->>SDK: CreateCSR(PubKey, DeviceInfo)
-    
+
     Note over SDK, Svalinn: 3. Emissão de Identidade
     SDK->>Svalinn: POST /sign (CSR + ActivationCode)
-    
+
     Svalinn->>Keycloak: ValidateCode(ActivationCode)
     Keycloak-->>Svalinn: OK (Merchant="M-123")
-    
+
     Note over Svalinn, Vault: Assinatura Delegada
     Svalinn->>Vault: Write PKI/Sign (CSR, TTL=1y)
     Vault-->>Svalinn: Certificado X.509 Assinado
-    
+
     Svalinn->>Svalinn: Grava Audit Log
-    
+
     Svalinn-->>SDK: Retorna Certificado + Chain
-    
+
     Note over SDK: 4. Armazenamento Seguro
     SDK->>SDK: SaveToKeychain(Cert + PrivKey)
 ```
@@ -190,9 +191,36 @@ sequenceDiagram
 
 Para evitar outages por certificados expirados, o SDK inicia a renovação proativamente.
 
-*   **Trigger:** O SDK detecta que o certificado expira em < 30 dias.
-*   **Ação:** O SDK gera um novo par de chaves e envia um novo CSR para o Svalinn, autenticando-se com o certificado atual (mTLS).
-*   **Troca:** O Svalinn emite o novo certificado. O SDK substitui o antigo atomicamente.
+- **Trigger:** O SDK detecta que o certificado expira em < 30 dias.
+- **Ação:** O SDK gera um novo par de chaves e envia um novo CSR para o Svalinn, autenticando-se com o certificado atual (mTLS).
+- **Troca:** O Svalinn emite o novo certificado. O SDK substitui o antigo atomicamente.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "📱 Muninn (SDK)"
+    participant Svalinn as "🛡️ Svalinn API"
+    participant Vault as "🔐 HashiCorp Vault"
+
+    Note over SDK: 1. Check Expiry
+    SDK->>SDK: if (expiry < 30d) { Rotate() }
+
+    Note over SDK: 2. Generate New Key
+    SDK->>SDK: GenerateKeyPair() -> (NewPriv, NewPub)
+    SDK->>SDK: CreateCSR(NewPub)
+
+    Note over SDK, Svalinn: 3. Request Rotate (Auth: Old Cert)
+    SDK->>Svalinn: POST /rotate (CSR) [mTLS: OldCert]
+
+    Svalinn->>Svalinn: Validate(OldCert)
+    Svalinn->>Vault: Sign(CSR)
+    Vault-->>Svalinn: NewCert
+
+    Svalinn-->>SDK: NewCert
+
+    Note over SDK: 4. Replace Key
+    SDK->>SDK: Keychain.Replace(Old, New)
+```
 
 ### 4.3 Fluxo Transacional Seguro (Zero Trust)
 
@@ -207,18 +235,18 @@ sequenceDiagram
 
     Note over SDK: Início da Transação
     SDK->>SDK: Assina Payload (Sign: SHA256 com PrivKey)
-    
+
     Note over SDK, Ingress: Handshake TCP/TLS
     SDK->>Ingress: ClientHello + Certificate
     Ingress->>Ingress: Validate(Certificate) via Root CA
-    
+
     alt Certificado Inválido / Revogado
         Ingress--xSDK: TLS Alert: Bad Certificate (Conexão Cai)
     else Certificado Válido
         Ingress->>Ingress: Extrai MerchantID do Certificado
         Ingress->>Huginn: Forward Request (Header: X-Merchant-ID)
     end
-    
+
     Note over Huginn: Processamento de Negócio
     Huginn->>Huginn: Valida Assinatura do Payload (Integridade)
     Huginn-->>SDK: 200 OK (Authorized)
@@ -240,9 +268,9 @@ Para evitar que a Chave Raiz fique exposta online, adotamos o modelo de **Offlin
 
 Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matematicamente se o certificado do SDK é válido **sem consultar o Svalinn**.
 
-*   **Cenário:** SDK (Stamp A) conecta no Stamp B.
-*   **Ação:** O Sidecar do Stamp B verifica: "Este certificado foi assinado pelo Svalinn? Sim. A assinatura é válida? Sim. Expirou? Não."
-*   **Resultado:** Conexão aceita. O MerchantID é extraído do campo Subject Alternative Name (SAN) do certificado.
+- **Cenário:** SDK (Stamp A) conecta no Stamp B.
+- **Ação:** O Sidecar do Stamp B verifica: "Este certificado foi assinado pelo Svalinn? Sim. A assinatura é válida? Sim. Expirou? Não."
+- **Resultado:** Conexão aceita. O MerchantID é extraído do campo Subject Alternative Name (SAN) do certificado.
 
 ---
 
@@ -250,11 +278,11 @@ Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matemat
 
 ### 6.1 Matriz de Autenticação
 
-| Persona | Método | Provedor | Contexto |
-|---|---|---|---|
-| **Dispositivo** | mTLS + Payload Sign | Svalinn | Transações financeiras. |
-| **Serviço** | mTLS (SPIFFE) | Svalinn | Comunicação interna (East-West). |
-| **Humano** | OIDC | Keycloak | Acesso ao Portal e Backoffice. |
+| Persona         | Método              | Provedor | Contexto                         |
+| --------------- | ------------------- | -------- | -------------------------------- |
+| **Dispositivo** | mTLS + Payload Sign | Svalinn  | Transações financeiras.          |
+| **Serviço**     | mTLS (SPIFFE)       | Svalinn  | Comunicação interna (East-West). |
+| **Humano**      | OIDC                | Keycloak | Acesso ao Portal e Backoffice.   |
 
 ### 6.2 Revogação Rápida (CRL/OCSP)
 
@@ -269,7 +297,42 @@ O que acontece se um POS for roubado?
 
 ---
 
-## X. Especificações de Interfaces (Contratos)
+## 7. Observabilidade e Telemetria
+
+O Svalinn é a raiz da confiança. Sua monitoria foca na validade das identidades e na performance da assinatura.
+
+### 7.1 Métricas de PKI
+
+| Métrica                             | Tipo    | Descrição                                                         | Labels                            |
+| :---------------------------------- | :------ | :---------------------------------------------------------------- | :-------------------------------- |
+| `svalinn_certificates_issued_total` | Counter | Total de certificados emitidos com sucesso.                       | `requester_type` (device/service) |
+| `svalinn_cert_expiry_days`          | Gauge   | Dias restantes para expiração do certificado da CA Intermediária. | `ca_id`                           |
+| `svalinn_revocation_list_size`      | Gauge   | Número de certificados atualmente revogados na CRL.               | `region`                          |
+
+### 7.2 Métricas de Performance
+
+| Métrica                           | Tipo      | Descrição                                | Labels                 |
+| :-------------------------------- | :-------- | :--------------------------------------- | :--------------------- |
+| `svalinn_signing_latency_seconds` | Histogram | Tempo para o Vault assinar um CSR (p99). | `key_type` (rsa/ecdsa) |
+
+### 7.3 Logs de Auditoria
+
+```json
+{
+  "level": "info",
+  "ts": "2023-10-27T10:00:00Z",
+  "component": "svalinn-ca",
+  "event": "cert_issued",
+  "serial": "55:A1:...",
+  "requester": "M-123-POS-01",
+  "valid_days": 365,
+  "fingerprint": "sha256:..."
+}
+```
+
+---
+
+## 8. Especificações de Interfaces (Contratos)
 
 ### X.1 API de Gestão (gRPC)
 
@@ -280,10 +343,10 @@ package bifrost.svalinn.v1;
 service CertificateAuthority {
   // Usado no Onboarding (com token de ativação)
   rpc SignIdentity (SignRequest) returns (SignResponse);
-  
+
   // Usado na Renovação (autenticado via mTLS atual)
   rpc RotateIdentity (RotateRequest) returns (SignResponse);
-  
+
   // Usado pelo Portal para revogar
   rpc RevokeCertificate (RevokeRequest) returns (RevokeResponse);
 }
@@ -303,31 +366,33 @@ message SignResponse {
 
 ---
 
-## Y. Dependências Explícitas
+## 9. Dependências Explícitas
 
-*   **Keycloak:** Para validação inicial do código de ativação.
-*   **HashiCorp Vault:** Motor de PKI e armazenamento seguro de chaves privadas (Unseal manual ou Auto-Unseal).
-*   **YugabyteDB Global:** Para logs de auditoria do Svalinn.
-*   **Heimdall:** Para distribuição de CRLs para a borda.
+| Componente  | Dependência         | Criticidade | Impacto da Falha                                | Mitigação                                      |
+| :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- |
+| **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  |
+| **Svalinn** | **Keycloak**        | **Alta**    | Falha no Onboarding de novos devices.           | **Retry:** Lojista tenta novamente.            |
+| **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        |
+| **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. |
 
 ---
 
-## Z. Registros de Decisão Arquitetural (ADRs)
+## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID | Título | Impacto neste Componente |
-| :--- | :--- | :--- |
-| **[ADR-SVALINN-01]** | **Svalinn como PKI Global** | Define o Svalinn como a autoridade central de identidade Zero Trust. |
-| **[ADR-SVALINN-02]** | **Vault + Shamir** | Estabelece o uso do Vault como engine e Shamir para proteção da chave mestra. |
-| **[ADR-SVALINN-03]** | **Offline Root CA** | Define a hierarquia de confiança com Root desconectada para segurança máxima. |
+| ID                   | Título                        | Impacto neste Componente                                                             |
+| :------------------- | :---------------------------- | :----------------------------------------------------------------------------------- |
+| **[ADR-SVALINN-01]** | **Svalinn como PKI Global**   | Define o Svalinn como a autoridade central de identidade Zero Trust.                 |
+| **[ADR-SVALINN-02]** | **Vault + Shamir**            | Estabelece o uso do Vault como engine e Shamir para proteção da chave mestra.        |
+| **[ADR-SVALINN-03]** | **Offline Root CA**           | Define a hierarquia de confiança com Root desconectada para segurança máxima.        |
 | **[ADR-SVALINN-04]** | **Validação Descentralizada** | Permite que Sidecars validem certificados localmente sem depender do Svalinn online. |
-| **[ADR-SVALINN-05]** | **Onboarding via CSR** | Garante que a chave privada seja gerada no dispositivo e nunca trafegue na rede. |
-| **[ADR-SVALINN-06]** | **Renovação Automática** | Define o fluxo de rotação iniciado pelo SDK para evitar expiração. |
-| **[ADR-SVALINN-07]** | **Fluxo Zero Trust** | Combina mTLS com assinatura de payload para segurança total. |
-| **[ADR-SVALINN-08]** | **Governança e Revogação** | Estabelece auditoria global e distribuição de CRLs. |
-| **[ADR-SVALINN-09]** | **API gRPC** | Define o contrato de serviço para gestão de certificados. |
+| **[ADR-SVALINN-05]** | **Onboarding via CSR**        | Garante que a chave privada seja gerada no dispositivo e nunca trafegue na rede.     |
+| **[ADR-SVALINN-06]** | **Renovação Automática**      | Define o fluxo de rotação iniciado pelo SDK para evitar expiração.                   |
+| **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Combina mTLS com assinatura de payload para segurança total.                         |
+| **[ADR-SVALINN-08]** | **Governança e Revogação**    | Estabelece auditoria global e distribuição de CRLs.                                  |
+| **[ADR-SVALINN-09]** | **API gRPC**                  | Define o contrato de serviço para gestão de certificados.                            |
 
 ---
 
 ## Apêndice: Recomendações de Remoção
 
-*Nenhuma seção foi removida. Todo o conteúdo original foi integrado à nova estrutura para enriquecer as definições técnicas.*
+_Nenhuma seção foi removida. Todo o conteúdo original foi integrado à nova estrutura para enriquecer as definições técnicas._
