@@ -1,1 +1,0 @@
-Documento do módulo: Gerador Enterprise de Histórias.

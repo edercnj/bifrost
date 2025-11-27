@@ -1,1 +1,0 @@
-Política de conformidade com Arquitetura Celular.

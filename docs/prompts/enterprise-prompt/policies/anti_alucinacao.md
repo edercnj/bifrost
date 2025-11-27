@@ -1,1 +1,0 @@
-Política completa anti-alucinação.

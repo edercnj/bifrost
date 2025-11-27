@@ -1,1 +1,0 @@
-Documento do módulo: Auditor Enterprise de Consistência.
