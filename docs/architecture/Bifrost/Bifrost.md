@@ -348,6 +348,10 @@ Implementamos uma segurança em camadas onde **Identidade é o Perímetro**. Nã
 | **Operador Humano** | **OIDC / Bearer Token** | **Keycloak** | Acesso ao Portal Backoffice e Dashboards de Monitoramento. Sessões de curta duração. |
 | **Admin Sistema** | **Bastion / SSH Certs** | **Teleport** | Acesso de emergência (Break-glass) à infraestrutura Kubernetes/Linux. Auditado com gravação de sessão. |
 
+#### Gestão de Segredos Estáticos
+
+Para segredos que não podem ser geridos via mTLS (como API Keys de parceiros legados ou credenciais de banco de dados bootstrap), utilizamos uma abordagem de **Envelope Encryption**. Os segredos são armazenados no **HashiCorp Vault** ou como **Kubernetes Secrets** criptografados em repouso (KMS plugin). A injeção nos Pods ocorre via montagem de volume em memória (`tmpfs`), garantindo que segredos nunca toquem o disco ou fiquem expostos em variáveis de ambiente.
+
 ### 6.2 Governança de Tenants
 
 Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governança no nível da infraestrutura:
@@ -356,13 +360,95 @@ Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governanç
 *   **Query Governance:** O Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
 *   **Geo-Rebalancing:** Processo auditado de migração de dados. Se um Tenant muda de domicílio legal, o Control Plane orquestra a movimentação dos dados entre Shards Regionais sem downtime perceptível.
 
+#### Fluxo de Onboarding de Tenant
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin as "👤 Admin"
+    participant Sindri as "🔥 Sindri (Global)"
+    participant Brokkr as "🔨 Brokkr (Regional)"
+    participant Yggdrasil as "🌳 Yggdrasil (Data)"
+
+    Admin->>Sindri: 1. CreateTenant(Region=BR)
+    Sindri->>Sindri: Aloca Resources (Quota)
+    Sindri->>Brokkr: 2. ProvisionCell(TenantID)
+    
+    Note over Brokkr: Criação de Namespace e Pods
+    Brokkr->>Brokkr: Apply(Namespace, Quotas, NetPol)
+    
+    Brokkr->>Yggdrasil: 3. InitSchema(TenantID)
+    Yggdrasil->>Yggdrasil: Create Database/User
+    
+    Yggdrasil-->>Brokkr: Schema Ready
+    Brokkr-->>Sindri: Cell Ready
+    Sindri-->>Admin: Tenant Active
+```
+
+### 6.3 Estratégia de Deployment Zero-Downtime
+
+A atualização da plataforma segue o princípio de que "o sistema nunca para".
+
+*   **Rolling Updates:** Utilizamos a estratégia nativa do Kubernetes com `maxUnavailable: 1` e `maxSurge: 25%`. Isso garante que sempre haja capacidade mínima para servir tráfego durante o deploy.
+*   **Pod Disruption Budgets (PDB):** Protegemos cargas de trabalho críticas (como o Huginn) contra despejos voluntários (ex: drain de nó para upgrade de cluster), garantindo que nunca menos de 80% das réplicas estejam disponíveis.
+*   **Schema Versioning:** Migrações de banco de dados são desacopladas do deploy de código. O banco deve ser sempre retrocompatível (Backward Compatible). Alterações destrutivas (DROP COLUMN) exigem um ciclo de 3 passos: (1) Código suporta ambas as versões, (2) Migração de dados, (3) Remoção do suporte à versão antiga.
+
 ---
 
-## X. Especificações de Interfaces (Contratos)
+## 7. Observabilidade e Telemetria
+
+A observabilidade no Bifrost não é um "add-on", mas um requisito funcional de primeira classe (ADR-14). Adotamos o padrão **OpenTelemetry (OTel)** para unificar Tracing, Metrics e Logs.
+
+```mermaid
+flowchart LR
+    subgraph Edge ["📱 Edge Device"]
+        SDK["📦 Muninn SDK"]
+    end
+
+    subgraph Cluster ["☁️ Kubernetes Cluster"]
+        Sidecar["🧭 Sidecar (OTel Agent)"]
+        Collector["🔌 OTel Collector (Gateway)"]
+    end
+
+    subgraph Backend ["📊 Observability Backend"]
+        Prometheus[("🔥 Prometheus (Metrics)")]
+        Jaeger[("🕵️ Jaeger (Traces)")]
+        Loki[("📝 Loki (Logs)")]
+    end
+
+    SDK -- "Trace Context (W3C)" --> Sidecar
+    Sidecar -- "OTLP (gRPC)" --> Collector
+    
+    Collector -- "Remote Write" --> Prometheus
+    Collector -- "OTLP" --> Jaeger
+    Collector -- "Loki Push" --> Loki
+```
+
+### 7.1 Tracing Distribuído (W3C Trace Context)
+
+Todos os componentes devem propagar o cabeçalho `traceparent` (W3C standard). Isso permite visualizar a jornada completa da transação, desde o SDK no celular do usuário, passando pelo Sidecar, até o commit no YugabyteDB.
+*   **Amostragem:** Head-based sampling adaptativo (100% para erros, 1% para sucesso).
+
+### 7.2 Logs Estruturados
+
+Logs são emitidos exclusivamente em formato **JSON** (ndjson) para ingestão eficiente.
+*   **Correlação:** Todo log deve conter os campos `trace_id` e `span_id` para permitir o "pulo" direto do Dashboard de Métricas para o Log exato do erro.
+*   **Padrão:** Nível (INFO/ERROR), Componente, Mensagem e Contexto (TenantID, MerchantID).
+
+### 7.3 Métricas Douradas (RED Method)
+
+Os Sidecars expõem automaticamente métricas no formato Prometheus para cada serviço:
+*   **Rate:** Requisições por segundo (RPS).
+*   **Errors:** Taxa de erros (HTTP 5xx / gRPC Non-OK).
+*   **Duration:** Histograma de latência (P50, P90, P99).
+
+---
+
+## 8. Especificações de Interfaces (Contratos)
 
 Adotamos a abordagem **"Schema-First"**. Os arquivos `.proto` (Protobuf) são a fonte única da verdade para todas as APIs internas e externas. Eles garantem tipagem forte, performance de serialização e geram automaticamente os clientes (SDKs) e servidores (Stubs), evitando divergências entre documentação e código.
 
-### X.1 Contrato Público SDK → Huginn (Gateway)
+### 8.1 Contrato Público SDK → Huginn (Gateway)
 
 Define a estrutura de entrada de pagamentos. Note o uso de `pan_token` opaco para segurança (E2EE).
 
@@ -399,7 +485,7 @@ message AuthorizeResponse {
 }
 ```
 
-### X.2 Contrato Discovery (SDK → Heimdall)
+### 8.2 Contrato Discovery (SDK → Heimdall)
 
 Define como o cliente descobre sua topologia de conexão.
 
@@ -426,18 +512,21 @@ message ResolveCellResponse {
 
 ---
 
-## Y. Dependências Explícitas
+## 9. Dependências Explícitas
 
 O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de dependências críticas para garantir que a ordem de inicialização (Boot Order) e os riscos de cascata sejam compreendidos.
 
-*   **Huginn (Compute):** Depende estritamente do **Yggdrasil Sidecar** para qualquer operação de I/O (Rede ou Disco). Não fala diretamente com o Banco.
-*   **Yggdrasil (Data Proxy):** Depende do **YugabyteDB** para persistência de dados quentes. Em falha deste, depende do **PVC Local** (Disco) para SiP.
-*   **Muninn SDK (Client):** Consome **Heimdall** para obter endereços e **Svalinn** para obter identidade. Se o Heimdall falhar, usa Cache Local ou Seed DNS.
-*   **Conectores (Network):** Dependem de links estáveis **ISO8583/TCP** ou APIs REST com as Adquirentes externas.
+| Componente | Dependência | Criticidade | Impacto da Falha | Mitigação |
+| :--- | :--- | :--- | :--- | :--- |
+| **Huginn** | **Yggdrasil Sidecar** | **Crítica** | Parada total de processamento (I/O). | Circuit Breaker + Retry (não há fallback para falta de sidecar). |
+| **Yggdrasil** | **YugabyteDB** | **Alta** | Falha na persistência de dados quentes. | **SiP (Stand-in Processing):** Buffer em disco local. |
+| **Muninn SDK** | **Heimdall** | **Média** | Falha na descoberta de topologia atualizada. | **Cache Local** (TTL longo) ou Seed DNS hardcoded. |
+| **Muninn SDK** | **Svalinn** | **Alta** | Falha na renovação de certificados mTLS. | Uso de certificado atual até expiração (Grace Period). |
+| **Huginn** | **Adquirentes** | **Crítica** | Falha na autorização financeira externa. | N/A (Falha de negócio). Retorno de erro amigável. |
 
 ---
 
-## Z. Registros de Decisão Arquitetural (ADRs)
+## 10. Registros de Decisão Arquitetural (ADRs)
 
 A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formalmente. Abaixo, a relação das decisões estruturantes que fundamentam esta solução:
 
