@@ -47,6 +47,13 @@ status: Draft
 | **panToken**        | O envelope criptografado (E2EE) contendo os dados sensíveis do cartão. O SDK não tem a chave para abri-lo.                       |
 | **Svalinn**         | Serviço de PKI que emite o certificado digital do dispositivo durante o Onboarding.                                              |
 | **Secure Enclave**  | Hardware seguro do celular/POS onde a chave privada é gerada e armazenada.                                                       |
+| **UBC**             | **Unified Business Cell**. Unidade de infraestrutura isolada (Pod) que processa transações.                                      |
+| **Blind Reversal**  | Estorno "às cegas" enviado para uma Célula de Failover quando a Célula Home está offline.                                        |
+| **Panic Mode**      | Estado de erro crítico onde o SDK bloqueia operações por falta de segurança ou conectividade mínima.                             |
+| **Store & Forward** | Mecanismo de persistência local para reenvio posterior de transações (limitado a confirmações/estornos).                         |
+| **Sticky Session**  | Preferência do SDK por manter a conexão com a `Home Cell` para maximizar o hit ratio de cache no backend.                        |
+| **Home Cell**       | Célula primária atribuída ao Merchant pelo Heimdall.                                                                             |
+| **Spare Cell**      | Célula de backup para onde o SDK deve migrar em caso de falha da Home Cell.                                                      |
 
 ---
 
@@ -64,13 +71,13 @@ O SDK foi desenhado sob o princípio de **"Thin Client, Fat Backend"**: ele é l
 
 O Muninn é agnóstico de plataforma, mas possui implementações nativas para garantir performance e acesso a hardware seguro.
 
-| Domínio         | Componente               | Tecnologia / Padrão                  | Justificativa Arquitetural                                                                                   |
-| :-------------- | :----------------------- | :----------------------------------- | :----------------------------------------------------------------------------------------------------------- |
-| **Core**        | **Lógica de Roteamento** | **Shared C++ Core / Kotlin / Swift** | Lógica unificada de CSLB e tratamento de mapas para garantir comportamento idêntico em todas as plataformas. |
-| **Segurança**   | **Criptografia**         | **E2EE (DUKPT)**                     | O dado do cartão nasce criptografado no hardware e só é aberto no HSM do Adquirente.                         |
-|                 | **Identidade**           | **mTLS (X.509)**                     | Autenticação mútua obrigatória. A chave privada nunca sai do Secure Enclave do dispositivo.                  |
-| **Rede**        | **Protocolo**            | **HTTP/2 + Protobuf**                | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                |
-| **Resiliência** | **Fallback**             | **DNS Seed List**                    | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                  |
+| Domínio         | Componente               | Tecnologia / Padrão                       | Justificativa Arquitetural                                                                                                |
+| :-------------- | :----------------------- | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| **Core**        | **Lógica de Roteamento** | **Shared C++ Core / Kotlin / Swift**      | Lógica unificada de CSLB e tratamento de mapas para garantir comportamento idêntico em todas as plataformas.              |
+| **Segurança**   | **Criptografia**         | **E2EE (AES-256-GCM / DUKPT)**            | O dado do cartão nasce criptografado no hardware e só é aberto no HSM do Adquirente. [INFERIDO - Padrão de Mercado]       |
+|                 | **Identidade**           | **mTLS (TLS 1.3 / X.509)**                | Autenticação mútua obrigatória. A chave privada (ECDSA P-256) nunca sai do Secure Enclave. [INFERIDO - Padrão de Mercado] |
+| **Rede**        | **Protocolo**            | **HTTP/2 (RFC 7540) + Protobuf (proto3)** | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                             |
+| **Resiliência** | **Fallback**             | **DNS Seed List**                         | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
 
 ---
 
@@ -83,6 +90,30 @@ A construção do Muninn é guiada por decisões fundamentais (ADRs) que garante
 1.  **Thin Client ([ADR-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
 2.  **Client-Side Load Balancing ([ADR-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
 3.  **Zero Trust na Borda ([ADR-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+
+### Diagrama de Contexto (C4 Nível 1)
+
+Visão de alto nível das interações do Muninn com o ecossistema Bifrost.
+
+```mermaid
+graph TB
+    Person["Merchant / Cardholder"]
+    System["📱 Muninn SDK"]
+
+    subgraph Bifrost_Cloud ["Bifrost Cloud"]
+        Heimdall["🔭 Heimdall (CDN)"]
+        Svalinn["🛡️ Svalinn (PKI)"]
+        UBC["☁️ UBC (Backend)"]
+    end
+
+    External["🏦 Adquirente (HSM)"]
+
+    Person -- "Usa App" --> System
+    System -- "1. Baixa Mapa" --> Heimdall
+    System -- "2. Renova Cert" --> Svalinn
+    System -- "3. Processa Tx" --> UBC
+    UBC -- "4. Descriptografa" --> External
+```
 
 ### 3.2 Diagrama de Fluxo de Dados (Thin Client)
 
@@ -119,6 +150,16 @@ flowchart LR
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
+### 4.0 Fluxo de Onboarding (Primeiro Uso)
+
+Antes de processar qualquer transação, o SDK deve estabelecer uma identidade segura. Este processo ocorre na primeira inicialização ou após um reset de fábrica.
+
+1.  **Merchant Login:** O usuário loga no App com credenciais do portal Bifrost.
+2.  **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
+3.  **CSR Request:** O SDK envia um CSR (Certificate Signing Request) para o Svalinn, autenticado pelo token de login do Merchant.
+4.  **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 30 dias).
+5.  **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
+
 ### 4.1 Arquitetura de Roteamento (Via Heimdall)
 
 O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall (CDN) para obter um Mapa de Topologia assinado.
@@ -131,6 +172,39 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 2.  **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
 3.  **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
 4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
+
+#### Schema do Mapa de Topologia (`M123.json`)
+
+Exemplo anotado do arquivo JSON baixado do Heimdall:
+
+```json
+{
+  "meta": {
+    "version": "v56",
+    "ttl_seconds": 3600,
+    "strategy": "sticky_primary"
+  },
+  "home_cell": {
+    "id": "UBC-01",
+    "endpoint": "https://br-south.bifrost.io",
+    "weight": 100
+  },
+  "spare_cells": [
+    {
+      "id": "UBC-02",
+      "endpoint": "https://br-north.bifrost.io",
+      "priority": 1
+    }
+  ],
+  "integrity": {
+    "alg": "ES256", // ECDSA P-256
+    "kid": "key-br-v1",
+    "signature": "MEUCIQ...", // Assinatura digital do payload
+    "issued_at": "2023-10-27T10:00:00Z",
+    "expires_at": "2023-10-27T11:00:00Z"
+  }
+}
+```
 
 ### 4.2 Fluxo de Inicialização e Segurança
 
@@ -175,6 +249,45 @@ O SDK deve monitorar a validade do seu próprio certificado e renová-lo automat
 - **Threshold:** Se `validity < 30 days`.
 - **Action:** O SDK gera um novo par de chaves e chama `Svalinn.RotateIdentity()`, usando o certificado atual (ainda válido) para autenticar a requisição de renovação.
 
+#### Máquina de Estados do Certificado
+
+```mermaid
+stateDiagram-v2
+    [*] --> Uninitialized
+    Uninitialized --> Valid : Onboarding Success
+
+    Valid --> NearExpiry : Check Daily (Validity < 30d)
+    NearExpiry --> Rotating : Trigger Rotation
+
+    Rotating --> Valid : Success (New Cert)
+    Rotating --> Error : Network Fail
+    Error --> Rotating : Retry (Backoff)
+
+    Valid --> Expired : Validity < 0
+    Expired --> [*] : Panic (Re-Onboarding Required)
+```
+
+#### Sequência de Auto-Rotation
+
+```mermaid
+sequenceDiagram
+    participant SDK as "Muninn SDK"
+    participant Enclave as "Secure Enclave"
+    participant Svalinn as "Svalinn (PKI)"
+
+    Note over SDK: Trigger: Validity < 30 days
+    SDK->>Enclave: GenerateKeyPair(ECC P-256)
+    Enclave-->>SDK: Public Key
+
+    SDK->>SDK: Create CSR (Signed with OLD Key)
+
+    SDK->>Svalinn: POST /rotate (CSR + Old Cert)
+    Svalinn-->>SDK: 200 OK (New Certificate)
+
+    SDK->>Enclave: Store New Certificate
+    SDK->>SDK: Update Trust Store
+```
+
 ---
 
 ## 5. Resiliência e Bootstrapping
@@ -214,6 +327,18 @@ flowchart TD
     Validate -- "Não" --> Panic
 ```
 
+### 5.3 Timeouts e Thresholds
+
+Para garantir a responsividade e evitar travamentos, o SDK impõe limites estritos de tempo:
+
+| Parâmetro                | Valor Recomendado | Descrição                                                               |
+| :----------------------- | :---------------- | :---------------------------------------------------------------------- |
+| **CDN Connect Timeout**  | `3000ms`          | Tempo máximo para estabelecer conexão TCP/TLS com a CDN.                |
+| **Seed Connect Timeout** | `5000ms`          | Tempo maior para Seed Nodes, pois podem estar sob carga ou longe.       |
+| **Transaction Timeout**  | `15000ms`         | Tempo total (incluindo retries) para desistir da transação.             |
+| **Max Retries**          | `3`               | Número máximo de tentativas de failover antes de desistir (Panic Mode). |
+| **Jitter Range**         | `0-5000ms`        | Atraso aleatório obrigatório antes de conectar aos Seed Nodes.          |
+
 ---
 
 ## 6. Governança e Operação
@@ -225,6 +350,26 @@ O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para 
 ### 6.2 Idempotência
 
 O SDK **DEVE** gerar uma `idempotency_key` (UUID v4) única para cada intenção de pagamento. Se houver um erro de rede e o SDK fizer um retry automático, a **mesma chave** deve ser enviada, garantindo que o backend processe a venda apenas uma vez (Exactly-Once Delivery).
+
+### 6.3 Política de Versionamento Semântico
+
+O Muninn segue estritamente o **Semantic Versioning (SemVer 2.0)**:
+
+- **Major (v2.0.0):** Mudanças que quebram a API pública (ex: mudar assinatura do `authorize`).
+- **Minor (v2.1.0):** Novas funcionalidades compatíveis (ex: suporte a PIX).
+- **Patch (v2.1.1):** Correções de bugs e segurança (ex: atualização de certificado raiz).
+
+### 6.4 Ciclo de Suporte
+
+Mantemos suporte ativo para as versões **N-2** (Current, Previous, Legacy). Versões mais antigas entram em _End-of-Life (EOL)_ e podem ser bloqueadas pelo Heimdall se apresentarem riscos de segurança.
+
+### 6.5 Processo de Deprecação
+
+Features obsoletas seguem um ciclo de 6 meses:
+
+1.  **Announcement:** Aviso nos logs e documentação.
+2.  **Soft-Block:** Retorno de _Warning_ em ambiente de Sandbox.
+3.  **Hard-Block:** Remoção da feature em nova Major Version.
 
 ---
 
@@ -258,6 +403,14 @@ O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis (P
   }
 }
 ```
+
+### 7.3 Objetivos de Nível de Serviço (SLOs)
+
+| Métrica                           | SLI  | SLO Target | Ação se Violado                                     |
+| --------------------------------- | ---- | ---------- | --------------------------------------------------- |
+| `sdk_initialization_time_ms`      | P99  | < 2000ms   | Investigar performance da CDN e tamanho do payload. |
+| `sdk_topology_fetch_success_rate` | Taxa | > 99.5%    | Ativar Seed Fallback e investigar CDN.              |
+| `sdk_transaction_error_rate`      | Taxa | < 0.1%     | Investigar conectividade e bugs no SDK.             |
 
 ---
 
@@ -307,43 +460,11 @@ struct AuthorizeRequest {
 }
 ```
 
----
-
-## 9. Dependências Explícitas
-
-O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para operar:
-
-| Componente | Dependência         | Criticidade | Impacto da Falha                    | Mitigação                                            |
-| :--------- | :------------------ | :---------- | :---------------------------------- | :--------------------------------------------------- |
-| **Muninn** | **Heimdall**        | **Crítica** | Falha na descoberta de rotas.       | **Seed Nodes:** Fallback para DNS regional.          |
-| **Muninn** | **Svalinn**         | **Crítica** | Falha no Onboarding (Certificados). | **Cache Local:** Usa certificado antigo até expirar. |
-| **Muninn** | **Hardware Seguro** | **Crítica** | Falha na criptografia (Keystore).   | **Panic:** O App não inicia sem segurança.           |
-
----
-
-## 10. Registros de Decisão Arquitetural (ADRs)
-
-Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
-
-| ID           | Título                         | Impacto neste Componente                                                                     |
-| :----------- | :----------------------------- | :------------------------------------------------------------------------------------------- |
-| **[ADR-01]** | **Thin Client Strategy**       | Define que o SDK não contém regras de negócio, apenas coleta e transporte.                   |
-| **[ADR-02]** | **Client-Side Load Balancing** | Remove a dependência de Load Balancers centrais, delegando o roteamento ao SDK.              |
-| **[ADR-03]** | **Zero Trust (mTLS)**          | Impõe autenticação mútua para todas as conexões, exigindo gestão de certificados no cliente. |
-| **[ADR-04]** | **Offline First (Parcial)**    | Define o comportamento do SDK em cenários de falha de rede (Store & Forward limitado).       |
-| **[ADR-05]** | **Jitter & Backoff**           | Torna obrigatório o uso de aleatoriedade em retries para evitar Thundering Herd.             |
-| **[ADR-06]** | **DNS Seed List**              | Define o mecanismo de bootstrapping via DNS rotativo em vez de IPs fixos.                    |
-| **[ADR-07]** | **Key Rotation (Auto)**        | Estabelece que o SDK é responsável por renovar suas próprias credenciais antes que expirem.  |
-| **[ADR-08]** | **Idempotency Key**            | Exige a geração de UUIDs únicos por transação para garantir consistência no backend.         |
-| **[ADR-09]** | **Opaque panToken**            | Proíbe o SDK de tentar ler ou manipular dados sensíveis do cartão; apenas transporte.        |
-
----
-
-## Anexo A: Especificação do Campo panToken (E2EE Blob)
+### 8.4 Especificação do Campo panToken (E2EE Blob)
 
 O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/POS) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
 
-### Estrutura Lógica (Conceitual)
+#### Estrutura Lógica (Conceitual)
 
 ```mermaid
 classDiagram
@@ -389,7 +510,7 @@ classDiagram
     Encrypted_Body *-- EMV_Tags : Inclui (Se Chip/NFC)
 ```
 
-### Detalhamento dos Campos Internos (`panToken`)
+#### Detalhamento dos Campos Internos (`panToken`)
 
 A tabela abaixo descreve o que reside dentro do bloco criptografado. A segurança do Bifrost depende que estes dados **nunca** trafeguem fora deste campo.
 
@@ -401,7 +522,7 @@ A tabela abaixo descreve o que reside dentro do bloco criptografado. A seguranç
 | **3. Chip EMV (Tags)**  | `EMV Blob`                | Um sub-container TLV contendo as tags críticas para validação do criptograma pelo emissor:<br>• `9F26`: Application Cryptogram (ARQC)<br>• `9F27`: Cryptogram Info Data<br>• `95`: Terminal Verification Results (TVR)<br>• `9B`: Transaction Status Information (TSI)<br>• `82`: Application Interchange Profile (AIP) |
 | **4. Senha (Opcional)** | `PIN Block`               | Bloco de senha criptografado (ISO Format 4), presente apenas em transações de débito online com senha.                                                                                                                                                                                                                  |
 
-### Tabela Mestra de Tags EMV (Data Dictionary)
+#### Tabela Mestra de Tags EMV (Data Dictionary)
 
 Esta tabela lista os objetos de dados (Tags) essenciais que compõem o payload EMV processado pelo Bifrost. Estas tags devem estar presentes no TLV dentro do `panToken` para garantir a aceitação global.
 
@@ -440,9 +561,184 @@ Esta tabela lista os objetos de dados (Tags) essenciais que compõem o payload E
 | `9F5B`                             | DSDOL                                 | Lista de objetos para geração de script seguro.                                                              | **Mastercard** (M/Chip)             |
 | `DFxx`                             | Tags Proprietárias do Kernel          | Tags que começam com `DF` (ex: `DF01`, `DF8F`) são definidas pelo fabricante do Kernel (ex: PayPass Kernel). | Varia por Kernel                    |
 
-## Apêndice: Recomendações de Remoção
+### 8.5 Schemas de Resposta (Protobuf Definitions)
 
-| Seção Original           | Motivo da Recomendação                                                                     | Ação Tomada                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Exemplo de Uso (Java)    | Detalhes de implementação específicos de linguagem podem ficar desatualizados rapidamente. | Mantido como pseudo-código genérico na seção 4.2.                          |
-| Detalhamento de panToken | Informação de baixo nível que o SDK não deve manipular (Opaque Blob).                      | Movido para Anexo A para referência, mas mantendo a diretriz de opacidade. |
+#### AuthorizeResponse
+
+```protobuf
+message AuthorizeResponse {
+  enum Status {
+    APPROVED = 0;
+    DECLINED = 1;
+    ERROR = 2;
+  }
+
+  Status status = 1;
+  string authorization_code = 2; // Código da Adquirente (ex: "123456")
+  string network_response = 3;   // Mensagem amigável (ex: "Transação Aprovada")
+
+  repeated string errors = 4;    // Lista de erros não-bloqueantes
+  map<string, string> metadata = 5; // Dados extras (NSU, Data, etc)
+}
+```
+
+#### ErrorResponse
+
+```protobuf
+message ErrorResponse {
+  string code = 1;      // Código de erro interno (ex: "MUNINN_001")
+  string message = 2;   // Mensagem técnica (ex: "Certificate Expired")
+  bool retryable = 3;   // Se true, o SDK pode tentar novamente
+
+  map<string, string> details = 4; // Contexto adicional
+}
+```
+
+### 8.6 Códigos de Erro do SDK
+
+| Código       | Mensagem             | Ação Recomendada                                                 |
+| :----------- | :------------------- | :--------------------------------------------------------------- |
+| `MUNINN_001` | Certificate Expired  | Forçar renovação de identidade (Svalinn).                        |
+| `MUNINN_002` | Topology Invalid     | Assinatura do mapa inválida. Tentar Seed Node.                   |
+| `MUNINN_003` | Network Unreachable  | Verificar conexão internet (Panic Mode se persistir).            |
+| `MUNINN_004` | Security Violation   | Dispositivo com Root/Jailbreak detectado. Bloquear App.          |
+| `MUNINN_005` | Idempotency Conflict | Reutilização de chave para valores diferentes. Gerar nova chave. |
+
+---
+
+## 9. Dependências Explícitas
+
+O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para operar:
+
+| Componente | Dependência         | Criticidade | Impacto da Falha                    | Mitigação                                            |
+| :--------- | :------------------ | :---------- | :---------------------------------- | :--------------------------------------------------- |
+| **Muninn** | **Heimdall**        | **Crítica** | Falha na descoberta de rotas.       | **Seed Nodes:** Fallback para DNS regional.          |
+| **Muninn** | **Svalinn**         | **Crítica** | Falha no Onboarding (Certificados). | **Cache Local:** Usa certificado antigo até expirar. |
+| **Muninn** | **Hardware Seguro** | **Crítica** | Falha na criptografia (Keystore).   | **Panic:** O App não inicia sem segurança.           |
+
+### Grafo de Dependências
+
+```mermaid
+flowchart LR
+    Muninn(("📱 Muninn SDK"))
+
+    style Muninn fill:#fff,stroke:#333,stroke-width:4px
+
+    %% Dependencies
+    Heimdall["🔭 Heimdall (CDN)"]
+    Svalinn["🛡️ Svalinn (PKI)"]
+    SecureHW["🔒 Hardware Seguro"]
+    Seeds["🌱 DNS Seeds"]
+
+    %% Styles
+    style Heimdall fill:#ffcdd2,stroke:#b71c1c
+    style Svalinn fill:#ffcdd2,stroke:#b71c1c
+    style SecureHW fill:#ffcdd2,stroke:#b71c1c
+    style Seeds fill:#fff9c4,stroke:#fbc02d
+
+    %% Relations
+    Muninn -- "Crítica" --> Heimdall
+    Muninn -- "Crítica" --> Svalinn
+    Muninn -- "Crítica" --> SecureHW
+
+    Heimdall -. "Fallback" .-> Seeds
+```
+
+---
+
+## 10. Registros de Decisão Arquitetural (ADRs)
+
+Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
+
+### ADR-01: Thin Client Strategy
+
+**Status:** Aceito
+**Contexto:** Dispositivos móveis e POS têm recursos limitados e são difíceis de atualizar. Regras de negócio complexas na borda geram fragmentação.
+**Decisão:** O SDK não conterá regras de negócio (cálculo de taxas, validação de cadastro). Ele será focado exclusivamente em coleta de dados, criptografia e transporte.
+**Consequências:**
+
+- (+) Atualizações de regras de negócio não exigem update do App.
+- (+) Menor consumo de bateria e CPU no dispositivo.
+- (-) Dependência total de conectividade para validações.
+
+### ADR-02: Client-Side Load Balancing (CSLB)
+
+**Status:** Aceito
+**Contexto:** Load Balancers de hardware (L4/L7) são pontos únicos de falha e gargalos de latência.
+**Decisão:** O SDK decidirá para qual servidor (UBC) enviar a requisição, baseando-se em um mapa de topologia assinado baixado da CDN.
+**Consequências:**
+
+- (+) Remoção de SPOF centralizado.
+- (+) Menor latência (conexão direta com o Pod de entrada).
+- (-) Complexidade de roteamento movida para o cliente.
+
+### ADR-03: Zero Trust (mTLS)
+
+**Status:** Aceito
+**Contexto:** A rede pública (Internet/4G) é hostil. Dispositivos podem ser comprometidos.
+**Decisão:** Toda comunicação deve ser autenticada mutuamente (mTLS). O dispositivo deve possuir um certificado único emitido pelo Svalinn.
+**Consequências:**
+
+- (+) Garantia de identidade do dispositivo.
+- (+) Criptografia em trânsito obrigatória.
+- (-) Complexidade de gestão de ciclo de vida de certificados no cliente.
+
+### ADR-04: Offline First (Parcial)
+
+**Status:** Aceito
+**Contexto:** Redes móveis são instáveis.
+**Decisão:** Implementar Store & Forward apenas para mensagens de confirmação e estorno. Transações financeiras (Autorização) exigem conexão online.
+**Consequências:**
+
+- (+) Garantia de consistência eventual para finalização de transações.
+- (-) Vendas não podem ser realizadas totalmente offline.
+
+### ADR-05: Jitter & Backoff
+
+**Status:** Aceito
+**Contexto:** Retentativas sincronizadas após falha massiva podem derrubar a infraestrutura (Thundering Herd).
+**Decisão:** Uso obrigatório de Jitter (atraso aleatório) e Backoff Exponencial em todas as retentativas de conexão.
+**Consequências:**
+
+- (+) Proteção da infraestrutura contra ataques de negação de serviço acidentais.
+- (-) Aumento no tempo total de falha perceptível pelo usuário.
+
+### ADR-06: DNS Seed List
+
+**Status:** Aceito
+**Contexto:** IPs fixos (Hardcoded) são difíceis de rotacionar em caso de ataque ou mudança de datacenter.
+**Decisão:** Usar nomes DNS regionais como sementes de descoberta inicial.
+**Consequências:**
+
+- (+) Flexibilidade para mudar IPs via DNS.
+- (-) Dependência da resolução de nomes (DNS) no dispositivo.
+
+### ADR-07: Key Rotation (Auto)
+
+**Status:** Aceito
+**Contexto:** Certificados expiram e chaves podem ser comprometidas.
+**Decisão:** O SDK é responsável por monitorar a validade de seu certificado e solicitar renovação automaticamente antes da expiração.
+**Consequências:**
+
+- (+) Redução do risco de interrupção por expiração de certificado.
+- (+) Menor janela de exposição em caso de compromisso de chave.
+
+### ADR-08: Idempotency Key
+
+**Status:** Aceito
+**Contexto:** Falhas de rede podem gerar dúvidas sobre o sucesso de uma transação (duplicidade).
+**Decisão:** O SDK deve gerar um UUID v4 único para cada intenção de pagamento e enviá-lo como chave de idempotência.
+**Consequências:**
+
+- (+) Garantia de "Exactly-Once Delivery" no backend.
+- (-) Necessidade de persistência da chave no cliente para retries.
+
+### ADR-09: Opaque panToken
+
+**Status:** Aceito
+**Contexto:** O manuseio de dados de cartão (PAN) aumenta o escopo PCI-DSS e o risco de vazamento.
+**Decisão:** O SDK tratará o token de cartão como um blob opaco, sem capacidade de descriptografá-lo ou inspecioná-lo.
+**Consequências:**
+
+- (+) Redução drástica do escopo PCI-DSS do aplicativo cliente.
+- (-) Impossibilidade de realizar validações de formato de cartão no cliente.
