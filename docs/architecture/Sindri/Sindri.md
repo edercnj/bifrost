@@ -350,25 +350,3 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 | Seção Original | Motivo da Recomendação | Ação Tomada |
 |---|---|---|
 | Scripts de Lock no YugabyteDB (SQL) | Detalhe de implementação de baixo nível sujeito a mudanças. | Mantido como referência no Anexo A (abaixo) para preservação. |
-
-### Anexo A: Scripts de Referência (Lock no YugabyteDB)
-
-```sql
--- Exemplo da Tabela de Lock no YugabyteDB
-CREATE TABLE sindri_leader_lease (
-    service_group VARCHAR(50) PRIMARY KEY, -- ex: 'global-provisioner'
-    leader_id     VARCHAR(50),             -- ex: 'sindri-pod-us-east-1a'
-    expires_at    TIMESTAMPTZ,
-    version       BIGINT
-);
-
--- Query de Renovação (Heartbeat)
-UPDATE sindri_leader_lease 
-SET expires_at = NOW() + INTERVAL '30 seconds', version = version + 1
-WHERE service_group = 'global-provisioner' AND leader_id = 'meu-id';
-
--- Query de Tomada de Posse (Failover)
-UPDATE sindri_leader_lease 
-SET leader_id = 'meu-novo-id', expires_at = NOW() + INTERVAL '30 seconds'
-WHERE service_group = 'global-provisioner' AND expires_at < NOW();
-```
