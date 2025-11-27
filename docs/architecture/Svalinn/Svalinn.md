@@ -66,7 +66,7 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | **Core PKI**         | **PKI Engine**       | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
 | **Segurança Mestra** | **Unseal Mechanism** | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
 | **Intermediate CA**  | **Service Layer**    | **Go (Golang) 1.21+**       | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
-| **Storage**          | **Audit Log**        | **YugabyteDB v2.18+**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
+| **Storage**          | **Audit Log**        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
 | **Protocolo**        | **Automation**       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
 | **Identity**         | **Auth Provider**    | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                                   |
 

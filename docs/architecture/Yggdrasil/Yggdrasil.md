@@ -25,13 +25,35 @@
 | **Slot**                 | Unidade atômica de tempo (ex: 2s) dentro de uma Epoch, onde um bloco pode ser proposto.                                               |
 | **Stamp**                | Unidade de dados virtual que abrange um ou mais Infrastructure Stamps.                                                                |
 | **Validator**            | Nó que participa do consenso, votando na validade dos blocos propostos.                                                               |
+| **CDC**                  | _Change Data Capture_. Replicação assíncrona entre shards/regions.                                                                    |
+| **Core Node (DLT)**      | Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia.                                              |
+| **Data Mesh**            | Plataforma de dados distribuída controlada centralmente e acessada localmente.                                                        |
+| **Epoch**                | Período de tempo fixo (ex: 1 hora) onde um conjunto de validadores é eleito.                                                          |
+| **Gossipsub**            | Protocolo de rede P2P (PubSub) usado para propagação eficiente de blocos e transações.                                                |
+| **Hot Data**             | Dados transacionais (Journal, Eventos) com alta frequência. Residem apenas no Stamp "Dono" (Home Stamp).                              |
+| **Infrastructure Stamp** | Unidade física isolada onde reside um cluster YugabyteDB dedicado.                                                                    |
+| **Master Data**          | Dados de configuração (Merchant, Terminal, Chaves) com baixa frequência de alteração. Devem existir em todos os Stamps.               |
+| **Merkle Patricia Trie** | Estrutura de dados usada para armazenar o estado global de forma criptograficamente verificável.                                      |
+| **Proposer**             | Validador eleito deterministicamente para criar o bloco em um Slot específico.                                                        |
+| **Sidecar Data Plane**   | Proxy local (Go) que executa cache, roteamento, TLS, SiP e pooling.                                                                   |
+| **SiP Buffer**           | Buffer em disco (PVC) usado no modo _Stand‑in Processing_ (Offline).                                                                  |
+| **Slot**                 | Unidade atômica de tempo (ex: 2s) dentro de uma Epoch, onde um bloco pode ser proposto.                                               |
+| **Stamp**                | Unidade de dados virtual que abrange um ou mais Infrastructure Stamps.                                                                |
+| **Validator**            | Nó que participa do consenso, votando na validade dos blocos propostos.                                                               |
 | **xCluster Rep**         | _Cross-Cluster Replication_. Mecanismo do YugabyteDB para replicar tabelas específicas entre clusters diferentes de forma assíncrona. |
 
 ---
 
 ## 1. Sumário Executivo
 
-O **Yggdrasil** não é um banco de dados monolítico, mas uma malha de dados (_Data Mesh_) híbrida suportada por uma camada de consenso global (DLT). Ele abstrai a complexidade física de armazenamento (Postgres, YugabyteDB, Redis) através de uma camada de virtualização baseada em **Sidecars** e garante consistência topológica via **Blockchain**.
+O **Yggdrasil** é o tecido conectivo de dados do Bifrost. Ele não é apenas um banco de dados, mas uma **Data Mesh** inteligente que abstrai a localização e a consistência dos dados.
+
+> [!IMPORTANT] > **Dualidade do Data Plane:** O Yggdrasil opera em dois modos distintos para garantir performance e integridade:
+>
+> 1. **Transactional Plane (Hot Path):** Utiliza **YugabyteDB (SQL)** via Sidecar para operações de pagamento de baixa latência (< 50ms). Não passa pelo consenso DLT.
+> 2. **Control Plane (Topology & Meta):** Utiliza **Core Node (Rust/DLT)** com consenso Proof-of-Stake para garantir consistência global de configurações, topologia e chaves de criptografia.
+
+Ele implementa o conceito de **Sidecar Data Plane**, onde cada serviço de negócio (como o Huginn) possui um acompanhante local que gerencia todas as interações de dados, cache e resiliência.
 
 > **Nota Mitológica:** Na mitologia nórdica, Yggdrasil é a Árvore da Vida, o eixo que conecta e sustenta os nove mundos. Analogamente, este componente é a espinha dorsal de dados que conecta todas as regiões e stamps do Bifrost, servindo como o substrato vital onde a informação flui e persiste, independentemente de onde o processamento (Huginn) ocorra.
 
@@ -47,7 +69,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 | **Sidecar Proxy**  | **Go (Golang) 1.21+**          | Proxy de acesso local (Data Plane). Baixo overhead.                         |
 | **Consensus**      | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s).           |
 | **Storage Engine** | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie.             |
-| **Distributed DB** | **YugabyteDB v2.18+**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps.            |
+| **Distributed DB** | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps.            |
 | **Orchestration**  | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                  |
 
 ---
@@ -270,6 +292,29 @@ sequenceDiagram
     else Block Invalid
         Validator--xGossip: Drop & Ban Peer
     end
+```
+
+### 4.1. Fluxo de Consenso (Control Plane vs Data Plane)
+
+Este diagrama ilustra a separação crítica entre o fluxo de **Pagamento (Rápido)** e o fluxo de **Topologia (Consenso Global)**.
+
+```mermaid
+sequenceDiagram
+    participant Huginn
+    participant Sidecar as Yggdrasil Sidecar (Go)
+    participant YB as YugabyteDB (SQL)
+    participant Core as Core Node (Rust/DLT)
+
+    Note over Huginn, YB: Caminho Crítico (Data Plane)
+    Huginn->>Sidecar: 1. Write(PaymentEvent)
+    Sidecar->>YB: 2. INSERT INTO Journal (SQL)
+    YB-->>Sidecar: 3. ACK
+    Sidecar-->>Huginn: 4. 202 Accepted
+
+    Note over Sidecar, Core: Caminho de Controle (Topology)
+    Sidecar->>Core: 5. Propose(NewTopology)
+    Core->>Core: 6. Gossip & PoS Consensus
+    Core-->>Sidecar: 7. Block Finalized
 ```
 
 ### 4.2 Fluxo de Consenso (Votação)

@@ -10,7 +10,7 @@ tech_stack:
     "Cluster API (CAPI) v1.7+ [INFERIDO]",
     "Prometheus Federation v2.50+ [INFERIDO]",
     "Thanos v0.35+ [INFERIDO]",
-    "YugabyteDB v2.23+ [INFERIDO]",
+    "YugabyteDB 2.20.x [INFERIDO]",
     "Helm v3.15+ [INFERIDO]",
   ]
 domain: Infrastructure-Core
@@ -46,7 +46,7 @@ status: Draft
 | **Bootstrap**            | O processo de inicializar um cluster virgem instalando os componentes base (Ingress, Prometheus e Brokkr).                     |
 | **Crossplane**           | Ferramenta de IaC que permite provisionar recursos de nuvem usando manifestos Kubernetes.                                      |
 | **CAPI**                 | _Cluster API_. Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.                    |
-| **UBC**                  | **Universal Business Cell**. A menor unidade de deploy do Bifrost (1 Pod de Aplicação + Recursos Isolados).                    |
+| **UBC**                  | **Unified Business Cell**. A unidade atômica de infraestrutura lógica (Namespace + Deployments).                               |
 | **Heimdall Global**      | Instância global do serviço de descoberta que aponta para os Ingresses de cada Stamp Regional.                                 |
 | **Brokkr**               | O "Ferreiro Local". Operator que roda dentro de cada Stamp e gerencia o ciclo de vida das Células (UBCs).                      |
 | **Draupnir**             | O anel multiplicador de Odin. Referência mitológica ao componente de replicação de dados (se aplicável) ou ao próprio scaling. |
@@ -82,9 +82,9 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 
 A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e isolamento de falhas:
 
-1. **Global Orchestrator ([ADR-01: Link Pendente]):** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
-2. **Universal Compute Plane ([ADR-02: Link Pendente]):** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
-3. **Infrastructure Stamps ([ADR-06: Link Pendente]):** A unidade atômica de escala não é o servidor, mas o Stamp (Cluster + Dados + Rede), garantindo isolamento total.
+1.  **Global Orchestrator ([ADR-01: Link Pendente]):** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
+2.  **Universal Compute Plane ([ADR-02: Link Pendente]):** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
+3.  **Infrastructure Stamps ([ADR-06: Link Pendente]):** A unidade atômica de escala não é o servidor, mas o Stamp (Cluster + Dados + Rede), garantindo isolamento total.
 
 ### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
 
@@ -93,6 +93,7 @@ Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cri
 **Composição de um Stamp (v1):**
 
 - **Rede:** VPC dedicada, Subnets Privadas/Públicas, NAT Gateway.
+- **Language:** Go 1.21
 - **Compute:** Cluster Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
 - **Dados:** Cluster YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
 - **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd, Keycloak.

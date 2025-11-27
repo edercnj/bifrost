@@ -1,0 +1,1 @@
+Template de história de usuário no padrão INVEST.

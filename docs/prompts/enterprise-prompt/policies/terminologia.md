@@ -1,0 +1,1 @@
+Política de padronização terminológica.

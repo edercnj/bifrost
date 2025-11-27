@@ -1,0 +1,1 @@
+Template de Epic para squads.

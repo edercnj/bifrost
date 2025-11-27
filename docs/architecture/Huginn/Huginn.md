@@ -100,7 +100,20 @@ flowchart LR
     ADR09 -- "Isola" --> Conn
 ```
 
-### 3.2 Diagrama de Componentes (C4 Nível 3)
+### 3.2 Padrões de Design Aplicados
+
+1.  **Aggregated Context Fetch ([ADR-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
+2.  **Event Sourcing ([ADR-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O saldo final é uma projeção calculada assincronamente.
+3.  **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
+
+---
+
+## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
+
+### 4.1. Diagrama de Componentes (Pod Internals)
+
+> [!NOTE]
+> O **Yggdrasil Sidecar** abstrai a complexidade do armazenamento. Para dados transacionais quentes (Pagamentos), ele utiliza **YugabyteDB (SQL)** para garantir baixa latência. O consenso DLT (Rust) é reservado para metadados de topologia e não impacta o caminho crítico da transação.
 
 Detalhe interno do Pod do Huginn demonstrando o padrão Sidecar e o isolamento dos Conectores.
 
@@ -130,17 +143,7 @@ C4Component
     Rel(app_logic, connector_svc, "2. Authorize", "gRPC")
 ```
 
-### 3.3 Padrões de Design Aplicados
-
-1.  **Aggregated Context Fetch ([ADR-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
-2.  **Event Sourcing ([ADR-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O saldo final é uma projeção calculada assincronamente.
-3.  **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
-
----
-
-## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
-
-### 4.1 Autorização de Pagamento (Happy Path)
+### 4.2 Autorização de Pagamento (Happy Path)
 
 > [!NOTE] > **Sobre o Cache L1:** O cache L1 no Yggdrasil Sidecar é populado via estratégia _Lazy Loading_ com TTL de 15 minutos. Em caso de _Cache Miss_, o Sidecar busca no banco global (YugabyteDB) e popula o cache. Se o banco estiver indisponível, entra em ação o mecanismo de SiP.
 

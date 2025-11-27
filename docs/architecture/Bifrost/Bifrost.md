@@ -87,7 +87,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | **Compute**       | **Runtime**        | **Go (Golang) 1.21+**                    | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
 |                   | **Orquestração**   | **Kubernetes 1.29.x**                    | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
 |                   | **Protocolos**     | gRPC (Interno) / ISO 8583 (Externo)      | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
-| **Data Plane**    | **Distributed DB** | **YugabyteDB 2.20.x** (LSM-Tree)         | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
+| **Data Plane**    | **Distributed DB** | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)   | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
 |                   | **Projections**    | **MongoDB 7.0.x**                        | **Flexibility:** Armazenamento de projeções JSON desnormalizadas para leitura rápida (CQRS Read Side).                              |
 |                   | **Search**         | **Elasticsearch 8.13.x**                 | **Searchability:** Indexação full-text e agregações complexas para Backoffice.                                                      |
 |                   | **Cache**          | **Redis 7.2.x** (Cluster)                | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
@@ -192,23 +192,6 @@ C4Container
 
     System_Boundary(bifrost_boundary, "Bifrost Platform") {
         Container(gateway, "API Gateway", "Go/Gin", "Roteamento e Auth")
-
-        Container(write_svc, "Write Service", "Go/gRPC", "Command Handler (Escrita)")
-        Container(read_svc, "Read Service", "Go/gRPC", "Query Handler (Leitura)")
-
-        ContainerDb(mongo, "MongoDB", "NoSQL", "Primary Store (Entities)")
-        ContainerDb(redis, "Redis", "Cluster", "Cache L2")
-        ContainerDb(elastic, "Elasticsearch", "Index", "Search Engine")
-
-        ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Event Bus")
-    }
-
-    Rel(user, gateway, "HTTPS/JSON", "API REST")
-    Rel(gateway, write_svc, "gRPC", "Commands")
-    Rel(gateway, read_svc, "gRPC", "Queries")
-
-    Rel(write_svc, mongo, "Persiste", "Driver")
-    Rel(write_svc, rabbit, "Publica Evento", "AMQP")
 
     Rel(read_svc, redis, "Check Cache", "RESP")
     Rel(read_svc, mongo, "Read Fallback", "Driver")
