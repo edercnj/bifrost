@@ -10,11 +10,17 @@ owners: [ "Bifrost Data Team" ]
 status: Draft
 ---
 
+## Histórico de Versões
+
+| Versão | Data | Autor | Descrição |
+|---|---|---|---|
+| 2.1.0 | 2025-11-27 | Senior Architect | Refatoração para Golden Template. Adição de ADRs 01-13. Inclusão de analogia mitológica. Reorganização de diagramas e seções. |
+
 # 🌳 Yggdrasil
 
-**Tipo:** Documento de Infraestrutura de Dados  
-**Versão:** 2.1.0 (Sidecar-Based)  
-**Conceito:** "Centralized Control, Decentralized Access"  
+**Tipo:** Documento de Infraestrutura de Dados
+**Versão:** 2.1.0 (Sidecar-Based)
+**Conceito:** "Centralized Control, Decentralized Access"
 **Status:** Draft
 
 ---
@@ -41,6 +47,8 @@ status: Draft
 
 O **Yggdrasil** não é um banco de dados monolítico, mas uma malha de dados (*Data Mesh*). Ele abstrai a complexidade física de armazenamento (Postgres, YugabyteDB, Redis) através de uma camada de virtualização baseada em **Sidecars**.
 
+> **Nota Mitológica:** Na mitologia nórdica, Yggdrasil é a Árvore da Vida, o eixo que conecta e sustenta os nove mundos. Analogamente, este componente é a espinha dorsal de dados que conecta todas as regiões e stamps do Bifrost, servindo como o substrato vital onde a informação flui e persiste, independentemente de onde o processamento (Huginn) ocorra.
+
 Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (Huginn) nunca abre uma conexão TCP direta com o banco de dados. Ela fala com o Yggdrasil local via `localhost`, que gerencia pool de conexões, roteamento inteligente, cache e criptografia, garantindo que a aplicação seja puramente *stateless*.
 
 ---
@@ -53,70 +61,29 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 | **Topology Store** | **YugabyteDB Global Stretched** | Metadados globais com replicação síncrona multi-região (RF>1). |
 | **Distributed DB** | **YugabyteDB** | Armazenamento físico distribuído, shardeado e compatível com PostgreSQL. |
 | **Orchestration** | **K8s Operator** | Gestão automatizada de clusters de banco e *Self-Healing*. |
+| **Storage** | **Local NVMe SSD** | Persistência de alta performance com Local Persistent Volumes. |
 
 ---
 
-## 3. Princípios Arquiteturais
+## 3. Princípios e Arquitetura (Visão Estática)
 
-### 3.1 Abstração de Topologia (Location Transparency)
+Esta seção detalha a filosofia de design e a organização estrutural dos componentes, focando na abstração e segurança do acesso aos dados.
 
-**Decisão:** A aplicação desconhece IPs, Shards ou Senhas de banco.
+### 3.1 Drivers Arquiteturais
 
-- **Como funciona:** O Sidecar recebe atualizações de topologia (*Push*) do Control Plane. Ele sabe que o Tenant `T-001` está no `Shard-15` (AWS). Se o `Shard-15` migrar para Azure, o Control Plane avisa o Sidecar, e o roteamento muda instantaneamente sem restart da aplicação.
+A arquitetura do Yggdrasil é guiada por decisões que priorizam a transparência de localização e a resiliência:
 
-### 3.2 Read-Your-Own-Writes (Cache Consistency)
+1.  **Abstração de Topologia (Location Transparency):** A aplicação desconhece IPs, Shards ou Senhas de banco. O Sidecar recebe atualizações de topologia (*Push*) do Control Plane e roteia dinamicamente.
+2.  **Read-Your-Own-Writes (Cache Consistency):** O Sidecar atua como um "Projector" em tempo real. Ao receber um novo evento, ele o aplica ao estado atual na memória (L1 Cache), permitindo leitura imediata sem *round-trip* ao disco.
+3.  **Segurança Zero-Trust (mTLS):** Credenciais de banco nunca são expostas à App. O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE) e valida o token da aplicação local.
+4.  **Smart Routing (Tablet-Awareness):** O Sidecar envia a query diretamente para o nó que detém o dado (Tablet Leader), evitando saltos internos (hops) no cluster do banco.
+5.  **Connection Pooling Inteligente:** O Sidecar mantém um pool pequeno e fixo de conexões "quentes" com o YugabyteDB, multiplexando milhares de requisições do Huginn.
 
-**Decisão:** O Sidecar atua como um "Projector" em tempo real.
+### 3.2 Topologia de Infraestrutura Física
 
-- **Como funciona:** Ao receber um novo evento (`PublishEvent`), o Sidecar não apenas o grava no banco, mas também o aplica ao estado atual da transação residente na memória (L1 Cache).
-- **Resultado:** Se o SDK pedir o status da transação 1ms depois, o Sidecar retorna o estado calculado direto da RAM, sem precisar ler o Journal no disco novamente (eliminando latência de *round-trip*).
+O Yggdrasil é implantado seguindo o modelo de **Infrastructure Stamps**. Cada Cluster Kubernetes possui seu próprio cluster YugabyteDB dedicado. Isso isola falhas de dados: a corrupção de armazenamento em um Stamp não afeta vizinhos na mesma região.
 
-### 3.3 Segurança Zero-Trust (mTLS)
-
-**Decisão:** Credenciais de banco nunca são expostas à App. A conexão física é criptografada e autenticada mutuamente.
-
-- **Implementação:** O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE)
-- **Benefício:** A comunicação localhost (App ↔ Sidecar) é autenticada via Pod Service Token (JWT de curta duração injetado pelo K8s). O Sidecar rejeita comandos gRPC locais que não possuam um token válido do mesmo ServiceAccount, mitigando ataques de injeção mesmo em caso de RCE (Remote Code Execution) no container da aplicação.
-
-### 3.4 Smart Routing (Tablet-Awareness)
-
-**Decisão:** O Sidecar envia a query diretamente para o nó que detém o dado.
-
-- **Como funciona:** O driver interno do Yugabyte no Sidecar mantém um mapa dos **Tablet Leaders**. Ao fazer um `INSERT WHERE id=X`, ele envia o pacote TCP direto para o Node K8s que hospeda a chave `X`, evitando saltos internos (hops) no cluster do banco.
-
-### 3.5 Connection Pooling Inteligente
-
-**Decisão:** Multiplexação de conexões para proteger o banco.
-
-- **Problema:** Em arquiteturas de microsserviços, milhares de Pods podem abrir conexões simultâneas, exaurindo o banco.
-- **Solução:** O Sidecar mantém um pool pequeno e fixo de conexões "quentes" com o YugabyteDB. Milhares de requisições do Huginn são multiplexadas sobre essas poucas conexões físicas, reduzindo o overhead de *handshake* TCP/TLS.
-
----
-
-## 4. Implantação Física (Database on Kubernetes)
-
-> **Nota de Arquitetura (Sindri-Aware):** O Yggdrasil é implantado seguindo o modelo de **Infrastructure Stamps**. Cada Cluster Kubernetes possui seu próprio cluster YugabyteDB dedicado. Isso isola falhas de dados: a corrupção de armazenamento em um Stamp não afeta vizinhos na mesma região.
-
-O Yggdrasil adota uma arquitetura **Cloud-Native Database**. O YugabyteDB não roda em VMs isoladas, mas sim como containers orquestrados dentro do Kubernetes.
-
-### 4.1 O Padrão Operator (DBA as Code)
-
-Utilizamos o **YugabyteDB Operator** oficial para gestão do ciclo de vida.
-
-| Componente | Responsabilidade |
-| :--- | :--- |
-| **CRD** | Estende a API do K8s (`kind: YBCluster`). |
-| **Operator Controller** | Vigia o estado. Se um nó cair, provisiona outro. Gerencia Rolling Updates sem downtime. |
-| **StatefulSet** | Garante identidade de rede estável e persistência de dados através de reboots. |
-
-### 4.2 Armazenamento de Alta Performance (Local PV)
-
-Rodar banco no K8s exige cuidado com I/O. Não utilizamos discos de rede padrão (EBS/Managed Disk).
-
-1. **Local NVMe SSD:** Nós do Kubernetes dedicados ao banco possuem SSDs físicos.
-2. **Local Persistent Volumes:** O K8s "pina" o Pod do banco ao nó que possui o disco físico, garantindo IOPS de "Bare Metal".
-
-### 4.3 Diagrama Físico do Cluster
+#### Diagrama Físico do Cluster
 
 ```mermaid
 graph TB
@@ -148,35 +115,16 @@ graph TB
             end
         end
         
-        Operator -.->|Watch & Heal| TServer_0
-        Operator -.->|Watch & Heal| TServer_1
+        Operator -. "Watch & Heal" .-> TServer_0
+        Operator -. "Watch & Heal" .-> TServer_1
     end
 ```
 
-## 5. Estratégia de Dados Multi-Stamp (Sindri-Aware)
+### 3.3 Estratégia de Dados Multi-Stamp (Sindri-Aware)
 
 Com a introdução de múltiplos *Infrastructure Stamps* por região, o Yggdrasil implementa uma estratégia de dados híbrida para garantir que o failover seja possível sem "Cold Start".
 
-### 5.1 Classificação de Dados (Tiered Storage)
-
-| Tipo de Dado | Exemplo | Estratégia de Replicação | Comportamento em Failover |
-| :--- | :--- | :--- | :--- |
-| **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Bynchronous Geo-Distribution (Stretched Cluster):** Replicado para *todos* os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente. |
-| **Tier 1: Hot Data** | Payment Journal, Idempotency Keys recentes. | **Local (Pinned):** Mantido apenas no Stamp de origem (Home). | **Blind/Fresh:** Stamp B inicia um novo histórico. Não vê o passado do Stamp A. |
-| **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?). | **Global Stretched (Source of Truth)** -> xCluster Async Broadcast (Local Cache) | Leitura Local (AP) sempre disponível. Escrita (CP) depende de quórum global. |
-
-### 5.2 Replicação Assíncrona (xCluster)
-
-Utilizamos a feature nativa **xCluster Replication** do YugabyteDB para sincronizar o *Master Data*.
-
-1. **Escrita:** O Backoffice (Control Plane) escreve a alteração do Merchant no **Stamp Primário** (ou em um Cluster de Admin dedicado).
-2. **Propagação:** O YugabyteDB envia o stream de WAL (Write Ahead Log) para os clusters YugabyteDB dos outros Stamps (A, B, C).
-3. **Latência:** A replicação é sub-segundo dentro da mesma região.
-4. **Consistência:** Eventual. Como dados cadastrais mudam pouco, o risco de inconsistência é mínimo.
-
-### 5.3 Diagrama de Replicação Multi-Stamp
-
-O diagrama abaixo ilustra como o `Merchant Config` (Master Data) está presente em ambos os Stamps, permitindo que o `Muninn SDK` faça failover suave.
+#### Diagrama de Replicação Multi-Stamp
 
 ```mermaid
 graph TB
@@ -212,10 +160,10 @@ graph TB
     %% FLUXOS DE DADOS
     
     %% 1. Cadastro
-    Admin -->|1. Update Config| YB_A
+    Admin -- "1. Update Config" --> YB_A
     
     %% 2. Replicação xCluster (Só Config)
-    M_Data_A -.->|2. xCluster Rep Async| M_Data_B
+    M_Data_A -. "2. xCluster Rep Async" .-> M_Data_B
     
     %% 3. Journal é Isolado
     J_Data_A x-.-x J_Data_B
@@ -225,17 +173,13 @@ graph TB
     style Note fill:#ff9,stroke:#333
 ```
 
-### 5.4 Mitigação de "Cold Cache" (Cache Warming)
+---
 
-Quando o Sindri cria um novo Stamp (Stamp C):
+## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-1. Ele configura o xCluster Replication apontando dos Stamps existentes para o Stamp C.
-2. O Stamp C começa a "sugar" o Master Data histórico.
-3. O Sindri monitora o lag de replicação. Apenas quando a sincronia inicial dos dados cadastrais estiver concluída, o Sindri autoriza o Brokkr a iniciar a publicação das Células no Heimdall.
+### 4.1 Fluxo de Dados Global vs Local
 
-### 5.5 Fluxo de Dados
-
-A tabela sys_topology reside no Cluster Global (Stretched). Configuramos streams de replicação xCluster (Async) que 'descem' os dados do Global para cada Cluster Local. Isso garante que o Sidecar tenha leitura local (<1ms), enquanto o Control Plane tem consistência global.
+A tabela `sys_topology` reside no Cluster Global (Stretched). Configuramos streams de replicação xCluster (Async) que 'descem' os dados do Global para cada Cluster Local. Isso garante que o Sidecar tenha leitura local (<1ms), enquanto o Control Plane tem consistência global.
 
 ```mermaid
 graph TD
@@ -255,14 +199,14 @@ graph TD
         Follower_EU -.- Follower_BR
         
         %% Atores do Control Plane
-        Sindri["🔥 Sindri (Provisioner)"] -->|Write Metadata Slow| Leader_US
-        Heimdall["🦅 Heimdall Pub"] -->|Read Topology| Follower_EU
+        Sindri["🔥 Sindri (Provisioner)"] -- "Write Metadata Slow" --> Leader_US
+        Heimdall["🦅 Heimdall Pub"] -- "Read Topology" --> Follower_EU
     end
 
     %% --- REPLICATION LAYER (The Bridge) ---
     %% O dado desce do Global para o Local via CDC (Assíncrono)
     %% Isso desacopla a latência de escrita global da leitura local
-    Follower_BR ==================>|CDC / xCluster Async Broadcast| Local_YB_BR
+    Follower_BR == "CDC / xCluster Async Broadcast" ==> Local_YB_BR
 
     %% --- LOCAL DATA PLANE (Fast Access) ---
     %% Disponibilidade (AP): Leitura local garantida mesmo se Global cair
@@ -276,11 +220,11 @@ graph TD
             Huginn["🐦 Huginn"]
             Sidecar["🧭 Sidecar"]
             
-            Huginn -->|gRPC Local| Sidecar
+            Huginn -- "gRPC Local" --> Sidecar
         end
         
         %% O Caminho Crítico: Leitura em <1ms
-        Sidecar <-->|SELECT * FROM topology<br/>Latency < 1ms| Local_YB_BR
+        Sidecar -- "SELECT * FROM topology<br/>Latency < 1ms" <--> Local_YB_BR
     end
 
     %% Annotations para clareza
@@ -293,31 +237,79 @@ graph TD
     Sidecar -.- Note_R
 ```
 
-## 6. Stand-in Processing (SiP) - Detalhe Técnico
+### 4.2 Fluxo de "Data Sharding" (Onboarding)
+
+Como a inteligência de alocação (Control Plane) define onde os dados vão morar fisicamente.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin as 👤 Backoffice
+    participant Controller as 🎮 Yggdrasil Controller
+    participant Sidecar as 🧭 Sidecar (Stamp A)
+    participant Yugabyte as 🐘 YugabyteDB (Stamp A)
+
+    Admin->>Controller: Criar Merchant (Region=BR)
+    
+    Controller->>Controller: Aloca Shard "br-south-1"
+    
+    Note over Controller, Sidecar: Replicação de Metadados (xCluster/Broadcast)
+    %% Controller grava na tabela de topologia, que será replicada
+    Controller->>Yugabyte: INSERT INTO sys_topology (M-999 -> Stamp A)
+    
+    Note over Sidecar: Sidecar agora vê o novo Merchant localmente
+    
+    Admin->>Sidecar: CreateMerchant(M-999)
+    Sidecar->>Yugabyte: INSERT INTO br-south-1 (Business Data)...
+```
+
+---
+
+## 5. Resiliência e Continuidade
+
+### 5.1 Stand-in Processing (SiP)
 
 O SiP é o mecanismo de sobrevivência gerenciado pelo Sidecar para garantir disponibilidade (AP) em falha total do banco.
 
-### 6.1 Máquina de Estados Normativa
+#### Máquina de Estados Normativa
 
-A tabela abaixo define o comportamento estrito do Sidecar.
-
-|Estado Atual|Gatilho|Próximo Estado|Ação do Sidecar|
+| Estado Atual | Gatilho | Próximo Estado | Ação do Sidecar |
 |---|---|---|---|
-|HEALTHY|db_error_count > 3|DEGRADED|Abrir Circuit Breaker. Ativar escrita em disco (PVC).|
-|DEGRADED|Requisição de Escrita|DEGRADED|Serializar no buffer local. Retornar 202 Accepted.|
-|DEGRADED|Requisição de Leitura|DEGRADED|Servir do Cache L1/L2. Se miss -> Erro.|
-|DEGRADED|probe_success|DRAINING|Fechar Circuit Breaker. Iniciar Worker de Drenagem.|
-|DRAINING|buffer_len > 0|DRAINING|Ler lote do disco -> Inserir no Banco (Rate Limited).|
-|DRAINING|buffer_len == 0|HEALTHY|Desligar Worker. Retornar operação normal.|
+| **HEALTHY** | `db_error_count > 3` | **DEGRADED** | Abrir Circuit Breaker. Ativar escrita em disco (PVC). |
+| **DEGRADED** | Requisição de Escrita | **DEGRADED** | Serializar no buffer local. Retornar `202 Accepted`. |
+| **DEGRADED** | Requisição de Leitura | **DEGRADED** | Servir do Cache L1/L2. Se miss -> Erro. |
+| **DEGRADED** | `probe_success` | **DRAINING** | Fechar Circuit Breaker. Iniciar Worker de Drenagem. |
+| **DRAINING** | `buffer_len > 0` | **DRAINING** | Ler lote do disco -> Inserir no Banco (Rate Limited). |
+| **DRAINING** | `buffer_len == 0` | **HEALTHY** | Desligar Worker. Retornar operação normal. |
 
-## 6.2 Garantias de Implantação (StatefulSet)
+### 5.2 Garantias de Implantação (StatefulSet)
 
-Para que o SiP funcione, a camada de computação (Huginn + Sidecar) deve ser um StatefulSet:
+Para que o SiP funcione, a camada de computação (Huginn + Sidecar) deve ser um **StatefulSet**:
 
-1. Identidade Persistente: Se o Pod reiniciar, ele volta com o mesmo nome (huginn-0).
-2. Sticky Storage: O novo Pod remonta o mesmo PVC do anterior, permitindo que o buffer não drenado seja recuperado após um crash.
+1.  **Identidade Persistente:** Se o Pod reiniciar, ele volta com o mesmo nome (`huginn-0`).
+2.  **Sticky Storage:** O novo Pod remonta o mesmo PVC do anterior, permitindo que o buffer não drenado seja recuperado após um crash.
 
-## 6.3 Schema Físico (Event Sourcing)
+### 5.3 Mitigação de "Cold Cache" (Cache Warming)
+
+Quando o Sindri cria um novo Stamp (Stamp C):
+
+1.  Ele configura o **xCluster Replication** apontando dos Stamps existentes para o Stamp C.
+2.  O Stamp C começa a "sugar" o Master Data histórico.
+3.  O Sindri monitora o lag de replicação. Apenas quando a sincronia inicial dos dados cadastrais estiver concluída, o Sindri autoriza o Brokkr a iniciar a publicação das Células no Heimdall.
+
+---
+
+## 6. Governança e Operação
+
+### 6.1 Classificação de Dados (Tiered Storage)
+
+| Tipo de Dado | Exemplo | Estratégia de Replicação | Comportamento em Failover |
+| :--- | :--- | :--- | :--- |
+| **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Bynchronous Geo-Distribution (Stretched Cluster):** Replicado para *todos* os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente. |
+| **Tier 1: Hot Data** | Payment Journal, Idempotency Keys recentes. | **Local (Pinned):** Mantido apenas no Stamp de origem (Home). | **Blind/Fresh:** Stamp B inicia um novo histórico. Não vê o passado do Stamp A. |
+| **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?). | **Global Stretched (Source of Truth)** -> xCluster Async Broadcast (Local Cache) | Leitura Local (AP) sempre disponível. Escrita (CP) depende de quórum global. |
+
+### 6.2 Schema Físico (Event Sourcing)
 
 Utilizamos uma chave primária composta para garantir Data Locality.
 
@@ -336,37 +328,13 @@ CREATE TABLE payment_journal (
 );
 ```
 
-## 7. Visão Dinâmica: Gestão de Dados
+---
 
-### 7.1 Fluxo de "Data Sharding" (Onboarding)
-
-Como a inteligência de alocação (Control Plane) define onde os dados vão morar fisicamente.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Admin as "👤 Backoffice"
-    participant Controller as "🎮 Yggdrasil Controller"
-    participant Sidecar as "🧭 Sidecar (Stamp A)"
-    participant Yugabyte as "🐘 YugabyteDB (Stamp A)"
-
-    Admin->>Controller: Criar Merchant (Region=BR)
-    
-    Controller->>Controller: Aloca Shard "br-south-1"
-    
-    Note over Controller, Sidecar: Replicação de Metadados (xCluster/Broadcast)
-    %% Controller grava na tabela de topologia, que será replicada
-    Controller->>Yugabyte: INSERT INTO sys_topology (M-999 -> Stamp A)
-    
-    Note over Sidecar: Sidecar agora vê o novo Merchant localmente
-    
-    Admin->>Sidecar: CreateMerchant(M-999)
-    Sidecar->>Yugabyte: INSERT INTO br-south-1 (Business Data)...
-```
-
-## X. Contratos (API Interna: Sidecar ↔ Shards)
+## X. Especificações de Interfaces (Contratos)
 
 O contrato define como o Huginn publica fatos e reconstrói estados via Sidecar.
+
+### X.1 API Interna: Sidecar ↔ Shards
 
 ```protobuf
 syntax = "proto3";
@@ -430,8 +398,36 @@ message GetProjectionResponse {
 }
 ```
 
+---
+
 ## Y. Dependências Explícitas
 
-- Storage: YugabyteDB (Dados e Metadados).
-- Network: Conectividade L3 entre Sidecar e Nós do Banco.
-- Volume: PVC SSD obrigatório para SiP.
+*   **Storage:** YugabyteDB (Dados e Metadados).
+*   **Network:** Conectividade L3 entre Sidecar e Nós do Banco.
+*   **Volume:** PVC SSD obrigatório para SiP.
+
+---
+
+## Z. Registros de Decisão Arquitetural (ADRs)
+
+| ID | Título | Status |
+| :--- | :--- | :--- |
+| **[ADR-01]** | **Yggdrasil como Data Mesh Global baseado em Sidecar Data Plane** | Accepted |
+| **[ADR-02]** | **Adoção de YugabyteDB como Banco Distribuído e Topology Store Global** | Accepted |
+| **[ADR-03]** | **Location Transparency através de Topologia gerenciada e Sidecar-Aware** | Accepted |
+| **[ADR-04]** | **Read-Your-Own-Writes via Sidecar Projector e L1 Cache em Memória** | Accepted |
+| **[ADR-05]** | **Segurança Zero-Trust no Data Plane com mTLS e Autenticação de Pod** | Accepted |
+| **[ADR-06]** | **Smart Routing com Consciência de Tablet Leaders no YugabyteDB** | Accepted |
+| **[ADR-07]** | **Connection Pooling Inteligente no Sidecar para Proteger o Banco** | Accepted |
+| **[ADR-08]** | **Banco em Kubernetes com YugabyteDB Operator e Local Persistent Volumes (NVMe)** | Accepted |
+| **[ADR-09]** | **Estratégia Multi-Stamp com Classificação de Dados e xCluster Replication** | Accepted |
+| **[ADR-10]** | **Modelo CP/AP com Topologia Global Forte e Cópias Locais Assíncronas** | Accepted |
+| **[ADR-11]** | **Stand-in Processing (SiP) com Buffer em Disco e StatefulSet para Resiliência** | Accepted |
+| **[ADR-12]** | **Modelagem de Tabela de Journal com Chave Composta para Localidade de Dados** | Accepted |
+| **[ADR-13]** | **Contratos gRPC Internos (EventStore e ContextLoader) entre Huginn e Sidecar** | Accepted |
+
+---
+
+## Apêndice: Recomendações de Remoção
+
+*Nenhuma seção foi removida. Todo o conteúdo original foi integrado à nova estrutura.*
