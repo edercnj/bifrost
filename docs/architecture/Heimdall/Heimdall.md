@@ -3,10 +3,10 @@ id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
 version: 2.1.0
-compatibility: [ "muninn-v2.1", "brokkr-v2.1" ]
-tech_stack: [ "Go 1.21", "Cloudflare CDN", "AWS S3", "ECDSA P-256" ]
+compatibility: ["muninn-v2.1", "brokkr-v2.1"]
+tech_stack: ["Go 1.21", "Cloudflare CDN", "AWS S3", "ECDSA P-256"]
 domain: Edge-Networking
-owners: [ "Bifrost Platform Team" ]
+owners: ["Bifrost Platform Team"]
 status: Draft
 ---
 
@@ -20,15 +20,15 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo | Definição |
-|---|---|
-| **Heimdall** | O "Vigia". Serviço de descoberta responsável por manter e distribuir o mapa da topologia de rede para os clientes. |
-| **Topology Map** | Artefato JSON assinado contendo a lista de Células (UBCs) ativas e seus endereços, personalizado por Merchant. |
-| **Publisher** | Worker do Control Plane que escuta eventos de infraestrutura (do Brokkr) e gera/assina os mapas estáticos. |
-| **Seed Node** | Endereço DNS de "último recurso" (ex: `seed-br.bifrost.io`) que aponta para um cluster de emergência, usado para bootstrapping quando a CDN falha. |
-| **Keyring** | Conjunto de chaves públicas embarcadas no SDK ou obtidas dinamicamente, usadas para validar a assinatura dos mapas. |
-| **Sticky Strategy** | Política de roteamento que fixa um cliente a uma Célula específica para maximizar a eficiência do cache L1/L2. |
-| **Sinkhole** | Técnica de mitigação de ataques onde o tráfego malicioso é desviado via DNS para um "buraco negro" ou cluster de análise. |
+| Termo               | Definição                                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Heimdall**        | O "Vigia". Serviço de descoberta responsável por manter e distribuir o mapa da topologia de rede para os clientes.                                 |
+| **Topology Map**    | Artefato JSON assinado contendo a lista de Células (UBCs) ativas e seus endereços, personalizado por Merchant.                                     |
+| **Publisher**       | Worker do Control Plane que escuta eventos de infraestrutura (do Brokkr) e gera/assina os mapas estáticos.                                         |
+| **Seed Node**       | Endereço DNS de "último recurso" (ex: `seed-br.bifrost.io`) que aponta para um cluster de emergência, usado para bootstrapping quando a CDN falha. |
+| **Keyring**         | Conjunto de chaves públicas embarcadas no SDK ou obtidas dinamicamente, usadas para validar a assinatura dos mapas.                                |
+| **Sticky Strategy** | Política de roteamento que fixa um cliente a uma Célula específica para maximizar a eficiência do cache L1/L2.                                     |
+| **Sinkhole**        | Técnica de mitigação de ataques onde o tráfego malicioso é desviado via DNS para um "buraco negro" ou cluster de análise.                          |
 
 ---
 
@@ -51,14 +51,14 @@ Esta abordagem remove o "Middleman" da transação crítica, permitindo que o Ap
 
 O Heimdall prioriza tecnologias de distribuição estática e criptografia padrão de mercado para garantir segurança e escala infinita.
 
-| Domínio | Componente | Tecnologia / Padrão | Justificativa Arquitetural |
-| :--- | :--- | :--- | :--- |
-| **Core** | **Publisher Worker** | **Go (Golang) 1.21** | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente. |
-| **Distribution** | **Primary Layer** | **Cloudflare CDN** | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto. |
-| | **Origin Storage** | AWS S3 / Azure Blob | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados. |
-| **Security** | **Signing** | **ECDSA P-256 (SHA-256)** | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis. |
-| | **Key Mgmt** | AWS KMS / Vault | Gestão do ciclo de vida das chaves privadas (Rotação e Auditoria). |
-| **Resilience** | **Fallback** | **Seed Nodes (GeoDNS)** | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial). |
+| Domínio          | Componente           | Tecnologia / Padrão       | Justificativa Arquitetural                                                                        |
+| :--------------- | :------------------- | :------------------------ | :------------------------------------------------------------------------------------------------ |
+| **Core**         | **Publisher Worker** | **Go (Golang) 1.21**      | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.    |
+| **Distribution** | **Primary Layer**    | **Cloudflare CDN**        | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                  |
+|                  | **Origin Storage**   | AWS S3 / Azure Blob       | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                    |
+| **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)** | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis. |
+|                  | **Key Mgmt**         | AWS KMS / Vault           | Gestão do ciclo de vida das chaves privadas (Rotação e Auditoria).                                |
+| **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**   | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                |
 
 ---
 
@@ -68,7 +68,7 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 A construção do Heimdall é guiada por três decisões fundamentais (ADRs) que moldam sua estrutura:
 
-1. **Integridade sobre Confidencialidade ([ADR-02]):** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém *alterá-lo*. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
+1. **Integridade sobre Confidencialidade ([ADR-02]):** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
 2. **Disponibilidade sobre Consistência ([ADR-09]):** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
 3. **Segregação de Blast Radius ([ADR-07]):** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
 
@@ -81,7 +81,7 @@ C4Context
     title Diagrama de Contexto - Heimdall Discovery
 
     Person(shopper, "Portador/Device", "App com Muninn SDK")
-    
+
     System_Boundary(heimdall_boundary, "Heimdall Discovery") {
         System(cdn, "Global CDN", "Distribuição de Mapas Estáticos")
         System(publisher, "Heimdall Publisher", "Gerador de Topologia")
@@ -94,7 +94,7 @@ C4Context
 
     Rel(shopper, cdn, "1. Busca Mapa", "HTTPS/GET")
     Rel(shopper, seeds, "2. Fallback", "HTTPS/GET")
-    
+
     Rel(brokkr, publisher, "Notifica Mudança", "gRPC/Event")
     Rel(publisher, kms, "Assina JSON", "API")
     Rel(publisher, storage, "Grava Mapa", "S3 API")
@@ -144,23 +144,54 @@ sequenceDiagram
 
     Note over Brokkr: Nova Célula UBC-99 provisionada
     Brokkr->>Pub: Event(CellUp, Region="us-east-1")
-    
+
     Note over Pub: 1. Recálculo
     Pub->>Pub: Carrega Topologia Atual
     Pub->>Pub: Adiciona UBC-99 à lista
     Pub->>Pub: Gera JSON v56
-    
+
     Note over Pub: 2. Segurança (ADR-02)
     Pub->>KMS: Sign(Hash(JSON), KeyID="us-key-v1")
     KMS-->>Pub: Signature (Base64)
-    
+
     Note over Pub: 3. Publicação (ADR-08)
     Pub->>S3: PUT /maps/merchant-A.json
-    
-    par Propagação
-        Pub->>CDN: PURGE /maps/merchant-A.json
+
     and
         Note right of CDN: Cache invalidado.<br/>Próximo request buscará do S3.
+    end
+```
+
+#### Detalhe da Assinatura Digital
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pub as "🦅 Publisher"
+    participant Hash as "⚙️ Hasher (SHA256)"
+    participant KMS as "🔑 KMS (Signer)"
+    participant SDK as "📱 SDK (Verifier)"
+
+    Note over Pub: 1. Preparação
+    Pub->>Hash: ComputeHash(JSON Payload)
+    Hash-->>Pub: Digest (32 bytes)
+
+    Note over Pub: 2. Assinatura (ADR-02)
+    Pub->>KMS: Sign(Digest, KeyID="us-v1")
+    KMS-->>Pub: Signature (R, S values)
+
+    Note over Pub: 3. Empacotamento
+    Pub->>Pub: Anexa Signature + KeyID ao JSON
+
+    Note over SDK: 4. Verificação no Cliente
+    SDK->>SDK: Separa Payload e Signature
+    SDK->>SDK: Hash(Payload)
+    SDK->>SDK: Verify(Hash, Signature, PublicKey)
+
+    alt Assinatura Válida
+        SDK->>SDK: Aceita Topologia
+    else Inválida
+        SDK->>SDK: 🚨 Security Alert (Tampering)
     end
 ```
 
@@ -171,21 +202,21 @@ Como o SDK descobre onde conectar na primeira vez que o App é aberto ("Cold Boo
 ```mermaid
 flowchart TD
     Start(App Launch) --> CheckCache{Cache Válido?}
-    
+
     CheckCache -- "Sim (TTL OK)" --> UseCache[Usa Mapa Local]
     CheckCache -- "Não / Expirado" --> FetchCDN[GET CDN]
-    
+
     FetchCDN -- "200 OK" --> VerifySig{Assinatura Válida?}
     FetchCDN -- "Erro / 5xx" --> Jitter[Wait Random 0-5s]
-    
+
     Jitter --> FetchSeed["GET Seed Node<br/>(seed.bifrost.io)"]
-    
+
     FetchSeed -- "Sucesso" --> VerifySig
     FetchSeed -- "Falha" --> Panic["🔥 Panic Mode<br/>(Sem Rede)"]
-    
+
     VerifySig -- "OK (Keyring Check)" --> SaveCache[Atualiza Cache]
     VerifySig -- "Inválida" --> SecurityAlert[🚨 Alerta de Segurança]
-    
+
     SaveCache --> Ready(Pronto para Transacionar)
     UseCache --> Ready
 ```
@@ -198,16 +229,16 @@ flowchart TD
 
 O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é resolvido pelos **Seed Nodes**.
 
-* **O que são:** Endereços DNS hardcoded no SDK (ex: `seed-us.bifrost.io`).
-* **Infraestrutura:** Apontam para um cluster minimalista e isolado, separado da CDN principal.
-* **GeoDNS:** O DNS resolve para o IP do Seed Node mais próximo geograficamente, garantindo resiliência contra falhas de fibra transoceânica.
+- **O que são:** Endereços DNS hardcoded no SDK (ex: `seed-us.bifrost.io`).
+- **Infraestrutura:** Apontam para um cluster minimalista e isolado, separado da CDN principal.
+- **GeoDNS:** O DNS resolve para o IP do Seed Node mais próximo geograficamente, garantindo resiliência contra falhas de fibra transoceânica.
 
 ### 5.2 Estratégia de Fallback em Camadas
 
 1. **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
 2. **CDN Global:** Caminho feliz, otimizado para performance.
 3. **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
-4. **Direct Cell (Gossip):** *Futuro:* O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
+4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
 
 ---
 
@@ -217,8 +248,8 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
 
 Para evitar que o vazamento de uma chave comprometa toda a plataforma global:
 
-* **Chaves Regionais:** A região `BR` usa uma chave diferente da região `EU`. O SDK do Brasil só confia na chave `BR`.
-* **Rotação sem Update:** O JSON de topologia contém o `kid` (Key ID). O SDK pode baixar novas chaves públicas de uma URL segura (Key Distribution Center) se encontrar um `kid` desconhecido, validando a nova chave com a antiga (Chain of Trust).
+- **Chaves Regionais:** A região `BR` usa uma chave diferente da região `EU`. O SDK do Brasil só confia na chave `BR`.
+- **Rotação sem Update:** O JSON de topologia contém o `kid` (Key ID). O SDK pode baixar novas chaves públicas de uma URL segura (Key Distribution Center) se encontrar um `kid` desconhecido, validando a nova chave com a antiga (Chain of Trust).
 
 ### 6.2 Comandos de Emergência
 
@@ -237,7 +268,48 @@ bifrost-cli keys rotate --region=br --grace-period=24h
 
 ---
 
-## X. Especificações de Interfaces (Contratos)
+---
+
+## 7. Observabilidade e Telemetria
+
+O Heimdall é monitorado tanto pelo lado do servidor (Publisher) quanto pelo lado do cliente (SDK), garantindo visibilidade ponta a ponta da distribuição de topologia.
+
+### 7.1 Métricas do Publisher (Server-Side)
+
+| Métrica                                | Tipo      | Descrição                                           | Labels                  |
+| :------------------------------------- | :-------- | :-------------------------------------------------- | :---------------------- |
+| `heimdall_topology_generation_seconds` | Histogram | Tempo para gerar e serializar o JSON de topologia.  | `region`                |
+| `heimdall_signing_errors_total`        | Counter   | Falhas na assinatura digital via KMS.               | `key_id`, `error_type`  |
+| `heimdall_cdn_purge_latency`           | Histogram | Tempo de propagação da invalidação de cache na CDN. | `provider` (cloudflare) |
+
+### 7.2 Métricas do SDK (Client-Side)
+
+O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da distribuição na "última milha".
+
+| Métrica                            | Descrição                                                   |
+| :--------------------------------- | :---------------------------------------------------------- |
+| `sdk_topology_fetch_latency`       | Tempo total para baixar o mapa (CDN ou Seed).               |
+| `sdk_fallback_trigger_count`       | Quantas vezes o SDK precisou recorrer aos Seed Nodes.       |
+| `sdk_signature_validation_failure` | Tentativas de _tampering_ ou corrupção de dados detectadas. |
+
+### 7.3 Logs Estruturados (Publisher)
+
+```json
+{
+  "level": "info",
+  "ts": "2023-10-27T10:00:00Z",
+  "component": "publisher",
+  "msg": "Topology published",
+  "region": "us-east-1",
+  "version": "v56",
+  "size_bytes": 1024,
+  "cdn_status": "purged"
+}
+```
+
+---
+
+## 8. Especificações de Interfaces (Contratos)
 
 O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibilidade web.
 
@@ -247,7 +319,7 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 {
   "$schema": "http://bifrost.io/schemas/topology-v2.json",
   "meta": {
-    "version": "v56-2025-11-27",
+    "version": "v56-2025-11-27", // Format: v{seq}-{YYYY-MM-DD}
     "ttl": 3600,
     "strategy": "sticky_primary"
   },
@@ -266,45 +338,48 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
   ],
   "integrity": {
     "alg": "ES256",
-    "kid": "key-us-v1",
-    "signature": "MEUCIQ..." 
+    "kid": "key-us-v1", // Pattern: ^[a-z]{2}-key-v\d+$
+    "signature": "MEUCIQ..."
   }
 }
 ```
 
 ### X.2 Headers HTTP Relevantes
 
-| Header | Direção | Descrição |
-|---|---|---|
-| `If-None-Match` | Request | O SDK envia o hash da versão atual para permitir `304 Not Modified`. |
-| `X-Bifrost-Region` | Request | Dica geográfica para o Seed Node otimizar a resposta. |
-| `Cache-Control` | Response | Define o tempo de vida do mapa na CDN e no Cliente. |
+| Header             | Direção  | Descrição                                                            |
+| ------------------ | -------- | -------------------------------------------------------------------- |
+| `If-None-Match`    | Request  | O SDK envia o hash da versão atual para permitir `304 Not Modified`. |
+| `X-Bifrost-Region` | Request  | Dica geográfica para o Seed Node otimizar a resposta.                |
+| `Cache-Control`    | Response | Define o tempo de vida do mapa na CDN e no Cliente.                  |
 
 ---
 
-## Y. Dependências Explícitas
+## 9. Dependências Explícitas
 
 O Heimdall depende de serviços externos para operar, mas é desenhado para degradar graciosamente.
 
-* **Brokkr (Crítico para Atualização):** Se o Brokkr falhar, novos mapas não são gerados. O sistema continua operando com a topologia "congelada" (Stale).
-* **Object Storage (Crítico para Persistência):** Se o S3 cair, a CDN serve o cache. Se o cache expirar, temos indisponibilidade de *novos* boots.
-* **KMS (Crítico para Segurança):** Se o KMS falhar, o Publisher não consegue assinar novos mapas.
+| Componente   | Dependência             | Criticidade | Impacto da Falha                              | Mitigação                                                                         |
+| :----------- | :---------------------- | :---------- | :-------------------------------------------- | :-------------------------------------------------------------------------------- |
+| **Heimdall** | **Brokkr**              | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   |
+| **Heimdall** | **Object Storage (S3)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). |
+| **Heimdall** | **KMS**                 | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
+| **Heimdall** | **CDN Global**          | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        |
 
 ---
 
-## Z. Registros de Decisão Arquitetural (ADRs)
+## 10. Registros de Decisão Arquitetural (ADRs)
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 
-| ID | Título | Impacto neste Componente |
-| :--- | :--- | :--- |
-| **[ADR-01]** | **Arquitetura Híbrida (CDN + P2P)** | Define o modelo dual de distribuição para garantir alta disponibilidade. |
-| **[ADR-02]** | **Topologia Assinada (Integrity)** | Estabelece o uso de assinaturas digitais em vez de criptografia completa. |
-| **[ADR-03]** | **Client-Side Load Balancing** | Remove o Load Balancer central e delega a decisão de roteamento ao SDK. |
-| **[ADR-04]** | **Sticky Strategy** | Define a política de manter o cliente na mesma célula para otimizar cache. |
-| **[ADR-05]** | **Formato JSON** | Escolha do formato de serialização para máxima compatibilidade e debug. |
-| **[ADR-06]** | **Seed Nodes** | Solução para o problema de bootstrapping e falha total da CDN. |
-| **[ADR-07]** | **Chaves Regionais** | Estratégia de segurança para conter o impacto de vazamento de chaves. |
-| **[ADR-08]** | **Publisher Worker** | Decisão de gerar mapas assincronamente via eventos, desacoplando a leitura da escrita. |
-| **[ADR-09]** | **HTTP Caching (ETag)** | Otimização de tráfego para reduzir custos de CDN e bateria do dispositivo. |
-| **[ADR-10]** | **Rotação sem Update** | Mecanismo de governança de chaves que evita a necessidade de atualizar o binário do App. |
+| ID           | Título                              | Impacto neste Componente                                                                 |
+| :----------- | :---------------------------------- | :--------------------------------------------------------------------------------------- |
+| **[ADR-01]** | **Arquitetura Híbrida (CDN + P2P)** | Define o modelo dual de distribuição para garantir alta disponibilidade.                 |
+| **[ADR-02]** | **Topologia Assinada (Integrity)**  | Estabelece o uso de assinaturas digitais em vez de criptografia completa.                |
+| **[ADR-03]** | **Client-Side Load Balancing**      | Remove o Load Balancer central e delega a decisão de roteamento ao SDK.                  |
+| **[ADR-04]** | **Sticky Strategy**                 | Define a política de manter o cliente na mesma célula para otimizar cache.               |
+| **[ADR-05]** | **Formato JSON**                    | Escolha do formato de serialização para máxima compatibilidade e debug.                  |
+| **[ADR-06]** | **Seed Nodes**                      | Solução para o problema de bootstrapping e falha total da CDN.                           |
+| **[ADR-07]** | **Chaves Regionais**                | Estratégia de segurança para conter o impacto de vazamento de chaves.                    |
+| **[ADR-08]** | **Publisher Worker**                | Decisão de gerar mapas assincronamente via eventos, desacoplando a leitura da escrita.   |
+| **[ADR-09]** | **HTTP Caching (ETag)**             | Otimização de tráfego para reduzir custos de CDN e bateria do dispositivo.               |
+| **[ADR-10]** | **Rotação sem Update**              | Mecanismo de governança de chaves que evita a necessidade de atualizar o binário do App. |

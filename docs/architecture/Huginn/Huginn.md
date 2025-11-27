@@ -3,10 +3,10 @@ id: huginn-orchestrator
 title: Huginn
 type: Component-Architecture
 version: 2.1.0
-compatibility: [ "yggdrasil-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Go 1.21", "gRPC", "ISO8583", "Kubernetes" ]
+compatibility: ["yggdrasil-v2.1", "muninn-v2.1"]
+tech_stack: ["Go 1.21", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
-owners: [ "Bifrost Platform Team" ]
+owners: ["Bifrost Platform Team"]
 status: Draft
 ---
 
@@ -21,15 +21,15 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo | Definição |
-|---|---|
-| **Huginn** | O "Pensamento". Orquestrador de pagamentos stateless responsável pela lógica de domínio e regras de negócio. |
-| **Sidecar** | Proxy de dados local (Yggdrasil) que resolve cache, persistência e comunicação com o banco de dados. |
-| **Blind Reversal** | Técnica de estornar uma transação baseada na prova criptográfica do cliente, sem consultar o banco de dados (que pode estar offline). |
-| **Ghost Transaction** | Transação que deu timeout lógico (cliente foi embora), mas foi aprovada tardiamente pela adquirente. Exige estorno automático. |
-| **Context Deadline** | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP. |
-| **Bulkhead** | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede). |
-| **SiP** | *Stand-in Processing*. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível. |
+| Termo                 | Definição                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Huginn**            | O "Pensamento". Orquestrador de pagamentos stateless responsável pela lógica de domínio e regras de negócio.                               |
+| **Sidecar**           | Proxy de dados local (Yggdrasil) que resolve cache, persistência e comunicação com o banco de dados.                                       |
+| **Blind Reversal**    | Técnica de estornar uma transação baseada na prova criptográfica do cliente, sem consultar o banco de dados (que pode estar offline).      |
+| **Ghost Transaction** | Transação que deu timeout lógico (cliente foi embora), mas foi aprovada tardiamente pela adquirente. Exige estorno automático.             |
+| **Context Deadline**  | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP.                                         |
+| **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                             |
+| **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível. |
 
 ---
 
@@ -45,13 +45,13 @@ Nesta versão 2.1.0, o Huginn adota uma arquitetura estritamente **stateless** e
 
 O Huginn é construído sobre tecnologias que priorizam performance, concorrência e contratos rígidos.
 
-| Domínio | Componente | Tecnologia / Padrão | Justificativa Arquitetural |
-| :--- | :--- | :--- | :--- |
-| **Runtime** | **Core Logic** | **Go (Golang) 1.21** | Alta concorrência (Goroutines) e baixo footprint de memória para milhares de réplicas. |
-| **Comunicação** | **Protocolo Interno** | **gRPC / Protobuf** | Comunicação binária eficiente e tipada com o Sidecar e Conectores. |
-| | **Protocolo Externo** | **ISO 8583 / TCP** | Sockets persistentes e multiplexados para comunicação bancária legado. |
-| **Segurança** | **Auth** | **mTLS / JWT Stateless** | Zero-Trust entre Pods; Validação de Token local via JWKS (sem call-home). |
-| **Resiliência** | **Isolamento** | **Bulkheads** | Conectores rodam em processos separados para evitar contaminação de falhas. |
+| Domínio         | Componente            | Tecnologia / Padrão      | Justificativa Arquitetural                                                             |
+| :-------------- | :-------------------- | :----------------------- | :------------------------------------------------------------------------------------- |
+| **Runtime**     | **Core Logic**        | **Go (Golang) 1.21**     | Alta concorrência (Goroutines) e baixo footprint de memória para milhares de réplicas. |
+| **Comunicação** | **Protocolo Interno** | **gRPC / Protobuf**      | Comunicação binária eficiente e tipada com o Sidecar e Conectores.                     |
+|                 | **Protocolo Externo** | **ISO 8583 / TCP**       | Sockets persistentes e multiplexados para comunicação bancária legado.                 |
+| **Segurança**   | **Auth**              | **mTLS / JWT Stateless** | Zero-Trust entre Pods; Validação de Token local via JWKS (sem call-home).              |
+| **Resiliência** | **Isolamento**        | **Bulkheads**            | Conectores rodam em processos separados para evitar contaminação de falhas.            |
 
 ---
 
@@ -62,7 +62,7 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 A construção do Huginn é guiada por decisões fundamentais (ADRs) que garantem sua robustez e velocidade:
 
 1.  **Statelessness Puro ([ADR-01]):** O Huginn não guarda estado. Qualquer dado necessário para processar uma transação deve ser injetado ou buscado no Sidecar. Isso permite escala horizontal infinita.
-2.  **Simbiose com Sidecar ([ADR-02]):** O Huginn delega *todas* as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
+2.  **Simbiose com Sidecar ([ADR-02]):** O Huginn delega _todas_ as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
 3.  **Isolamento de Conectores ([ADR-09]):** Integrações com terceiros (Adquirentes) são instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na Cielo não afete a Rede.
 
 ### 3.2 Diagrama de Componentes (C4 Nível 3)
@@ -112,31 +112,31 @@ O foco arquitetural é a baixa latência. O cliente recebe `200 OK` assim que o 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SDK as 📱 SDK
-    participant Sidecar as 🧭 Sidecar (Data Plane)
-    participant Huginn as 🐦 Huginn (App Logic)
-    participant DB as 🐘 YugabyteDB (Journal)
+    participant SDK as "📱 SDK"
+    participant Sidecar as "🧭 Sidecar (Data Plane)"
+    participant Huginn as "🐦 Huginn (App Logic)"
+    participant DB as "🐘 YugabyteDB (Journal)"
 
     Note over SDK, Sidecar: Camada de Transporte (mTLS)
     SDK->>Sidecar: POST /authorize (Certificado Svalinn)
-    
+
     Sidecar->>Sidecar: Valida Validade & Revogação (CRL)
     Sidecar->>Huginn: gRPC Authorize(Ctx, Header: X-Merchant-ID)
-    
+
     Note over Huginn: Camada de Aplicação (Anti-Spoofing)
     Huginn->>Huginn: Assert(Payload.id == Header.X-Merchant-ID)
-    
+
     alt Identidade Inconsistente
         Huginn--xSDK: 403 Forbidden (Identity Mismatch)
     else Identidade Confirmada
         Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
         Sidecar-->>Huginn: Contexto Agregado
-        
+
         Huginn->>Huginn: Valida Regras + Chama Adquirente
-        
+
         Note right of Huginn: Adquirente respondeu "OK".
         Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED")
-        
+
         par Write Path
             Sidecar->>DB: INSERT INTO Journal
         and Cache Update
@@ -152,8 +152,8 @@ sequenceDiagram
 
 O mercado financeiro tem timeouts físicos longos (30s), mas a UX exige respostas rápidas (15s). Adotamos o padrão **"Reactive Sync with Late Reversal"**.
 
-*   **Cenário:** O Huginn desiste aos 15s (Timeout de Negócio) e libera o cliente com erro. A Adquirente responde "Aprovado" aos 25s (Ghost Transaction).
-*   **Solução:** O Conector detecta que o pai (Huginn) já cancelou o contexto, assume a orfandade e dispara um Estorno Automático (Void) imediato.
+- **Cenário:** O Huginn desiste aos 15s (Timeout de Negócio) e libera o cliente com erro. A Adquirente responde "Aprovado" aos 25s (Ghost Transaction).
+- **Solução:** O Conector detecta que o pai (Huginn) já cancelou o contexto, assume a orfandade e dispara um Estorno Automático (Void) imediato.
 
 ```mermaid
 sequenceDiagram
@@ -174,7 +174,7 @@ sequenceDiagram
 
     Note right of Acquirer: ... Processamento Lento (25s) ...
     Acquirer-->>Connector: 6. APPROVED (Late)
-    
+
     rect rgb(255, 230, 230)
         Note right of Connector: ⚠️ GHOST DETECTED ⚠️
         Connector->>Acquirer: 7. AUTO-REVERSAL (0400/Void)
@@ -188,6 +188,7 @@ sequenceDiagram
 **Problema:** Se a UBC-01 morre totalmente (crash) durante uma transação, o SDK migra para a UBC-02 pedindo cancelamento. A UBC-02 não tem acesso aos dados da UBC-01 (Offline).
 
 **Solução (Blind Reversal):**
+
 1.  **Trust:** A UBC-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
 2.  **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas", sem consultar o banco.
 3.  **Converge:** O evento de estorno é gravado. Quando a UBC-01 voltar, o saldo final será corrigido pela consistência eventual (Compra + Estorno = 0).
@@ -202,22 +203,36 @@ O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportame
 
 #### Máquina de Estados SiP
 
-| Estado Atual | Gatilho | Ação |
-|---|---|---|
-| **HEALTHY** | `db_error > 3` | Abre Circuit Breaker. Entra em DEGRADED. |
+```mermaid
+stateDiagram-v2
+    [*] --> HEALTHY
+
+    HEALTHY --> DEGRADED : Error > Threshold (3)
+    DEGRADED --> DEGRADED : Grava no PVC (Offline)
+
+    DEGRADED --> DRAINING : Probe Success (DB Up)
+    DRAINING --> DRAINING : Processa Batch (Rate Limit)
+
+    DRAINING --> HEALTHY : Queue Empty
+    DRAINING --> DEGRADED : DB Error (Flapping)
+```
+
+| Estado Atual | Gatilho             | Ação                                                  |
+| ------------ | ------------------- | ----------------------------------------------------- |
+| **HEALTHY**  | `db_error > 3`      | Abre Circuit Breaker. Entra em DEGRADED.              |
 | **DEGRADED** | Requisição de Venda | Grava no PVC (Criptografado). Retorna `202 Accepted`. |
-| **DEGRADED** | `probe_success` | Fecha Circuit Breaker. Entra em DRAINING. |
-| **DRAINING** | Background Worker | Lê do PVC -> Insere no Banco (Rate Limited). |
+| **DEGRADED** | `probe_success`     | Fecha Circuit Breaker. Entra em DRAINING.             |
+| **DRAINING** | Background Worker   | Lê do PVC -> Insere no Banco (Rate Limited).          |
 
 #### Configurações de Tuning (Draining Process)
 
 Variáveis para controlar a agressividade da recuperação sem derrubar o banco (Thundering Herd).
 
-| Variável | Valor Recomendado | Impacto |
-|---|---|---|
-| `DRAIN_RATE_LIMIT_RPS` | 10 req/s | Protege o banco contra sobrecarga súbita na volta. |
-| `DRAIN_BATCH_SIZE` | 50 registros | Controla o consumo de RAM do Sidecar durante a drenagem. |
-| `MAX_CPU_THRESHOLD` | 70% | Pausa a drenagem se o tráfego vivo (clientes reais) subir muito. |
+| Variável               | Valor Recomendado | Impacto                                                          |
+| ---------------------- | ----------------- | ---------------------------------------------------------------- |
+| `DRAIN_RATE_LIMIT_RPS` | 10 req/s          | Protege o banco contra sobrecarga súbita na volta.               |
+| `DRAIN_BATCH_SIZE`     | 50 registros      | Controla o consumo de RAM do Sidecar durante a drenagem.         |
+| `MAX_CPU_THRESHOLD`    | 70%               | Pausa a drenagem se o tráfego vivo (clientes reais) subir muito. |
 
 ---
 
@@ -252,16 +267,16 @@ func StartDrainWorker() {
     for {
         // Backpressure: Se a CPU estiver alta, prioriza tráfego novo
         if System.CpuUsage() > 70% {
-            time.Sleep(2 * time.Second) 
+            time.Sleep(2 * time.Second)
             continue
         }
-        
+
         // Lê lote do disco e envia para o banco
         batch := DiskBuffer.ReadNext(50)
         if len(batch) > 0 {
             Database.Insert(batch) // Respeitando Rate Limit
         }
-        
+
         time.Sleep(100 * time.Millisecond)
     }
 }
@@ -269,27 +284,99 @@ func StartDrainWorker() {
 
 ---
 
-## Y. Dependências Explícitas
+## 7. Observabilidade e Telemetria
 
-O Huginn é um componente central, mas depende de serviços satélites para operar:
+O Huginn é um sistema de alta frequência, exigindo monitoramento granular para garantir a saúde financeira e técnica.
 
-*   **Yggdrasil Sidecar:** Dependência Crítica (Hard). O Huginn não inicia sem ele. Provê dados e persistência.
-*   **Conectores (Sidecars de Rede):** Dependência Crítica para autorização. Provê conectividade com Adquirentes.
-*   **Keycloak / Svalinn:** Dependência para validação de chaves públicas (JWKS) e certificados mTLS.
+### 7.1 Métricas de Negócio (Golden Signals)
+
+| Métrica                    | Tipo    | Descrição                                      | Labels               |
+| :------------------------- | :------ | :--------------------------------------------- | :------------------- |
+| `payment_approval_rate`    | Gauge   | Taxa de aprovação (%) em janela móvel de 5min. | `acquirer`, `brand`  |
+| `payment_volume_total`     | Counter | Volume financeiro processado (em centavos).    | `currency`, `status` |
+| `ghost_transactions_total` | Counter | Ocorrências de transações órfãs detectadas.    | `reason`             |
+
+### 7.2 Métricas Técnicas
+
+| Métrica                   | Tipo      | Descrição                                     | Labels         |
+| :------------------------ | :-------- | :-------------------------------------------- | :------------- |
+| `grpc_latency_seconds`    | Histogram | Latência interna do processamento (p95, p99). | `method`       |
+| `sip_trigger_count`       | Counter   | Quantas vezes o modo offline foi ativado.     | `cause`        |
+| `connector_circuit_state` | Gauge     | Estado do Circuit Breaker (0=Closed, 1=Open). | `connector_id` |
+
+### 7.3 Tracing Distribuído
+
+O Huginn utiliza **OpenTelemetry** para propagar o `TraceContext` desde o SDK (Mobile) até a resposta da Adquirente.
+
+- **Span Principal:** `Huginn.Authorize`
+- **Tags:** `merchant_id`, `transaction_amount`, `retry_count`
 
 ---
 
-## Z. Registros de Decisão Arquitetural (ADRs)
+## 8. Especificações de Interfaces (Contratos)
+
+A comunicação entre Huginn e seus satélites é estritamente tipada via Protobuf.
+
+### 8.1 Authorize Service (Internal gRPC)
+
+```protobuf
+syntax = "proto3";
+
+package bifrost.huginn.v1;
+
+service PaymentService {
+  // Processa uma autorização síncrona com deadline rígido
+  rpc Authorize (AuthorizeRequest) returns (AuthorizeResponse);
+}
+
+message AuthorizeRequest {
+  string merchant_id = 1; // UUID
+  int64 amount_cents = 2;
+  string currency = 3; // ISO 4217
+  PaymentMethod method = 4;
+
+  // Metadados de segurança injetados pelo Sidecar
+  map<string, string> security_context = 10;
+}
+
+message AuthorizeResponse {
+  enum Status {
+    APPROVED = 0;
+    DECLINED = 1;
+    ERROR = 2;
+  }
+  Status status = 1;
+  string authorization_code = 2; // Código da Adquirente
+  string response_message = 3;
+}
+```
+
+---
+
+## 9. Dependências Explícitas
+
+O Huginn é um componente central, mas depende de serviços satélites para operar:
+
+| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                       |
+| :--------- | :--------------------------- | :---------- | :------------------------------------ | :-------------------------------------------------------------- |
+| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             |
+| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    |
+| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). |
+
+---
+
+## 10. Registros de Decisão Arquitetural (ADRs)
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Huginn.
 
-| ID | Título | Impacto neste Componente |
-| :--- | :--- | :--- |
-| **[ADR-01]** | **Statelessness Puro** | Define que o Huginn não pode ter estado local, exigindo externalização para o Sidecar. |
-| **[ADR-02]** | **Sidecar Pattern** | Estabelece o modelo de simbiose com o Yggdrasil para I/O e persistência. |
-| **[ADR-03]** | **Aggregated Context** | Otimiza a busca de dados em uma única chamada RPC para reduzir latência. |
-| **[ADR-04]** | **Event Sourcing** | Define o modelo de escrita (Append-Only) que o Huginn deve usar. |
-| **[ADR-06]** | **Ghost Transactions** | Define o protocolo de tratamento para respostas tardias de adquirentes. |
-| **[ADR-07]** | **Blind Reversal** | Estabelece o mecanismo de estorno sem consulta ao banco em caso de failover. |
-| **[ADR-08]** | **Stand-in Processing (SiP)** | Define o comportamento de contingência offline e recuperação. |
-| **[ADR-09]** | **Bulkhead de Conectores** | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583. |
+| ID           | Título                         | Impacto neste Componente                                                               |
+| :----------- | :----------------------------- | :------------------------------------------------------------------------------------- |
+| **[ADR-01]** | **Statelessness Puro**         | Define que o Huginn não pode ter estado local, exigindo externalização para o Sidecar. |
+| **[ADR-02]** | **Sidecar Pattern**            | Estabelece o modelo de simbiose com o Yggdrasil para I/O e persistência.               |
+| **[ADR-03]** | **Aggregated Context**         | Otimiza a busca de dados em uma única chamada RPC para reduzir latência.               |
+| **[ADR-04]** | **Event Sourcing**             | Define o modelo de escrita (Append-Only) que o Huginn deve usar.                       |
+| **[ADR-05]** | **Estratégia de Idempotência** | Garante que retentativas de rede não dupliquem cobranças (Chave de Idempotência).      |
+| **[ADR-06]** | **Ghost Transactions**         | Define o protocolo de tratamento para respostas tardias de adquirentes.                |
+| **[ADR-07]** | **Blind Reversal**             | Estabelece o mecanismo de estorno sem consulta ao banco em caso de failover.           |
+| **[ADR-08]** | **Stand-in Processing (SiP)**  | Define o comportamento de contingência offline e recuperação.                          |
+| **[ADR-09]** | **Bulkhead de Conectores**     | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583.                |
