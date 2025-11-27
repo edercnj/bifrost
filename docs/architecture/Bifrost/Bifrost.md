@@ -3,18 +3,27 @@ id: bifrost-platform
 title: Bifrost
 type: Solution-Architecture
 version: 2.1.0 (Locality-Aware)
-compatibility: [ "huginn-v2.1", "yggdrasil-v2.1", "muninn-v2.1" ]
-tech_stack: [ "Kubernetes", "Go 1.21", "gRPC/Protobuf", "ISO8583", "Memcached", "Keycloak", "YugabyteDB"]
+compatibility: ["huginn-v2.1", "yggdrasil-v2.1", "muninn-v2.1"]
+tech_stack:
+  [
+    "Kubernetes",
+    "Go 1.21",
+    "gRPC/Protobuf",
+    "ISO8583",
+    "Memcached",
+    "Keycloak",
+    "YugabyteDB",
+  ]
 domain: Payments-PaaS
-owners: [ "Bifrost Platform Team" ]
+owners: ["Bifrost Platform Team"]
 status: Draft
 ---
 
 ## Histórico de Versões
 
-| Versão | Data | Autor | Descrição |
-|---|---|---|---|
-| 2.1.0 | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf. |
+| Versão | Data       | Autor             | Descrição                                                                                                                                             |
+| ------ | ---------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf. |
 
 # 🌈 Bifrost
 
@@ -26,24 +35,24 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo | Definição |
-|---|---|
-| **Bifrost** | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo. |
-| **Huginn** | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio. |
-| **Muninn** | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB). |
-| **Yggdrasil** | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global. |
-| **Heimdall** | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. |
-| **Sindri** | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota. |
-| **Brokkr** | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp. |
-| **Infrastructure Stamp** | Unidade física de isolamento contendo 1 Cluster K8s e 1 Cluster de Dados. Uma região pode ter múltiplos Stamps. |
-| **Survival Unit** | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo. |
-| **Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP). |
-| **Geo-Partitioning** | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência. |
-| **Locality-Aware** | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados. |
-| **CQRS** | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas). |
-| **Event Sourcing** | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_). |
-| **SiP** | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível. |
-| **Anycast** | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário. |
+| Termo                    | Definição                                                                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bifrost**              | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                        |
+| **Huginn**               | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                |
+| **Muninn**               | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).                       |
+| **Yggdrasil**            | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global.                               |
+| **Heimdall**             | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar.                                       |
+| **Sindri**               | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota.                          |
+| **Brokkr**               | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                          |
+| **Infrastructure Stamp** | Unidade física de isolamento contendo 1 Cluster K8s e 1 Cluster de Dados. Uma região pode ter múltiplos Stamps.                                |
+| **Survival Unit**        | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                   |
+| **Sidecar**              | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                         |
+| **Geo-Partitioning**     | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.          |
+| **Locality-Aware**       | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                        |
+| **CQRS**                 | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas). |
+| **Event Sourcing**       | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_).                                |
+| **SiP**                  | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível. |
+| **Anycast**              | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário.                       |
 
 ---
 
@@ -64,19 +73,37 @@ Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost
 
 ## 2. Stack Tecnológico
 
-A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tecnologias Cloud-Native e Open Source para evitar *Vendor Lock-in*, garantindo que o Bifrost possa rodar em qualquer provedor de nuvem ou *on-premise*.
+A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tecnologias Cloud-Native e Open Source para evitar _Vendor Lock-in_, garantindo que o Bifrost possa rodar em qualquer provedor de nuvem ou _on-premise_.
 
-| Domínio | Componente | Tecnologia / Padrão | Justificativa Arquitetural |
-| :--- | :--- | :--- | :--- |
-| **Client & Edge** | **Muninn SDK** | Kotlin, Swift, C++, Java, .NET | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
-| | **Discovery** | CDN Global (Cloudflare) + DNS Seed | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms). |
-| **Compute** | **Runtime** | **Go (Golang) 1.21+** | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways. |
-| | **Orquestração** | **Kubernetes (K8s)** | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators). |
-| | **Protocolos** | gRPC (Interno) / ISO 8583 (Externo) | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa. |
-| **Data Plane** | **Distributed DB** | **YugabyteDB** (LSM-Tree) | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). |
-| | **Cache** | Redis Cluster (L2) / In-Memory (L1) | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. |
-| **Infra & Ops** | **Automation** | **Sindri** (Global) + **Brokkr** (Local) | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas. |
-| **Security** | **Auth** | **Svalinn (PKI)** / Keycloak | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos. |
+| Domínio           | Componente         | Tecnologia / Padrão                      | Justificativa Arquitetural                                                                                                          |
+| :---------------- | :----------------- | :--------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Client & Edge** | **Muninn SDK**     | Kotlin, Swift, C++, Java, .NET           | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
+|                   | **Discovery**      | CDN Global (Cloudflare) + DNS Seed       | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
+| **Compute**       | **Runtime**        | **Go (Golang) 1.21+**                    | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
+|                   | **Orquestração**   | **Kubernetes 1.29.x**                    | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
+|                   | **Protocolos**     | gRPC (Interno) / ISO 8583 (Externo)      | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
+| **Data Plane**    | **Distributed DB** | **YugabyteDB 2.20.x** (LSM-Tree)         | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
+|                   | **Projections**    | **MongoDB 7.0.x**                        | **Flexibility:** Armazenamento de projeções JSON desnormalizadas para leitura rápida (CQRS Read Side).                              |
+|                   | **Search**         | **Elasticsearch 8.13.x**                 | **Searchability:** Indexação full-text e agregações complexas para Backoffice.                                                      |
+|                   | **Cache**          | **Redis 7.2.x** (Cluster)                | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
+|                   | **Event Bus**      | **RabbitMQ 3.13.x**                      | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
+| **Infra & Ops**   | **Automation**     | **Sindri** (Global) + **Brokkr** (Local) | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
+| **Security**      | **Auth**           | **Svalinn (PKI)** / Keycloak             | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
+
+### 2.1 Configurações de Infraestrutura
+
+Definições padronizadas para garantir consistência e performance.
+
+| Componente        | Parâmetro            | Valor / Política         | Justificativa                                                        |
+| :---------------- | :------------------- | :----------------------- | :------------------------------------------------------------------- |
+| **Redis**         | `maxmemory-policy`   | `allkeys-lru`            | Evita OOM eliminando chaves menos usadas.                            |
+|                   | `default-ttl`        | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
+| **Elasticsearch** | `number_of_shards`   | `3` (Primary)            | Balanceamento entre paralelismo e overhead.                          |
+|                   | `number_of_replicas` | `2`                      | Alta disponibilidade (tolera falha de 2 nós).                        |
+| **MongoDB**       | `writeConcern`       | `majority`               | Garante durabilidade em pelo menos 50%+1 dos nós.                    |
+|                   | `readPreference`     | `secondaryPreferred`     | Offload do Primary, aceitando eventual consistência na leitura.      |
+| **RabbitMQ**      | `exchange_type`      | `topic`                  | Flexibilidade de roteamento por chave (ex: `payment.authorized.br`). |
+|                   | `dlq_policy`         | `x-dead-letter-exchange` | Mensagens não processadas após 3 retries vão para DLQ.               |
 
 ---
 
@@ -89,7 +116,7 @@ Esta seção detalha a filosofia de design e a organização estrutural dos comp
 A arquitetura do Bifrost resolve o trilema de **Consistência, Latência e Disponibilidade** através de decisões rígidas que moldam o comportamento do sistema:
 
 1.  **Locality-Aware (Geo-Partitioning):** O tráfego de entrada é roteado estritamente para a região onde os dados residem. Respeitamos a velocidade da luz; não fazemos transações transatlânticas síncronas.
-2.  **CQRS & Event Sourcing:** A escrita é sempre um *APPEND* (rápido e imutável) em um Journal sequencial. O estado atual (saldo) é uma projeção reconstruída, garantindo auditabilidade total e performance de escrita.
+2.  **CQRS & Event Sourcing:** A escrita é sempre um _APPEND_ (rápido e imutável) em um Journal sequencial. O estado atual (saldo) é uma projeção reconstruída, garantindo auditabilidade total e performance de escrita.
 3.  **Universal Compute Plane:** Todos os componentes, incluindo cargas de trabalho stateful (Bancos de Dados), rodam em Kubernetes. Isso trata o Data Center como um computador único e abstrai diferenças entre AWS, Azure e GCP.
 
 #### Fluxo Lógico de Escrita e Projeção (Event Sourcing)
@@ -106,7 +133,7 @@ flowchart TD
         Huginn[🐦 Huginn Orchestrator]:::compute -->|1. Gera Evento| Sidecar[🧭 Sidecar]:::compute
         Sidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: Journal)]:::storage
     end
-    
+
     subgraph Read_Side ["Read Side (Projeção Async)"]
         direction TB
         style Read_Side fill:#e3f2fd,stroke:#1976d2,color:#000
@@ -114,7 +141,7 @@ flowchart TD
         Projector -->|Upsert State| ReadDB[(Redis/Cache L2)]:::storage
         Sidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]
     end
-    
+
     NoteNode["📝 Read-Your-Own-Writes:<br/>Sidecar atualiza cache local<br/>imediatamente após o Append."]:::note
     Sidecar -.- NoteNode
 ```
@@ -178,7 +205,7 @@ graph TB
 
     SDK -->|Roteamento| Cells_US
     SDK -->|Roteamento| Cells_BR
-    
+
     Ygg_Ctrl -.->|Sync & Command| Brokkr_US
     Ygg_Ctrl -.->|Sync & Command| Brokkr_BR
 ```
@@ -188,14 +215,14 @@ graph TB
 A robustez do Bifrost advém de sua topologia "Bonecas Russas". Em vez de um cluster gigante e frágil, dividimos a infraestrutura em compartimentos estanques.
 
 1.  **Nível 1: Borda e Cliente (The Edge):**
-    *   **Propósito:** Velocidade e Proteção. Camada stateless que absorve tráfego e mitiga DDoS.
-    *   **Componentes:** Muninn SDK, CDN (Heimdall), WAF Global.
+    - **Propósito:** Velocidade e Proteção. Camada stateless que absorve tráfego e mitiga DDoS.
+    - **Componentes:** Muninn SDK, CDN (Heimdall), WAF Global.
 2.  **Nível 2: Plano de Controle Global (The Brain):**
-    *   **Propósito:** Governança e Inteligência. Detém a "Fonte da Verdade" sobre a topologia. Otimizado para Consistência (CP).
-    *   **Componentes:** Sindri, Yggdrasil Controller, Svalinn.
+    - **Propósito:** Governança e Inteligência. Detém a "Fonte da Verdade" sobre a topologia. Otimizado para Consistência (CP).
+    - **Componentes:** Sindri, Yggdrasil Controller, Svalinn.
 3.  **Nível 3: Regional Infrastructure Stamps (The Factory):**
-    *   **Propósito:** Força Bruta e Persistência. Onde a transação ocorre. Limitamos o *Blast Radius* dividindo a região em múltiplos **Stamps** isolados.
-    *   **Componentes:** Clusters Kubernetes, YugabyteDB Shards, Brokkr, Células (UBCs).
+    - **Propósito:** Força Bruta e Persistência. Onde a transação ocorre. Limitamos o _Blast Radius_ dividindo a região em múltiplos **Stamps** isolados.
+    - **Componentes:** Clusters Kubernetes, YugabyteDB Shards, Brokkr, Células (UBCs).
 
 ```mermaid
 graph TB
@@ -241,10 +268,10 @@ flowchart LR
     SDK[📱 Muninn SDK] -- "1. Escolhe Célula" --> Ingress[🚪 Ingress UBC-01]
     Ingress --> Huginn[🐦 Huginn]
     Huginn -- "2. Localhost" --> Sidecar[🧭 Sidecar]
-    
+
     Sidecar -- "3. Consulta Topologia" --> Meta[🗺️ Local Meta Store]
     Meta -.->|"Tenant A -> Shard 5"| Sidecar
-    
+
     Sidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
 ```
 
@@ -261,43 +288,43 @@ sequenceDiagram
         participant Huginn as 🐦 Huginn Logic
         participant LocalYB as 🐘 Local YB (Topology)
     end
-    
+
     participant RemoteYB as 🐘 Remote YB (Data/Stamp A)
     participant Connector as 🔌 Acquirer Conn
 
     Note over SDK, Ingress: 1. Segurança Zero Trust (Svalinn)
     SDK->>Ingress: Handshake mTLS (Certificado Cliente)
-    
+
     alt Certificado Inválido / Revogado
         Ingress--xSDK: TLS Alert: Bad Certificate (Drop)
     else Certificado Válido
         Ingress->>Ingress: Extrai Merchant-ID do Certificado
         Ingress->>Huginn: Forward(Payload + Header: X-Merchant-ID)
     end
-    
+
     Note over Huginn: 2. Negócio & Contexto
     Huginn->>Ingress: GetContext(Header: X-Merchant-ID)
-    
+
     Note right of Ingress: Cache Miss Local.<br/>Consultando Topologia Local.
     Ingress->>LocalYB: SELECT home_stamp FROM sys_topology WHERE id="M-01"
     LocalYB-->>Ingress: { Home: "Stamp-A" }
-    
+
     Note right of Ingress: Leitura Transversal (Cross-Stamp)
     Ingress->>RemoteYB: SELECT * FROM Merchant WHERE ID="M-01"
     RemoteYB-->>Ingress: {Result (via RPC direto)}
-    
+
     Ingress-->>Huginn: Contexto Enriquecido
-    
+
     Huginn->>Huginn: Executa Regras de Negócio
     Huginn->>Connector: Processar Pagamento (ISO8583)
     Connector-->>Huginn: Aprovado
-    
+
     Note over Huginn, RemoteYB: Event Sourcing (Persistência)
     Huginn->>Ingress: PublishEvent(Type="AUTHORIZED", Payload={...})
-    
+
     Note right of RemoteYB: Dados gravados no Home Stamp<br/>mesmo processados no Stamp B
     Ingress->>RemoteYB: INSERT INTO payment_journal (Tenant...)
-    
+
     Huginn-->>SDK: 200 OK
 ```
 
@@ -319,17 +346,17 @@ O conceito central de resiliência do Bifrost é a **Survival Unit**. Cada Célu
 
 O **SiP** é o mecanismo de contingência gerenciado pelo Sidecar. Ele é ativado automaticamente quando a latência ou erros do banco de dados ultrapassam um threshold de segurança.
 
-*   **Trigger:** 3 erros consecutivos de I/O ou Latência P99 > 500ms.
-*   **Ação:** O Sidecar desvia a escrita do Banco para o Disco Local (PVC).
-*   **Retorno:** Um *Worker* em background (Draining Process) monitora a saúde do banco e re-injeta as transações bufferizadas assim que o serviço é restabelecido.
+- **Trigger:** 3 erros consecutivos de I/O ou Latência P99 > 500ms.
+- **Ação:** O Sidecar desvia a escrita do Banco para o Disco Local (PVC).
+- **Retorno:** Um _Worker_ em background (Draining Process) monitora a saúde do banco e re-injeta as transações bufferizadas assim que o serviço é restabelecido.
 
 ### 5.3 Redução de Blast Radius (Contenção de Danos)
 
 A arquitetura hierárquica garante matematicamente a limitação de impacto:
 
-*   **Falha de Célula (UBC):** Afeta ~1% dos tenants do Stamp. O Brokkr recria a célula em segundos.
-*   **Falha de Stamp:** Afeta uma fração da Região. O Muninn SDK (via Heimdall) redireciona o tráfego para os Stamps vizinhos (Failover).
-*   **Falha de Região:** Afeta apenas clientes daquela geografia. O Geo-Partitioning impede que uma falha nos EUA derrube o processamento no Brasil.
+- **Falha de Célula (UBC):** Afeta ~1% dos tenants do Stamp. O Brokkr recria a célula em segundos.
+- **Falha de Stamp:** Afeta uma fração da Região. O Muninn SDK (via Heimdall) redireciona o tráfego para os Stamps vizinhos (Failover).
+- **Falha de Região:** Afeta apenas clientes daquela geografia. O Geo-Partitioning impede que uma falha nos EUA derrube o processamento no Brasil.
 
 ---
 
@@ -341,12 +368,34 @@ A operação de uma plataforma multi-tenant exige controles rígidos para garant
 
 Implementamos uma segurança em camadas onde **Identidade é o Perímetro**. Não existem redes confiáveis; todas as conexões devem ser autenticadas mutuamente e criptografadas.
 
-| Persona | Método de Autenticação | Provedor de Identidade | Contexto de Uso |
-|---|---|---|---|
-| **Dispositivo (SDK)** | **mTLS (X.509)** | **Svalinn** | Transações financeiras, Bootstrapping inicial e Rotação de chaves. O certificado prova a posse física do hardware. |
-| **Microserviço** | **mTLS + SPIFFE** | **Svalinn** | Comunicação Leste-Oeste (Pod-to-Pod). Garante que apenas o Huginn possa falar com seu Sidecar. |
-| **Operador Humano** | **OIDC / Bearer Token** | **Keycloak** | Acesso ao Portal Backoffice e Dashboards de Monitoramento. Sessões de curta duração. |
-| **Admin Sistema** | **Bastion / SSH Certs** | **Teleport** | Acesso de emergência (Break-glass) à infraestrutura Kubernetes/Linux. Auditado com gravação de sessão. |
+| Persona               | Método de Autenticação  | Provedor de Identidade | Contexto de Uso                                                                                                    |
+| --------------------- | ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Dispositivo (SDK)** | **mTLS (X.509)**        | **Svalinn**            | Transações financeiras, Bootstrapping inicial e Rotação de chaves. O certificado prova a posse física do hardware. |
+| **Microserviço**      | **mTLS + SPIFFE**       | **Svalinn**            | Comunicação Leste-Oeste (Pod-to-Pod). Garante que apenas o Huginn possa falar com seu Sidecar.                     |
+| **Operador Humano**   | **OIDC / Bearer Token** | **Keycloak**           | Acesso ao Portal Backoffice e Dashboards de Monitoramento. Sessões de curta duração.                               |
+| **Admin Sistema**     | **Bastion / SSH Certs** | **Teleport**           | Acesso de emergência (Break-glass) à infraestrutura Kubernetes/Linux. Auditado com gravação de sessão.             |
+
+#### 6.1.1 Especificação de Tokens e RBAC
+
+- **Padrão:** OAuth 2.0 + JWT (JSON Web Tokens).
+- **Algoritmo de Assinatura:** RS256 (Chaves rotacionadas a cada 24h).
+- **Claims Obrigatórios:**
+  - `iss`: Emissor (ex: `https://idp.bifrost.io`).
+  - `sub`: Subject ID (User UUID ou Service ID).
+  - `aud`: Audiência (ex: `bifrost-api`).
+  - `exp`: Expiração (Max 1h para Access Token).
+  - `roles`: Lista de papéis RBAC (ex: `merchant:admin`, `support:read`).
+
+#### 6.1.2 Rate Limiting Policy
+
+Proteção contra abuso e tráfego excessivo.
+
+- **Algoritmo:** Token Bucket Distribuído (Redis).
+- **Limites Padrão:**
+  - **Public API:** 100 req/s por IP.
+  - **Merchant API:** 1000 req/s por Tenant ID.
+  - **Internal (Sidecar):** Sem limite (confia na backpressure do TCP).
+- **Resposta:** HTTP 429 Too Many Requests + Header `Retry-After`.
 
 #### Gestão de Segredos Estáticos
 
@@ -356,9 +405,9 @@ Para segredos que não podem ser geridos via mTLS (como API Keys de parceiros le
 
 Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governança no nível da infraestrutura:
 
-*   **Resource Quotas:** Limites rígidos de IOPS de disco e ciclos de CPU impostos por Tenant no nível do banco de dados e do Kubernetes.
-*   **Query Governance:** O Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
-*   **Geo-Rebalancing:** Processo auditado de migração de dados. Se um Tenant muda de domicílio legal, o Control Plane orquestra a movimentação dos dados entre Shards Regionais sem downtime perceptível.
+- **Resource Quotas:** Limites rígidos de IOPS de disco e ciclos de CPU impostos por Tenant no nível do banco de dados e do Kubernetes.
+- **Query Governance:** O Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
+- **Geo-Rebalancing:** Processo auditado de migração de dados. Se um Tenant muda de domicílio legal, o Control Plane orquestra a movimentação dos dados entre Shards Regionais sem downtime perceptível.
 
 #### Fluxo de Onboarding de Tenant
 
@@ -373,13 +422,13 @@ sequenceDiagram
     Admin->>Sindri: 1. Solicita Criação (Region=BR)
     Sindri->>Sindri: Aloca Recursos (Quota)
     Sindri->>Brokkr: 2. Provisiona Célula (Namespace)
-    
+
     Note over Brokkr: Criação de Namespace e Pods
     Brokkr->>Brokkr: Apply(Namespace, Quotas, NetPol)
-    
+
     Brokkr->>Yggdrasil: 3. Cria Schemas/Users
     Yggdrasil->>Yggdrasil: Init Database & Roles
-    
+
     Yggdrasil-->>Brokkr: Schema Ready
     Brokkr-->>Sindri: Cell Ready
     Sindri-->>Admin: Tenant Active
@@ -389,9 +438,9 @@ sequenceDiagram
 
 A atualização da plataforma segue o princípio de que "o sistema nunca para".
 
-*   **Rolling Updates:** Utilizamos a estratégia nativa do Kubernetes com `maxUnavailable: 1` e `maxSurge: 25%`. Isso garante que sempre haja capacidade mínima para servir tráfego durante o deploy.
-*   **Pod Disruption Budgets (PDB):** Protegemos cargas de trabalho críticas (como o Huginn) contra despejos voluntários (ex: drain de nó para upgrade de cluster), garantindo que nunca menos de 80% das réplicas estejam disponíveis.
-*   **Schema Versioning:** Migrações de banco de dados são desacopladas do deploy de código. O banco deve ser sempre retrocompatível (Backward Compatible). Alterações destrutivas (DROP COLUMN) exigem um ciclo de 3 passos: (1) Código suporta ambas as versões, (2) Migração de dados, (3) Remoção do suporte à versão antiga.
+- **Rolling Updates:** Utilizamos a estratégia nativa do Kubernetes com `maxUnavailable: 1` e `maxSurge: 25%`. Isso garante que sempre haja capacidade mínima para servir tráfego durante o deploy.
+- **Pod Disruption Budgets (PDB):** Protegemos cargas de trabalho críticas (como o Huginn) contra despejos voluntários (ex: drain de nó para upgrade de cluster), garantindo que nunca menos de 80% das réplicas estejam disponíveis.
+- **Schema Versioning:** Migrações de banco de dados são desacopladas do deploy de código. O banco deve ser sempre retrocompatível (Backward Compatible). Alterações destrutivas (DROP COLUMN) exigem um ciclo de 3 passos: (1) Código suporta ambas as versões, (2) Migração de dados, (3) Remoção do suporte à versão antiga.
 
 ---
 
@@ -418,7 +467,7 @@ flowchart LR
 
     SDK -- "Trace Context (W3C)" --> Sidecar
     Sidecar -- "OTLP (gRPC)" --> Collector
-    
+
     Collector -- "Remote Write" --> Prometheus
     Collector -- "OTLP" --> Jaeger
     Collector -- "Loki Push" --> Loki
@@ -427,20 +476,34 @@ flowchart LR
 ### 7.1 Tracing Distribuído (W3C Trace Context)
 
 Todos os componentes devem propagar o cabeçalho `traceparent` (W3C standard). Isso permite visualizar a jornada completa da transação, desde o SDK no celular do usuário, passando pelo Sidecar, até o commit no YugabyteDB.
-*   **Amostragem:** Head-based sampling adaptativo (100% para erros, 1% para sucesso).
+
+- **Amostragem:** Head-based sampling adaptativo (100% para erros, 1% para sucesso).
 
 ### 7.2 Logs Estruturados
 
 Logs são emitidos exclusivamente em formato **JSON** (ndjson) para ingestão eficiente.
-*   **Correlação:** Todo log deve conter os campos `trace_id` e `span_id` para permitir o "pulo" direto do Dashboard de Métricas para o Log exato do erro.
-*   **Padrão:** Nível (INFO/ERROR), Componente, Mensagem e Contexto (TenantID, MerchantID).
+
+- **Correlação:** Todo log deve conter os campos `trace_id` e `span_id` para permitir o "pulo" direto do Dashboard de Métricas para o Log exato do erro.
+- **Padrão:** Nível (INFO/ERROR), Componente, Mensagem e Contexto (TenantID, MerchantID).
 
 ### 7.3 Métricas Douradas (RED Method)
 
 Os Sidecars expõem automaticamente métricas no formato Prometheus para cada serviço:
-*   **Rate:** Requisições por segundo (RPS).
-*   **Errors:** Taxa de erros (HTTP 5xx / gRPC Non-OK).
-*   **Duration:** Histograma de latência (P50, P90, P99).
+
+- **Rate:** Requisições por segundo (RPS).
+- **Errors:** Taxa de erros (HTTP 5xx / gRPC Non-OK).
+- **Duration:** Histograma de latência (P50, P90, P99).
+
+### 7.4 Metas de Nível de Serviço (SLIs/SLOs)
+
+Definimos objetivos claros para garantir a confiabilidade da plataforma.
+
+| Categoria            | SLI (Indicador)                            | SLO (Objetivo) | Janela  | Error Budget |
+| :------------------- | :----------------------------------------- | :------------- | :------ | :----------- |
+| **Disponibilidade**  | Taxa de requisições com sucesso (2xx/5xx). | **99.9%**      | 30 dias | ~43 min/mês  |
+| **Latência (Write)** | Tempo de resposta para Autorização (P99).  | **< 200ms**    | 5 min   | N/A          |
+| **Latência (Read)**  | Tempo de resposta para Consulta (P95).     | **< 100ms**    | 5 min   | N/A          |
+| **Consistência**     | Lag de replicação entre Regiões.           | **< 1s**       | 5 min   | N/A          |
 
 ---
 
@@ -459,10 +522,10 @@ package bifrost.public.v1;
 service PaymentGateway {
   // Autoriza uma transação financeira síncrona
   rpc Authorize (AuthorizeRequest) returns (AuthorizeResponse);
-  
+
   // Confirma a captura financeira (pós-autorização)
   rpc Confirm   (ConfirmRequest)   returns (ConfirmResponse);
-  
+
   // Cancela uma autorização não capturada ou estorna uma venda (Void)
   rpc Cancel    (CancelRequest)    returns (CancelResponse);
 }
@@ -510,19 +573,142 @@ message ResolveCellResponse {
 }
 ```
 
+### 8.3 API de Gestão de Entidades (REST/OpenAPI)
+
+Para operações de CRUD e Backoffice, utilizamos REST sobre HTTP/1.1 com especificações OpenAPI 3.1.
+
+#### 8.3.1 Create Entity
+
+`POST /api/v1/entities`
+
+```yaml
+summary: Cria uma nova entidade
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        required: [name, type]
+        properties:
+          name: { type: string, example: "Loja Central" }
+          type:
+            { type: string, enum: [MERCHANT, TERMINAL], example: "MERCHANT" }
+          metadata: { type: object }
+responses:
+  "201":
+    description: Created
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Entity"
+  "400": { description: Bad Request }
+```
+
+#### 8.3.2 Update Entity
+
+`PUT /api/v1/entities/{id}`
+
+```yaml
+summary: Atualiza uma entidade existente
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema: { type: string, format: uuid }
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/EntityInput"
+responses:
+  "200":
+    description: Updated
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Entity"
+  "404": { description: Not Found }
+```
+
+#### 8.3.3 Get Entity
+
+`GET /api/v1/entities/{id}`
+
+```yaml
+summary: Busca uma entidade pelo ID
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema: { type: string, format: uuid }
+responses:
+  "200":
+    description: OK
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Entity"
+  "404": { description: Not Found }
+```
+
+#### 8.3.4 Search Entities
+
+`GET /api/v1/search`
+
+```yaml
+summary: Busca entidades com filtros
+parameters:
+  - name: q
+    in: query
+    schema: { type: string }
+    description: Termo de busca (Elasticsearch Query String)
+  - name: page
+    in: query
+    schema: { type: integer, default: 1 }
+responses:
+  "200":
+    description: OK
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            data:
+              { type: array, items: { $ref: "#/components/schemas/Entity" } }
+            total: { type: integer }
+```
+
+#### 8.3.5 Delete Entity
+
+`DELETE /api/v1/entities/{id}`
+
+```yaml
+summary: Remove (Soft Delete) uma entidade
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema: { type: string, format: uuid }
+responses:
+  "204": { description: No Content }
+  "404": { description: Not Found }
+```
+
 ---
 
 ## 9. Dependências Explícitas
 
 O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de dependências críticas para garantir que a ordem de inicialização (Boot Order) e os riscos de cascata sejam compreendidos.
 
-| Componente | Dependência | Criticidade | Impacto da Falha | Mitigação |
-| :--- | :--- | :--- | :--- | :--- |
-| **Huginn** | **Yggdrasil Sidecar** | **Crítica** | Parada total de processamento (I/O). | Circuit Breaker + Retry (não há fallback para falta de sidecar). |
-| **Yggdrasil** | **YugabyteDB** | **Alta** | Falha na persistência de dados quentes. | **SiP (Stand-in Processing):** Buffer em disco local. |
-| **Muninn SDK** | **Heimdall** | **Média** | Falha na descoberta de topologia atualizada. | **Cache Local** (TTL longo) ou Seed DNS hardcoded. |
-| **Muninn SDK** | **Svalinn** | **Alta** | Falha na renovação de certificados mTLS. | Uso de certificado atual até expiração (Grace Period). |
-| **Huginn** | **Adquirentes** | **Crítica** | Falha na autorização financeira externa. | N/A (Falha de negócio). Retorno de erro amigável. |
+| Componente     | Dependência           | Criticidade | Impacto da Falha                             | Mitigação                                                        |
+| :------------- | :-------------------- | :---------- | :------------------------------------------- | :--------------------------------------------------------------- |
+| **Huginn**     | **Yggdrasil Sidecar** | **Crítica** | Parada total de processamento (I/O).         | Circuit Breaker + Retry (não há fallback para falta de sidecar). |
+| **Yggdrasil**  | **YugabyteDB**        | **Alta**    | Falha na persistência de dados quentes.      | **SiP (Stand-in Processing):** Buffer em disco local.            |
+| **Muninn SDK** | **Heimdall**          | **Média**   | Falha na descoberta de topologia atualizada. | **Cache Local** (TTL longo) ou Seed DNS hardcoded.               |
+| **Muninn SDK** | **Svalinn**           | **Alta**    | Falha na renovação de certificados mTLS.     | Uso de certificado atual até expiração (Grace Period).           |
+| **Huginn**     | **Adquirentes**       | **Crítica** | Falha na autorização financeira externa.     | N/A (Falha de negócio). Retorno de erro amigável.                |
 
 ---
 
@@ -530,15 +716,15 @@ O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de de
 
 A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formalmente. Abaixo, a relação das decisões estruturantes que fundamentam esta solução:
 
-| ID | Título | Impacto neste Componente |
-| :--- | :--- | :--- |
-| **[ADR-01]** | **Arquitetura Locality-Aware** | Define a estratégia global de roteamento e residência de dados por região. |
-| **[ADR-02]** | **Arquitetura Celular (UBCs)** | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma. |
-| **[ADR-03]** | **Event Sourcing + CQRS** | Define o paradigma fundamental de persistência e auditoria do sistema. |
-| **[ADR-05]** | **Consistência Híbrida (CP/AP)** | Justifica o trade-off global entre latência (AP) e segurança financeira (CP). |
-| **[ADR-08]** | **Infrastructure Stamps** | Define a topologia física de escala horizontal e multi-cloud. |
-| **[ADR-09]** | **Edge-First (CSLB)** | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura. |
-| **[ADR-10]** | **Separação de Segurança** | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak). |
+| ID           | Título                             | Impacto neste Componente                                                                        |
+| :----------- | :--------------------------------- | :---------------------------------------------------------------------------------------------- |
+| **[ADR-01]** | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                      |
+| **[ADR-02]** | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.   |
+| **[ADR-03]** | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                          |
+| **[ADR-05]** | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                   |
+| **[ADR-08]** | **Infrastructure Stamps**          | Define a topologia física de escala horizontal e multi-cloud.                                   |
+| **[ADR-09]** | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura.              |
+| **[ADR-10]** | **Separação de Segurança**         | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak).            |
 | **[ADR-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover. |
-| **[ADR-13]** | **Abordagem Contract-First** | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas. |
-| **[ADR-14]** | **Observabilidade Padrão** | Define a stack OpenTelemetry como requisito transversal para todos os componentes. |
+| **[ADR-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.     |
+| **[ADR-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.              |
