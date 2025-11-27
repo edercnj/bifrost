@@ -1,21 +1,74 @@
 ---
+
 id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
 version: 1.1.0 (Zero-Trust)
 compatibility: ["bifrost-v2.1", "muninn-v2.1"]
 tech_stack:
-  ["Go 1.21", "HashiCorp Vault", "Cert-Manager", "SPIFFE/SPIRE", "YugabyteDB"]
+[
+"Go 1.21",
+"HashiCorp Vault v1.15+",
+"Cert-Manager v1.12+",
+"SPIFFE/SPIRE v1.8+",
+"YugabyteDB v2.18+",
+]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
 status: Draft
+
 ---
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor             | Descrição                                                                                                      |
-| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas C4. |
+| Versão | Data       | Autor             | Descrição                                                                                                                                                                  |
+| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas # PROMPT 3: Refatoração Estrutural (Golden Template Compliance) |
+
+```
+0. Glossário Ubíquo (Domain Dictionary)
+1. Sumário Executivo
+2. Stack Tecnológico
+3. Princípios e Arquitetura (Visão Estática)
+4. Fluxos e Ciclos de Vida (Visão Dinâmica)
+5. Resiliência e Continuidade
+6. Governança e Operação
+7. Observabilidade e Telemetria
+8. Especificações de Interfaces (Contratos)
+9. Dependências Explícitas
+10. Registros de Decisão Arquitetural (ADRs)
+```
+
+## Correções Estruturais Requeridas
+
+### 1. Corrigir Numeração Quebrada
+
+- Seção 8 atual começa com `X.1 API de Gestão` → Corrigir para `8.1 API de Gestão`
+
+### 2. Resolver "Salto Mágico" do Heimdall
+
+- `Heimdall` aparece na seção 6.2 sem introdução
+- **Ação:** Adicione uma breve introdução de Heimdall no Glossário (seção 0) E uma menção contextual na seção 3 (Arquitetura) antes de usá-lo na seção 6.
+
+### 3. Reconciliar Inconsistência REST vs gRPC
+
+- Diagramas usam `POST /sign` e `POST /rotate`
+- API documenta gRPC `SignIdentity` e `RotateIdentity`
+- **Ação:** Na seção 8, adicione uma nota de esclarecimento: "Os diagramas ilustram endpoints conceituais. A implementação real usa gRPC conforme especificado abaixo." OU documente ambos os protocolos se ambos existirem.
+
+### 4. Expandir ADRs (Opcional mas Recomendado)
+
+- ADRs estão listados apenas como títulos
+- **Ação:** Para cada ADR, adicione uma linha de "Contexto" e "Decisão" em formato compacto, ou adicione link para documento externo.
+
+### 5. Mover Metadados YAML para Apêndice
+
+- O frontmatter YAML (linhas 1-12) é útil para sistemas de doc, mas quebra a leitura humana
+- **Ação:** Mova para um "Apêndice: Metadados do Documento" ou mantenha no topo com uma nota explicativa.
+
+## Formato de Saída
+
+Retorne o documento completo refatorado, indicando com comentários `<!-- CORRIGIDO: descrição -->` cada alteração estrutural feita.4. |
 
 # 🛡️ Svalinn
 
@@ -37,6 +90,10 @@ status: Draft
 | **CRL / OCSP**      | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração.                                                                                                   |
 | **Shamir (SSS)**    | _Shamir's Secret Sharing_. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
 | **Offline Root CA** | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima.                                                                                          |
+| **Stamp**           | Unidade de infraestrutura padronizada (Cluster K8s) onde rodam as aplicações.                                                                                                           |
+| **Heimdall**        | Serviço de descoberta global e roteamento inteligente do Bifrost.                                                                                                                       |
+| **Huginn**          | O "Pensamento". Backend transacional que processa as requisições de negócio validadas pelo Svalinn.                                                                                     |
+| **SPIFFE/SPIRE**    | _Secure Production Identity Framework for Everyone_. Padrão e Runtime para identidade de cargas de trabalho (Workload Identity) em ambientes dinâmicos, usado para mTLS entre serviços. |
 
 ---
 
@@ -58,11 +115,23 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 
 | Domínio              | Componente           | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                        |
 | :------------------- | :------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| **Core PKI**         | **PKI Engine**       | **HashiCorp Vault**         | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
+| **Core PKI**         | **PKI Engine**       | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
 | **Segurança Mestra** | **Unseal Mechanism** | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
 | **Intermediate CA**  | **Service Layer**    | **Go (Golang) 1.21+**       | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
-| **Storage**          | **Audit Log**        | **YugabyteDB Global**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
-| **Protocolo**        | **Automation**       | **ACME / SCEP**             | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
+| **Storage**          | **Audit Log**        | **YugabyteDB v2.18+**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
+| **Protocolo**        | **Automation**       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
+| **Identity**         | **Auth Provider**    | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                                   |
+
+### 2.1 Especificações Criptográficas [INFERIDO]
+
+| Parâmetro               | Especificação   | Justificativa                                                                       |
+| :---------------------- | :-------------- | :---------------------------------------------------------------------------------- |
+| **Device Keys**         | **ECDSA P-256** | Equilíbrio ideal entre segurança e performance em dispositivos móveis/IoT.          |
+| **CA Keys**             | **ECDSA P-384** | Maior segurança para a autoridade emissora, com menor overhead que RSA 4096.        |
+| **Shamir Threshold**    | **3 de 5**      | Exige comitê de 3 operadores para reconstruir a chave mestra (Unseal).              |
+| **Root CA TTL**         | **20 Anos**     | Longa duração para evitar cerimônias frequentes de rotação de raiz (Air-gapped).    |
+| **Intermediate CA TTL** | **5 Anos**      | Rotação planejada a cada 2-3 anos.                                                  |
+| **Device Cert TTL**     | **90 Dias**     | Curta duração para forçar rotação automática e minimizar janela de comprometimento. |
 
 ---
 
@@ -144,6 +213,8 @@ O Svalinn é um serviço global, mas sua influência é replicada para todos os 
 1.  **Global:** O Cluster Svalinn/Vault reside no Control Plane Global.
 2.  **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
 3.  **Local (Device):** O certificado final reside no hardware do usuário.
+
+> **Nota sobre Heimdall:** O Svalinn utiliza o **Heimdall** (Global Discovery) para distribuir as Listas de Revogação (CRLs) para todos os pontos da rede, garantindo que a informação de segurança chegue à borda rapidamente.
 
 ---
 
@@ -264,6 +335,30 @@ Para evitar que a Chave Raiz fique exposta online, adotamos o modelo de **Offlin
 2.  **Svalinn Intermediate CA (Vault):** O Vault gera um CSR. O Operador leva o CSR para o computador offline, assina com a Root CA e traz o certificado assinado de volta para o Vault.
 3.  **Resultado:** O Vault tem poder para emitir certificados de dispositivos, mas se for comprometido, basta revogar a Intermediária, sem perder a Raiz.
 
+#### Diagrama de Hierarquia de Confiança
+
+```mermaid
+graph TD
+    subgraph Offline_Zone ["🚫 Offline Zone (Air-Gapped)"]
+        style Offline_Zone fill:#eceff1,stroke:#607d8b
+        RootCA["🔑 Bifrost Root CA<br/>(Offline)"]
+    end
+
+    subgraph Online_Zone ["☁️ Online Zone (Vault)"]
+        style Online_Zone fill:#e8f5e9,stroke:#4caf50
+        InterCA["🔐 Svalinn Intermediate CA"]
+    end
+
+    subgraph Devices ["📱 Devices"]
+        Dev1["📄 POS-01 Cert"]
+        Dev2["📄 Mobile-SDK Cert"]
+    end
+
+    RootCA -- "Signs (Ceremony)" --> InterCA
+    InterCA -- "Signs (Automated)" --> Dev1
+    InterCA -- "Signs (Automated)" --> Dev2
+```
+
 ### 5.2 Validação Descentralizada (O Pulo do Gato)
 
 Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matematicamente se o certificado do SDK é válido **sem consultar o Svalinn**.
@@ -293,7 +388,41 @@ O que acontece se um POS for roubado?
 3.  **Distribuição:** A CRL é empurrada para todos os Sidecars/Ingresses via **Heimdall** ou atualizada no cache do Sidecar a cada 5 minutos.
 4.  **Bloqueio:** Na próxima tentativa de conexão, o Sidecar consulta a CRL local, vê o serial bloqueado e rejeita o Handshake TLS.
 
+#### Fluxo de Revogação
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Merchant as "👤 Lojista"
+    participant Portal as "💻 Portal Web"
+    participant Svalinn as "🛡️ Svalinn API"
+    participant Heimdall as "👁️ Heimdall"
+    participant Sidecar as "🚪 Sidecar (Edge)"
+    participant POS as "📱 POS Device"
+
+    Note over Merchant, Portal: 1. Solicitação de Bloqueio
+    Merchant->>Portal: Clica "Bloquear POS"
+    Portal->>Svalinn: RevokeCertificate(Serial)
+
+    Note over Svalinn, Heimdall: 2. Publicação da CRL
+    Svalinn->>Svalinn: Add to CRL
+    Svalinn->>Heimdall: Publish CRL Update
+    Heimdall->>Sidecar: Push New CRL
+
+    Note over POS, Sidecar: 3. Tentativa de Uso
+    POS->>Sidecar: Connect (mTLS Handshake)
+    Sidecar->>Sidecar: Check CRL (Serial Blocked)
+    Sidecar--xPOS: Connection Rejected (TLS Alert)
+```
+
 > **Nota:** Logs de emissão de certificados são gravados com garantia de persistência multi-regional. É matematicamente impossível um atacante comprometer uma região e apagar os rastros da emissão de um certificado malicioso.
+
+### 6.3 Política de Retenção de Auditoria
+
+| Tipo de Dado          | Storage             | Retenção    | Justificativa                                         |
+| :-------------------- | :------------------ | :---------- | :---------------------------------------------------- |
+| **Audit Logs (Hot)**  | YugabyteDB          | **90 Dias** | Consulta imediata para incidentes recentes e suporte. |
+| **Audit Logs (Cold)** | Object Storage (S3) | **5 Anos**  | Compliance regulatório (PCI-DSS / Bacen).             |
 
 ---
 
@@ -334,7 +463,7 @@ O Svalinn é a raiz da confiança. Sua monitoria foca na validade das identidade
 
 ## 8. Especificações de Interfaces (Contratos)
 
-### X.1 API de Gestão (gRPC)
+### 8.1 API de Gestão (gRPC)
 
 ```protobuf
 syntax = "proto3";
@@ -362,7 +491,25 @@ message SignResponse {
   bytes ca_chain_pem = 2;      // A cadeia de confiança (Intermediate + Root)
   int64 expires_at = 3;
 }
+
+message RotateRequest {
+  bytes csr_pem = 1;           // Novo CSR assinado com a nova chave privada
+  // A autenticação é feita via mTLS com o certificado antigo (Identity existente)
+}
+
+message RevokeRequest {
+  string serial_number = 1;    // Serial do certificado a revogar
+  string reason = 2;           // Motivo (ex: "key_compromise", "cessation_of_operation")
+  string operator_id = 3;      // ID do operador solicitante
+}
+
+message RevokeResponse {
+  bool success = 1;
+  int64 revocation_time = 2;
+}
 ```
+
+> **Nota de Reconciliação de Protocolos:** Os diagramas de sequência utilizam terminologia REST (`POST /sign`, `POST /rotate`) para clareza conceitual e legibilidade. A implementação real deve seguir estritamente os contratos gRPC definidos acima.
 
 ---
 
@@ -375,24 +522,65 @@ message SignResponse {
 | **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        |
 | **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. |
 
+#### Mapa de Dependências
+
+```mermaid
+graph LR
+    Svalinn("🛡️ Svalinn Service")
+
+    Vault("🔐 HashiCorp Vault")
+    Keycloak("🔑 Keycloak")
+    YB("🐘 YugabyteDB")
+    Heimdall("👁️ Heimdall")
+
+    Svalinn -- "Assinatura (Crítica)" --> Vault
+    Svalinn -- "Auth (Alta)" --> Keycloak
+    Svalinn -- "Audit (Média)" --> YB
+    Svalinn -- "Distribuição (Média)" --> Heimdall
+
+    style Vault fill:#ffcdd2,stroke:#c62828,stroke-width:2px
+    style Keycloak fill:#fff9c4,stroke:#fbc02d,stroke-width:2px
+    style YB fill:#c8e6c9,stroke:#2e7d32
+    style Heimdall fill:#c8e6c9,stroke:#2e7d32
+```
+
 ---
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID                   | Título                        | Impacto neste Componente                                                             |
-| :------------------- | :---------------------------- | :----------------------------------------------------------------------------------- |
-| **[ADR-SVALINN-01]** | **Svalinn como PKI Global**   | Define o Svalinn como a autoridade central de identidade Zero Trust.                 |
-| **[ADR-SVALINN-02]** | **Vault + Shamir**            | Estabelece o uso do Vault como engine e Shamir para proteção da chave mestra.        |
-| **[ADR-SVALINN-03]** | **Offline Root CA**           | Define a hierarquia de confiança com Root desconectada para segurança máxima.        |
-| **[ADR-SVALINN-04]** | **Validação Descentralizada** | Permite que Sidecars validem certificados localmente sem depender do Svalinn online. |
-| **[ADR-SVALINN-05]** | **Onboarding via CSR**        | Garante que a chave privada seja gerada no dispositivo e nunca trafegue na rede.     |
-| **[ADR-SVALINN-06]** | **Renovação Automática**      | Define o fluxo de rotação iniciado pelo SDK para evitar expiração.                   |
-| **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Combina mTLS com assinatura de payload para segurança total.                         |
-| **[ADR-SVALINN-08]** | **Governança e Revogação**    | Estabelece auditoria global e distribuição de CRLs.                                  |
-| **[ADR-SVALINN-09]** | **API gRPC**                  | Define o contrato de serviço para gestão de certificados.                            |
+| ID                   | Título                        | Contexto                                                   | Decisão                                                                              |
+| :------------------- | :---------------------------- | :--------------------------------------------------------- | :----------------------------------------------------------------------------------- |
+| **[ADR-SVALINN-01]** | **Svalinn como PKI Global**   | Necessidade de identidade forte sem tokens de sessão.      | Define o Svalinn como a autoridade central de identidade Zero Trust.                 |
+| **[ADR-SVALINN-02]** | **Vault + Shamir**            | Proteção da chave mestra contra acesso não autorizado.     | Estabelece o uso do Vault como engine e Shamir para proteção da chave mestra.        |
+| **[ADR-SVALINN-03]** | **Offline Root CA**           | Risco de comprometimento da chave raiz online.             | Define a hierarquia de confiança com Root desconectada para segurança máxima.        |
+| **[ADR-SVALINN-04]** | **Validação Descentralizada** | Latência e SPOF na validação centralizada.                 | Permite que Sidecars validem certificados localmente sem depender do Svalinn online. |
+| **[ADR-SVALINN-05]** | **Onboarding via CSR**        | Risco de tráfego de chaves privadas na rede.               | Garante que a chave privada seja gerada no dispositivo e nunca trafegue na rede.     |
+| **[ADR-SVALINN-06]** | **Renovação Automática**      | Risco de outage por expiração de certificados.             | Define o fluxo de rotação iniciado pelo SDK para evitar expiração.                   |
+| **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Autenticação apenas de transporte não é suficiente.        | Combina mTLS com assinatura de payload para segurança total.                         |
+| **[ADR-SVALINN-08]** | **Governança e Revogação**    | Necessidade de bloquear dispositivos roubados rapidamente. | Estabelece auditoria global e distribuição de CRLs.                                  |
+| **[ADR-SVALINN-09]** | **API gRPC**                  | Necessidade de performance e contratos estritos.           | Define o contrato de serviço para gestão de certificados.                            |
 
 ---
 
 ## Apêndice: Recomendações de Remoção
 
 _Nenhuma seção foi removida. Todo o conteúdo original foi integrado à nova estrutura para enriquecer as definições técnicas._
+
+## Apêndice B: Metadados do Documento
+
+| Campo             | Valor                                                                                                 |
+| :---------------- | :---------------------------------------------------------------------------------------------------- |
+| **ID**            | `svalinn-pki-service`                                                                                 |
+| **Title**         | `Svalinn`                                                                                             |
+| **Type**          | `Security-Spec`                                                                                       |
+| **Version**       | `1.1.0 (Zero-Trust)`                                                                                  |
+| **Compatibility** | `["bifrost-v2.1", "muninn-v2.1"]`                                                                     |
+| **Status**        | `Draft`                                                                                               |
+| **Owners**        | `["Bifrost Security Team"]`                                                                           |
+| **Tech Stack**    | `Go 1.21`, `HashiCorp Vault v1.15+`, `Cert-Manager v1.12+`, `SPIFFE/SPIRE v1.8+`, `YugabyteDB v2.18+` |
+
+### Histórico de Versões
+
+| Versão | Data       | Autor             | Descrição                                                                                                      |
+| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas C4. |
