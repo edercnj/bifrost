@@ -10,11 +10,17 @@ owners: [ "Bifrost Platform Team" ]
 status: Draft
 ---
 
+## Histórico de Versões
+
+| Versão | Data | Autor | Descrição |
+|---|---|---|---|
+| 2.1.0 | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf. |
+
 # 🌈 Bifrost
 
-**Tipo:** Documento de Arquitetura de Solução (SAD)  
-**Versão:** 2.1.0 (Locality-Aware)  
-**Status:** Draft  
+**Tipo:** Documento de Arquitetura de Solução (SAD)
+**Versão:** 2.1.0 (Locality-Aware)
+**Status:** Draft
 
 ---
 
@@ -43,9 +49,11 @@ status: Draft
 
 ## 1. Sumário Executivo
 
-O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, projetada sob uma **Arquitetura Celular Bio-Inspirada**. Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost opera como um organismo descentralizado, onde a inteligência é empurrada para as pontas e a infraestrutura se autogerencia.
+O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, projetada sob uma **Arquitetura Celular Bio-Inspirada**.
 
-A solução entrega infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado (Multi-Tenant Physical), alicerçada em quatro pilares estratégicos:
+> **Nota Mitológica:** Na mitologia nórdica, Bifrost é a ponte arco-íris que conecta Midgard (Terra) a Asgard (Reino dos Deuses). Analogamente, esta plataforma é a ponte segura e resiliente que conecta o mundo físico dos pagamentos (Lojistas/Portadores) ao mundo digital do processamento financeiro (Bancos/Adquirentes).
+
+Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost opera como um organismo descentralizado, onde a inteligência é empurrada para as pontas e a infraestrutura se autogerencia. A solução entrega infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado (Multi-Tenant Physical), alicerçada em quatro pilares estratégicos:
 
 1.  **Inteligência na Borda (Edge-First):** Eliminamos Load Balancers centralizados (SPOF). O roteamento é resolvido no dispositivo pelo **Muninn SDK** (Client-Side Load Balancing), guiado pelo mapa estático do **Heimdall**. Isso remove gargalos de rede e reduz a latência do primeiro salto.
 2.  **Gravidade de Dados (Locality-Aware):** Adotamos o paradigma "Bring Compute to Data". O processamento ocorre fisicamente na região de domicílio do Merchant, garantindo latência sub-200ms e conformidade nativa com leis de residência de dados (GDPR/LGPD).
@@ -116,6 +124,7 @@ flowchart TD
 Utilizamos o modelo C4 para documentar as fronteiras do sistema em diferentes níveis de zoom.
 
 #### 3.2.1 Diagrama de Contexto (Nível 1)
+
 Visão macroscópica que situa o Bifrost no ecossistema financeiro, intermediando a relação entre o Portador, o Lojista e as Adquirentes.
 
 ```mermaid
@@ -140,6 +149,7 @@ C4Context
 ```
 
 #### 3.2.2 Diagrama de Containers Multi-Cloud (Nível 2)
+
 Visão da distribuição global, separando o **Controle** (Gestão de Metadados, Global) da **Execução** (Processamento de Vendas, Regional). Note a estratégia Multi-Cloud para evitar dependência de um único provedor.
 
 ```mermaid
@@ -178,14 +188,14 @@ graph TB
 A robustez do Bifrost advém de sua topologia "Bonecas Russas". Em vez de um cluster gigante e frágil, dividimos a infraestrutura em compartimentos estanques.
 
 1.  **Nível 1: Borda e Cliente (The Edge):**
-    * **Propósito:** Velocidade e Proteção. Camada stateless que absorve tráfego e mitiga DDoS.
-    * **Componentes:** Muninn SDK, CDN (Heimdall), WAF Global.
+    *   **Propósito:** Velocidade e Proteção. Camada stateless que absorve tráfego e mitiga DDoS.
+    *   **Componentes:** Muninn SDK, CDN (Heimdall), WAF Global.
 2.  **Nível 2: Plano de Controle Global (The Brain):**
-    * **Propósito:** Governança e Inteligência. Detém a "Fonte da Verdade" sobre a topologia. Otimizado para Consistência (CP).
-    * **Componentes:** Sindri, Yggdrasil Controller, Svalinn.
+    *   **Propósito:** Governança e Inteligência. Detém a "Fonte da Verdade" sobre a topologia. Otimizado para Consistência (CP).
+    *   **Componentes:** Sindri, Yggdrasil Controller, Svalinn.
 3.  **Nível 3: Regional Infrastructure Stamps (The Factory):**
-    * **Propósito:** Força Bruta e Persistência. Onde a transação ocorre. Limitamos o *Blast Radius* dividindo a região em múltiplos **Stamps** isolados.
-    * **Componentes:** Clusters Kubernetes, YugabyteDB Shards, Brokkr, Células (UBCs).
+    *   **Propósito:** Força Bruta e Persistência. Onde a transação ocorre. Limitamos o *Blast Radius* dividindo a região em múltiplos **Stamps** isolados.
+    *   **Componentes:** Clusters Kubernetes, YugabyteDB Shards, Brokkr, Células (UBCs).
 
 ```mermaid
 graph TB
@@ -222,19 +232,20 @@ Esta seção descreve como a plataforma se comporta durante a execução de uma 
 ### 4.1 O Caminho do Dado (Data Routing Path)
 
 Para eliminar a ambiguidade de "quem decide para onde vai a requisição", estabelecemos um modelo de dois estágios:
+
 1.  **Muninn SDK (Cliente):** Decide qual **Célula** chamar com base no Mapa do Heimdall (Critério: Latência e Disponibilidade de Rede).
 2.  **Yggdrasil Sidecar (Servidor):** Decide qual **Shard de Banco** chamar com base na Topologia Local (Critério: Data Locality e Particionamento).
 
 ```mermaid
 flowchart LR
-    SDK[📱 Muninn SDK] -->|1. Escolhe Célula| Ingress[🚪 Ingress UBC-01]
+    SDK[📱 Muninn SDK] -- "1. Escolhe Célula" --> Ingress[🚪 Ingress UBC-01]
     Ingress --> Huginn[🐦 Huginn]
-    Huginn -->|2. Localhost| Sidecar[🧭 Sidecar]
+    Huginn -- "2. Localhost" --> Sidecar[🧭 Sidecar]
     
-    Sidecar -->|3. Consulta Topologia| Meta[🗺️ Local Meta Store]
+    Sidecar -- "3. Consulta Topologia" --> Meta[🗺️ Local Meta Store]
     Meta -.->|"Tenant A -> Shard 5"| Sidecar
     
-    Sidecar -->|4. Roteia Query| Shard5[("🐘 YB Shard 5")]
+    Sidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
 ```
 
 ### 4.2 Fluxo Transacional Seguro (Zero Trust & Failover)
@@ -297,23 +308,28 @@ sequenceDiagram
 A sobrevivência do sistema não é um acidente, mas uma característica arquitetural. A resiliência é definida por software, não apenas por redundância de hardware.
 
 ### 5.1 Survival Units (Unidades de Sobrevivência)
-O conceito central de resiliência do Bifrost é a **Survival Unit**. Cada Célula (UBC) é desenhada para operar em isolamento total ("Island Mode").
-Se o backbone de rede global for cortado, a célula ainda pode:
+
+O conceito central de resiliência do Bifrost é a **Survival Unit**. Cada Célula (UBC) é desenhada para operar em isolamento total ("Island Mode"). Se o backbone de rede global for cortado, a célula ainda pode:
+
 1.  **Ingerir:** Aceitar transações da rede local ou links dedicados.
 2.  **Processar:** Aplicar regras de negócio que dependem apenas de dados cacheados (limites, fraude básica).
 3.  **Persistir:** Bufferizar vendas em disco local criptografado (PVC) com garantia de durabilidade.
 
 ### 5.2 Stand-in Processing (SiP)
+
 O **SiP** é o mecanismo de contingência gerenciado pelo Sidecar. Ele é ativado automaticamente quando a latência ou erros do banco de dados ultrapassam um threshold de segurança.
-* **Trigger:** 3 erros consecutivos de I/O ou Latência P99 > 500ms.
-* **Ação:** O Sidecar desvia a escrita do Banco para o Disco Local (PVC).
-* **Retorno:** Um *Worker* em background (Draining Process) monitora a saúde do banco e re-injeta as transações bufferizadas assim que o serviço é restabelecido.
+
+*   **Trigger:** 3 erros consecutivos de I/O ou Latência P99 > 500ms.
+*   **Ação:** O Sidecar desvia a escrita do Banco para o Disco Local (PVC).
+*   **Retorno:** Um *Worker* em background (Draining Process) monitora a saúde do banco e re-injeta as transações bufferizadas assim que o serviço é restabelecido.
 
 ### 5.3 Redução de Blast Radius (Contenção de Danos)
+
 A arquitetura hierárquica garante matematicamente a limitação de impacto:
-* **Falha de Célula (UBC):** Afeta ~1% dos tenants do Stamp. O Brokkr recria a célula em segundos.
-* **Falha de Stamp:** Afeta uma fração da Região. O Muninn SDK (via Heimdall) redireciona o tráfego para os Stamps vizinhos (Failover).
-* **Falha de Região:** Afeta apenas clientes daquela geografia. O Geo-Partitioning impede que uma falha nos EUA derrube o processamento no Brasil.
+
+*   **Falha de Célula (UBC):** Afeta ~1% dos tenants do Stamp. O Brokkr recria a célula em segundos.
+*   **Falha de Stamp:** Afeta uma fração da Região. O Muninn SDK (via Heimdall) redireciona o tráfego para os Stamps vizinhos (Failover).
+*   **Falha de Região:** Afeta apenas clientes daquela geografia. O Geo-Partitioning impede que uma falha nos EUA derrube o processamento no Brasil.
 
 ---
 
@@ -336,9 +352,9 @@ Implementamos uma segurança em camadas onde **Identidade é o Perímetro**. Nã
 
 Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governança no nível da infraestrutura:
 
-* **Resource Quotas:** Limites rígidos de IOPS de disco e ciclos de CPU impostos por Tenant no nível do banco de dados e do Kubernetes.
-* **Query Governance:** O Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
-* **Geo-Rebalancing:** Processo auditado de migração de dados. Se um Tenant muda de domicílio legal, o Control Plane orquestra a movimentação dos dados entre Shards Regionais sem downtime perceptível.
+*   **Resource Quotas:** Limites rígidos de IOPS de disco e ciclos de CPU impostos por Tenant no nível do banco de dados e do Kubernetes.
+*   **Query Governance:** O Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
+*   **Geo-Rebalancing:** Processo auditado de migração de dados. Se um Tenant muda de domicílio legal, o Control Plane orquestra a movimentação dos dados entre Shards Regionais sem downtime perceptível.
 
 ---
 
@@ -414,10 +430,12 @@ message ResolveCellResponse {
 
 O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de dependências críticas para garantir que a ordem de inicialização (Boot Order) e os riscos de cascata sejam compreendidos.
 
-* **Huginn (Compute):** Depende estritamente do **Yggdrasil Sidecar** para qualquer operação de I/O (Rede ou Disco). Não fala diretamente com o Banco.
-* **Yggdrasil (Data Proxy):** Depende do **YugabyteDB** para persistência de dados quentes. Em falha deste, depende do **PVC Local** (Disco) para SiP.
-* **Muninn SDK (Client):** Consome **Heimdall** para obter endereços e **Svalinn** para obter identidade. Se o Heimdall falhar, usa Cache Local ou Seed DNS.
-* **Conectores (Network):** Dependem de links estáveis **ISO8583/TCP** ou APIs REST com as Adquirentes externas.
+*   **Huginn (Compute):** Depende estritamente do **Yggdrasil Sidecar** para qualquer operação de I/O (Rede ou Disco). Não fala diretamente com o Banco.
+*   **Yggdrasil (Data Proxy):** Depende do **YugabyteDB** para persistência de dados quentes. Em falha deste, depende do **PVC Local** (Disco) para SiP.
+*   **Muninn SDK (Client):** Consome **Heimdall** para obter endereços e **Svalinn** para obter identidade. Se o Heimdall falhar, usa Cache Local ou Seed DNS.
+*   **Conectores (Network):** Dependem de links estáveis **ISO8583/TCP** ou APIs REST com as Adquirentes externas.
+
+---
 
 ## Z. Registros de Decisão Arquitetural (ADRs)
 
