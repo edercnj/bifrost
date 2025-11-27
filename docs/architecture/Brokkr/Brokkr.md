@@ -1,19 +1,20 @@
 ---
-id: brokkr 
+id: brokkr
 title: Brokkr
-type: Service-Spec 
-version: 1.0.0 
-tech_stack: [ "Go 1.21", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go" ] 
+type: Service-Spec (Operator)
+version: 1.0.0
+tech_stack: [ "Go 1.21", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go" ]
 domain: Infrastructure-Core
-owners: [ "Platform Engineering Team" ] 
+owners: [ "Platform Engineering Team" ]
 status: Draft
 ---
 
 # 🔨 Brokkr
 
-**Escopo:** Local (Um deploy por Infrastructure Stamp)
-**Hierarquia:** Subordinado ao Sindri (Global Provisioner).
-**Responsabilidade:** Monitorar a saúde das Células (UBCs), executar a "Mitose" (Scale-Out) e garantir a integridade da infraestrutura (Self-Healing).
+**Tipo:** Especificação de Serviço (Operator)
+**Versão:** 1.0.0
+**Status:** Draft
+**Escopo:** Local (Infrastructure Stamp)
 
 ---
 
@@ -21,112 +22,114 @@ status: Draft
 
 | Termo | Definição |
 |---|---|
-| **Mitose** | Processo automatizado de criação de uma nova Célula (UBC) a partir de um modelo base. |
-| **Reconciliation Loop** | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (Manifestos) com o "Estado Atual" (Cluster). |
-| **UBC Template** | O "DNA" da célula. Um conjunto de manifestos K8s (Deployment, Service, ConfigMap) que define uma célula padrão. |
-| **Drain Mode** | Estado onde uma Célula para de aceitar novos Merchants para aliviar carga, mas continua processando os existentes. |
-| **CRD** | *Custom Resource Definition*. Extensão da API do Kubernetes que permite configurar o comportamento do Brokkr. |
-| **Sindri** | Operador Global que instala ("Bootstraps") o Brokkr quando um novo Cluster é criado. |
-| **Stamp** | O limite físico onde este Brokkr opera. O Brokkr não enxerga Células de outros Stamps. |
+| **Brokkr** | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Células (UBCs) dentro de um Stamp. |
+| **Mitose** | Processo automatizado de criação de uma nova Célula (UBC) a partir de um modelo base, disparado por métricas de saturação. |
+| **Reconciliation Loop** | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência. |
+| **UBC Template** | O "DNA" da célula. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
+| **The Forge** | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova célula. |
+| **Stamp Cap** | Limite físico de células que um cluster pode comportar. Uma trava de segurança para impedir *over-provisioning*. |
+| **Fresh Start** | Estratégia de dados onde novas células nascem vazias para absorver crescimento orgânico. |
+| **Sindri** | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Células. |
 
 ---
 
-## 1. Visão Geral e Filosofia
+## 1. Sumário Executivo
 
-O **Brokkr** é o "Ferreiro" da plataforma. Enquanto o Huginn processa e o Heimdall roteia, o Brokkr constrói e conserta.
+O **Brokkr** é o componente de orquestração local da plataforma Bifrost. Ele opera como um "zelador autônomo" dentro de cada **Infrastructure Stamp**, garantindo que a capacidade de processamento (Células/UBCs) acompanhe a demanda transacional sem intervenção humana direta.
 
-Ele implementa o padrão **Operator Pattern**. Ao invés de termos um "Mestre Global" que dita o tamanho da infraestrutura (o que seria um gargalo e risco único de falha), cada região possui seu próprio Brokkr.
+Diferente de sistemas de *Auto-Scaling* tradicionais (HPA) que apenas adicionam réplicas de pods, o Brokkr gerencia unidades lógicas completas. Ele não escala microsserviços; ele escala arquiteturas inteiras.
 
-### 1.1 Responsabilidades Chave
+### Origem do Nome
+> Na mitologia nórdica, **Brokkr** é o ferreiro anão que, junto com seu irmão Sindri, forjou o martelo Mjölnir e o anel Draupnir. Assim como o ferreiro lendário criava artefatos perfeitos e poderosos para os deuses, este componente "forja" as Células de Negócio (UBCs) com precisão, garantindo que cada nova unidade seja uma cópia perfeita e funcional da infraestrutura necessária para suportar o peso das transações.
 
-1. **Mitose Gerenciada (Scale-Out):** A UBC não tem permissão para criar infraestrutura. O Brokkr escuta sinais de saturação e realiza o "parto" da nova célula de forma segura.
-2. **Auto-Healing (Resiliência):** Se um componente de uma célula (ex: Service ou Ingress) for deletado acidentalmente, o Brokkr detecta a divergência no ciclo de reconciliação e recria o recurso imediatamente, garantindo a imutabilidade da infraestrutura.
+### Pilares Estratégicos
+1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar células locais.
+2.  **Operação Declarativa:** O estado do sistema é definido por *Custom Resource Definitions* (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Cluster) coincidir com o desejo (Manifesto).
+3.  **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo do Brokkr. As células de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de *resource exhaustion*.
 
 ---
 
-## 2. Arquitetura de Decisão
+## 2. Stack Tecnológico
 
-O Brokkr não toma decisões baseadas em "feeling". Ele utiliza métricas rígidas coletadas via Prometheus e políticas definidas em CRDs.
+O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossistema Cloud Native para máxima integração com o Kubernetes.
 
-### 2.1 O Ciclo de Vida da Mitose
+| Domínio | Componente | Tecnologia / Padrão | Justificativa Arquitetural |
+| :--- | :--- | :--- | :--- |
+| **Runtime** | **Linguagem** | **Go (Golang) 1.21** | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa. |
+| **Framework** | **Operator SDK** | Kubebuilder / Controller-Runtime | Abstração robusta para gerenciamento de *Reconciliation Loops* e geração de CRDs. |
+| **Integração** | **K8s Client** | client-go | Interação direta e performática com a API do Kubernetes para manipulação de recursos. |
+| **Métricas** | **Observabilidade** | Prometheus Client | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
+| **Database Ops** | **Driver** | YugabyteDB Go Driver | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
 
->Nota: Ao registrar a nova célula (Passo 5), o Brokkr comunica-se com a API do Heimdall. Esta API é o gateway para o Global Stretched Cluster. O Brokkr deve implementar retries exponenciais, pois durante uma eleição de líder global (falha de região), a API de escrita pode ficar indisponível por 3-5 segundos.
+---
 
-1. **Monitoramento (Watch):** O Brokkr observa o TPS (Transactions Per Second) e uso de CPU/RAM de todas as UBCs ativas na região via métricas do Prometheus.
-2. **Gatilho (Threshold):** Regra ex: `UBC-01 > 85% Capacidade` por `30s` (Janela de Estabilização).
-3. **Ação (The Forge):** O Brokkr aplica os manifestos K8s para criar a `UBC-02` (Namespace, Pods, Services).
-4. **Database Provisioning:** O Brokkr interage com o YugabyteDB para criar um usuário/schema dedicado para a nova célula.
-5. **Registro (Discovery):** O Brokkr notifica o **Heimdall** que a `UBC-02` está pronta.
-6. **Alívio (Balance):** O Brokkr atualiza o status da `UBC-01` para `Soft-Lock` (não aceita novos Merchants).
+## 3. Princípios e Arquitetura (Visão Estática)
+
+O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a autoridade local de infraestrutura.
+
+### 3.1 Escopo e Hierarquia
+O sistema segue uma hierarquia estrita para limitar o *Blast Radius*:
+* **Global:** O **Sindri** gerencia Stamps (Clusters Físicos).
+* **Local:** O **Brokkr** gerencia Células (Unidades Lógicas) dentro de um Stamp.
+* **Isolamento:** O Brokkr A (no Stamp A) não tem visibilidade nem permissão sobre o Stamp B. Isso garante que um bug no operador não derrube a plataforma globalmente.
+
+### 3.2 O Ciclo de Reconciliação (The Loop)
+O coração do Brokkr é o *Reconciliation Loop*. A cada alteração no cluster ou periodicamente, o Brokkr executa um ciclo de observação e reação.
 
 ```mermaid
 graph TD
-    subgraph Local_Stamp ["Infrastructure Stamp (Cluster A)"]
-        M[Metrics Server] -->|TPS > 300| B(Brokkr Operator)
-        U1[UBC-01 - Stressed] -.->|Expose Metrics| M
+    subgraph Local_Stamp ["Infrastructure Stamp (Cluster Scope)"]
+        style Local_Stamp fill:#f9f9f9,stroke:#333,stroke-width:2px
         
-        B -->|1. Check Local Quota| Q{Tem Espaço no Stamp?}
-        Q -->|Yes| K[K8s API]
-        K -->|2. Spawn Namespace| U2[UBC-02]
+        M[Prometheus Server] -- "Metrics: TPS/CPU" --> B(🔨 Brokkr Operator)
         
-        %% CORREÇÃO: Aspas adicionadas no texto da seta
-        Q -->|"No (Stamp Cheio)"| S_Alert[Alerta de Saturação]
-    end
-    
-    subgraph Global_CP ["🌍 Global Control Plane"]
-        S_Alert -->|3. Reporta Capacidade| Sindri["🔥 Sindri"]
-        Sindri -->|4. Cria Novo Stamp| New_Stamp[Novo Cluster B]
+        subgraph Logic ["Reconciliation Logic"]
+            B -- "1. Observe State" --> K[K8s API]
+            B -- "2. Check CRD Policies" --> P[Policies / Safety Rails]
+        end
+        
+        B -- "3. The Forge (Action)" --> Forge{Decision}
+        Forge -- "Self-Healing" --> Fix[Recria Pod/Service]
+        Forge -- "Mitose" --> New[Cria Namespace/UBC]
+        
+        U1[UBC-01 Active] -.->|Expose Metrics| M
     end
 ```
 
-### 3.2 Processo de Provisionamento (The Forge)
+---
 
-Quando o Brokkr decide criar uma célula, ele orquestra um ambiente completo. Este processo deve ser atômico.
+## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-1. **Geração de Identidade:**
-    - Calcula o próximo ID disponível (ex: UBC-05) consultando o estado do cluster.
-    - Cria o Namespace bifrost-ubc-05.
-2. **Provisionamento de Dados (Via Yugabyte):**
-    - Gera credenciais aleatórias (User/Pass) para o DB.
-    - Executa script de Bootstrap no YugabyteDB (criação de tabelas do payment_journal e si_buffer).
-    - Armazena as credenciais em um Kubernetes Secret: ubc-05-db-creds.
-3. **Deploy Computacional (Stateful):**
-    - Aplica os manifestos **StatefulSet** para o Huginn e Sidecar. Isso é mandatório para garantir identidade de rede estável (`huginn-0`) e remontagem automática do PVC (Buffer SiP) em caso de restart.
-    - Injeta o Secret do banco nas variáveis de ambiente do Sidecar.
-4. **Configuração de Rede:**
-    - Cria Services (ClusterIP) e Ingress Rules.
-    - Aguarda o Readiness Probe (/livez) retornar 200 OK.
-5. **Publicação:**
-    - Chama a API do Heimdall para registrar a nova célula como "Available".
+Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas unidades de negócio.
 
-## 4. Estratégia de Dados e Rebalanceamento
+### 4.1 Processo de Mitose (The Forge)
 
-Ao criar uma nova célula, como os dados são tratados?
+A criação de uma célula é um processo transacional e atômico. Ou a célula é criada completamente funcional, ou é revertida. Não existem "meias-células".
 
-### 4.1 Estratégia: Fresh Start (Padrão)
+1.  **Detecção:** O Brokkr detecta que a `UBC-01` excedeu o *Threshold* definido no CRD (ex: 300 TPS por 30s).
+2.  **Validação:** Verifica *Safety Rails* (Existe quota no Stamp? Estamos em Cool-down?).
+3.  **Execução (Atomic Rollout):**
+    * **Identidade:** Criação do Namespace `bifrost-ubc-02`.
+    * **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados. Credenciais salvas em Secret.
+    * **Compute:** Deploy dos StatefulSets (Huginn + Sidecar).
+    * **Rede:** Criação de Services e Ingress.
+4.  **Publicação:** Somente após os *Readiness Probes* passarem, o Brokkr chama o Heimdall para registrar a nova célula na topologia global.
 
-- A nova célula nasce vazia e serve para absorver crescimento orgânico.
-- Novos on-boardings de Merchants são direcionados automaticamente para a célula mais vazia (via Heimdall).
-- Vantagem: Zero impacto em clientes existentes. Complexidade mínima.
+### 4.2 Estratégias de Dados
 
-### 4.2 Estratégia: Cell Splitting (Avançado)
+Ao criar uma nova célula, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
 
-Em casos extremos (ex: um único Merchant gigante saturando a UBC-01), o Brokkr pode orquestrar um "Split".
+#### A. Fresh Start (Padrão)
+A nova célula nasce vazia. O Heimdall começa a rotear novos clientes ou transações "sem estado" para esta nova unidade.
+* **Caso de Uso:** Crescimento orgânico, Black Friday.
+* **Vantagem:** Zero risco de migração de dados.
 
-- Brokkr identifica o "Tenant Ofensor" (o que mais consome recursos).
-- Brokkr atualiza o metadado no Control Plane: Merchant_X_Home = UBC-02.
-- Na próxima atualização de topologia do SDK, o tráfego muda.
-- Nota: Como o YugabyteDB é distribuído, os dados não precisam ser migrados fisicamente, apenas o ponto de acesso (Compute) muda.
+#### B. Cell Splitting (Avançado)
+Usado quando um único Tenant satura uma célula ("Vizinho Barulhento").
+* **Ação:** O Brokkr provisiona a `UBC-02` e altera a "Home Cell" do Tenant X para lá.
+* **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física de dados imediata, apenas o *Compute* é segregado. O acesso aos dados antigos continua via camada de dados distribuída.
 
-## 5. Segurança e Limites (Safety Rails)
-
-Para evitar que o "Aprendiz de Feiticeiro" inunde a nuvem de máquinas:
-
-1. **Stamp Cap (Teto do Cluster):** Limite físico de células por Stamp (ex: Max 50 UBCs neste cluster). Se atingido, o Brokkr para de escalar e sinaliza saturação ao Sindri (que criará um novo Stamp).
-2. **Cool-down Period:** Após criar uma célula, o Brokkr entra em "resfriamento" por X minutos (ex: 10 min) para evitar criar outra se a métrica não baixar instantaneamente.
-3. **Anti-Flapping:** Janela de estabilização de métricas (30s a 60s) para evitar disparos por picos momentâneos de CPU.
-
-## 6. Diagrama de Sequência Detalhado
+### 4.3 Diagrama de Sequência: Escala Automática
 
 ```mermaid
 sequenceDiagram
@@ -134,52 +137,79 @@ sequenceDiagram
     participant Prometheus
     participant Brokkr as Brokkr Operator
     participant K8s as K8s API
-    participant YB as YugabyteDB
+    participant YB as YugabyteDB Ops
     participant Heimdall as Heimdall Service
     
     loop Monitoring Cycle (10s)
-        Brokkr->>Prometheus: Query(sum(rate(http_requests[1m])) by (cell))
-        Prometheus-->>Brokkr: UBC-01 = 315 TPS
+        Brokkr->>Prometheus: Query(TPS > Threshold?)
+        Prometheus-->>Brokkr: Alert: UBC-01 Critical (350 TPS)
     end
     
-    Note over Brokkr: Threshold (300) Excedido!
+    Note over Brokkr: Safety Checks (Cooldown & Stamp Cap) passed.
     
     rect rgb(240, 248, 255)
-        Note over Brokkr: Fase 1: Infraestrutura
+        Note over Brokkr: Fase: The Forge (Provisioning)
         Brokkr->>K8s: Create Namespace(UBC-02)
-        Brokkr->>YB: Create User & Schema (ubc_02_user)
-        YB-->>Brokkr: Success
-        Brokkr->>K8s: Create Secret (db-creds)
-        Brokkr->>K8s: Apply Deployment (Huginn + Sidecar)
+        Brokkr->>YB: Create User/Schema (ubc_02_admin)
+        YB-->>Brokkr: OK
+        Brokkr->>K8s: Create Secret (db-creds) & Deployments
     end
     
     loop Health Check
-        Brokkr->>K8s: Get Pod Status (UBC-02)
+        Brokkr->>K8s: Watch Pod Status (UBC-02)
         K8s-->>Brokkr: Running / Ready
     end
     
     rect rgb(230, 255, 230)
-        Note over Brokkr: Fase 2: Publicação
+        Note over Brokkr: Fase: Publicação
         Brokkr->>Heimdall: Register_Topology(UBC-02, Region=SA-East)
         Heimdall-->>Brokkr: Ack (Topology Updated)
     end
     
-    Note over Brokkr: Sucesso. Aguardando Cooldown.
+    Note over Brokkr: UBC-02 Ativa. Entrando em Cooldown.
 ```
 
-## 7. Dependências
+---
 
-- Prometheus Operator: Fonte de métricas para decisão de escala.
-- YugabyteDB Operator: Para gestão de usuários e schemas de banco.
-- Service Account (RBAC): O Brokkr precisa de permissão create/patch/delete em namespaces, deployments, services e secrets.
+## 5. Resiliência e Proteção (Safety Rails)
 
-## X. Especificação de CRDs (Configuration Contract)
+A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosas para evitar o efeito "Aprendiz de Feiticeiro" (criação infinita de recursos).
 
-O comportamento do Brokkr é governado por Custom Resources (CRDs) aplicados no cluster.
+### 5.1 Mecanismos de Controle
+
+1.  **Stamp Cap (Teto Físico):**
+    * Define o número máximo de células suportadas pelo hardware atual (ex: 50 UBCs).
+    * Ao atingir o teto, o Brokkr **interrompe a mitose** e emite um alerta crítico para o Sindri provisionar um novo Stamp físico.
+2.  **Cool-down Period:**
+    * Após uma ação de escala, o sistema impõe um tempo de silêncio (ex: 10 min) antes de considerar nova expansão. Isso permite que a carga se estabilize na nova célula.
+3.  **Anti-Flapping:**
+    * Exige que o pico de carga se sustente por uma janela de tempo (ex: 60s) para diferenciar um pico real de um ruído transiente.
+
+### 5.2 Self-Healing
+Além de escalar, o Brokkr protege a integridade. Se um operador humano deletar acidentalmente um Service ou ConfigMap de uma célula:
+* O *Reconciliation Loop* detecta a ausência do recurso na próxima iteração.
+* O recurso é recriado imediatamente conforme a definição do `UBC Template`.
+
+---
+
+## 6. Governança e Operação
+
+O comportamento do Brokkr não é *hardcoded*; é governado via políticas aplicadas no cluster.
+
+### 6.1 Permissões (RBAC)
+O Brokkr roda com uma ServiceAccount privilegiada (`ClusterRole`), permitindo:
+* Gerenciar Namespaces.
+* Criar/Editar/Deletar Deployments, Services, Secrets, Ingresses.
+* Não possui acesso a dados sensíveis de negócio (conteúdo das tabelas), apenas DDL.
+
+---
+
+## X. Especificações de Interfaces (CRDs)
+
+A interface do Brokkr são os Custom Resources. Abaixo a especificação dos contratos de configuração.
 
 ### X.1 CellAutoscaler (Policy)
-
-Define quando e como escalar.
+Define "Quando" escalar.
 
 ```yaml
 apiVersion: bifrost.io/v1alpha1
@@ -191,23 +221,22 @@ spec:
     kind: UnifiedBusinessCell
   metrics:
     - type: TPS
-      threshold: 300  # Requisições por segundo
+      threshold: 300  # Gatilho: Transações por segundo
     - type: Resource
       resource: cpu
-      targetAverageUtilization: 80
+      targetAverageUtilization: 80 # Gatilho: % de CPU do Pod
   behavior:
     scaleUp:
-      stabilizationWindowSeconds: 60
+      stabilizationWindowSeconds: 60 # Janela Anti-Flapping
       policies:
       - type: Pods
           value: 1
-          periodSeconds: 600 # Max 1 célula a cada 10 min
-    maxCellsPerStamp: 50 # Limite físico deste cluster Kubernetes
+          periodSeconds: 600 # Cool-down: Max 1 célula a cada 10 min
+    maxCellsPerStamp: 50 # Stamp Cap: Trava física
 ```
 
 ### X.2 UnifiedBusinessCell (State)
-
-Define o estado desejado de uma Célula (usado para Self-Healing).
+Define "O Que" é uma célula. Usado para manter o inventário e o *Self-Healing*.
 
 ```yaml
 apiVersion: bifrost.io/v1alpha1
@@ -218,7 +247,37 @@ spec:
   region: sa-east-1
   version: "v2.1.0"
   dbShard: "shard-br-01"
-  state: Active # ou Draining, Maintenance
+  state: Active # Enum: Active, Draining, Maintenance
   resources:
-    size: "Large" # Mapeia para CPU/RAM requests
+    profile: "Large" # Mapeia para CPU/RAM requests definidos internamente
 ```
+
+---
+
+## Y. Dependências Explícitas
+
+O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
+
+* **Prometheus Operator:** Fonte da verdade para métricas. Se o Prometheus falhar, o auto-scaling cessa (modo *Fail-Static*).
+* **YugabyteDB Operator/API:** Necessário para o provisionamento de dados da nova célula.
+* **K8s API Server:** O plano de controle do cluster deve estar responsivo para aceitar novos recursos.
+* **Heimdall (Discovery):** Necessário para publicar a existência da nova célula para o mundo.
+
+---
+
+## Z. Registros de Decisão Arquitetural (ADRs)
+
+As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
+
+| ID | Título | Impacto neste Componente |
+| :--- | :--- | :--- |
+| **[ADR-BROKKR-01]** | **Escopo Local por Stamp** | Define que o Brokkr é limitado ao cluster local e subordinado ao Sindri. |
+| **[ADR-BROKKR-02]** | **Pattern Kubernetes Operator** | Define o uso de Reconciliation Loop e CRDs como arquitetura base. |
+| **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr. |
+| **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas** | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala. |
+| **[ADR-BROKKR-05]** | **Provisionamento Atômico** | Obriga a criação coordenada de Namespace, DB, Compute e Rede antes da publicação. |
+| **[ADR-BROKKR-06]** | **Estratégia Fresh Start** | Define que novas células nascem vazias de dados (padrão). |
+| **[ADR-BROKKR-07]** | **Cell Splitting (Advanced)** | Permite mover Tenants logicamente para novas células sem mover dados físicos. |
+| **[ADR-BROKKR-08]** | **Safety Rails de Auto-Scaling** | Implementa Stamp Cap, Cool-down e Anti-Flapping para proteção do cluster. |
+
+**Justificativa de Exclusão:** Nenhuma ADR foi excluída; todas as decisões fornecidas (01 a 08) são estruturais e pertinentes ao escopo do Brokkr.
