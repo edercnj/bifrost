@@ -73,6 +73,35 @@ O sistema segue uma hierarquia estrita para limitar o *Blast Radius*:
 * **Local:** O **Brokkr** gerencia Células (Unidades Lógicas) dentro de um Stamp.
 * **Isolamento:** O Brokkr A (no Stamp A) não tem visibilidade nem permissão sobre o Stamp B. Isso garante que um bug no operador não derrube a plataforma globalmente.
 
+### 3.2 Anatomia do Operador
+
+O Brokkr é composto por múltiplos loops de controle e servidores auxiliares rodando em um único Pod.
+
+```mermaid
+graph TB
+    subgraph Pod ["📦 Brokkr Operator Pod"]
+        style Pod fill:#e1f5fe,stroke:#01579b
+        
+        Manager["⚙️ Controller Manager"]
+        Reconciler["🔄 Reconciler Loop"]
+        Webhook["🛡️ Webhook Server (Validating)"]
+        Metrics["📊 Metrics Server (:8080)"]
+        
+        Manager --> Reconciler
+        Manager --> Webhook
+        Manager --> Metrics
+    end
+
+    subgraph External ["Cluster Components"]
+        API["☸️ K8s API Server"]
+        Prom["🔥 Prometheus"]
+    end
+
+    Reconciler -- "Watch/Update" --> API
+    Webhook -- "Intercept Create/Update" --> API
+    Metrics -- "Scrape" --> Prom
+```
+
 ### 3.2 O Ciclo de Reconciliação (The Loop)
 O coração do Brokkr é o *Reconciliation Loop*. A cada alteração no cluster ou periodicamente, o Brokkr executa um ciclo de observação e reação.
 
@@ -114,6 +143,28 @@ A criação de uma célula é um processo transacional e atômico. Ou a célula 
     * **Compute:** Deploy dos StatefulSets (Huginn + Sidecar).
     * **Rede:** Criação de Services e Ingress.
 4.  **Publicação:** Somente após os *Readiness Probes* passarem, o Brokkr chama o Heimdall para registrar a nova célula na topologia global.
+
+#### Fluxo de Decisão (Mitose)
+
+```mermaid
+flowchart TD
+    Start(("🔔 Trigger (Alert)")) --> CheckCap{"Stamp Cap Atingido?"}
+    
+    CheckCap -- "Sim (50/50)" --> LogError["❌ Log Error: Stamp Full"]
+    CheckCap -- "Não" --> CheckCool{"Em Cooldown?"}
+    
+    CheckCool -- "Sim (< 10min)" --> LogWarn["⚠️ Log Warn: Cooldown"]
+    CheckCool -- "Não" --> CheckWindow{"Janela Estável (60s)?"}
+    
+    CheckWindow -- "Não (Flapping)" --> Ignore["🚫 Ignorar"]
+    CheckWindow -- "Sim" --> Forge["🔨 The Forge (Provisioning)"]
+    
+    Forge --> CreateNS["Cria Namespace"]
+    CreateNS --> CreateDB["Cria DB Schema"]
+    CreateDB --> Deploy["Deploy Workloads"]
+    Deploy --> Register["Registra no Heimdall"]
+    Register --> End(("✅ Fim"))
+```
 
 ### 4.2 Estratégias de Dados
 
@@ -204,7 +255,45 @@ O Brokkr roda com uma ServiceAccount privilegiada (`ClusterRole`), permitindo:
 
 ---
 
-## X. Especificações de Interfaces (CRDs)
+## 7. Observabilidade e Telemetria
+
+O Brokkr não apenas consome métricas, mas também é uma fonte rica de telemetria sobre a saúde da infraestrutura local.
+
+### 7.1 Métricas do Operador (Prometheus)
+
+O operador expõe métricas no endpoint `/metrics` (porta 8080) seguindo as práticas do Prometheus Operator.
+
+| Métrica | Tipo | Descrição | Labels |
+| :--- | :--- | :--- | :--- |
+| `brokkr_reconcile_duration_seconds` | Histogram | Tempo gasto no loop de reconciliação. | `controller`, `result` (success/error) |
+| `brokkr_provisioning_errors_total` | Counter | Total de falhas na criação de células (The Forge). | `reason` (quota/db_error/k8s_error) |
+| `brokkr_active_ubcs` | Gauge | Número atual de células ativas no Stamp. | `state` (active/draining) |
+| `brokkr_stamp_saturation_ratio` | Gauge | % de ocupação do Stamp em relação ao Cap. | `none` |
+
+### 7.2 Logs Estruturados
+
+Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pelo Fluentbit/Loki.
+
+```json
+{
+  "level": "info",
+  "ts": 1678889991.532,
+  "logger": "controllers.UnifiedBusinessCell",
+  "msg": "Reconciling UBC",
+  "reconcile_id": "7829-d829-1928",
+  "crd_name": "ubc-01",
+  "namespace": "bifrost-ubc-01",
+  "event": "ScalingUp",
+  "details": {
+    "current_tps": 350,
+    "threshold": 300
+  }
+}
+```
+
+---
+
+## 8. Especificações de Interfaces (CRDs)
 
 A interface do Brokkr são os Custom Resources. Abaixo a especificação dos contratos de configuração.
 
@@ -221,7 +310,7 @@ spec:
     kind: UnifiedBusinessCell
   metrics:
     - type: TPS
-      threshold: 300  # Gatilho: Transações por segundo
+      threshold: 300  # Gatilho: Transações por segundo (Min: 10, Max: 5000)
     - type: Resource
       resource: cpu
       targetAverageUtilization: 80 # Gatilho: % de CPU do Pod
@@ -242,30 +331,32 @@ Define "O Que" é uma célula. Usado para manter o inventário e o *Self-Healing
 apiVersion: bifrost.io/v1alpha1
 kind: UnifiedBusinessCell
 metadata:
-  name: ubc-01
+  name: ubc-01 # Pattern: ^ubc-[a-z0-9]+$
 spec:
   region: sa-east-1
   version: "v2.1.0"
   dbShard: "shard-br-01"
   state: Active # Enum: Active, Draining, Maintenance
   resources:
-    profile: "Large" # Mapeia para CPU/RAM requests definidos internamente
+    profile: "Large" # Enum: Small, Medium, Large, XLarge
 ```
 
 ---
 
-## Y. Dependências Explícitas
+## 9. Dependências Explícitas
 
 O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 
-* **Prometheus Operator:** Fonte da verdade para métricas. Se o Prometheus falhar, o auto-scaling cessa (modo *Fail-Static*).
-* **YugabyteDB Operator/API:** Necessário para o provisionamento de dados da nova célula.
-* **K8s API Server:** O plano de controle do cluster deve estar responsivo para aceitar novos recursos.
-* **Heimdall (Discovery):** Necessário para publicar a existência da nova célula para o mundo.
+| Componente | Dependência | Criticidade | Impacto da Falha | Mitigação |
+| :--- | :--- | :--- | :--- | :--- |
+| **Brokkr** | **Prometheus Operator** | **Crítica** | Perda de Auto-Scaling (cegueira). | **Fail-Static:** Mantém capacidade atual. Alerta P1. |
+| **Brokkr** | **YugabyteDB Operator** | **Alta** | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop. |
+| **Brokkr** | **K8s API Server** | **Crítica** | Incapacidade total de gerenciar recursos. | N/A (Falha de Cluster). |
+| **Brokkr** | **Heimdall** | **Média** | Nova célula fica invisível para clientes. | Retry com backoff exponencial. |
 
 ---
 
-## Z. Registros de Decisão Arquitetural (ADRs)
+## 10. Registros de Decisão Arquitetural (ADRs)
 
 As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 
@@ -279,5 +370,6 @@ As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 | **[ADR-BROKKR-06]** | **Estratégia Fresh Start** | Define que novas células nascem vazias de dados (padrão). |
 | **[ADR-BROKKR-07]** | **Cell Splitting (Advanced)** | Permite mover Tenants logicamente para novas células sem mover dados físicos. |
 | **[ADR-BROKKR-08]** | **Safety Rails de Auto-Scaling** | Implementa Stamp Cap, Cool-down e Anti-Flapping para proteção do cluster. |
+| **[ADR-BROKKR-09]** | **Contrato via CRDs** | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. |
 
 **Justificativa de Exclusão:** Nenhuma ADR foi excluída; todas as decisões fornecidas (01 a 08) são estruturais e pertinentes ao escopo do Brokkr.
