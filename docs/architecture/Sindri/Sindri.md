@@ -96,7 +96,7 @@ Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cri
 - **Language:** Go 1.21
 - **Compute:** Cluster Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
 - **Dados:** Cluster YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
-- **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd, Keycloak.
+- **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd, Keycloak, Prometheus Stack (Local HA).
 
 #### Diagrama de Composição do Stamp
 
@@ -509,7 +509,7 @@ status:
 | Componente | Dependência            | Criticidade | Impacto da Falha                      | Mitigação                                                |
 | :--------- | :--------------------- | :---------- | :------------------------------------ | :------------------------------------------------------- |
 | **Sindri** | **Cloud Provider API** | **Crítica** | Incapacidade de criar novos Stamps.   | **Backoff Exponencial:** Retry com Jitter.               |
-| **Sindri** | **Metrics Provider**   | **Alta**    | Falha no Auto-Scaling (Cegueira).     | **Fail-Static:** Mantém frota atual.                     |
+| **Sindri** | **Metrics Provider**   | **Alta**    | Falha no Auto-Scaling (Cegueira).     | **Fail-Static:** Congela Escala (Transações continuam).  |
 | **Sindri** | **Brokkr Helm Chart**  | **Média**   | Falha no Bootstrap de novos clusters. | **Cache Local:** Usa versão anterior se Registry falhar. |
 
 ---

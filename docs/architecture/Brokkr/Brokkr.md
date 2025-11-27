@@ -62,14 +62,14 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossistema Cloud Native para máxima integração com o Kubernetes.
 
-| Domínio          | Componente          | Tecnologia / Padrão  | Justificativa Arquitetural                                                                |
-| :--------------- | :------------------ | :------------------- | :---------------------------------------------------------------------------------------- |
-| **Runtime**      | **Linguagem**       | **Go (Golang) 1.21** | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
-| **Framework**    | **Operator SDK**    | **1.31+** [INFERIDO] | Abstração robusta para gerenciamento de _Reconciliation Loops_ e geração de CRDs.         |
-| **Packaging**    | **Helm**            | **3.12+** [INFERIDO] | Gerenciamento de releases e templates de charts para os workloads das células.            |
-| **Integração**   | **K8s Client**      | **0.28+** [INFERIDO] | Interação direta e performática com a API do Kubernetes para manipulação de recursos.     |
-| **Métricas**     | **Observabilidade** | Prometheus Client    | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
-| **Database Ops** | **Driver**          | YugabyteDB Go Driver | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
+| Domínio          | Componente          | Tecnologia / Padrão           | Justificativa Arquitetural                                                                |
+| :--------------- | :------------------ | :---------------------------- | :---------------------------------------------------------------------------------------- |
+| **Runtime**      | **Linguagem**       | **Go (Golang) 1.21**          | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
+| **Framework**    | **Operator SDK**    | **1.31+** [INFERIDO]          | Abstração robusta para gerenciamento de _Reconciliation Loops_ e geração de CRDs.         |
+| **Packaging**    | **Helm**            | **3.12+** [INFERIDO]          | Gerenciamento de releases e templates de charts para os workloads das células.            |
+| **Integração**   | **K8s Client**      | **0.28+** [INFERIDO]          | Interação direta e performática com a API do Kubernetes para manipulação de recursos.     |
+| **Métricas**     | **Observabilidade** | Prometheus Operator (HA Pair) | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
+| **Database Ops** | **Driver**          | YugabyteDB Go Driver          | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
 
 ---
 
@@ -368,6 +368,16 @@ Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pe
 }
 ```
 
+### 7.3 Arquitetura de Observabilidade (HA & Scope)
+
+Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um gargalo de escala, adotamos uma estratégia descentralizada:
+
+1.  **Escopo Limitado (Per-Stamp):** Não existe um "Prometheus Global" para autoscaling. Cada Stamp possui seu próprio stack de métricas. O volume de dados é finito e previsível (limitado pelo _Stamp Cap_).
+2.  **Alta Disponibilidade (HA):** O Prometheus roda em par (`prometheus-0`, `prometheus-1`) com deduplicação. Se uma réplica falhar, a outra garante a continuidade da Mitose.
+3.  **Modo Fail-Static:** Se _ambas_ as réplicas falharem (Cegueira Total), o Brokkr entra em modo de segurança:
+    - **Ação:** Congela a escala (não cria nem remove células).
+    - **Impacto:** A elasticidade é perdida temporariamente, mas o **processamento de transações (Huginn) continua inalterado**. O plano de dados não depende do plano de controle para funcionar.
+
 ---
 
 ## 8. Especificações de Interfaces (CRDs e Protocolos)
@@ -478,12 +488,12 @@ message RegisterTopologyResponse {
 
 O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 
-| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                            |
-| :--------- | :---------------------- | :---------- | :----------------------------------------- | :--------------------------------------------------- |
-| **Brokkr** | **Prometheus Operator** | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Mantém capacidade atual. Alerta P1. |
-| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.             |
-| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                              |
-| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                       |
+| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          |
+| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- |
+| **Brokkr** | **Prometheus Operator** | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. |
+| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           |
+| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            |
+| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     |
 
 ### Mapa de Dependências
 
