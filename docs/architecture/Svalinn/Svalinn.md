@@ -1,5 +1,4 @@
 ---
-
 id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
@@ -18,57 +17,6 @@ owners: ["Bifrost Security Team"]
 status: Draft
 
 ---
-
-## Histórico de Versões
-
-| Versão | Data       | Autor             | Descrição                                                                                                                                                                  |
-| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas # PROMPT 3: Refatoração Estrutural (Golden Template Compliance) |
-
-```
-0. Glossário Ubíquo (Domain Dictionary)
-1. Sumário Executivo
-2. Stack Tecnológico
-3. Princípios e Arquitetura (Visão Estática)
-4. Fluxos e Ciclos de Vida (Visão Dinâmica)
-5. Resiliência e Continuidade
-6. Governança e Operação
-7. Observabilidade e Telemetria
-8. Especificações de Interfaces (Contratos)
-9. Dependências Explícitas
-10. Registros de Decisão Arquitetural (ADRs)
-```
-
-## Correções Estruturais Requeridas
-
-### 1. Corrigir Numeração Quebrada
-
-- Seção 8 atual começa com `X.1 API de Gestão` → Corrigir para `8.1 API de Gestão`
-
-### 2. Resolver "Salto Mágico" do Heimdall
-
-- `Heimdall` aparece na seção 6.2 sem introdução
-- **Ação:** Adicione uma breve introdução de Heimdall no Glossário (seção 0) E uma menção contextual na seção 3 (Arquitetura) antes de usá-lo na seção 6.
-
-### 3. Reconciliar Inconsistência REST vs gRPC
-
-- Diagramas usam `POST /sign` e `POST /rotate`
-- API documenta gRPC `SignIdentity` e `RotateIdentity`
-- **Ação:** Na seção 8, adicione uma nota de esclarecimento: "Os diagramas ilustram endpoints conceituais. A implementação real usa gRPC conforme especificado abaixo." OU documente ambos os protocolos se ambos existirem.
-
-### 4. Expandir ADRs (Opcional mas Recomendado)
-
-- ADRs estão listados apenas como títulos
-- **Ação:** Para cada ADR, adicione uma linha de "Contexto" e "Decisão" em formato compacto, ou adicione link para documento externo.
-
-### 5. Mover Metadados YAML para Apêndice
-
-- O frontmatter YAML (linhas 1-12) é útil para sistemas de doc, mas quebra a leitura humana
-- **Ação:** Mova para um "Apêndice: Metadados do Documento" ou mantenha no topo com uma nota explicativa.
-
-## Formato de Saída
-
-Retorne o documento completo refatorado, indicando com comentários `<!-- CORRIGIDO: descrição -->` cada alteração estrutural feita.4. |
 
 # 🛡️ Svalinn
 
