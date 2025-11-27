@@ -370,15 +370,15 @@ sequenceDiagram
     participant Brokkr as "🔨 Brokkr (Regional)"
     participant Yggdrasil as "🌳 Yggdrasil (Data)"
 
-    Admin->>Sindri: 1. CreateTenant(Region=BR)
-    Sindri->>Sindri: Aloca Resources (Quota)
-    Sindri->>Brokkr: 2. ProvisionCell(TenantID)
+    Admin->>Sindri: 1. Solicita Criação (Region=BR)
+    Sindri->>Sindri: Aloca Recursos (Quota)
+    Sindri->>Brokkr: 2. Provisiona Célula (Namespace)
     
     Note over Brokkr: Criação de Namespace e Pods
     Brokkr->>Brokkr: Apply(Namespace, Quotas, NetPol)
     
-    Brokkr->>Yggdrasil: 3. InitSchema(TenantID)
-    Yggdrasil->>Yggdrasil: Create Database/User
+    Brokkr->>Yggdrasil: 3. Cria Schemas/Users
+    Yggdrasil->>Yggdrasil: Init Database & Roles
     
     Yggdrasil-->>Brokkr: Schema Ready
     Brokkr-->>Sindri: Cell Ready
