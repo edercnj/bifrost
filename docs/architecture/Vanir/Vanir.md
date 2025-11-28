@@ -40,6 +40,7 @@ status: Draft
 **Versão:** 2.1.0 (Audit-Remediation)
 **Status:** Draft
 **Service Map:** [Vanir_Service_Map.md](./Vanir_Service_Map.md)
+**Impact Report:** [Vanir_Impact_Report.md](./Vanir_Impact_Report.md)
 
 ---
 
