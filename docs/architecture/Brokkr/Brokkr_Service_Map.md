@@ -59,8 +59,41 @@ _O Brokkr é um componente de infraestrutura e não possui SDKs clientes._
 
 ## 8. Diagramas Necessários
 
-1.  **Loop de Reconciliação:** Watch CRD -> Check State -> Create Resources -> Update Status.
-2.  **Fluxo de Mitose:** Prometheus Alert -> Brokkr -> Create UBC CRD -> Provisioning Pipeline -> Ready Event.
+### Loop de Reconciliação (CRD → Recursos)
+
+```mermaid
+flowchart LR
+    API["K8s API Server"]
+    Reconcile["Brokkr Reconciler"]
+    UBC["UnifiedBusinessCell CR"]
+    K8sObj["Deploy/Service/Ingress"]
+    YB["Yugabyte (Schema/User)"]
+    Status["Status Update"]
+
+    API -- "Watch UBC" --> Reconcile
+    Reconcile -- "Read Spec" --> UBC
+    Reconcile -- "Apply" --> K8sObj
+    Reconcile -- "Provision" --> YB
+    Reconcile -- "Update" --> Status
+    Status -- "Patch Status" --> API
+```
+
+### Fluxo de Mitose (Autoscale)
+
+```mermaid
+flowchart LR
+    Prom["Prometheus"]
+    Brokkr["Brokkr Operator"]
+    CRD["Create UBC CR"]
+    Pipeline["Provision Resources"]
+    Heimdall["Heimdall Publisher"]
+
+    Prom -- "Alert TPS/CPU" --> Brokkr
+    Brokkr -- "Check quotas/cooldown" --> Brokkr
+    Brokkr -- "Create" --> CRD
+    Brokkr -- "Forge Namespace/Deploy/DB" --> Pipeline
+    Pipeline -- "CellUp event" --> Heimdall
+```
 
 ---
 

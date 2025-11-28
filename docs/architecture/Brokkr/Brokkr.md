@@ -177,6 +177,26 @@ graph TD
     end
 ```
 
+### Diagrama: Pipeline de Mitose (Detalhado)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as "Prometheus"
+    participant Brokkr as "Brokkr Reconciler"
+    participant YB as "Yugabyte"
+    participant K8s as "K8s API"
+    participant Heimdall as "Heimdall"
+
+    Prom-->>Brokkr: Alert TPS/CPU > threshold
+    Brokkr->>Brokkr: Check quota/cooldown
+    Brokkr->>K8s: Create UBC CR
+    Brokkr->>YB: Create schema/user
+    Brokkr->>K8s: Deploy Huginn+Sidecar
+    K8s-->>Brokkr: Ready
+    Brokkr-->>Heimdall: CellUp(UBC)
+```
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)

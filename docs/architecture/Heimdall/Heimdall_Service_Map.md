@@ -62,8 +62,49 @@ _O Heimdall reage a CRDs do Brokkr, mas não possui operadores próprios._
 
 ## 8. Diagramas Necessários
 
-1.  **Fluxo de Publicação (Publisher):** Evento Brokkr -> Leitura Yugabyte -> Assinatura KMS -> Upload S3 -> Purge CDN.
-2.  **Fluxo de Consumo (SDK):** CDN (Miss) -> S3 -> Validação Assinatura -> Cache Local.
+### Fluxo de Publicação (Publisher)
+
+```mermaid
+flowchart LR
+    Brokkr["brokkr-controller (CellUp)"]
+    Vanir["vanir (HomeAssigned)"]
+    Publisher["heimdall-publisher"]
+    KMS["KMS/Vault"]
+    S3["topology-bucket"]
+    CDN["cdn.bifrost.io"]
+
+    Brokkr -- "CellUp Event" --> Publisher
+    Vanir -- "Placement" --> Publisher
+    Publisher -- "Hash + Sign" --> KMS
+    KMS -- "Signature" --> Publisher
+    Publisher -- "Upload JSON" --> S3
+    Publisher -- "Purge" --> CDN
+```
+
+### Fluxo de Consumo (SDK)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "Muninn SDK"
+    participant Cache as "Cache Local"
+    participant CDN as "CDN"
+    participant Seed as "Seed Server"
+
+    SDK->>Cache: Ler topology-cache
+    alt Cache Hit
+        Cache-->>SDK: Map OK
+    else Miss/Expirado
+        SDK->>CDN: GET /topology/{merchant}.json
+        alt CDN OK
+            CDN-->>SDK: 200 JSON + Signature
+        else CDN Fail
+            SDK->>Seed: GET /topology?hint=geo
+            Seed-->>SDK: 200 JSON + Signature (ou 503)
+        end
+        SDK->>SDK: Validate signature (Keyring)
+    end
+```
 
 ---
 

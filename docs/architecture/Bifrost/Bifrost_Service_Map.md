@@ -60,8 +60,45 @@ _O Bifrost utiliza RabbitMQ como barramento global de eventos de controle, mas o
 
 ## 8. Diagramas Necessários
 
-1.  **Arquitetura Global:** Visão de "Bird's Eye" mostrando Regiões, Stamps, Control Plane Global e Fluxo de Dados.
-2.  **Fluxo de Observabilidade:** App -> OTEL Collector -> Prometheus/Tempo -> Thanos/Grafana.
+### Arquitetura Global (Control Plane + Stamps)
+
+```mermaid
+flowchart LR
+    Portal["bifrost-portal"]
+    BFF["bifrost-console-bff"]
+    Sindri["Sindri API"]
+    Heimdall["Heimdall API"]
+    Svalinn["Svalinn API"]
+    Stamp["Stamps (UBCs, YB, Brokkr)"]
+    Keycloak["Keycloak"]
+
+    Portal -- "OIDC" --> Keycloak
+    Portal -- "REST/GraphQL" --> BFF
+    BFF -- "gRPC/REST" --> Sindri
+    BFF -- "gRPC/REST" --> Heimdall
+    BFF -- "gRPC/REST" --> Svalinn
+    Sindri -- "Provisiona" --> Stamp
+    Heimdall -- "Mapas" --> Stamp
+    Svalinn -- "CRL/Certs" --> Stamp
+```
+
+### Fluxo de Observabilidade
+
+```mermaid
+flowchart LR
+    App["Apps/Sidecars"]
+    OTel["OTEL Collector"]
+    Prom["Prometheus Regionais"]
+    Tempo["Tempo/Jaeger"]
+    Thanos["Thanos"]
+    Grafana["Grafana"]
+
+    App -- "OTLP" --> OTel
+    OTel -- "Scrape/Remote Write" --> Prom
+    OTel -- "Traces" --> Tempo
+    Prom -- "Remote Write" --> Thanos
+    Thanos -- "Dashboards" --> Grafana
+```
 
 ---
 

@@ -21,21 +21,21 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                 | Definição                                                                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Huginn**            | O "Pensamento". Orquestrador de pagamentos stateless responsável pela lógica de domínio e regras de negócio.                                 |
-| **Yggdrasil Sidecar** | Proxy de dados local (Yggdrasil) que resolve cache, persistência e comunicação com o banco de dados.                                         |
-| **Blind Reversal**    | Técnica de estornar uma transação baseada na prova criptográfica do cliente, sem consultar o banco de dados (que pode estar offline).        |
-| **Ghost Transaction** | Transação que deu timeout lógico (cliente foi embora), mas foi aprovada tardiamente pela adquirente. Exige estorno automático.               |
-| **Context Deadline**  | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP.                                           |
-| **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                               |
-| **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível.   |
-| **UBC-01 / UBC-02**   | **Unified Business Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                            |
-| **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS e tokens de identidade.                                                |
-| **Keycloak**          | Identity Provider (IdP) federado usado para autenticação de operadores e serviços externos.                                                  |
-| **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.      |
-| **Write-Behind**      | Estratégia de escrita onde o dado é gravado na memória/disco local e sincronizado assincronamente com o banco de dados.                      |
-| **Journal**           | Tabela de eventos imutáveis (Append-Only) no YugabyteDB que armazena o histórico de todas as transações.                                     |
+| Termo                 | Definição                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Huginn**            | O "Pensamento". Orquestrador de pagamentos stateless responsável pela lógica de domínio e regras de negócio.                                                     |
+| **Yggdrasil Sidecar** | Proxy de dados local (Yggdrasil) que resolve cache, persistência e comunicação com o banco de dados.                                                             |
+| **Blind Reversal**    | Técnica de estornar uma transação baseada na prova criptográfica do cliente, sem consultar o banco de dados (que pode estar offline).                            |
+| **Ghost Transaction** | Transação que deu timeout lógico (cliente foi embora), mas foi aprovada tardiamente pela adquirente. Exige estorno automático.                                   |
+| **Context Deadline**  | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP.                                                               |
+| **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                                                   |
+| **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível.                       |
+| **UBC-01 / UBC-02**   | **Unified Business Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                |
+| **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS e tokens de identidade.                                                                    |
+| **Keycloak**          | Identity Provider (IdP) federado usado para autenticação de operadores e serviços externos.                                                                      |
+| **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.                          |
+| **Write-Behind**      | Estratégia de escrita onde o dado é gravado na memória/disco local e sincronizado assincronamente com o banco de dados.                                          |
+| **Journal**           | Tabela de eventos imutáveis (Append-Only) no YugabyteDB que armazena o histórico de todas as transações.                                                         |
 | **L1 Cache**          | Cache em memória RAM (Ristretto dentro do processo do Yggdrasil Sidecar) para dados de altíssima frequência e baixa volatilidade (ex: Configuração de Merchant). |
 
 ---
@@ -500,13 +500,6 @@ flowchart TD
     Huginn -- "gRPC (Alta)" --> Conn
     Huginn -- "HTTP (Média)" --> Auth
 
-    %% Legend
-    subgraph Legend ["Legenda de Criticidade"]
-        direction LR
-        Crit["Crítica (Vermelho)"]:::crit
-        High["Alta (Laranja)"]:::high
-        Med["Média (Amarelo)"]:::med
-    end
     classDef crit fill:#ffcdd2,stroke:#b71c1c
     classDef high fill:#ffe0b2,stroke:#e65100
     classDef med fill:#fff9c4,stroke:#fbc02d

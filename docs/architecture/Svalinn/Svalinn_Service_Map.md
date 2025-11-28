@@ -65,8 +65,39 @@ Este mapa detalha os componentes de PKI, gestão de segredos e interfaces de ide
 
 ## 8. Diagramas Necessários
 
-1.  **Fluxo de Emissão (Onboarding):** SDK -> Svalinn API -> Keycloak (Auth) -> Vault (Sign) -> DB (Audit).
-2.  **Arquitetura de PKI:** Mostrar a hierarquia Root (Offline) -> Intermediate (Vault) -> Leaf (Device).
+### Fluxo de Emissão (Onboarding/Rotate)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "Muninn SDK"
+    participant Keycloak as "Keycloak"
+    participant Svalinn as "svalinn-api"
+    participant Vault as "Vault (PKI)"
+    participant Audit as "svalinn-audit-db"
+    participant CDN as "Heimdall/CDN (CRL)"
+
+    SDK->>Svalinn: SignIdentity/Rotate (CSR + ActivationCode?)
+    Svalinn->>Keycloak: ValidateActivationCode
+    Keycloak-->>Svalinn: OK / Deny
+    Svalinn->>Vault: Sign CSR (TTL 90d)
+    Vault-->>Svalinn: Certificate
+    Svalinn->>Audit: Log issue
+    Svalinn-->>SDK: Cert + Chain
+    Svalinn->>CDN: Publish CRL (via Heimdall)
+```
+
+### Arquitetura de PKI (Trust Chain)
+
+```mermaid
+flowchart LR
+    Root["Root CA (Offline)"]
+    Inter["Intermediate CA (Vault)"]
+    Device["Leaf Cert (Device/Service)"]
+
+    Root -- "Signs" --> Inter
+    Inter -- "Signs" --> Device
+```
 
 ---
 

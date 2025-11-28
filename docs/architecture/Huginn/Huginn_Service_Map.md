@@ -54,8 +54,40 @@ Este mapa detalha os artefatos técnicos que compõem a camada de computação d
 
 ## 7. Diagramas Necessários
 
-1.  **Diagrama de Pod (Sidecar + Volume):** Detalhar a montagem do PVC e a comunicação localhost entre `huginn-core` e `yggdrasil-sidecar`.
-2.  **Diagrama de Sequência de Ghost Transaction:** Mostrar a interação assíncrona entre `huginn-core` (que desiste) e `connector` (que reverte tardiamente).
+### Diagrama de Pod (Sidecar + PVC)
+
+```mermaid
+flowchart LR
+    subgraph Pod["Pod: huginn-core"]
+        App["huginn-core"]
+        Sidecar["yggdrasil-sidecar"]
+        PVC["sip-buffer-pvc"]
+    end
+
+    App -- "gRPC localhost" --> Sidecar
+    Sidecar -- "IO SiP" --> PVC
+```
+
+### Diagrama de Sequência: Ghost Transaction / Blind Reversal
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "SDK"
+    participant UBC1 as "UBC-Home"
+    participant UBC2 as "UBC-Spare"
+    participant Conn as "Connector ISO8583"
+    participant Acq as "Adquirente"
+
+    SDK->>UBC1: POST /authorize
+    UBC1--xSDK: 500 (crash)
+    SDK->>UBC2: POST /reverse (x-failover-origin=UBC1)
+    UBC2->>Conn: Send reversal (Blind)
+    Conn->>Acq: 0400
+    Acq-->>Conn: 0410
+    Conn-->>UBC2: Reversal OK
+    UBC2-->>SDK: 200 OK
+```
 
 ---
 

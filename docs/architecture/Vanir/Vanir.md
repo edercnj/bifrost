@@ -376,6 +376,44 @@ stateDiagram-v2
     Rejected --> [*]
 ```
 
+### 4.5 Fluxo Write-Through Replication (Master Data)
+
+```mermaid
+flowchart LR
+    Vanir["Vanir (Write)"]
+    DB["vanir-db-global (Yugabyte)"]
+    Rabbit["RabbitMQ (Catalog Events)"]
+    StampA["Stamp A Catalog"]
+    StampB["Stamp B Catalog"]
+
+    Vanir -- "INSERT/UPDATE" --> DB
+    Vanir -- "Publish Event" --> Rabbit
+    Rabbit -- "fanout" --> StampA
+    Rabbit -- "fanout" --> StampB
+    StampA -- "Materialize" --> StampA
+    StampB -- "Materialize" --> StampB
+```
+
+### 4.6 Re-homing de Merchant (Stamp A → Stamp B)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Vanir as "Vanir"
+    participant StampA as "Stamp A"
+    participant StampB as "Stamp B"
+    participant Heimdall as "Heimdall"
+    participant Svalinn as "Svalinn"
+
+    Vanir->>Vanir: Decide Home=Stamp B
+    Vanir->>StampA: Publish Scope Update (remove)
+    Vanir->>StampB: Publish Scope Update (add + full payload)
+    StampB->>StampB: Materialize Master Data
+    Vanir->>Svalinn: Revoke/Rotate certs scope (se aplicável)
+    Vanir->>Heimdall: HomeAssigned(Merchant -> Stamp B)
+    Heimdall-->>Clients: Topology vN (nova Home)
+```
+
 ---
 
 ## 5. Resiliência e Continuidade

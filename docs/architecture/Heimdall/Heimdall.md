@@ -1,4 +1,3 @@
-````
 ---
 id: heimdall-discovery
 title: Heimdall
@@ -59,16 +58,16 @@ Esta abordagem remove o "Middleman" da transação crítica, permitindo que o Ap
 
 O Heimdall prioriza tecnologias de distribuição estática e criptografia padrão de mercado para garantir segurança e escala infinita.
 
-| Domínio          | Componente           | Tecnologia / Padrão           | Justificativa Arquitetural                                                                        |
-| :--------------- | :------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------ |
+| Domínio          | Componente             | Tecnologia / Padrão           | Justificativa Arquitetural                                                                        |
+| :--------------- | :--------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------ |
 | **Core**         | **Heimdall Publisher** | **Go (Golang) 1.22**          | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.    |
-| **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)**   | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                  |
-|                  | **Origin Storage**   | **MinIO (S3 Compatible)**     | Armazenamento durável (`topology-bucket`) para a "Fonte da Verdade" dos arquivos gerados.         |
-|                  | **Metadata DB**      | **YugabyteDB (Global)**       | Armazena metadados de chaves (`heimdall-meta-db`) e histórico de publicações.                     |
-| **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**     | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis. |
-|                  | **Key Mgmt**         | **HashiCorp Vault** (Transit) | Gestão de chaves de assinatura e rotação. Substitui AWS KMS para evitar lock-in.                  |
-| **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**       | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                |
-| **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**           | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                       |
+| **Distribution** | **Primary Layer**      | **Cloudflare CDN (API v4)**   | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                  |
+|                  | **Origin Storage**     | **MinIO (S3 Compatible)**     | Armazenamento durável (`topology-bucket`) para a "Fonte da Verdade" dos arquivos gerados.         |
+|                  | **Metadata DB**        | **YugabyteDB (Global)**       | Armazena metadados de chaves (`heimdall-meta-db`) e histórico de publicações.                     |
+| **Security**     | **Signing**            | **ECDSA P-256 (SHA-256)**     | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis. |
+|                  | **Key Mgmt**           | **HashiCorp Vault** (Transit) | Gestão de chaves de assinatura e rotação. Substitui AWS KMS para evitar lock-in.                  |
+| **Resilience**   | **Fallback**           | **Seed Nodes (GeoDNS)**       | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                |
+| **Messaging**    | **Event Bus**          | **RabbitMQ 3.13.x**           | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                       |
 
 ### 2.1 Componentes do Control Plane
 
@@ -121,7 +120,7 @@ C4Context
     Rel(publisher, kms, "Assina JSON", "API")
     Rel(publisher, storage, "Grava Mapa", "S3 API")
     Rel(publisher, cdn, "Purge Cache", "API")
-````
+```
 
 ### 3.4 Arquitetura de Segurança ([ADR-HEIMDALL-05])
 
@@ -152,7 +151,7 @@ graph LR
         Brokkr[🔨 Brokkr] -- "Event: Cell Created" --> Queue[RabbitMQ]
         Vanir[🔮 Vanir] -- "Event: Home Assigned" --> Queue
         Queue --> Publisher[🦅 Heimdall Publisher]
-        Publisher -- "Sign(Hash)" --> KMS[🔑 KMS Regional]
+        Publisher -- "Sign(Hash)" --> KMS[🔑 Vault Regional]
     end
 
     subgraph Storage_Layer ["💾 Storage Layer"]
@@ -312,13 +311,13 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
 
 ### 5.3 SLIs/SLAs de Publicação e Cache
 
-| Indicador                         | Meta / Threshold              | Observação                                               |
-| :-------------------------------- | :---------------------------- | :------------------------------------------------------- |
-| **Latência de Publicação**        | < 2s (Publisher → MinIO/CDN)  | Inclui assinatura e purge.                               |
-| **TTL CDN**                       | 60s                          | Propagação rápida de mudanças de rota.                   |
-| **Cache Local (SDK)**             | 24h (revalidação em bg)       | Garante operação offline; invalida em erro de assinatura.|
-| **Erro de Assinatura**            | 0%; alerta imediato           | Falha invalida publicação; SDK rejeita mapa.             |
-| **Key Rotation Grace**            | 24h de coexistência de chaves | Nova chave assinada pela antiga; SDK atualiza keyring.   |
+| Indicador                  | Meta / Threshold              | Observação                                                |
+| :------------------------- | :---------------------------- | :-------------------------------------------------------- |
+| **Latência de Publicação** | < 2s (Publisher → MinIO/CDN)  | Inclui assinatura e purge.                                |
+| **TTL CDN**                | 60s                           | Propagação rápida de mudanças de rota.                    |
+| **Cache Local (SDK)**      | 24h (revalidação em bg)       | Garante operação offline; invalida em erro de assinatura. |
+| **Erro de Assinatura**     | 0%; alerta imediato           | Falha invalida publicação; SDK rejeita mapa.              |
+| **Key Rotation Grace**     | 24h de coexistência de chaves | Nova chave assinada pela antiga; SDK atualiza keyring.    |
 
 ### Diagrama de Fallback (State Machine)
 
@@ -537,14 +536,14 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 
 ### 8.4 APIs de Controle e Distribuição
 
-| Endpoint/Serviço                 | Método/Protocolo      | Payload/Parâmetros                                                                                   | Segurança                       | Timeout/Retry                         | Códigos de Erro                    |
-| :------------------------------- | :--------------------- | :--------------------------------------------------------------------------------------------------- | :------------------------------ | :------------------------------------ | :-------------------------------- |
-| `POST /publisher/rebuild`        | HTTPS                  | `{ merchant_id, cell_id, reason }`                                                                   | mTLS (SPIFFE) + RBAC            | 5s; 3 retries com backoff             | 400, 401, 403, 409, 500           |
-| `POST /publisher/purge`          | HTTPS                  | `{ path, region }`                                                                                   | mTLS (SPIFFE) + RBAC            | 3s; retry 1                          | 400, 401, 404, 429, 500           |
-| `GET /topology/{region}/{id}.json` (CDN) | HTTPS (GET)          | Path params (`region`, `merchant_id`); headers `If-None-Match`, `X-Bifrost-Region`                   | Assinatura ECDSA                | 3s; retries no SDK com jitter        | 200, 304, 404, 429                |
-| `GET /topology?hint={geo}&merchant={id}` (Seed) | HTTPS (GET)          | Query `hint`, `merchant`; headers `If-None-Match`                                                    | Assinatura ECDSA                | 5s; retries no SDK com jitter        | 200, 304, 404, 503                |
-| `GET /keys/{kid}.pub` (KDC)      | HTTPS (GET)            | Path `kid`; resposta inclui assinatura da nova chave pela chave anterior (chain of trust)           | TLS + pinning                   | 3s; retry 1                          | 200, 404, 409 (assinatura inválida) |
-| TopologyRegistry.Register (gRPC) | gRPC/Protobuf          | `CellUp` (`cell_id`, `region`, `endpoints`, `health`), `HomeAssigned` (`merchant_id`, `cell_id`)     | mTLS (SPIFFE)                   | 2s; retries com backoff exponencial  | gRPC codes: InvalidArgument, Unavailable, PermissionDenied |
+| Endpoint/Serviço                                | Método/Protocolo | Payload/Parâmetros                                                                               | Segurança            | Timeout/Retry                       | Códigos de Erro                                            |
+| :---------------------------------------------- | :--------------- | :----------------------------------------------------------------------------------------------- | :------------------- | :---------------------------------- | :--------------------------------------------------------- |
+| `POST /publisher/rebuild`                       | HTTPS            | `{ merchant_id, cell_id, reason }`                                                               | mTLS (SPIFFE) + RBAC | 5s; 3 retries com backoff           | 400, 401, 403, 409, 500                                    |
+| `POST /publisher/purge`                         | HTTPS            | `{ path, region }`                                                                               | mTLS (SPIFFE) + RBAC | 3s; retry 1                         | 400, 401, 404, 429, 500                                    |
+| `GET /topology/{region}/{id}.json` (CDN)        | HTTPS (GET)      | Path params (`region`, `merchant_id`); headers `If-None-Match`, `X-Bifrost-Region`               | Assinatura ECDSA     | 3s; retries no SDK com jitter       | 200, 304, 404, 429                                         |
+| `GET /topology?hint={geo}&merchant={id}` (Seed) | HTTPS (GET)      | Query `hint`, `merchant`; headers `If-None-Match`                                                | Assinatura ECDSA     | 5s; retries no SDK com jitter       | 200, 304, 404, 503                                         |
+| `GET /keys/{kid}.pub` (KDC)                     | HTTPS (GET)      | Path `kid`; resposta inclui assinatura da nova chave pela chave anterior (chain of trust)        | TLS + pinning        | 3s; retry 1                         | 200, 404, 409 (assinatura inválida)                        |
+| TopologyRegistry.Register (gRPC)                | gRPC/Protobuf    | `CellUp` (`cell_id`, `region`, `endpoints`, `health`), `HomeAssigned` (`merchant_id`, `cell_id`) | mTLS (SPIFFE)        | 2s; retries com backoff exponencial | gRPC codes: InvalidArgument, Unavailable, PermissionDenied |
 
 ### 8.5 Políticas de Rotação de Chaves e TTLs
 

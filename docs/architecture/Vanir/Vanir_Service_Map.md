@@ -31,10 +31,40 @@ _(Não aplicável. Vanir opera como serviço tradicional no Control Plane, sem p
 
 _(Não aplicável. Consumidores usam gRPC stubs gerados ou Muninn SDK.)_
 
-## 7. Diagramas Necessários
+## 7. Diagramas
 
-- [ ] **Diagrama de Implantação (Deployment):** Detalhando a relação entre `vanir-core`, `vanir-cdc-connector` e `vanir-db-global`.
-- [ ] **Diagrama de Sequência (CDC Ingestion):** Detalhando o fluxo de sincronização do Legacy ERP para o Vanir.
+### Implantação (Core, CDC Connector, DB Global)
+
+```mermaid
+flowchart LR
+    Core["vanir-core"]
+    CDC["vanir-cdc-connector"]
+    DB["vanir-db-global (Yugabyte)"]
+    Rabbit["RabbitMQ (Catalog Events)"]
+    Stamps["Stamps (Catalog Services)"]
+
+    Core -- "YSQL" --> DB
+    CDC -- "Ingest (Legacy)" --> Core
+    Core -- "Publish" --> Rabbit
+    Rabbit -- "fanout" --> Stamps
+```
+
+### Sequência de CDC Ingestion (Legacy -> Vanir)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Legacy as "Legacy ERP"
+    participant CDC as "vanir-cdc-connector"
+    participant Core as "vanir-core"
+    participant DB as "vanir-db-global"
+    participant MQ as "RabbitMQ"
+
+    Legacy-->>CDC: ChangeEvent (Merchant/Device)
+    CDC->>Core: Upsert via gRPC
+    Core->>DB: Write Master Data
+    Core-->>MQ: Publish Catalog Event
+```
 
 ## 8. Alterações necessárias no arquivo de arquitetura
 

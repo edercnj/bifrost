@@ -58,10 +58,49 @@ Este mapa detalha os artefatos técnicos que devem ser construídos, deployados 
 
 ## 7. Diagramas Necessários
 
-A documentação atual (`Yggdrasil.md`) já possui bons diagramas, mas as seguintes visões devem ser adicionadas ou refinadas:
+### Deploy Físico Global vs Local
 
-1.  **Diagrama de Deploy Físico Detalhado:** Mostrar explicitamente a relação entre `yggdrasil-core-node` (Global), `yb-global-meta` (Global) e `yb-regional-shard` (Local) com os fluxos de replicação (CDC/xCluster).
-2.  **Diagrama de Sequência do SiP (Detalhado):** Explodir o fluxo de "Draining" mostrando o rate limiting e o controle de transação no banco.
+```mermaid
+flowchart LR
+    Core["yggdrasil-core-node (Global)"]
+    Meta["yb-global-meta (Global CP)"]
+    ShardA["yb-regional-shard (Stamp A)"]
+    ShardB["yb-regional-shard (Stamp B)"]
+    SidecarA["Sidecars (Stamp A)"]
+    SidecarB["Sidecars (Stamp B)"]
+
+    Core -- "Consenso PoS" --> Core
+    Core -- "Topologia/Chaves" --> Meta
+    Meta -- "xCluster Config (CDC)" --> ShardA
+    Meta -- "xCluster Config (CDC)" --> ShardB
+    ShardA -- "Hot Data (Local)" --> SidecarA
+    ShardB -- "Hot Data (Local)" --> SidecarB
+```
+
+### Sequência SiP com Drenagem
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Huginn as "Huginn"
+    participant Sidecar as "Sidecar"
+    participant YB as "Yugabyte"
+    participant PVC as "SiP PVC"
+
+    Huginn->>Sidecar: PublishEvent
+    Sidecar->>YB: INSERT
+    alt DB erro/latência
+        Sidecar--xYB: Falha
+        Sidecar->>PVC: Buffer event
+        Sidecar-->>Huginn: 202 Accepted
+    else DB ok
+        YB-->>Sidecar: OK
+        Sidecar-->>Huginn: 200 OK
+    end
+    Sidecar->>PVC: Read batch (drain)
+    Sidecar->>YB: INSERT batch (rate limited)
+    YB-->>Sidecar: OK
+```
 
 ---
 

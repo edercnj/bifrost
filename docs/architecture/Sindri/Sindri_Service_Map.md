@@ -62,8 +62,37 @@ Este mapa detalha os controladores e ferramentas de infraestrutura declarativa q
 
 ## 8. Diagramas Necessários
 
-1.  **Máquina de Estados de Stamp:** Detalhar as transições `PROVISIONING` -> `DATA_READY` -> `BOOTSTRAPPING` -> `READY` -> `DRAINING` -> `DESTROYED`.
-2.  **Fluxo de Auto-Scaling:** Thanos (Metrics) -> Sindri (Decision) -> CAPI/Crossplane (Action).
+### Máquina de Estados de Stamp
+
+```mermaid
+stateDiagram-v2
+    [*] --> PROVISIONING
+    PROVISIONING --> DATA_READY : Infra criada
+    DATA_READY --> BOOTSTRAPPING : Base Apps (Brokkr, Ingress)
+    BOOTSTRAPPING --> READY : Health OK
+    READY --> DRAINING : Rotation/Decom
+    DRAINING --> DESTROYED : UBC Count = 0
+    DESTROYED --> [*]
+```
+
+### Fluxo de Auto-Scaling
+
+```mermaid
+flowchart LR
+    Thanos["Thanos Metrics"]
+    Sindri["Sindri Controller"]
+    Crossplane["Crossplane"]
+    CAPI["Cluster API"]
+    Stamp["New Stamp"]
+    Brokkr["Brokkr"]
+
+    Thanos -- "Capacidade > threshold" --> Sindri
+    Sindri -- "Criar VPC/Infra" --> Crossplane
+    Sindri -- "Criar Cluster" --> CAPI
+    CAPI -- "Cluster pronto" --> Sindri
+    Sindri -- "Instala Base Apps" --> Stamp
+    Stamp -- "Deploy Brokkr" --> Brokkr
+```
 
 ---
 

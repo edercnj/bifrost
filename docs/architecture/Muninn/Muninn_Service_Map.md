@@ -64,8 +64,48 @@ _O próprio Muninn é a biblioteca. Ele consome:_
 
 ## 8. Diagramas Necessários
 
-1.  **Diagrama de Classes do SDK:** Mostrar a estrutura interna (TopologyManager, HttpClient, CryptoProvider, RetryPolicy).
-2.  **Diagrama de Sequência de Boot:** Detalhar a lógica de Cache -> CDN -> Seed Nodes com Jitter.
+### Diagrama: Classes/Componentes do SDK
+
+```mermaid
+flowchart LR
+    SDK["Muninn SDK"]
+    Topo["TopologyManager"]
+    Http["HttpClient (HTTP/2)"]
+    Crypto["CryptoProvider"]
+    Retry["RetryPolicy (Backoff+Jitter)"]
+    Storage["Local Storage (topology-cache/offline-queue)"]
+
+    SDK -- "usa" --> Topo
+    SDK -- "usa" --> Http
+    SDK -- "usa" --> Crypto
+    SDK -- "usa" --> Retry
+    Topo -- "persiste" --> Storage
+```
+
+### Diagrama: Sequência de Boot com Jitter
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "SDK"
+    participant Cache as "Cache Local"
+    participant CDN as "CDN"
+    participant Seed as "Seed"
+
+    SDK->>Cache: Read topology
+    alt Hit
+        Cache-->>SDK: Map OK
+    else Miss/Expired
+        SDK->>SDK: Jitter 0-5s
+        SDK->>CDN: GET topology
+        alt CDN OK
+            CDN-->>SDK: 200 JSON (Signed)
+        else CDN Fail
+            SDK->>Seed: GET topology?hint=geo
+            Seed-->>SDK: 200 JSON (Signed) or 503
+        end
+    end
+```
 
 ---
 

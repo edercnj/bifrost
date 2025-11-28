@@ -325,6 +325,29 @@ sequenceDiagram
     end
 ```
 
+### Diagrama: Pipeline de Criação de Stamp
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Thanos as "Thanos (Metrics)"
+    participant Sindri as "Sindri Controller"
+    participant Crossplane as "Crossplane"
+    participant CAPI as "Cluster API"
+    participant Stamp as "Stamp (EKS/AKS + YB)"
+    participant Brokkr as "Brokkr"
+
+    Thanos-->>Sindri: Capacidade > threshold
+    Sindri->>Crossplane: Apply VPC/Subnet/NAT
+    Crossplane-->>Sindri: Infra OK
+    Sindri->>CAPI: Create Cluster
+    CAPI-->>Sindri: Cluster Ready
+    Sindri->>Stamp: Install Base Apps (Ingress, SPIRE, Prom)
+    Sindri->>Stamp: Deploy Brokkr/Yugabyte Operator
+    Stamp-->>Sindri: Ready
+    Sindri-->>Brokkr: Register Stamp
+```
+
 ### 5.2 Alta Disponibilidade (Disaster Recovery) ([ADR-SINDRI-08])
 
 O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede _autoscale_, mas não para as vendas.

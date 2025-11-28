@@ -372,6 +372,61 @@ Para garantir a responsividade e evitar travamentos, o SDK impõe limites estrit
 
 ---
 
+## 6. Diagramas Dinâmicos (Safe-Mode)
+
+#### Bootstrapping com Jitter (Cache → CDN → Seed)
+
+```mermaid
+flowchart LR
+    Local["Cache Local (24h)"]
+    CDN["CDN (TTL 60s)"]
+    Seed["Seed Nodes"]
+    Panic["Panic Mode"]
+
+    Local -- "Hit" --> Local
+    Local -- "Miss" --> CDN
+    CDN -- "200 OK" --> Local
+    CDN -- "5xx/Timeout" --> Seed
+    Seed -- "200 OK" --> Local
+    Seed -- "Falha" --> Panic
+```
+
+#### Auto-Rotação de Certificado com Grace
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "Muninn SDK"
+    participant Enclave as "Secure Enclave"
+    participant Svalinn as "Svalinn"
+    participant Heimdall as "Heimdall/CDN"
+
+    SDK->>SDK: Check expiry (<30d)
+    SDK->>Enclave: GenerateKeyPair
+    SDK->>Svalinn: RotateIdentity(CSR) mTLS old cert
+    Svalinn-->>SDK: NewCert (TTL 90d)
+    SDK->>SDK: Install NewCert (keep old during grace)
+    Heimdall-->>SDK: CRL/Key updates (grace 24h)
+```
+
+#### CSLB Failover com Journal Fresh
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "Muninn SDK"
+    participant Home as "UBC-Home"
+    participant Spare as "UBC-Spare"
+
+    SDK->>Home: POST /authorize (mTLS)
+    alt Home ok
+        Home-->>SDK: 200 OK
+    else Timeout/5xx
+        SDK->>Spare: POST /authorize (header x-failover-origin)
+        Spare-->>SDK: 200 OK (journal fresh)
+    end
+```
+
 ## 6. Governança e Operação
 
 ### 6.1 Tratamento de Dados Sensíveis (panToken) ([ADR-MUNINN-09])
