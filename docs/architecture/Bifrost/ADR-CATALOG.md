@@ -60,6 +60,7 @@ Serviço de descoberta de topologia e roteamento inteligente.
 | [ADR-HEIMDALL-08](../../Heimdall/ADR/ADR-HEIMDALL-08.md) | Uso de Jitter e Exponential Backoff no Fallback para Evitar Thundering Herd    |
 | [ADR-HEIMDALL-09](../../Heimdall/ADR/ADR-HEIMDALL-09.md) | Estratégia de Chaves Regionais e Keyring no SDK para Conter Blast Radius       |
 | [ADR-HEIMDALL-10](../../Heimdall/ADR/ADR-HEIMDALL-10.md) | Rotação de Chaves e Comandos de Emergência sem Atualização de SDK              |
+| [ADR-HEIMDALL-11](../../Heimdall/ADR/ADR-HEIMDALL-11.md) | Estratégia de Roteamento Sticky (Home Cell)                                    |
 
 ## 🐦 Huginn (Orchestrator)
 

@@ -499,15 +499,16 @@ graph LR
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 
-| ID                    | Título                         | Resumo da Decisão                                                                       | Impacto neste Componente                             |
-| :-------------------- | :----------------------------- | :-------------------------------------------------------------------------------------- | :--------------------------------------------------- |
-| **[ADR-HEIMDALL-01]** | **Arquitetura Híbrida**        | Usar CDN para distribuição em massa e Seed Nodes para fallback.                         | Define a estratégia dual de distribuição de mapas.   |
-| **[ADR-HEIMDALL-02]** | **Topologia Assinada**         | Assinar digitalmente o JSON com ECDSA P-256.                                            | Exige integração com KMS e validação no SDK.         |
-| **[ADR-HEIMDALL-03]** | **Client-Side Load Balancing** | Remover o LB central e delegar a decisão de roteamento ao SDK.                          | Move a lógica de roteamento para o cliente (Muninn). |
-| **[ADR-HEIMDALL-04]** | **Sticky Strategy**            | Fixar o cliente a uma célula específica ("Home Cell") sempre que possível.              | Define o algoritmo de roteamento padrão.             |
-| **[ADR-HEIMDALL-05]** | **Formato JSON**               | Usar JSON padrão para serialização dos mapas.                                           | Garante legibilidade e compatibilidade.              |
-| **[ADR-HEIMDALL-06]** | **Seed Nodes**                 | Manter um cluster minimalista de "Seed Nodes" com DNS separado.                         | Garante bootstrapping em caso de falha da CDN.       |
-| **[ADR-HEIMDALL-07]** | **Chaves Regionais**           | Usar pares de chaves distintos por região geográfica.                                   | Limita o blast radius de vazamento de chaves.        |
-| **[ADR-HEIMDALL-08]** | **Publisher Worker**           | Gerar mapas assincronamente via eventos (Worker).                                       | Desacopla a geração da leitura.                      |
-| **[ADR-HEIMDALL-09]** | **HTTP Caching (ETag)**        | Usar headers HTTP (`ETag`, `If-None-Match`) para validar cache.                         | Otimiza consumo de banda e bateria.                  |
-| **[ADR-HEIMDALL-10]** | **Rotação sem Update**         | Implementar mecanismo de _Chain of Trust_ para rotação de chaves sem update de binário. | Permite rotação de chaves sem deploy do App.         |
+| ID                    | Título                         | Resumo da Decisão                                                                 | Impacto neste Componente                                   |
+| :-------------------- | :----------------------------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------- |
+| **[ADR-HEIMDALL-01]** | **Client-Side Load Balancing** | Heimdall atua como Discovery, delegando o roteamento ao Muninn SDK (CSLB).        | Elimina SPOF de Load Balancers centrais.                   |
+| **[ADR-HEIMDALL-02]** | **Arquitetura Híbrida**        | Combina CDN (Static First) para escala e P2P/UBCs para fallback.                  | Garante disponibilidade mesmo sem CDN.                     |
+| **[ADR-HEIMDALL-03]** | **Automated Publishing**       | Publisher reage a eventos do Brokkr/Vanir para gerar mapas automaticamente.       | Mantém topologia sempre atualizada sem intervenção humana. |
+| **[ADR-HEIMDALL-04]** | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
+| **[ADR-HEIMDALL-05]** | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |
+| **[ADR-HEIMDALL-06]** | **Cache State Machine**        | Define estados (COLD, WARM, IDLE, PANIC) e uso de ETag no SDK.                    | Comportamento previsível e eficiente de rede.              |
+| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Cluster de fallback com DNS rotativo para bootstrapping e mitigação de ataques.   | Resolve o problema do "Ovo e a Galinha".                   |
+| **[ADR-HEIMDALL-08]** | **Jitter & Backoff**           | Uso de atraso aleatório e exponencial em retries para evitar Thundering Herd.     | Protege a infraestrutura durante recuperação de falhas.    |
+| **[ADR-HEIMDALL-09]** | **Chaves Regionais**           | Uso de pares de chaves distintos por região para conter Blast Radius.             | Comprometimento de chave afeta apenas uma região.          |
+| **[ADR-HEIMDALL-10]** | **Rotação sem Update**         | Mecanismo de Chain of Trust para rotacionar chaves sem atualizar binários do SDK. | Agilidade em resposta a incidentes de segurança.           |
+| **[ADR-HEIMDALL-11]** | **Sticky Strategy**            | Priorizar sempre a "Home Cell" do merchant para maximizar cache hit e localidade. | Melhora performance e reduz latência de dados.             |
