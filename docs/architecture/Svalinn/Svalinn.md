@@ -63,14 +63,16 @@ O sistema opera sob o princípio de **"Identity as Perimeter"**: não existem re
 
 A arquitetura de segurança utiliza componentes de mercado robustos para gestão de chaves e segredos, evitando implementações criptográficas proprietárias ("Don't roll your own crypto").
 
-| Domínio              | Componente           | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                        |
-| :------------------- | :------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| **Core PKI**         | **PKI Engine**       | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
-| **Segurança Mestra** | **Unseal Mechanism** | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
-| **Intermediate CA**  | **Service Layer**    | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
-| **Storage**          | **Audit Log**        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
-| **Protocolo**        | **Automation**       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
-| **Identity**         | **Auth Provider**    | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                                   |
+| Domínio              | Componente           | Nome Técnico              | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                        |
+| :------------------- | :------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
+| **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
+| **Intermediate CA**  | **Service Layer**    | `svalinn-api`             | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
+| **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go (Golang) 1.22**        | Worker que gera e distribui a CRL periodicamente para a borda (CDN/Sidecars).                                     |
+| **Workload ID**      | **K8s Integration**  | `cert-manager`            | **K8s Operator**            | Automação de certificados para Pods internos (mTLS) integrando K8s com Vault.                                     |
+| **Storage**          | **Audit Log**        | `svalinn-audit-db`        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
+| **Protocolo**        | **Automation**       | N/A                       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
+| **Identity**         | **Auth Provider**    | `keycloak`                | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                                   |
 
 ### 2.1 Especificações Criptográficas
 
@@ -94,6 +96,18 @@ Esta seção detalha a estrutura de confiança e os componentes que compõem o s
 1.  **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
 2.  **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
 3.  **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
+
+### 3.2 Componentes e Serviços
+
+A arquitetura é materializada nos seguintes componentes deployáveis:
+
+| Nome Técnico                   | Tipo                            | Responsabilidade                                                                                                                 |
+| :----------------------------- | :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------- |
+| `svalinn-api`                  | **Service** (Deployment)        | Interface principal para emissão (`SignIdentity`), rotação (`RotateIdentity`) e revogação. Valida Activation Codes com Keycloak. |
+| `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Gera periodicamente a CRL a partir do Vault/DB e publica em CDN/S3 para consumo pelos Sidecars.                                  |
+| `cert-manager`                 | **Operator**                    | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer.        |
+| `svalinn-cert-manager-webhook` | **Service** (K8s Webhook)       | Integração com `cert-manager` para emitir certificados de workload (Pods) automaticamente via Svalinn CA.                        |
+| `external-secrets`             | **Operator**                    | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                            |
 
 ### 3.2 Visão C4 (Contexto e Containers)
 
@@ -136,7 +150,7 @@ graph TB
     subgraph Control_Plane ["🔒 Control Plane"]
         style Control_Plane fill:#e8f5e9,stroke:#4caf50
 
-        Svalinn_Svc["🛡️ Svalinn Service (Go)"]
+        Svalinn_Svc["🛡️ svalinn-api (Go)"]
         Vault["🔐 HashiCorp Vault (PKI)"]
         YB_Audit[("🐘 YugabyteDB (Audit Log)")]
     end

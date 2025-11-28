@@ -98,6 +98,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 |                   | **Event Bus**                | **RabbitMQ 3.13.x**                           | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
 | **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
 | **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
+|                   | **Secrets & Certs**          | **Vault** / **cert-manager**                  | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
 
 ### 2.1 Estratégia de Computação ([ADR-BIFROST-07])
 
