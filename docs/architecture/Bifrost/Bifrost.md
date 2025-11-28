@@ -80,20 +80,19 @@ Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost
 
 A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tecnologias Cloud-Native e Open Source para evitar _Vendor Lock-in_, garantindo que o Bifrost possa rodar em qualquer provedor de nuvem ou _on-premise_.
 
-| Domínio           | Componente         | Tecnologia / Padrão                      | Justificativa Arquitetural                                                                                                          |
-| :---------------- | :----------------- | :--------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**     | Kotlin, Swift, C++, Java, .NET           | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
-|                   | **Discovery**      | CDN Global (Cloudflare) + DNS Seed       | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
-| **Compute**       | **Runtime**        | **Go (Golang) 1.21+**                    | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
-|                   | **Orquestração**   | **Kubernetes 1.29.x**                    | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
-|                   | **Protocolos**     | gRPC (Interno) / ISO 8583 (Externo)      | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
-| **Data Plane**    | **Distributed DB** | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)   | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
-|                   | **Projections**    | **MongoDB 7.0.x**                        | **Flexibility:** Armazenamento de projeções JSON desnormalizadas para leitura rápida (CQRS Read Side).                              |
-|                   | **Search**         | **Elasticsearch 8.13.x**                 | **Searchability:** Indexação full-text e agregações complexas para Backoffice.                                                      |
-|                   | **Cache**          | **Redis 7.2.x** (Cluster)                | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
-|                   | **Event Bus**      | **RabbitMQ 3.13.x**                      | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
-| **Infra & Ops**   | **Automation**     | **Sindri** (Global) + **Brokkr** (Local) | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
-| **Security**      | **Auth**           | **Svalinn (PKI)** / Keycloak             | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
+| Domínio           | Componente                   | Tecnologia / Padrão                        | Justificativa Arquitetural                                                                                                          |
+| :---------------- | :--------------------------- | :----------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Java, .NET             | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
+|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed         | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
+| **Compute**       | **Runtime**                  | **Go (Golang) 1.21+**                      | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
+|                   | **Orquestração**             | **Kubernetes 1.29.x**                      | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
+|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)        | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
+| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)     | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
+|                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + MongoDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
+|                   | **Cache**                    | **Redis 7.2.x** (Cluster)                  | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
+|                   | **Event Bus**                | **RabbitMQ 3.13.x**                        | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
+| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)   | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
+| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak               | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
 
 ### 2.1 Configurações de Infraestrutura
 
