@@ -62,6 +62,16 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 | **Segurança**       | **Auth**              | **mTLS / JWT Stateless**       | Zero-Trust entre Pods; Validação de Token local via JWKS (sem call-home).              |
 | **Resiliência**     | **Isolamento**        | **Bulkheads**                  | Conectores rodam em processos separados para evitar contaminação de falhas.            |
 
+### 2.1 Componentes Deployáveis
+
+A arquitetura lógica é materializada nos seguintes artefatos Kubernetes:
+
+| Nome Técnico                   | Tipo                      | Responsabilidade                                                                                                                                       |
+| :----------------------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `huginn-core`                  | **Service** (StatefulSet) | Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless (mas roda em StatefulSet por causa do Sidecar/SiP). |
+| `connector-iso8583-<acquirer>` | **Service** (Deployment)  | Gateway específico para cada adquirente (ex: `connector-cielo`, `connector-rede`). Mantém túneis TCP persistentes. Gerencia "Ghost Transactions".      |
+| `yggdrasil-sidecar`            | **Sidecar** (Container)   | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).                                  |
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
@@ -132,10 +142,10 @@ C4Component
             Component(sip_manager, "SiP Manager", "Logic", "Detecta falha e ativa buffer offline.")
         }
 
-        ComponentDb(local_buffer, "SiP Disk Buffer", "Persistent Volume", "Fila criptografada para modo offline.")
+        ComponentDb(local_buffer, "sip-buffer-pvc", "Persistent Volume", "Fila criptografada para modo offline (SiP).")
     }
 
-    Container(connector_svc, "Connector Pod (Cielo)", "Service Separado", "Processo isolado (Bulkhead) mantendo túnel TCP.")
+    Container(connector_svc, "connector-iso8583-cielo", "Service Separado", "Processo isolado (Bulkhead) mantendo túnel TCP.")
 
     Rel(app_logic, api_adapter, "1. Get Context / 3. Save", "gRPC (localhost)")
     Rel(api_adapter, l1_cache, "Leitura < 1ms")
@@ -465,6 +475,7 @@ O Huginn é um componente central, mas depende de serviços satélites para oper
 | **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             |
 | **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    |
 | **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). |
+| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      |
 
 ### Grafo de Dependências
 
