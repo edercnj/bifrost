@@ -161,7 +161,7 @@ Antes de processar qualquer transação, o SDK deve estabelecer uma identidade s
 4.  **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 90 dias).
 5.  **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
 
-### 4.1 Arquitetura de Roteamento (Via Heimdall)
+### 4.1 Arquitetura de Roteamento (Via Heimdall) ([ADR-MUNINN-05])
 
 O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall (CDN) para obter um Mapa de Topologia assinado.
 
@@ -169,7 +169,7 @@ O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall 
 
 Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 
-1.  **Validação:** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
+1.  **Validação ([ADR-MUNINN-04]):** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
 2.  **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
 3.  **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
 4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
@@ -207,7 +207,7 @@ Exemplo anotado do arquivo JSON baixado do Heimdall:
 }
 ```
 
-### 4.2 Fluxo de Inicialização e Segurança
+### 4.2 Fluxo de Inicialização e Segurança ([ADR-MUNINN-10])
 
 Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o endereço e a Identidade do Svalinn para abrir a porta.
 
@@ -242,7 +242,7 @@ sequenceDiagram
     UBC1-->>SDK: 200 OK (Approved)
 ```
 
-### 4.3 Ciclo de Vida da Identidade (Auto-Rotation)
+### 4.3 Ciclo de Vida da Identidade (Auto-Rotation) ([ADR-MUNINN-12])
 
 O SDK deve monitorar a validade do seu próprio certificado e renová-lo automaticamente.
 
@@ -291,13 +291,13 @@ sequenceDiagram
 
 ---
 
-## 5. Resiliência e Bootstrapping
+## 5. Resiliência e Bootstrapping ([ADR-MUNINN-11])
 
-### 5.1 Infraestrutura de Seed (DNS Rotativo)
+### 5.1 Infraestrutura de Seed (DNS Rotativo) ([ADR-MUNINN-06])
 
 O Muninn possui uma lista de **Root Hints** (DNS Records, ex: `seed.bifrost.io`) que apontam para a infraestrutura de emergência. Diferente da versão anterior, não usamos IPs fixos (Hardcoded) para permitir a mitigação de DDoS via troca de DNS (Sinkhole).
 
-### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório)
+### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório) ([ADR-MUNINN-07])
 
 Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes, o uso de Jitter é **obrigatório**.
 
@@ -344,11 +344,11 @@ Para garantir a responsividade e evitar travamentos, o SDK impõe limites estrit
 
 ## 6. Governança e Operação
 
-### 6.1 Tratamento de Dados Sensíveis (panToken)
+### 6.1 Tratamento de Dados Sensíveis (panToken) ([ADR-MUNINN-09])
 
 O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para abrir esse envelope e não deve tentar interpretá-lo. Isso reduz o escopo PCI-DSS da aplicação cliente.
 
-### 6.2 Idempotência
+### 6.2 Idempotência ([ADR-MUNINN-08])
 
 O SDK **DEVE** gerar uma `idempotency_key` (UUID v4) única para cada intenção de pagamento. Se houver um erro de rede e o SDK fizer um retry automático, a **mesma chave** deve ser enviada, garantindo que o backend processe a venda apenas uma vez (Exactly-Once Delivery).
 
