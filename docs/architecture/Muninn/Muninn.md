@@ -80,6 +80,18 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 | **Rede**        | **Protocolo**            | **HTTP/2 (RFC 7540) + Protobuf (proto3)** | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                             |
 | **Resiliência** | **Fallback**             | **DNS Seed List**                         | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
 
+### 2.1 Artefatos Distribuídos
+
+O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes plataformas:
+
+| Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          |
+| :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ |
+| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. |
+| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               |
+| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               |
+| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       |
+| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               |
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
@@ -91,6 +103,15 @@ A construção do Muninn é guiada por decisões fundamentais (ADRs) que garante
 1.  **Thin Client ([ADR-MUNINN-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
 2.  **Client-Side Load Balancing ([ADR-MUNINN-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
 3.  **Zero Trust na Borda ([ADR-MUNINN-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+
+### 3.1.1 Armazenamento Local (Client-Side Storage)
+
+O SDK utiliza armazenamento local seguro para garantir performance de boot e resiliência:
+
+| Nome Lógico      | Tipo           | Engine          | Papel                                                                                                         |
+| :--------------- | :------------- | :-------------- | :------------------------------------------------------------------------------------------------------------ |
+| `topology-cache` | **Local File** | JSON / SQLite   | **Cache:** Armazena o último mapa de topologia válido para boot rápido.                                       |
+| `offline-queue`  | **Local File** | Encrypted Queue | **Resiliência:** (Opcional) Fila de transações para envio posterior em caso de falha total (Store & Forward). |
 
 ### Diagrama de Contexto (C4 Nível 1)
 

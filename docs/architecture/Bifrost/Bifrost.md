@@ -85,7 +85,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 
 | Domínio           | Componente                   | Tecnologia / Padrão                           | Justificativa Arquitetural                                                                                                          |
 | :---------------- | :--------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Java, .NET                | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
+| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Node.js, Go               | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
 |                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed            | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
 | **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                         | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
 |                   | **Orquestração**             | **Kubernetes 1.29.x**                         | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
