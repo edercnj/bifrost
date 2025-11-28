@@ -10,30 +10,29 @@ Este mapa detalha os componentes de leitura (Read-Side), ingestão e visualizaç
 
 ## 2. Serviços e Sidecars a serem criados
 
-| Nome Técnico Sugerido   | Tipo              | Stack        | Responsabilidade                                                                                     | Origem     | Observações                                          |
-| :---------------------- | :---------------- | :----------- | :--------------------------------------------------------------------------------------------------- | :--------- | :--------------------------------------------------- |
-| `mimir-ingestor`        | **Worker**        | Go 1.21+     | Consome eventos do NATS (`payment.authorized`, etc.), enriquece e indexa no Elasticsearch e MongoDB. | `Mimir.md` | Deve ser escalável horizontalmente (Consumer Group). |
-| `mimir-bff`             | **Service** (API) | Go / GraphQL | API Gateway para os Portais. Agrega dados de busca (Elastic) e detalhes (Mongo).                     | `Mimir.md` | Implementa Rate Limiting e Mascaramento de dados.    |
-| `mimir-merchant-portal` | **Frontend**      | Next.js      | Portal Web para Lojistas (Extrato, Vendas, Configuração).                                            | `Mimir.md` | SPA/SSR.                                             |
-| `mimir-admin-console`   | **Frontend**      | React        | Console Administrativa para Suporte e Operações.                                                     | `Mimir.md` | Acesso restrito via VPN/Zero Trust.                  |
+| Nome Técnico Sugerido   | Tipo              | Stack        | Responsabilidade                                                                           | Origem     | Observações                                          |
+| :---------------------- | :---------------- | :----------- | :----------------------------------------------------------------------------------------- | :--------- | :--------------------------------------------------- |
+| `mimir-ingestor`        | **Worker**        | Go 1.21+     | Consome eventos do NATS (`payment.authorized`, etc.), enriquece e indexa no Elasticsearch. | `Mimir.md` | Deve ser escalável horizontalmente (Consumer Group). |
+| `mimir-bff`             | **Service** (API) | Go / GraphQL | API Gateway para os Portais. Agrega dados de busca (Elastic) e detalhes (Yugabyte).        | `Mimir.md` | Implementa Rate Limiting e Mascaramento de dados.    |
+| `mimir-merchant-portal` | **Frontend**      | Next.js      | Portal Web para Lojistas (Extrato, Vendas, Configuração).                                  | `Mimir.md` | SPA/SSR.                                             |
+| `mimir-admin-console`   | **Frontend**      | React        | Console Administrativa para Suporte e Operações.                                           | `Mimir.md` | Acesso restrito via VPN/Zero Trust.                  |
 
 ---
 
 ## 3. Operadores, CRDs e Infra Declarativa
 
-| Nome do Operador   | CRDs Gerenciados          | Escopo    | Origem  | Descrição                                                                    |
-| :----------------- | :------------------------ | :-------- | :------ | :--------------------------------------------------------------------------- |
-| `eck-operator`     | `Elasticsearch`, `Kibana` | Namespace | Elastic | Operador oficial (ECK) para gerenciar o cluster Elasticsearch no Kubernetes. |
-| `mongodb-operator` | `MongoDBCommunity`        | Namespace | MongoDB | Operador para gerenciar Replica Sets do MongoDB.                             |
+| Nome do Operador | CRDs Gerenciados          | Escopo    | Origem  | Descrição                                                                    |
+| :--------------- | :------------------------ | :-------- | :------ | :--------------------------------------------------------------------------- |
+| `eck-operator`   | `Elasticsearch`, `Kibana` | Namespace | Elastic | Operador oficial (ECK) para gerenciar o cluster Elasticsearch no Kubernetes. |
 
 ---
 
 ## 4. Databases, Schemas e Storage
 
-| Nome Lógico          | Tipo               | Engine             | Papel                                                                           | Origem     | Observações                            |
-| :------------------- | :----------------- | :----------------- | :------------------------------------------------------------------------------ | :--------- | :------------------------------------- |
-| `mimir-search-index` | **Search Engine**  | Elasticsearch 8.13 | Armazena projeções desnormalizadas para busca textual e agregações.             | `Mimir.md` | Índices rotacionados por tempo (ILM).  |
-| `mimir-read-store`   | **Document Store** | MongoDB 7.0        | Armazena o "Recibo Completo" da transação (JSON) para visualização de detalhes. | `Mimir.md` | TTL opcional para dados muito antigos. |
+| Nome Lógico             | Tipo               | Engine                   | Papel                                                                           | Origem     | Observações                            |
+| :---------------------- | :----------------- | :----------------------- | :------------------------------------------------------------------------------ | :--------- | :------------------------------------- |
+| `mimir-search-index`    | **Search Engine**  | Elasticsearch 8.13       | Armazena projeções desnormalizadas para busca textual e agregações.             | `Mimir.md` | Índices rotacionados por tempo (ILM).  |
+| `yugabyte-detail-store` | **Distributed DB** | YugabyteDB (via Sidecar) | Armazena o "Recibo Completo" da transação (JSON) para visualização de detalhes. | `Mimir.md` | Consulta direta via Yggdrasil Sidecar. |
 
 ---
 
@@ -65,8 +64,8 @@ Este mapa detalha os componentes de leitura (Read-Side), ingestão e visualizaç
 
 ## 8. Diagramas Necessários
 
-1.  **Pipeline de Ingestão:** Huginn -> NATS -> Ingestor -> Elastic/Mongo.
-2.  **Fluxo de Leitura (BFF):** Portal -> BFF -> Elastic (Search) + Mongo (Detail).
+1.  **Pipeline de Ingestão:** Huginn -> NATS -> Ingestor -> Elastic (Index Only).
+2.  **Fluxo de Leitura (BFF):** Portal -> BFF -> Elastic (Search) + Yugabyte (Detail via Sidecar).
 
 ---
 
