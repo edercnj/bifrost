@@ -65,7 +65,7 @@ O **Vanir** é o hub centralizado de Master Data e Placement da plataforma Bifro
 
 > **Nota Mitológica:** Na mitologia nórdica, os Vanir são uma tribo de deuses associada à sabedoria, fertilidade e capacidade de prever o futuro. Diferentemente dos Æsir (deuses guerreiros), os Vanir possuíam poderes de clarividência e eram guardiões de conhecimentos profundos. Analogamente, este componente "prevê" onde os recursos devem ser alocados através de suas Placement Rules, "conhece" profundamente cada entidade do sistema através do Master Data, e "fertiliza" os Stamps distribuídos com os dados cadastrais necessários para que operem de forma autônoma.
 
-O Vanir resolve o problema crítico da **Fragmentação de Estado** em arquiteturas distribuídas. Em sistemas tradicionais, cada região ou cluster mantém seu próprio cadastro isolado, gerando inconsistências, duplicações e dificuldades de auditoria. O Vanir centraliza a gestão lógica de todas as entidades cadastrais enquanto orquestra a distribuição controlada desses dados para os Stamps que precisam deles.
+O Vanir resolve o problema crítico da **Fragmentação de Estado** em arquiteturas distribuídas ([ADR-VANIR-20]). Em sistemas tradicionais, cada região ou cluster mantém seu próprio cadastro isolado, gerando inconsistências, duplicações e dificuldades de auditoria. O Vanir centraliza a gestão lógica de todas as entidades cadastrais enquanto orquestra a distribuição controlada desses dados para os Stamps que precisam deles.
 
 A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas as escritas (criação, atualização, revogação) ocorrem exclusivamente no Vanir, que então propaga as mudanças para os Stamps interessados via Event Bus. Os Stamps nunca escrevem diretamente no Master Data — eles são consumidores somente-leitura que materializam projeções locais para acesso de baixa latência.
 
@@ -116,11 +116,11 @@ O Vanir opera como um serviço singleton no Control Plane, exigindo configuraç�
 
 A arquitetura do Vanir é governada por quatro princípios fundamentais que direcionam todas as decisões de design:
 
-1. **Global Source of Truth (Fonte Única de Verdade):** O Vanir é a autoridade final sobre o estado de qualquer entidade cadastral. Quando há dúvida sobre o status de um Merchant, Device ou qualquer outro Master Data, a resposta do Vanir é definitiva. Não existem "cópias primárias" distribuídas — apenas o Vanir escreve, os Stamps apenas lêem.
+1. **Global Source of Truth (Fonte Única de Verdade) ([ADR-VANIR-20]):** O Vanir é a autoridade final sobre o estado de qualquer entidade cadastral. Quando há dúvida sobre o status de um Merchant, Device ou qualquer outro Master Data, a resposta do Vanir é definitiva. Não existem "cópias primárias" distribuídas — apenas o Vanir escreve, os Stamps apenas lêem.
 
-2. **Placement Decoupling (Desacoplamento de Alocação):** Um Merchant não "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um cliente de um Stamp para outro sem alterar sua identidade ou configurações.
+2. **Placement Decoupling (Desacoplamento de Alocação) ([ADR-VANIR-21]):** Um Merchant não "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um cliente de um Stamp para outro sem alterar sua identidade ou configurações.
 
-3. **Eventual Consistency para Stamps:** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (tipicamente < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
+3. **Eventual Consistency para Stamps ([ADR-VANIR-22]):** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (tipicamente < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
 
 4. **High Availability para Leitura:** Embora o Vanir seja um singleton de escrita, ele deve estar sempre disponível para consultas de segurança (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
 
@@ -236,7 +236,7 @@ classDiagram
 
 Esta seção descreve como o Vanir se comporta durante operações críticas, detalhando a sequência de interações entre componentes.
 
-### 4.1 Onboarding de Novo Merchant (Placement Flow)
+### 4.1 Onboarding de Novo Merchant (Placement Flow) ([ADR-VANIR-21])
 
 O fluxo de onboarding demonstra como um novo cliente é cadastrado no sistema e recebe uma "casa" (Home Stamp) através do motor de Placement Rules.
 
@@ -386,7 +386,7 @@ stateDiagram-v2
 
 O Vanir é um componente crítico do Control Plane, mas não está no caminho crítico de transações em tempo real. Sua arquitetura de resiliência reflete essa posição: prioriza consistência e durabilidade sobre disponibilidade instantânea.
 
-### 5.1 Modelo de Consistência
+### 5.1 Modelo de Consistência ([ADR-VANIR-22])
 
 O Vanir implementa um modelo de consistência híbrido, diferenciando entre operações internas e externas:
 
