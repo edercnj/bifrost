@@ -60,20 +60,20 @@ Ele implementa o conceito de **Sidecar Data Plane**, onde cada serviço de negó
 
 > **Nota Mitológica:** Na mitologia nórdica, Yggdrasil é a Árvore da Vida, o eixo que conecta e sustenta os nove mundos. Analogamente, este componente é a espinha dorsal de dados que conecta todas as regiões e stamps do Bifrost, servindo como o substrato vital onde a informação flui e persiste, independentemente de onde o processamento (Huginn) ocorra.
 
-Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (Huginn) nunca abre uma conexão TCP direta com o banco de dados. Ela fala com o Yggdrasil local via `localhost`, que gerencia pool de conexões, roteamento inteligente, cache e criptografia, garantindo que a aplicação seja puramente _stateless_.
+Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplicação de negócio (Huginn) nunca abre uma conexão TCP direta com o banco de dados. Ela fala com o Yggdrasil local via `localhost`, que gerencia pool de conexões, roteamento inteligente, cache e criptografia, garantindo que a aplicação seja puramente _stateless_.
 
 ---
 
 ## 2. Stack Tecnológico
 
-| Componente         | Tecnologia                     | Função                                                                      |
-| :----------------- | :----------------------------- | :-------------------------------------------------------------------------- |
-| **Core Node**      | **Rust 1.75+ / libp2p v0.53+** | Nó de consenso e topologia global. Alta performance e segurança de memória. |
-| **Sidecar Proxy**  | **Go (Golang) 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead.                         |
-| **Consensus**      | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s).           |
-| **Storage Engine** | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie.             |
-| **Distributed DB** | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps.            |
-| **Orchestration**  | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                  |
+| Componente         | Tecnologia                     | Função                                                                                                               |
+| :----------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| **Core Node**      | **Rust 1.75+ / libp2p v0.53+** | Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
+| **Sidecar Proxy**  | **Go (Golang) 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead.                                                                  |
+| **Consensus**      | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
+| **Storage Engine** | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
+| **Distributed DB** | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                |
+| **Orchestration**  | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                           |
 
 ---
 
@@ -85,11 +85,11 @@ Esta seção detalha a filosofia de design e a organização estrutural dos comp
 
 A arquitetura do Yggdrasil é guiada por decisões que priorizam a transparência de localização e a resiliência:
 
-1.  **Abstração de Topologia (Location Transparency):** A aplicação desconhece IPs, Shards ou Senhas de banco. O Sidecar recebe atualizações de topologia (_Push_) do Control Plane e roteia dinamicamente.
-2.  **Read-Your-Own-Writes (Cache Consistency):** O Sidecar atua como um "Projector" em tempo real. Ao receber um novo evento, ele o aplica ao estado atual na memória (L1 Cache), permitindo leitura imediata sem _round-trip_ ao disco.
-3.  **Segurança Zero-Trust (mTLS):** Credenciais de banco nunca são expostas à App. O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE) e valida o token da aplicação local.
-4.  **Smart Routing (Tablet-Awareness):** O Sidecar envia a query diretamente para o nó que detém o dado (Tablet Leader), evitando saltos internos (hops) no cluster do banco.
-5.  **Connection Pooling Inteligente:** O Sidecar mantém um pool pequeno e fixo de conexões "quentes" com o YugabyteDB, multiplexando milhares de requisições do Huginn.
+1.  **Abstração de Topologia (Location Transparency) ([ADR-YGGDRASIL-03]):** A aplicação desconhece IPs, Shards ou Senhas de banco. O Sidecar recebe atualizações de topologia (_Push_) do Control Plane e roteia dinamicamente.
+2.  **Read-Your-Own-Writes (Cache Consistency) ([ADR-YGGDRASIL-04]):** O Sidecar atua como um "Projector" em tempo real. Ao receber um novo evento, ele o aplica ao estado atual na memória (L1 Cache), permitindo leitura imediata sem _round-trip_ ao disco.
+3.  **Segurança Zero-Trust (mTLS) ([ADR-YGGDRASIL-05]):** Credenciais de banco nunca são expostas à App. O Sidecar utiliza certificados de curta duração (SPIFFE/SPIRE) e valida o token da aplicação local.
+4.  **Smart Routing (Tablet-Awareness) ([ADR-YGGDRASIL-06]):** O Sidecar envia a query diretamente para o nó que detém o dado (Tablet Leader), evitando saltos internos (hops) no cluster do banco.
+5.  **Connection Pooling Inteligente ([ADR-YGGDRASIL-07]):** O Sidecar mantém um pool pequeno e fixo de conexões "quentes" com o YugabyteDB, multiplexando milhares de requisições do Huginn.
 
 ### 3.2 Arquitetura de Containers (C4 Level 2)
 
@@ -167,7 +167,7 @@ graph TB
     end
 ```
 
-### 3.4 Topologia de Infraestrutura Física (Data Sharding)
+### 3.4 Topologia de Infraestrutura Física (Data Sharding) ([ADR-YGGDRASIL-08])
 
 O Yggdrasil é implantado seguindo o modelo de **Infrastructure Stamps**. Cada Cluster Kubernetes possui seu próprio cluster YugabyteDB dedicado. Isso isola falhas de dados: a corrupção de armazenamento em um Stamp não afeta vizinhos na mesma região.
 
@@ -206,7 +206,7 @@ graph TB
     end
 ```
 
-### 3.5 Estratégia de Dados Multi-Stamp (Sindri-Aware)
+### 3.5 Estratégia de Dados Multi-Stamp (Sindri-Aware) ([ADR-YGGDRASIL-09])
 
 Com a introdução de múltiplos _Infrastructure Stamps_ por região, o Yggdrasil implementa uma estratégia de dados híbrida para garantir que o failover seja possível sem "Cold Start".
 
@@ -316,7 +316,7 @@ sequenceDiagram
     Core-->>Sidecar: 7. Block Finalized
 ```
 
-### 4.3 Fluxo de Consenso (Votação)
+### 4.3 Fluxo de Consenso (Votação) ([ADR-YGGDRASIL-18])
 
 O processo de decisão para atingir finalidade em um bloco.
 
@@ -399,9 +399,9 @@ stateDiagram-v2
 
 ---
 
-## 5. Resiliência e Continuidade
+## 5. Resiliência e Continuidade ([ADR-YGGDRASIL-10])
 
-### 5.1 Stand-in Processing (SiP)
+### 5.1 Stand-in Processing (SiP) ([ADR-YGGDRASIL-11])
 
 O SiP é o mecanismo de sobrevivência gerenciado pelo Sidecar para garantir disponibilidade (AP) em falha total do banco.
 
@@ -456,7 +456,7 @@ Quando o Sindri cria um novo Stamp (Stamp C):
 | **Tier 1: Hot Data**    | Payment Journal, Idempotency Keys recentes.                         | **Local (Pinned):** Mantido apenas no Stamp de origem (Home).                                     | **Blind/Fresh:** Stamp B inicia um novo histórico. Não vê o passado do Stamp A. |
 | **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?).                          | **Global Stretched (Source of Truth)** -> xCluster Async Broadcast (Local Cache)                  | Leitura Local (AP) sempre disponível. Escrita (CP) depende de quórum global.    |
 
-### 6.2 Schema Físico (Event Sourcing)
+### 6.2 Schema Físico (Event Sourcing) ([ADR-YGGDRASIL-12])
 
 Utilizamos uma chave primária composta para garantir Data Locality.
 
@@ -512,7 +512,7 @@ O Yggdrasil é a espinha dorsal de dados. Sua observabilidade foca na latência 
 
 ---
 
-## 8. Especificações de Interfaces (Contratos)
+## 8. Especificações de Interfaces (Contratos) ([ADR-YGGDRASIL-13])
 
 O contrato define como o Huginn publica fatos e reconstrói estados via Sidecar.
 
