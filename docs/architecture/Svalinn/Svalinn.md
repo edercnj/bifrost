@@ -3,7 +3,7 @@ id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
 version: 2.1.0 (Audit-Remediation)
-compatibility: ["bifrost-v2.1", "muninn-v2.1", "vanir-v2.1"]
+compatibility: ["muninn-v2.2", "huginn-v2.2", "bifrost-v2.2"], "vanir-v2.1"]
 tech_stack:
   [
     "Go 1.22",

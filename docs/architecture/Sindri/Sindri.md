@@ -3,7 +3,7 @@ id: sindri-global-provisioner
 title: Sindri
 type: Infrastructure-Spec
 version: 2.1.0 (Audit-Remediation)
-compatibility: ["brokkr-v2.1", "heimdall-v2.2"]
+compatibility: ["vanir-v2.1", "bifrost-v2.2", "heimdall-v2.2"]
 tech_stack:
   [
     "Go 1.22",

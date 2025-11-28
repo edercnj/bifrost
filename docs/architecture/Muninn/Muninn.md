@@ -174,13 +174,15 @@ flowchart LR
 
 ### 4.0 Fluxo de Onboarding (Primeiro Uso)
 
+> **Pré-requisito:** O Merchant já deve ter sido cadastrado no Vanir (via Portal/Admin) e possuir um `ActivationCode`.
+
 Antes de processar qualquer transação, o SDK deve estabelecer uma identidade segura. Este processo ocorre na primeira inicialização ou após um reset de fábrica.
 
-1.  **Merchant Login:** O usuário loga no App com credenciais do portal Bifrost.
-2.  **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
-3.  **CSR Request:** O SDK envia um CSR (Certificate Signing Request) para o Svalinn, autenticado pelo token de login do Merchant.
-4.  **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 90 dias).
-5.  **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
+1. **Merchant Login:** O usuário loga no App com credenciais do portal Bifrost.
+2. **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
+3. **CSR Request:** O SDK envia um CSR (Certificate Signing Request) para o Svalinn, autenticado pelo token de login do Merchant.
+4. **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 90 dias).
+5. **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
 
 ### 4.1 Arquitetura de Roteamento (Via Heimdall) ([ADR-MUNINN-05])
 
@@ -190,10 +192,10 @@ O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall 
 
 Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 
-1.  **Validação ([ADR-MUNINN-04]):** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
-2.  **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
-3.  **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
-4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
+1. **Validação ([ADR-MUNINN-04]):** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
+2. **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
+3. **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
+4. **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
 
 #### Schema do Mapa de Topologia (`M123.json`)
 
@@ -258,7 +260,9 @@ sequenceDiagram
     end
 
     Note over SDK, UBC1: 4. Transação de Negócio (Túnel Autenticado)
-    SDK->>Sidecar: POST /authorize (Payload Assinado)
+    Note right of SDK: **Nota:** O "Sidecar" referenciado nos diagramas é o **Yggdrasil Sidecar** (Backend),<br/>não um componente do SDK. O SDK conecta diretamente ao Ingress.
+
+    SDK->>Sidecar: POST /authorize (mTLS)Payload Assinado)
     Sidecar->>UBC1: Forward (gRPC Local)
     UBC1-->>SDK: 200 OK (Approved)
 ```

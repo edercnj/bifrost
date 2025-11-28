@@ -3,7 +3,15 @@ id: bifrost-platform
 title: Bifrost
 type: Solution-Architecture
 version: 2.2.0 (Audit-Remediation)
-compatibility: ["huginn-v2.2", "yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
+compatibility:
+  [
+    "huginn-v2.2",
+    "yggdrasil-v2.2",
+    "muninn-v2.2",
+    "vanir-v2.1",
+    "svalinn-v1.1",
+    "heimdall-v2.1",
+  ]
 tech_stack:
   [
     "Kubernetes",
@@ -99,6 +107,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)     | **Self-Driving:** Sindri provisiona Clusters (Crossplane/CAPI); Brokkr gerencia Células.                                            |
 | **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                 | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
 |                   | **Secrets & Certs**          | **Vault** / **cert-manager**                 | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
+|                   | **Object Storage**           | **MinIO**                                    | **S3 Compatible:** Armazenamento de Topology Maps (Heimdall) e Backups (DR).                                                        |
 
 ### 2.1 Componentes Globais & Ferramentas
 
@@ -537,8 +546,10 @@ sequenceDiagram
 
     Admin->>Vanir: 1. CreateTenant(Region=BR)
     Vanir->>Vanir: Validate & Create Entity
-    Vanir->>Sindri: 2. RequestResources(TenantID)
+    Vanir->>RabbitMQ: Publish(MerchantCreated)
 
+    Note over Sindri: Event-Driven Provisioning
+    RabbitMQ->>Sindri: Consume(MerchantCreated)
     Sindri->>Sindri: Allocate Quotas
     Sindri->>Brokkr: 3. ProvisionCell(Namespace)
 
@@ -550,7 +561,7 @@ sequenceDiagram
 
     Yggdrasil-->>Brokkr: Schema Ready
     Brokkr-->>Sindri: Cell Ready
-    Sindri-->>Vanir: Resources Active
+    Sindri-->>Vanir: Resources Active (Async Ack)
     Vanir-->>Admin: Tenant Onboarded
 ```
 
@@ -852,7 +863,7 @@ A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formal
 | **[ADR-BIFROST-08]** | **Multi-Cloud Stamps**             | Define a estratégia de escala horizontal via Stamps para evitar lock-in e limitar blast radius.       |
 | **[ADR-BIFROST-09]** | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, movendo a decisão de roteamento para o SDK.          |
 | **[ADR-BIFROST-10]** | **Separação de Segurança**         | Isola identidades de máquina (Svalinn/mTLS) de identidades humanas (Keycloak/OIDC).                   |
-| **[ADR-BIFROST-11]** | **Cache em Camadas (L1/L2)**       | Define estratégia de cache multinível (Sidecar RAM + Dragonfly) para otimizar leitura.                |
+| **[ADR-BIFROST-11]** | **Cache em Camadas (L1/L2)**       | Define estratégia de cache multinível (Ristretto + Dragonfly) para otimizar leitura.                  |
 | **[ADR-BIFROST-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.       |
 | **[ADR-BIFROST-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.           |
 | **[ADR-BIFROST-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                    |

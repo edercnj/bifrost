@@ -3,14 +3,7 @@ id: vanir-master-data-hub
 title: Vanir
 type: Component-Architecture
 version: 2.1.0 (Audit-Remediation)
-compatibility:
-  [
-    "bifrost-v2.1",
-    "sindri-v1.0",
-    "yggdrasil-v2.1",
-    "heimdall-v2.1",
-    "svalinn-v1.1",
-  ]
+compatibility: ["sindri-v2.2", "bifrost-v2.2"]
 tech_stack:
   [
     "Go 1.22",

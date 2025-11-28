@@ -55,7 +55,7 @@ O **Yggdrasil** é o tecido conectivo de dados do Bifrost. Ele não é apenas um
 > [!IMPORTANT] > **Dualidade do Data Plane:** O Yggdrasil opera em dois modos distintos para garantir performance e integridade:
 >
 > 1. **Transactional Plane (Hot Path):** Utiliza **YugabyteDB (SQL)** via Sidecar para operações de pagamento de baixa latência (< 50ms). Não passa pelo consenso DLT.
-> 2. **Control Plane (Topology & Meta):** Utiliza **Core Node (Rust/DLT)** com consenso Proof-of-Stake para garantir consistência global de configurações, topologia e chaves de criptografia.
+> 2. **Control Plane (Topology & Meta):** Utiliza **Core Node (Rust/DLT)** com consenso Proof-of-Stake para garantir consistência global de configurações, topologia e chaves de criptografia. **Nota:** O DLT não processa transações financeiras (Journal), apenas metadados.
 
 Ele implementa o conceito de **Sidecar Data Plane**, onde cada serviço de negócio (como o Huginn) possui um acompanhante local que gerencia todas as interações de dados, cache e resiliência.
 

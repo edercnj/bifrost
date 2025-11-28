@@ -260,7 +260,7 @@ sequenceDiagram
     UBC1--xSDK: 500 Internal Server Error (Crash)
 
     Note over SDK, UBC2: 2. Failover Automático
-    SDK->>UBC2: POST /reverse (Blind Token)
+    SDK->>UBC2: POST /reverse (Blind Token) + Header(x-failover-origin: UBC-01)
 
     Note over UBC2: 3. Validação de Confiança (ADR-HUGINN-07)
     UBC2->>UBC2: VerifySignature(Token)
@@ -425,7 +425,7 @@ message PaymentContextResponse {
 }
 ```
 
-### 8.2 Event Schemas (Kafka)
+### 8.2 Event Schemas (Domain Events)
 
 #### AuthorizedEvent
 

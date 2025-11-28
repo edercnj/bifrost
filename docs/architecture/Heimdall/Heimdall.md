@@ -1,9 +1,10 @@
+````
 ---
 id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
 version: 2.2.0 (Audit-Remediation)
-compatibility: ["muninn-v2.2", "brokkr-v2.2", "vanir-v2.1"]
+compatibility: ["muninn-v2.2", "bifrost-v2.2", "brokkr-v2.2", "vanir-v2.1"]
 tech_stack:
   ["Go 1.22", "Cloudflare CDN", "MinIO (S3 Compatible)", "ECDSA P-256"]
 domain: Edge-Networking
@@ -120,7 +121,7 @@ C4Context
     Rel(publisher, kms, "Assina JSON", "API")
     Rel(publisher, storage, "Grava Mapa", "S3 API")
     Rel(publisher, cdn, "Purge Cache", "API")
-```
+````
 
 ### 3.4 Arquitetura de Segurança ([ADR-HEIMDALL-05])
 
