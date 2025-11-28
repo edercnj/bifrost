@@ -26,6 +26,7 @@ Decisões transversais que afetam toda a plataforma.
 | [ADR-BIFROST-18](./ADR/ADR-BIFROST-18.md) | YugabyteDB como Banco de Dados Global                                           |
 | [ADR-BIFROST-19](./ADR/ADR-BIFROST-19.md) | RabbitMQ para Mensageria Assíncrona                                             |
 | [ADR-BIFROST-20](./ADR/ADR-BIFROST-20.md) | Mecanismo de Stand-in Processing (SiP)                                          |
+| [ADR-BIFROST-21](./ADR/ADR-BIFROST-21.md) | Migração de Redis para Dragonfly (Cache L2)                                     |
 
 ## 🔨 Brokkr (Local Operator)
 

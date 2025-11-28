@@ -35,6 +35,7 @@ status: Draft
 | **Gossipsub**            | Protocolo de rede P2P (PubSub) usado para propagação eficiente de blocos e transações.                                                |
 | **Hot Data**             | Dados transacionais (Journal, Eventos) com alta frequência. Residem apenas no Stamp "Dono" (Home Stamp).                              |
 | **Infrastructure Stamp** | Unidade física isolada onde reside um cluster YugabyteDB dedicado.                                                                    |
+| **L2 Cache**             | Cache distribuído (**Dragonfly**) usado pelo Projector Service para materializar projeções globais acessíveis por múltiplos Sidecars. |
 | **Master Data**          | Dados de configuração (Merchant, Terminal, Chaves) com baixa frequência de alteração. Devem existir em todos os Stamps.               |
 | **Merkle Patricia Trie** | Estrutura de dados usada para armazenar o estado global de forma criptograficamente verificável.                                      |
 | **Proposer**             | Validador eleito deterministicamente para criar o bloco em um Slot específico.                                                        |

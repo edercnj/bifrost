@@ -10,7 +10,7 @@ tech_stack:
     "Go 1.22",
     "gRPC/Protobuf",
     "ISO8583",
-    "Redis",
+    "Dragonfly",
     "Keycloak",
     "YugabyteDB",
   ]
@@ -23,6 +23,7 @@ status: Draft
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                |
 | ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2.3.0  | 2025-11-28 | Technical Writer (AI) | Migração de Redis para Dragonfly (Cache L2). Atualização de diagramas e inclusão de ADR-BIFROST-21.                                                                      |
 | 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir. Namespacing de ADRs. |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf.                    |
 
@@ -92,7 +93,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)        | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
 |                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + YugabyteDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
 |                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)            | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
-|                   | **Cache**                    | **Redis 7.2.x** (Cluster)                     | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
+|                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)           | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
 |                   | **Event Bus**                | **RabbitMQ 3.13.x**                           | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
 | **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
 | **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
@@ -109,7 +110,7 @@ Definições padronizadas para garantir consistência e performance.
 
 | Componente        | Parâmetro                | Valor / Política         | Justificativa                                                        |
 | :---------------- | :----------------------- | :----------------------- | :------------------------------------------------------------------- |
-| **Redis**         | `maxmemory-policy`       | `allkeys-lru`            | Evita OOM eliminando chaves menos usadas.                            |
+| **Dragonfly**     | `cache_mode`             | `true` (LRU)             | Evita OOM eliminando chaves menos usadas.                            |
 |                   | `default-ttl`            | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
 | **Elasticsearch** | `number_of_shards`       | `3` (Primary)            | Balanceamento entre paralelismo e overhead.                          |
 |                   | `number_of_replicas`     | `2`                      | Alta disponibilidade (tolera falha de 2 nós).                        |
@@ -155,7 +156,7 @@ flowchart TD
         direction TB
         style Read_Side fill:#e3f2fd,stroke:#1976d2,color:#000
         Journal -.->|Async Stream / CDC| Projector[🎥 Projector Service]:::compute
-        Projector -->|Upsert State| ReadDB[(Redis/Cache L2)]:::storage
+        Projector -->|Upsert State| ReadDB[(Dragonfly/Cache L2)]:::storage
         Sidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]
     end
 
@@ -205,13 +206,13 @@ C4Container
     System_Boundary(bifrost_boundary, "Bifrost Platform") {
         Container(gateway, "API Gateway", "Go/Gin", "Roteamento e Auth")
         Container(read_svc, "Mimir (Read Side)", "Go/GraphQL", "Consultas e Relatórios")
-        ContainerDb(redis, "Redis Cache", "Cluster", "Cache L2")
+        ContainerDb(dragonfly, "Dragonfly", "Multi-Threaded", "Cache L2")
         ContainerDb(yugabyte, "YugabyteDB", "YSQL", "Golden Record")
         ContainerDb(elastic, "Elasticsearch", "Search Engine", "Indexação")
         ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Event Bus")
 
         Rel(gateway, read_svc, "Proxy", "HTTP")
-        Rel(read_svc, redis, "Check Cache", "RESP")
+        Rel(read_svc, dragonfly, "Check Cache", "RESP")
         Rel(read_svc, yugabyte, "Read Details", "YSQL")
         Rel(read_svc, elastic, "Search", "HTTP")
         Rel(rabbit, read_svc, "Consome Evento", "Async Update")
@@ -337,7 +338,7 @@ sequenceDiagram
     participant Yugabyte as "🐘 YugabyteDB"
     participant Rabbit as " RabbitMQ"
     participant Consumer as "⚙️ Consumer"
-    participant Redis as " Redis"
+    participant Dragonfly as " Dragonfly"
     participant Elastic as " Elasticsearch"
 
     Note over Client, WriteSvc: Fluxo de Escrita (Command)
@@ -353,7 +354,7 @@ sequenceDiagram
 
     par Async Processing
         Rabbit->>Consumer: Consume("entity.created")
-        Consumer->>Redis: Set(Key, Entity)
+        Consumer->>Dragonfly: Set(Key, Entity)
         Consumer->>Elastic: Index(Entity)
     end
     Note over Huginn, RemoteYB: Event Sourcing (Persistência)
@@ -367,28 +368,28 @@ sequenceDiagram
 
 ### 4.3 Fluxo de Leitura Otimizado (Query) ([ADR-BIFROST-11])
 
-> [!NOTE] > **Cache Invalidation Strategy:** O cache (Redis) é invalidado ou atualizado de forma reativa (Event-Driven). Quando um comando de escrita é processado com sucesso, um evento é publicado no RabbitMQ. Um consumidor dedicado (`CacheUpdater`) escuta esses eventos e atualiza a entrada correspondente no Redis, garantindo que a leitura subsequente seja consistente.
+> [!NOTE] > **Cache Invalidation Strategy:** O cache (Dragonfly) é invalidado ou atualizado de forma reativa (Event-Driven). Quando um comando de escrita é processado com sucesso, um evento é publicado no RabbitMQ. Um consumidor dedicado (`CacheUpdater`) escuta esses eventos e atualiza a entrada correspondente no Dragonfly, garantindo que a leitura subsequente seja consistente.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Client as "📱 Cliente"
     participant ReadSvc as "📖 Read Service"
-    participant Redis as "🔴 Redis"
+    participant Dragonfly as "🔴 Dragonfly"
     participant Yugabyte as "🐘 YugabyteDB"
 
     Note over Client, ReadSvc: Fluxo de Leitura (Query)
     Client->>ReadSvc: GET /entities/{id}
 
-    ReadSvc->>Redis: GET entity:{id}
+    ReadSvc->>Dragonfly: GET entity:{id}
 
     alt Cache Hit
-        Redis-->>ReadSvc: JSON Payload
+        Dragonfly-->>ReadSvc: JSON Payload
     else Cache Miss
-        Redis-->>ReadSvc: (nil)
+        Dragonfly-->>ReadSvc: (nil)
         ReadSvc->>Yugabyte: FindById({id})
         Yugabyte-->>ReadSvc: Entity Doc
-        ReadSvc->>Redis: SETEX entity:{id} 3600 Doc
+        ReadSvc->>Dragonfly: SETEX entity:{id} 3600 Doc
     end
 
     ReadSvc-->>Client: 200 OK (JSON)
@@ -431,7 +432,7 @@ Protegemos o sistema contra falhas em cascata utilizando Circuit Breakers em tod
 | Dependência                | Configuração (Threshold) | Fallback Strategy                                                             |
 | :------------------------- | :----------------------- | :---------------------------------------------------------------------------- |
 | **YugabyteDB (Write)**     | 5 erros / 10s            | **SiP (Stand-in Processing):** Gravação em disco local (PVC).                 |
-| **Redis (Read)**           | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao YugabyteDB (com rate limiting).      |
+| **Dragonfly (Read)**       | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao YugabyteDB (com rate limiting).      |
 | **Elasticsearch (Search)** | 5 erros / 10s            | **Degraded Mode:** Retorna lista vazia ou erro amigável "Busca indisponível". |
 | **RabbitMQ (Publish)**     | 3 erros / 5s             | **Local Buffer:** Armazena evento em memória/disco para retry posterior.      |
 
@@ -498,7 +499,7 @@ Implementamos uma segurança em camadas onde **Identidade é o Perímetro**. Nã
 
 Proteção contra abuso e tráfego excessivo.
 
-- **Algoritmo:** Token Bucket Distribuído (Redis).
+- **Algoritmo:** Token Bucket Distribuído (Dragonfly).
 - **Limites Padrão:**
   - **Public API:** 100 req/s por IP.
   - **Merchant API:** 1000 req/s por Tenant ID.
@@ -841,7 +842,7 @@ A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formal
 | **[ADR-BIFROST-08]** | **Multi-Cloud Stamps**             | Define a estratégia de escala horizontal via Stamps para evitar lock-in e limitar blast radius.       |
 | **[ADR-BIFROST-09]** | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, movendo a decisão de roteamento para o SDK.          |
 | **[ADR-BIFROST-10]** | **Separação de Segurança**         | Isola identidades de máquina (Svalinn/mTLS) de identidades humanas (Keycloak/OIDC).                   |
-| **[ADR-BIFROST-11]** | **Cache em Camadas (L1/L2)**       | Define estratégia de cache multinível (Sidecar RAM + Redis) para otimizar leitura.                    |
+| **[ADR-BIFROST-11]** | **Cache em Camadas (L1/L2)**       | Define estratégia de cache multinível (Sidecar RAM + Dragonfly) para otimizar leitura.                |
 | **[ADR-BIFROST-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.       |
 | **[ADR-BIFROST-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.           |
 | **[ADR-BIFROST-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                    |
@@ -849,3 +850,4 @@ A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formal
 | **[ADR-BIFROST-18]** | **YugabyteDB Global**              | Define YugabyteDB como o banco de dados padrão para consistência forte e geo-distribuição.            |
 | **[ADR-BIFROST-19]** | **RabbitMQ Messaging**             | Adota RabbitMQ para desacoplamento assíncrono e implementação de CQRS.                                |
 | **[ADR-BIFROST-20]** | **Stand-in Processing (SiP)**      | Mecanismo de resiliência que permite processamento offline quando o banco de dados está indisponível. |
+| **[ADR-BIFROST-21]** | **Migração para Dragonfly**        | Substituição do Redis por Dragonfly para ganho de performance e eficiência de hardware.               |
