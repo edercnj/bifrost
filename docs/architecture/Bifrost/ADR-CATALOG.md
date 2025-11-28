@@ -77,6 +77,7 @@ Orquestrador de transações e regras de negócio.
 | [ADR-HUGINN-07](../../Huginn/ADR/ADR-HUGINN-07.md) | Estratégia de Blind Reversal para Failover entre Células (UBCs)                             |
 | [ADR-HUGINN-08](../../Huginn/ADR/ADR-HUGINN-08.md) | Stand-in Processing (SiP) Gerenciado pelo Sidecar com Buffer em Disco e Draining Controlado |
 | [ADR-HUGINN-09](../../Huginn/ADR/ADR-HUGINN-09.md) | Isolamento de Conectores ISO8583 em Pods Dedicados (Bulkhead Pattern)                       |
+| [ADR-HUGINN-10](../../Huginn/ADR/ADR-HUGINN-10.md) | Estratégia de Idempotência com Chaves de Requisição                                         |
 
 ## 📦 Muninn (Smart SDK)
 
