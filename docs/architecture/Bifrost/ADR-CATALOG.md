@@ -173,3 +173,8 @@ Data Mesh global e camada de persistência.
 | [ADR-YGGDRASIL-11](../../Yggdrasil/ADR/ADR-YGGDRASIL-11.md) | Stand-in Processing (SiP) com Buffer em Disco e StatefulSet para Resiliência  |
 | [ADR-YGGDRASIL-12](../../Yggdrasil/ADR/ADR-YGGDRASIL-12.md) | Modelagem de Tabela de Journal com Chave Composta para Localidade de Dados    |
 | [ADR-YGGDRASIL-13](../../Yggdrasil/ADR/ADR-YGGDRASIL-13.md) | Contratos gRPC Internos (EventStore e ContextLoader) entre Huginn e Sidecar   |
+| [ADR-YGGDRASIL-14](../../Yggdrasil/ADR/ADR-YGGDRASIL-14.md) | Adoção de Rust para o Core Node (Consenso e Topologia)                        |
+| [ADR-YGGDRASIL-15](../../Yggdrasil/ADR/ADR-YGGDRASIL-15.md) | Uso de RocksDB como Storage Engine Embutido                                   |
+| [ADR-YGGDRASIL-16](../../Yggdrasil/ADR/ADR-YGGDRASIL-16.md) | Adoção de libp2p para Networking P2P Modular                                  |
+| [ADR-YGGDRASIL-17](../../Yggdrasil/ADR/ADR-YGGDRASIL-17.md) | Consenso Proof-of-Stake (PoS) Determinístico                                  |
+| [ADR-YGGDRASIL-18](../../Yggdrasil/ADR/ADR-YGGDRASIL-18.md) | Regra de Fork Choice LMD-GHOST                                                |
