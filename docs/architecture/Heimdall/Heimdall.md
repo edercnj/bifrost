@@ -62,11 +62,22 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 | :--------------- | :------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------ |
 | **Core**         | **Publisher Worker** | **Go (Golang) 1.22**          | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.    |
 | **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)**   | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                  |
-|                  | **Origin Storage**   | **MinIO (S3 Compatible)**     | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                    |
+|                  | **Origin Storage**   | **MinIO (S3 Compatible)**     | Armazenamento durável (`topology-bucket`) para a "Fonte da Verdade" dos arquivos gerados.         |
+|                  | **Metadata DB**      | **YugabyteDB (Global)**       | Armazena metadados de chaves (`heimdall-meta-db`) e histórico de publicações.                     |
 | **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**     | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis. |
 |                  | **Key Mgmt**         | **HashiCorp Vault** (Transit) | Gestão de chaves de assinatura e rotação. Substitui AWS KMS para evitar lock-in.                  |
 | **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**       | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                |
 | **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**           | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                       |
+
+### 2.1 Componentes do Control Plane
+
+O Heimdall é composto por serviços de gerenciamento centralizados e componentes de borda distribuídos:
+
+| Nome Técnico           | Tipo                     | Responsabilidade                                                                                                 |
+| :--------------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `heimdall-publisher`   | **Worker** (Deployment)  | Escuta eventos do Brokkr (via fila), consolida o estado das UBCs, assina o JSON e publica no S3/CDN.             |
+| `heimdall-api`         | **Service** (Deployment) | API de Gestão (Backoffice) para forçar rebuild de mapas, rotação de chaves e consulta de status.                 |
+| `heimdall-seed-server` | **Service** (Deployment) | Servidor HTTP leve (Nginx/Go) deployado em cada região para servir a topologia estática em caso de falha da CDN. |
 
 ---
 
@@ -259,6 +270,7 @@ flowchart TD
 
 O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é resolvido pelos **Seed Nodes**.
 
+- **Componente:** `heimdall-seed-server` (Nginx/Go).
 - **O que são:** Endereços DNS hardcoded no SDK (ex: `seed-us.bifrost.io`).
 - **Infraestrutura:** Apontam para um cluster minimalista e isolado, separado da CDN principal.
 - **GeoDNS:** O DNS resolve para o IP do Seed Node mais próximo geograficamente, garantindo resiliência contra falhas de fibra transoceânica.
