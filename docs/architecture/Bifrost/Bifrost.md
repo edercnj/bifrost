@@ -83,22 +83,22 @@ Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost
 
 A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tecnologias Cloud-Native e Open Source para evitar _Vendor Lock-in_, garantindo que o Bifrost possa rodar em qualquer provedor de nuvem ou _on-premise_.
 
-| Domínio           | Componente                   | Tecnologia / Padrão                           | Justificativa Arquitetural                                                                                                          |
-| :---------------- | :--------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Node.js, Go               | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
-|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed            | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
-| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                         | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
-|                   | **Orquestração**             | **Kubernetes 1.29.x**                         | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
-|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)           | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
-| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)        | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
-|                   | **Data Mesh**                | **Yggdrasil Core** (Rust) / **Sidecar** (Go)  | **Abstraction:** Camada de acesso a dados que resolve topologia, cache e resiliência (SiP).                                         |
-|                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + YugabyteDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
-|                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)            | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
-|                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)           | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
-|                   | **Event Bus**                | **RabbitMQ 3.13.x**                           | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
-| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters (Crossplane/CAPI); Brokkr gerencia Células.                                            |
-| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
-|                   | **Secrets & Certs**          | **Vault** / **cert-manager**                  | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
+| Domínio           | Componente                   | Tecnologia / Padrão                          | Justificativa Arquitetural                                                                                                          |
+| :---------------- | :--------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Node.js, Go              | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
+|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed           | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
+| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                        | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
+|                   | **Orquestração**             | **Kubernetes 1.29.x**                        | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
+|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)          | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
+| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)       | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
+|                   | **Data Mesh**                | **Yggdrasil Core** (Rust) / **Sidecar** (Go) | **Abstraction:** Camada de acesso a dados que resolve topologia, cache e resiliência (SiP).                                         |
+|                   | **Operational Intelligence** | **Mimir System** (YugabyteDB)                | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
+|                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)           | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
+|                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)          | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
+|                   | **Event Bus**                | **RabbitMQ 3.13.x**                          | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
+| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)     | **Self-Driving:** Sindri provisiona Clusters (Crossplane/CAPI); Brokkr gerencia Células.                                            |
+| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                 | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
+|                   | **Secrets & Certs**          | **Vault** / **cert-manager**                 | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
 
 ### 2.1 Componentes Globais & Ferramentas
 
@@ -121,16 +121,14 @@ Utilizamos **StatefulSets** para garantir identidade de rede estável e persist�
 
 Definições padronizadas para garantir consistência e performance.
 
-| Componente        | Parâmetro                | Valor / Política         | Justificativa                                                        |
-| :---------------- | :----------------------- | :----------------------- | :------------------------------------------------------------------- |
-| **Dragonfly**     | `cache_mode`             | `true` (LRU)             | Evita OOM eliminando chaves menos usadas.                            |
-|                   | `default-ttl`            | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
-| **Elasticsearch** | `number_of_shards`       | `3` (Primary)            | Balanceamento entre paralelismo e overhead.                          |
-|                   | `number_of_replicas`     | `2`                      | Alta disponibilidade (tolera falha de 2 nós).                        |
-| **YugabyteDB**    | `ysql_enable_packed_row` | `true`                   | Otimização de storage para tabelas com muitas colunas.               |
-|                   | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer (gerido pelo Sidecar).                |
-| **RabbitMQ**      | `exchange_type`          | `topic`                  | Flexibilidade de roteamento por chave (ex: `payment.authorized.br`). |
-|                   | `dlq_policy`             | `x-dead-letter-exchange` | Mensagens não processadas após 3 retries vão para DLQ.               |
+| Componente     | Parâmetro                | Valor / Política         | Justificativa                                                        |
+| :------------- | :----------------------- | :----------------------- | :------------------------------------------------------------------- |
+| **Dragonfly**  | `cache_mode`             | `true` (LRU)             | Evita OOM eliminando chaves menos usadas.                            |
+|                | `default-ttl`            | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
+| **YugabyteDB** | `ysql_enable_packed_row` | `true`                   | Otimização de storage para tabelas com muitas colunas.               |
+|                | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer (gerido pelo Sidecar).                |
+| **RabbitMQ**   | `exchange_type`          | `topic`                  | Flexibilidade de roteamento por chave (ex: `payment.authorized.br`). |
+|                | `dlq_policy`             | `x-dead-letter-exchange` | Mensagens não processadas após 3 retries vão para DLQ.               |
 
 ---
 
@@ -221,13 +219,11 @@ C4Container
         Container(read_svc, "Mimir (Read Side)", "Go/GraphQL", "Consultas e Relatórios")
         ContainerDb(dragonfly, "Dragonfly", "Multi-Threaded", "Cache L2")
         ContainerDb(yugabyte, "YugabyteDB", "YSQL", "Golden Record")
-        ContainerDb(elastic, "Elasticsearch", "Search Engine", "Indexação")
         ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Event Bus")
 
         Rel(gateway, read_svc, "Proxy", "HTTP")
         Rel(read_svc, dragonfly, "Check Cache", "RESP")
         Rel(read_svc, yugabyte, "Read Details", "YSQL")
-        Rel(read_svc, elastic, "Search", "HTTP")
         Rel(rabbit, read_svc, "Consome Evento", "Async Update")
     }
     Rel(user, gateway, "HTTPS", "JSON")
@@ -352,7 +348,6 @@ sequenceDiagram
     participant Rabbit as " RabbitMQ"
     participant Consumer as "⚙️ Consumer"
     participant Dragonfly as " Dragonfly"
-    participant Elastic as " Elasticsearch"
 
     Note over Client, WriteSvc: Fluxo de Escrita (Command)
     Client->>WriteSvc: POST /entities (Payload)
@@ -368,7 +363,6 @@ sequenceDiagram
     par Async Processing
         Rabbit->>Consumer: Consume("entity.created")
         Consumer->>Dragonfly: Set(Key, Entity)
-        Consumer->>Elastic: Index(Entity)
     end
     Note over Huginn, RemoteYB: Event Sourcing (Persistência)
     Huginn->>Ingress: PublishEvent(Type="AUTHORIZED", Payload={...})
@@ -442,12 +436,11 @@ A arquitetura hierárquica garante matematicamente a limitação de impacto:
 
 Protegemos o sistema contra falhas em cascata utilizando Circuit Breakers em todas as chamadas externas.
 
-| Dependência                | Configuração (Threshold) | Fallback Strategy                                                             |
-| :------------------------- | :----------------------- | :---------------------------------------------------------------------------- |
-| **YugabyteDB (Write)**     | 5 erros / 10s            | **SiP (Stand-in Processing):** Gravação em disco local (PVC).                 |
-| **Dragonfly (Read)**       | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao YugabyteDB (com rate limiting).      |
-| **Elasticsearch (Search)** | 5 erros / 10s            | **Degraded Mode:** Retorna lista vazia ou erro amigável "Busca indisponível". |
-| **RabbitMQ (Publish)**     | 3 erros / 5s             | **Local Buffer:** Armazena evento em memória/disco para retry posterior.      |
+| Dependência            | Configuração (Threshold) | Fallback Strategy                                                        |
+| :--------------------- | :----------------------- | :----------------------------------------------------------------------- |
+| **YugabyteDB (Write)** | 5 erros / 10s            | **SiP (Stand-in Processing):** Gravação em disco local (PVC).            |
+| **Dragonfly (Read)**   | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao YugabyteDB (com rate limiting). |
+| **RabbitMQ (Publish)** | 3 erros / 5s             | **Local Buffer:** Armazena evento em memória/disco para retry posterior. |
 
 ### 5.5 Consistência Eventual e Garantias
 
@@ -794,7 +787,7 @@ parameters:
   - name: q
     in: query
     schema: { type: string }
-    description: Termo de busca (Elasticsearch Query String)
+    description: Termo de busca (Text Search)
   - name: page
     in: query
     schema: { type: integer, default: 1 }
