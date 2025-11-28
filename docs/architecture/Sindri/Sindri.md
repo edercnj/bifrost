@@ -14,6 +14,8 @@ tech_stack:
     "Thanos v0.35+",
     "YugabyteDB 2.20.x",
     "Helm v3.15+",
+    "Yugabyte Operator (Orchestration)",
+    "Yggdrasil Topology Operator (Placement)",
   ]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
@@ -152,7 +154,7 @@ O Sindri opera em um loop de controle global, observando métricas agregadas de 
 2. **Decisão (Trigger):** Se Ocupação Regional > 80%, iniciar criação do Stamp C.
 3. **Forja (Provisioning):**
    - Chama API da AWS para criar VPC e EKS.
-   - Chama API do Yugabyte Operator para subir o banco.
+   - Instala `yugabyte-operator` e aplica CRDs de `YBCluster`.
 4. **Bootstrap:** Instala o Brokkr no novo cluster.
 5. **Ativação:** Registra o novo Stamp no Heimdall Global e no DNS.
 
@@ -239,7 +241,7 @@ sequenceDiagram
 
     rect rgb(255, 250, 230)
         Note over Sindri: Fase 2: Dados
-        Sindri->>NewK8s: Install(Yugabyte-Operator)
+        Sindri->>NewK8s: Install(yugabyte-operator)
         Sindri->>NewK8s: Apply(YBCluster CRD)
         Note right of NewK8s: Provisionando SSDs e Pods de Banco...
     end

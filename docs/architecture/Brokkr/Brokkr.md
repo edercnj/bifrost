@@ -174,7 +174,7 @@ A criação de uma célula é um processo transacional e atômico. Ou a célula 
 3.  **Execução (Atomic Rollout):**
     - **Identidade:** Criação do Namespace `bifrost-ubc-02`.
     - **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados. Credenciais salvas em Secret.
-    - **Compute:** Deploy dos StatefulSets (Huginn + Sidecar).
+    - **Compute:** Deploy dos StatefulSets (Huginn + `yggdrasil-sidecar`).
     - **Rede:** Criação de Services e Ingress.
 4.  **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o Heimdall para registrar a nova célula na topologia global.
 

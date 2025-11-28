@@ -67,14 +67,16 @@ Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplic
 
 ## 2. Stack Tecnológico
 
-| Componente         | Tecnologia                     | Função                                                                                                               |
-| :----------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| **Core Node**      | **Rust 1.75+ / libp2p v0.53+** | Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
-| **Sidecar Proxy**  | **Go (Golang) 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead.                                                                  |
-| **Consensus**      | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
-| **Storage Engine** | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
-| **Distributed DB** | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                |
-| **Orchestration**  | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                           |
+| Componente            | Nome Técnico                  | Tecnologia                     | Função                                                                                                               |
+| :-------------------- | :---------------------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
+| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go (Golang) 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead.                                                                  |
+| **Controller**        | `yggdrasil-controller`        | **Go (Golang) 1.22+**          | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                             |
+| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
+| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
+| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                |
+| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                           |
+| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**               | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                         |
 
 ---
 
@@ -92,6 +94,18 @@ A arquitetura do Yggdrasil é guiada por decisões que priorizam a transparênci
 4.  **Smart Routing (Tablet-Awareness) ([ADR-YGGDRASIL-06]):** O Sidecar envia a query diretamente para o nó que detém o dado (Tablet Leader), evitando saltos internos (hops) no cluster do banco.
 5.  **Connection Pooling Inteligente ([ADR-YGGDRASIL-07]):** O Sidecar mantém um pool pequeno e fixo de conexões "quentes" com o YugabyteDB, multiplexando milhares de requisições do Huginn.
 
+### 3.2 Componentes e Serviços
+
+A arquitetura é materializada nos seguintes componentes deployáveis:
+
+| Nome Técnico                  | Tipo                      | Responsabilidade                                                                                                  |
+| :---------------------------- | :------------------------ | :---------------------------------------------------------------------------------------------------------------- |
+| `yggdrasil-core-node`         | **Service** (StatefulSet) | Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados. Executa protocolo Gossipsub e PoS. |
+| `yggdrasil-sidecar`           | **Sidecar** (Container)   | Proxy de dados local (Data Plane). Gerencia pool de conexões Yugabyte, Cache L1, SiP (Offline) e mTLS.            |
+| `yggdrasil-controller`        | **Service** (Deployment)  | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                          |
+| `yugabyte-operator`           | **Operator**              | Gerencia o ciclo de vida dos clusters YugabyteDB (Provisionamento, Scaling, Upgrades, Backups).                   |
+| `yggdrasil-topology-operator` | **Operator**              | Reconcilia a intenção de localização de dados (ex: "Tenant A deve estar no Brasil") com a configuração real.      |
+
 ### 3.2 Arquitetura de Containers (C4 Level 2)
 
 O Yggdrasil opera em um modelo híbrido: o **Core Node** (Rust) mantém o consenso global, enquanto o **Sidecar** (Go) provê acesso rápido local.
@@ -101,7 +115,7 @@ graph TB
     subgraph Pod_Yggdrasil ["📦 Yggdrasil Node Pod"]
         style Pod_Yggdrasil fill:#f5f5f5,stroke:#333
 
-        subgraph Core_Container ["🦀 Core Container (Rust)"]
+        subgraph Core_Container ["🦀 yggdrasil-core-node (Rust)"]
             style Core_Container fill:#e3f2fd,stroke:#2196f3
             Net["🌐 Networking<br/>(libp2p)"]
             Consensus["⚖️ Consensus<br/>(PoS/HotStuff)"]
@@ -113,7 +127,7 @@ graph TB
             Consensus -- "Commit" --> Storage
         end
 
-        subgraph Sidecar_Container ["🐹 Sidecar Container (Go)"]
+        subgraph Sidecar_Container ["🐹 yggdrasil-sidecar (Go)"]
             style Sidecar_Container fill:#e8f5e9,stroke:#4caf50
             API["🔌 gRPC API<br/>(Data Plane)"]
             Cache["⚡ L1 Cache<br/>(Ristretto)"]
