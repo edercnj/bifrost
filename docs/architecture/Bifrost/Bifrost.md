@@ -2,15 +2,15 @@
 id: bifrost-platform
 title: Bifrost
 type: Solution-Architecture
-version: 2.1.0 (Locality-Aware)
-compatibility: ["huginn-v2.1", "yggdrasil-v2.1", "muninn-v2.1"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["huginn-v2.2", "yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
 tech_stack:
   [
     "Kubernetes",
-    "Go 1.21",
+    "Go 1.22",
     "gRPC/Protobuf",
     "ISO8583",
-    "Memcached",
+    "Redis",
     "Keycloak",
     "YugabyteDB",
   ]
@@ -21,14 +21,15 @@ status: Draft
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor             | Descrição                                                                                                                                             |
-| ------ | ---------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf. |
+| Versão | Data       | Autor                 | Descrição                                                                                                                                                                |
+| ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir. Namespacing de ADRs. |
+| 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf.                    |
 
 # 🌈 Bifrost
 
 **Tipo:** Documento de Arquitetura de Solução (SAD)
-**Versão:** 2.1.0 (Locality-Aware)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
 
 ---
@@ -44,6 +45,7 @@ status: Draft
 | **Heimdall**             | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar.                                       |
 | **Sindri**               | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota.                          |
 | **Brokkr**               | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                          |
+| **Vanir**                | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                         |
 | **Infrastructure Stamp** | Unidade física de isolamento contendo 1 Cluster K8s e 1 Cluster de Dados. Uma região pode ter múltiplos Stamps.                                |
 | **Survival Unit**        | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                   |
 | **Sidecar**              | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                         |
@@ -84,12 +86,12 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | :---------------- | :--------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
 | **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Java, .NET                | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
 |                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed            | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
-| **Compute**       | **Runtime**                  | **Go (Golang) 1.21+**                         | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
+| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                         | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
 |                   | **Orquestração**             | **Kubernetes 1.29.x**                         | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
 |                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)           | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
 | **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)        | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
 |                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + YugabyteDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
-|                   | **Lifecycle & Growth**       | **Vanir System** (Temporal + YugabyteDB)      | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
+|                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)            | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
 |                   | **Cache**                    | **Redis 7.2.x** (Cluster)                     | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
 |                   | **Event Bus**                | **RabbitMQ 3.13.x**                           | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
 | **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
@@ -216,7 +218,7 @@ A robustez do Bifrost advém de sua topologia "Bonecas Russas". Em vez de um clu
     - **Componentes:** Muninn SDK, CDN (Heimdall), WAF Global.
 2.  **Nível 2: Plano de Controle Global (The Brain):**
     - **Propósito:** Governança e Inteligência. Detém a "Fonte da Verdade" sobre a topologia. Otimizado para Consistência (CP).
-    - **Componentes:** Sindri, Yggdrasil Controller, Svalinn.
+    - **Componentes:** Sindri, Yggdrasil Controller, Svalinn, Vanir.
 3.  **Nível 3: Regional Infrastructure Stamps (The Factory):**
     - **Propósito:** Força Bruta e Persistência. Onde a transação ocorre. Limitamos o _Blast Radius_ dividindo a região em múltiplos **Stamps** isolados.
     - **Componentes:** Clusters Kubernetes, YugabyteDB Shards, Brokkr, Células (UBCs).
@@ -231,6 +233,7 @@ graph TB
     subgraph Global_CP ["🌍 Nível 2: Control Plane"]
         Sindri["🔥 Sindri"]
         Svalinn["🛡️ Svalinn"]
+        Vanir["👁 Vanir"]
     end
 
     subgraph Region_AWS ["🏗️ Nível 3: Regional Stamps"]
@@ -243,8 +246,9 @@ graph TB
     end
 
     SDK --> WAF --> Stamp_01
-    SDK -.->|Onboarding| Svalinn
-    Brokkr1 -.->|Reporta| Sindri
+    SDK -.->|Onboarding| Vanir
+    Vanir -.->|Provisiona| Sindri
+    Sindri -.->|Gerencia| Brokkr1
 ```
 
 ---
@@ -509,23 +513,28 @@ Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governanç
 sequenceDiagram
     autonumber
     participant Admin as "👤 Admin"
-    participant Sindri as "🔥 Sindri (Global)"
-    participant Brokkr as "🔨 Brokkr (Regional)"
+    participant Vanir as "👁 Vanir (Master Data)"
+    participant Sindri as "🔥 Sindri (Infra)"
+    participant Brokkr as "🔨 Brokkr (Local)"
     participant Yggdrasil as "🌳 Yggdrasil (Data)"
 
-    Admin->>Sindri: 1. Solicita Criação (Region=BR)
-    Sindri->>Sindri: Aloca Recursos (Quota)
-    Sindri->>Brokkr: 2. Provisiona Célula (Namespace)
+    Admin->>Vanir: 1. CreateTenant(Region=BR)
+    Vanir->>Vanir: Validate & Create Entity
+    Vanir->>Sindri: 2. RequestResources(TenantID)
 
-    Note over Brokkr: Criação de Namespace e Pods
-    Brokkr->>Brokkr: Apply(Namespace, Quotas, NetPol)
+    Sindri->>Sindri: Allocate Quotas
+    Sindri->>Brokkr: 3. ProvisionCell(Namespace)
 
-    Brokkr->>Yggdrasil: 3. Cria Schemas/Users
-    Yggdrasil->>Yggdrasil: Init Database & Roles
+    Note over Brokkr: Namespace & Pods
+    Brokkr->>Brokkr: Apply(K8s Manifests)
+
+    Brokkr->>Yggdrasil: 4. InitSchema(TenantID)
+    Yggdrasil->>Yggdrasil: Create Users/Tables
 
     Yggdrasil-->>Brokkr: Schema Ready
     Brokkr-->>Sindri: Cell Ready
-    Sindri-->>Admin: Tenant Active
+    Sindri-->>Vanir: Resources Active
+    Vanir-->>Admin: Tenant Onboarded
 ```
 
 ### 6.3 Estratégia de Deployment Zero-Downtime
@@ -540,7 +549,7 @@ A atualização da plataforma segue o princípio de que "o sistema nunca para".
 
 ## 7. Observabilidade e Telemetria
 
-A observabilidade no Bifrost não é um "add-on", mas um requisito funcional de primeira classe (ADR-14). Adotamos o padrão **OpenTelemetry (OTel)** para unificar Tracing, Metrics e Logs.
+A observabilidade no Bifrost não é um "add-on", mas um requisito funcional de primeira classe (ADR-BIFROST-14). Adotamos o padrão **OpenTelemetry (OTel)** para unificar Tracing, Metrics e Logs.
 
 ```mermaid
 flowchart LR
@@ -810,17 +819,17 @@ O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de de
 
 A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formalmente. Abaixo, a relação das decisões estruturantes que fundamentam esta solução:
 
-| ID            | Título                             | Impacto neste Componente                                                                                                                                                              |
-| :------------ | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **[ADR-01]**  | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                                                                                                            |
-| **[ADR-02]**  | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.                                                                                         |
-| **[ADR-03]**  | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                                                                                                                |
-| **[ADR-05]**  | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                                                                                                         |
-| **[ADR-08]**  | **Infrastructure Stamps**          | Define a topologia física de escala horizontal e multi-cloud.                                                                                                                         |
-| **[ADR-09]**  | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura.                                                                                                    |
-| **[ADR-10]**  | **Separação de Segurança**         | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak).                                                                                                  |
-| **[ADR-12]**  | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.                                                                                       |
-| **[ADR-13]**  | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.                                                                                           |
-| **[ADR-14]**  | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                                                                                                    |
-| **[ADR-002]** | **MongoDB vs PostgreSQL**          | Escolha do MongoDB para Projeções (Read Side) devido à flexibilidade de schema (JSON) e performance de leitura desnormalizada, contrastando com o YugabyteDB (SQL) para o Write Side. |
-| **[ADR-003]** | **Redis como Cache Layer**         | Adoção do Redis Cluster como Cache L2 distribuído para reduzir a pressão no banco de dados e prover latência sub-milissegundo para leituras frequentes.                               |
+| ID                   | Título                             | Impacto neste Componente                                                                                                                                                              |
+| :------------------- | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **[ADR-BIFROST-01]** | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                                                                                                            |
+| **[ADR-BIFROST-02]** | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.                                                                                         |
+| **[ADR-BIFROST-03]** | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                                                                                                                |
+| **[ADR-BIFROST-05]** | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                                                                                                         |
+| **[ADR-SINDRI-08]**  | **Infrastructure Stamps**          | Define a topologia física de escala horizontal e multi-cloud.                                                                                                                         |
+| **[ADR-MUNINN-09]**  | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura.                                                                                                    |
+| **[ADR-SVALINN-10]** | **Separação de Segurança**         | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak).                                                                                                  |
+| **[ADR-BIFROST-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.                                                                                       |
+| **[ADR-BIFROST-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.                                                                                           |
+| **[ADR-BIFROST-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                                                                                                    |
+| **[ADR-BIFROST-15]** | **MongoDB vs PostgreSQL**          | Escolha do MongoDB para Projeções (Read Side) devido à flexibilidade de schema (JSON) e performance de leitura desnormalizada, contrastando com o YugabyteDB (SQL) para o Write Side. |
+| **[ADR-BIFROST-16]** | **Redis como Cache Layer**         | Adoção do Redis Cluster como Cache L2 distribuído para reduzir a pressão no banco de dados e prover latência sub-milissegundo para leituras frequentes.                               |

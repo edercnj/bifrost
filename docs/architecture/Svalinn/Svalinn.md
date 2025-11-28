@@ -2,25 +2,26 @@
 id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
-version: 1.1.0 (Zero-Trust)
-compatibility: ["bifrost-v2.1", "muninn-v2.1"]
+version: 2.1.0 (Audit-Remediation)
+compatibility: ["bifrost-v2.1", "muninn-v2.1", "vanir-v2.1"]
 tech_stack:
-[
-"Go 1.21",
-"HashiCorp Vault v1.15+",
-"Cert-Manager v1.12+",
-"SPIFFE/SPIRE v1.8+",
-"YugabyteDB 2.20.x (LTS)",
-]
+  [
+    "Go 1.22",
+    "HashiCorp Vault v1.15+",
+    "Cert-Manager v1.12+",
+    "SPIFFE/SPIRE v1.8+",
+    "YugabyteDB 2.20.x (LTS)",
+  ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
 status: Draft
-
 ---
 
 # 🛡️ Svalinn
 
 **Tipo:** Global PKI Authority / Certificate Manager
+**Versão:** 2.1.0 (Audit-Remediation)
+**Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Gerenciar o ciclo de vida de identidades criptográficas (mTLS) para dispositivos (Muninn) e serviços (Huginn/Sidecars).
 
@@ -41,6 +42,7 @@ status: Draft
 | **Stamp**           | Unidade de infraestrutura padronizada (Cluster K8s) onde rodam as aplicações.                                                                                                           |
 | **Heimdall**        | Serviço de descoberta global e roteamento inteligente do Bifrost.                                                                                                                       |
 | **Huginn**          | O "Pensamento". Backend transacional que processa as requisições de negócio validadas pelo Svalinn.                                                                                     |
+| **Vanir**           | Master Data Hub. Fonte da verdade sobre Merchants e suas permissões.                                                                                                                    |
 | **SPIFFE/SPIRE**    | _Secure Production Identity Framework for Everyone_. Padrão e Runtime para identidade de cargas de trabalho (Workload Identity) em ambientes dinâmicos, usado para mTLS entre serviços. |
 
 ---
@@ -65,12 +67,12 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | :------------------- | :------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
 | **Core PKI**         | **PKI Engine**       | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
 | **Segurança Mestra** | **Unseal Mechanism** | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
-| **Intermediate CA**  | **Service Layer**    | **Go (Golang) 1.21+**       | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
+| **Intermediate CA**  | **Service Layer**    | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
 | **Storage**          | **Audit Log**        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
 | **Protocolo**        | **Automation**       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
 | **Identity**         | **Auth Provider**    | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                                   |
 
-### 2.1 Especificações Criptográficas [INFERIDO]
+### 2.1 Especificações Criptográficas
 
 | Parâmetro               | Especificação   | Justificativa                                                                       |
 | :---------------------- | :-------------- | :---------------------------------------------------------------------------------- |
@@ -112,12 +114,14 @@ C4Context
         System(huginn, "Huginn", "Serviço que valida identidade")
     }
 
+    System_Ext(vanir, "Vanir", "Master Data Hub")
     System_Ext(keycloak, "Keycloak", "Validação de Código de Ativação")
     System_Ext(vault, "HashiCorp Vault", "Motor de Assinatura (PKI)")
 
     Rel(merchant, muninn, "Digita Código", "UI")
     Rel(muninn, svalinn, "Envia CSR", "gRPC/mTLS")
     Rel(svalinn, keycloak, "Valida Código", "HTTPS")
+    Rel(svalinn, vanir, "Valida Merchant", "gRPC")
     Rel(svalinn, vault, "Assina CSR", "Mecanismo Interno")
     Rel(operator, vault, "Unseal (Shamir)", "UI/CLI")
     Rel(huginn, svalinn, "Busca CRLs", "Async")
@@ -178,6 +182,7 @@ sequenceDiagram
     participant User as 👤 Lojista
     participant SDK as 📱 Muninn (SDK)
     participant Svalinn as 🛡️ Svalinn API
+    participant Vanir as 🔮 Vanir
     participant Vault as 🔐 HashiCorp Vault
     participant Keycloak as 🔑 Keycloak (Backoffice)
 
@@ -193,6 +198,9 @@ sequenceDiagram
 
     Svalinn->>Keycloak: ValidateCode(ActivationCode)
     Keycloak-->>Svalinn: OK (Merchant="M-123")
+
+    Svalinn->>Vanir: GetMerchantStatus("M-123")
+    Vanir-->>Svalinn: Active
 
     Note over Svalinn, Vault: Assinatura Delegada
     Svalinn->>Vault: Write PKI/Sign (CSR, TTL=1y)
@@ -467,6 +475,7 @@ message RevokeResponse {
 | :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- |
 | **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  |
 | **Svalinn** | **Keycloak**        | **Alta**    | Falha no Onboarding de novos devices.           | **Retry:** Lojista tenta novamente.            |
+| **Svalinn** | **Vanir**           | **Alta**    | Falha na validação de status do Merchant.       | **Retry:** Lojista tenta novamente.            |
 | **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        |
 | **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. |
 
@@ -478,16 +487,19 @@ graph LR
 
     Vault("🔐 HashiCorp Vault")
     Keycloak("🔑 Keycloak")
+    Vanir("🔮 Vanir")
     YB("🐘 YugabyteDB")
     Heimdall("👁️ Heimdall")
 
     Svalinn -- "Assinatura (Crítica)" --> Vault
     Svalinn -- "Auth (Alta)" --> Keycloak
+    Svalinn -- "Status (Alta)" --> Vanir
     Svalinn -- "Audit (Média)" --> YB
     Svalinn -- "Distribuição (Média)" --> Heimdall
 
     style Vault fill:#ffcdd2,stroke:#c62828,stroke-width:2px
     style Keycloak fill:#fff9c4,stroke:#fbc02d,stroke-width:2px
+    style Vanir fill:#fff9c4,stroke:#fbc02d,stroke-width:2px
     style YB fill:#c8e6c9,stroke:#2e7d32
     style Heimdall fill:#c8e6c9,stroke:#2e7d32
 ```
@@ -507,28 +519,3 @@ graph LR
 | **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Autenticação apenas de transporte não é suficiente.        | Combina mTLS com assinatura de payload para segurança total.                         |
 | **[ADR-SVALINN-08]** | **Governança e Revogação**    | Necessidade de bloquear dispositivos roubados rapidamente. | Estabelece auditoria global e distribuição de CRLs.                                  |
 | **[ADR-SVALINN-09]** | **API gRPC**                  | Necessidade de performance e contratos estritos.           | Define o contrato de serviço para gestão de certificados.                            |
-
----
-
-## Apêndice: Recomendações de Remoção
-
-_Nenhuma seção foi removida. Todo o conteúdo original foi integrado à nova estrutura para enriquecer as definições técnicas._
-
-## Apêndice B: Metadados do Documento
-
-| Campo             | Valor                                                                                                       |
-| :---------------- | :---------------------------------------------------------------------------------------------------------- |
-| **ID**            | `svalinn-pki-service`                                                                                       |
-| **Title**         | `Svalinn`                                                                                                   |
-| **Type**          | `Security-Spec`                                                                                             |
-| **Version**       | `1.1.0 (Zero-Trust)`                                                                                        |
-| **Compatibility** | `["bifrost-v2.1", "muninn-v2.1"]`                                                                           |
-| **Status**        | `Draft`                                                                                                     |
-| **Owners**        | `["Bifrost Security Team"]`                                                                                 |
-| **Tech Stack**    | `Go 1.21`, `HashiCorp Vault v1.15+`, `Cert-Manager v1.12+`, `SPIFFE/SPIRE v1.8+`, `YugabyteDB 2.20.x (LTS)` |
-
-### Histórico de Versões
-
-| Versão | Data       | Autor             | Descrição                                                                                                      |
-| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Inclusão de ADRs 01-09. Adição de nota mitológica e diagramas C4. |

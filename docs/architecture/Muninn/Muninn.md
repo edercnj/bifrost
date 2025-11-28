@@ -2,8 +2,8 @@
 id: muninn-smart-sdk
 title: Muninn
 type: Client-SDK-Spec
-version: 2.1.0
-compatibility: ["huginn-v2.1", "heimdall-v2.1"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["huginn-v2.2", "heimdall-v2.2", "svalinn-v2.1"]
 tech_stack:
   [
     "Kotlin (Android)",
@@ -12,7 +12,7 @@ tech_stack:
     "Java",
     ".NET",
     "Node.js",
-    "Go",
+    "Go 1.22",
   ]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
@@ -21,14 +21,15 @@ status: Draft
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor             | Descrição                                                                                                                                              |
-| ------ | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2.1.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de tabelas EMV e detalhes de panToken. |
+| Versão | Data       | Autor                 | Descrição                                                                                                                                              |
+| ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização de TTL de certificados para 90 dias. Padronização de ADRs.                           |
+| 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de tabelas EMV e detalhes de panToken. |
 
 # 📦 Muninn
 
 **Tipo:** Biblioteca de Software (Smart SDK)
-**Versão:** 2.1.0 (Thin Client & Smart Routing)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Plataformas:** Mobile (Android/iOS), POS (Linux/Proprietário) e Backend.
 **Status:** Draft
 
@@ -87,9 +88,9 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 
 A construção do Muninn é guiada por decisões fundamentais (ADRs) que garantem segurança e disponibilidade na borda:
 
-1.  **Thin Client ([ADR-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
-2.  **Client-Side Load Balancing ([ADR-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
-3.  **Zero Trust na Borda ([ADR-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+1.  **Thin Client ([ADR-MUNINN-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
+2.  **Client-Side Load Balancing ([ADR-MUNINN-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
+3.  **Zero Trust na Borda ([ADR-MUNINN-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
 
 ### Diagrama de Contexto (C4 Nível 1)
 
@@ -157,7 +158,7 @@ Antes de processar qualquer transação, o SDK deve estabelecer uma identidade s
 1.  **Merchant Login:** O usuário loga no App com credenciais do portal Bifrost.
 2.  **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
 3.  **CSR Request:** O SDK envia um CSR (Certificate Signing Request) para o Svalinn, autenticado pelo token de login do Merchant.
-4.  **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 30 dias).
+4.  **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 90 dias).
 5.  **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
 
 ### 4.1 Arquitetura de Roteamento (Via Heimdall)
@@ -650,7 +651,7 @@ flowchart LR
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 
-### ADR-01: Thin Client Strategy
+### ADR-MUNINN-01: Thin Client Strategy
 
 **Status:** Aceito
 **Contexto:** Dispositivos móveis e POS têm recursos limitados e são difíceis de atualizar. Regras de negócio complexas na borda geram fragmentação.
@@ -661,7 +662,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Menor consumo de bateria e CPU no dispositivo.
 - (-) Dependência total de conectividade para validações.
 
-### ADR-02: Client-Side Load Balancing (CSLB)
+### ADR-MUNINN-02: Client-Side Load Balancing (CSLB)
 
 **Status:** Aceito
 **Contexto:** Load Balancers de hardware (L4/L7) são pontos únicos de falha e gargalos de latência.
@@ -672,7 +673,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Menor latência (conexão direta com o Pod de entrada).
 - (-) Complexidade de roteamento movida para o cliente.
 
-### ADR-03: Zero Trust (mTLS)
+### ADR-MUNINN-03: Zero Trust (mTLS)
 
 **Status:** Aceito
 **Contexto:** A rede pública (Internet/4G) é hostil. Dispositivos podem ser comprometidos.
@@ -683,7 +684,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Criptografia em trânsito obrigatória.
 - (-) Complexidade de gestão de ciclo de vida de certificados no cliente.
 
-### ADR-04: Offline First (Parcial)
+### ADR-MUNINN-04: Offline First (Parcial)
 
 **Status:** Aceito
 **Contexto:** Redes móveis são instáveis.
@@ -693,7 +694,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Garantia de consistência eventual para finalização de transações.
 - (-) Vendas não podem ser realizadas totalmente offline.
 
-### ADR-05: Jitter & Backoff
+### ADR-MUNINN-05: Jitter & Backoff
 
 **Status:** Aceito
 **Contexto:** Retentativas sincronizadas após falha massiva podem derrubar a infraestrutura (Thundering Herd).
@@ -703,7 +704,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Proteção da infraestrutura contra ataques de negação de serviço acidentais.
 - (-) Aumento no tempo total de falha perceptível pelo usuário.
 
-### ADR-06: DNS Seed List
+### ADR-MUNINN-06: DNS Seed List
 
 **Status:** Aceito
 **Contexto:** IPs fixos (Hardcoded) são difíceis de rotacionar em caso de ataque ou mudança de datacenter.
@@ -713,7 +714,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Flexibilidade para mudar IPs via DNS.
 - (-) Dependência da resolução de nomes (DNS) no dispositivo.
 
-### ADR-07: Key Rotation (Auto)
+### ADR-MUNINN-07: Key Rotation (Auto)
 
 **Status:** Aceito
 **Contexto:** Certificados expiram e chaves podem ser comprometidas.
@@ -723,7 +724,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Redução do risco de interrupção por expiração de certificado.
 - (+) Menor janela de exposição em caso de compromisso de chave.
 
-### ADR-08: Idempotency Key
+### ADR-MUNINN-08: Idempotency Key
 
 **Status:** Aceito
 **Contexto:** Falhas de rede podem gerar dúvidas sobre o sucesso de uma transação (duplicidade).
@@ -733,7 +734,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 - (+) Garantia de "Exactly-Once Delivery" no backend.
 - (-) Necessidade de persistência da chave no cliente para retries.
 
-### ADR-09: Opaque panToken
+### ADR-MUNINN-09: Opaque panToken
 
 **Status:** Aceito
 **Contexto:** O manuseio de dados de cartão (PAN) aumenta o escopo PCI-DSS e o risco de vazamento.

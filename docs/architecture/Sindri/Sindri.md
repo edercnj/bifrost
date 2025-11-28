@@ -2,16 +2,18 @@
 id: sindri-global-provisioner
 title: Sindri
 type: Infrastructure-Spec
-version: 1.0.0
+version: 2.1.0 (Audit-Remediation)
+compatibility: ["brokkr-v2.1", "heimdall-v2.2"]
 tech_stack:
   [
-    "Go 1.22 [INFERIDO]",
-    "Crossplane v1.15+ [INFERIDO] / Terraform v1.9+ [INFERIDO]",
-    "Cluster API (CAPI) v1.7+ [INFERIDO]",
-    "Prometheus Federation v2.50+ [INFERIDO]",
-    "Thanos v0.35+ [INFERIDO]",
-    "YugabyteDB 2.20.x [INFERIDO]",
-    "Helm v3.15+ [INFERIDO]",
+    "Go 1.22",
+    "Crossplane v1.15+",
+    "Terraform v1.9+",
+    "Cluster API (CAPI) v1.7+",
+    "Prometheus Federation v2.50+",
+    "Thanos v0.35+",
+    "YugabyteDB 2.20.x",
+    "Helm v3.15+",
   ]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
@@ -21,7 +23,8 @@ status: Draft
 # 🔥 Sindri
 
 **Tipo:** Global Infrastructure Provisioner / Multi-Cluster Orchestrator
-**Versão:** 1.0.0
+**Versão:** 2.1.0 (Audit-Remediation)
+**Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
 
@@ -31,6 +34,7 @@ status: Draft
 
 | Versão | Data       | Autor             | Descrição                                                                                                                                               |
 | ------ | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.                                                                                            |
 | 1.0.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de diagramas de provisionamento e CRDs. |
 
 ---
@@ -69,10 +73,10 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 
 | Domínio           | Componente              | Tecnologia / Padrão                     | Justificativa Arquitetural                                                                     |
 | :---------------- | :---------------------- | :-------------------------------------- | :--------------------------------------------------------------------------------------------- |
-| **Orchestration** | **Cloud Resources**     | **Crossplane v1.14+ / Terraform v1.6+** | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s, permitindo "Infra as Data". |
-| **Lifecycle**     | **K8s Clusters**        | **Cluster API (CAPI) v1.6+**            | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.   |
-| **Observability** | **Metrics Aggregation** | **Thanos v0.32+ / PromFed v2.45+**      | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.     |
-| **Runtime**       | **Core Logic**          | **Go (Golang) 1.21**                    | Lógica de decisão de auto-scaling de infraestrutura e reconciliação de estado.                 |
+| **Orchestration** | **Cloud Resources**     | **Crossplane v1.15+ / Terraform v1.9+** | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s, permitindo "Infra as Data". |
+| **Lifecycle**     | **K8s Clusters**        | **Cluster API (CAPI) v1.7+**            | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.   |
+| **Observability** | **Metrics Aggregation** | **Thanos v0.35+ / PromFed v2.50+**      | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.     |
+| **Runtime**       | **Core Logic**          | **Go (Golang) 1.22**                    | Lógica de decisão de auto-scaling de infraestrutura e reconciliação de estado.                 |
 
 ---
 
@@ -82,9 +86,9 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 
 A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e isolamento de falhas:
 
-1.  **Global Orchestrator ([ADR-01: Link Pendente]):** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
-2.  **Universal Compute Plane ([ADR-02: Link Pendente]):** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
-3.  **Infrastructure Stamps ([ADR-06: Link Pendente]):** A unidade atômica de escala não é o servidor, mas o Stamp (Cluster + Dados + Rede), garantindo isolamento total.
+1.  **Global Orchestrator ([ADR-SINDRI-01]):** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
+2.  **Universal Compute Plane ([ADR-SINDRI-02]):** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
+3.  **Infrastructure Stamps ([ADR-SINDRI-06]):** A unidade atômica de escala não é o servidor, mas o Stamp (Cluster + Dados + Rede), garantindo isolamento total.
 
 ### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
 
@@ -93,7 +97,7 @@ Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cri
 **Composição de um Stamp (v1):**
 
 - **Rede:** VPC dedicada, Subnets Privadas/Públicas, NAT Gateway.
-- **Language:** Go 1.21
+- **Language:** Go 1.22
 - **Compute:** Cluster Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
 - **Dados:** Cluster YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
 - **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd, Keycloak, Prometheus Stack (Local HA).
@@ -518,17 +522,17 @@ status:
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 
-| ID           | Título                          | Impacto neste Componente                                                              |
-| :----------- | :------------------------------ | :------------------------------------------------------------------------------------ |
-| **[ADR-01]** | **Global Orchestrator**         | Define o Sindri como o ponto central de gestão de infraestrutura multi-cloud.         |
-| **[ADR-02]** | **Universal Compute Plane**     | Padroniza o Kubernetes como a camada de abstração para todos os Stamps.               |
-| **[ADR-03]** | **Multi-Cloud Strategy**        | Orienta o Sindri a suportar múltiplos provedores (AWS, Azure) para evitar lock-in.    |
-| **[ADR-04]** | **Infrastructure as Code**      | Define o uso de ferramentas declarativas (Terraform/Crossplane) para provisionamento. |
-| **[ADR-05]** | **Cluster API (CAPI)**          | Adota o padrão CAPI para gerenciamento do ciclo de vida dos clusters Kubernetes.      |
-| **[ADR-06]** | **Infrastructure Stamps**       | Estabelece o Stamp como a unidade atômica de escala e isolamento.                     |
-| **[ADR-07]** | **Global Control Plane**        | Centraliza a lógica de orquestração enquanto distribui a execução.                    |
-| **[ADR-08]** | **Automated Scaling**           | Define as regras e métricas para o auto-scaling proativo de infraestrutura.           |
-| **[ADR-09]** | **Self-Healing Infrastructure** | Capacita o Sindri a detectar e substituir Stamps defeituosos automaticamente.         |
+| ID                  | Título                          | Impacto neste Componente                                                              |
+| :------------------ | :------------------------------ | :------------------------------------------------------------------------------------ |
+| **[ADR-SINDRI-01]** | **Global Orchestrator**         | Define o Sindri como o ponto central de gestão de infraestrutura multi-cloud.         |
+| **[ADR-SINDRI-02]** | **Universal Compute Plane**     | Padroniza o Kubernetes como a camada de abstração para todos os Stamps.               |
+| **[ADR-SINDRI-03]** | **Multi-Cloud Strategy**        | Orienta o Sindri a suportar múltiplos provedores (AWS, Azure) para evitar lock-in.    |
+| **[ADR-SINDRI-04]** | **Infrastructure as Code**      | Define o uso de ferramentas declarativas (Terraform/Crossplane) para provisionamento. |
+| **[ADR-SINDRI-05]** | **Cluster API (CAPI)**          | Adota o padrão CAPI para gerenciamento do ciclo de vida dos clusters Kubernetes.      |
+| **[ADR-SINDRI-06]** | **Infrastructure Stamps**       | Estabelece o Stamp como a unidade atômica de escala e isolamento.                     |
+| **[ADR-SINDRI-07]** | **Global Control Plane**        | Centraliza a lógica de orquestração enquanto distribui a execução.                    |
+| **[ADR-SINDRI-08]** | **Automated Scaling**           | Define as regras e métricas para o auto-scaling proativo de infraestrutura.           |
+| **[ADR-SINDRI-09]** | **Self-Healing Infrastructure** | Capacita o Sindri a detectar e substituir Stamps defeituosos automaticamente.         |
 
 ---
 

@@ -1,30 +1,33 @@
-# 🌳 Yggdrasil
+---
+id: yggdrasil-data-mesh
+title: Yggdrasil
+type: Data-Platform-Spec
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]
+tech_stack:
+  [
+    "Rust 1.75+ (Core Node)",
+    "Go 1.22+ (Sidecar)",
+    "YugabyteDB 2.20.x (Distributed SQL)",
+    "RocksDB v8.1+ (Ledger Storage)",
+    "libp2p v0.53+ (Gossip)",
+  ]
+domain: Global-Data-Plane
+owners: ["Bifrost Data Team"]
+status: Draft
+---
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor            | Descrição                                                                                                                     |
-| ------ | ---------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 2.1.0  | 2025-11-27 | Senior Architect | Refatoração para Golden Template. Adição de ADRs 01-13. Inclusão de analogia mitológica. Reorganização de diagramas e seções. |
+| Versão | Data       | Autor                 | Descrição                                                                                                                                                      |
+| ------ | ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Remoção de lógica de alocação (delegada ao Vanir). Limpeza de glossário duplicado. Padronização de ADRs. |
+| 2.1.0  | 2025-11-27 | Senior Architect      | Refatoração para Golden Template. Adição de ADRs 01-13. Inclusão de analogia mitológica. Reorganização de diagramas e seções.                                  |
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
 | Termo                    | Definição                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **CDC**                  | _Change Data Capture_. Replicação assíncrona entre shards/regions.                                                                    |
-| **Core Node (DLT)**      | Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia.                                              |
-| **Data Mesh**            | Plataforma de dados distribuída controlada centralmente e acessada localmente.                                                        |
-| **Epoch**                | Período de tempo fixo (ex: 1 hora) onde um conjunto de validadores é eleito.                                                          |
-| **Gossipsub**            | Protocolo de rede P2P (PubSub) usado para propagação eficiente de blocos e transações.                                                |
-| **Hot Data**             | Dados transacionais (Journal, Eventos) com alta frequência. Residem apenas no Stamp "Dono" (Home Stamp).                              |
-| **Infrastructure Stamp** | Unidade física isolada onde reside um cluster YugabyteDB dedicado.                                                                    |
-| **Master Data**          | Dados de configuração (Merchant, Terminal, Chaves) com baixa frequência de alteração. Devem existir em todos os Stamps.               |
-| **Merkle Patricia Trie** | Estrutura de dados usada para armazenar o estado global de forma criptograficamente verificável.                                      |
-| **Proposer**             | Validador eleito deterministicamente para criar o bloco em um Slot específico.                                                        |
-| **Sidecar Data Plane**   | Proxy local (Go) que executa cache, roteamento, TLS, SiP e pooling.                                                                   |
-| **SiP Buffer**           | Buffer em disco (PVC) usado no modo _Stand‑in Processing_ (Offline).                                                                  |
-| **Slot**                 | Unidade atômica de tempo (ex: 2s) dentro de uma Epoch, onde um bloco pode ser proposto.                                               |
-| **Stamp**                | Unidade de dados virtual que abrange um ou mais Infrastructure Stamps.                                                                |
-| **Validator**            | Nó que participa do consenso, votando na validade dos blocos propostos.                                                               |
 | **CDC**                  | _Change Data Capture_. Replicação assíncrona entre shards/regions.                                                                    |
 | **Core Node (DLT)**      | Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia.                                              |
 | **Data Mesh**            | Plataforma de dados distribuída controlada centralmente e acessada localmente.                                                        |
@@ -66,7 +69,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"**. A aplicação de negócio (H
 | Componente         | Tecnologia                     | Função                                                                      |
 | :----------------- | :----------------------------- | :-------------------------------------------------------------------------- |
 | **Core Node**      | **Rust 1.75+ / libp2p v0.53+** | Nó de consenso e topologia global. Alta performance e segurança de memória. |
-| **Sidecar Proxy**  | **Go (Golang) 1.21+**          | Proxy de acesso local (Data Plane). Baixo overhead.                         |
+| **Sidecar Proxy**  | **Go (Golang) 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead.                         |
 | **Consensus**      | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s).           |
 | **Storage Engine** | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie.             |
 | **Distributed DB** | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps.            |
@@ -166,8 +169,6 @@ graph TB
 
 ### 3.4 Topologia de Infraestrutura Física (Data Sharding)
 
-<!-- Movido de: Seção 3.2 original -->
-
 O Yggdrasil é implantado seguindo o modelo de **Infrastructure Stamps**. Cada Cluster Kubernetes possui seu próprio cluster YugabyteDB dedicado. Isso isola falhas de dados: a corrupção de armazenamento em um Stamp não afeta vizinhos na mesma região.
 
 ```mermaid
@@ -207,14 +208,12 @@ graph TB
 
 ### 3.5 Estratégia de Dados Multi-Stamp (Sindri-Aware)
 
-<!-- Movido de: Seção 3.3 original -->
-
 Com a introdução de múltiplos _Infrastructure Stamps_ por região, o Yggdrasil implementa uma estratégia de dados híbrida para garantir que o failover seja possível sem "Cold Start".
 
 ```mermaid
 graph TB
     subgraph Control_Plane ["🌍 Control Plane"]
-        Admin["👤 Backoffice / API"]
+        Vanir["👁 Vanir (Master Data)"]
     end
 
     subgraph AWS_Region ["☁️ Região: us-east-1"]
@@ -245,7 +244,7 @@ graph TB
     %% FLUXOS DE DADOS
 
     %% 1. Cadastro
-    Admin -- "1. Update Config" --> YB_A
+    Vanir -- "1. Publish Event" --> YB_A
 
     %% 2. Replicação xCluster (Só Config)
     M_Data_A -. "2. xCluster Rep Async" .-> M_Data_B
@@ -294,7 +293,7 @@ sequenceDiagram
     end
 ```
 
-### 4.1. Fluxo de Consenso (Control Plane vs Data Plane)
+### 4.2 Fluxo de Consenso (Control Plane vs Data Plane)
 
 Este diagrama ilustra a separação crítica entre o fluxo de **Pagamento (Rápido)** e o fluxo de **Topologia (Consenso Global)**.
 
@@ -317,7 +316,7 @@ sequenceDiagram
     Core-->>Sidecar: 7. Block Finalized
 ```
 
-### 4.2 Fluxo de Consenso (Votação)
+### 4.3 Fluxo de Consenso (Votação)
 
 O processo de decisão para atingir finalidade em um bloco.
 
@@ -353,35 +352,31 @@ flowchart TD
     style Slashing fill:#ffcdd2,stroke:#c62828
 ```
 
-### 4.3 Fluxo de "Data Sharding" (Onboarding)
+### 4.4 Fluxo de Materialização de Topologia (Placement)
 
-Como a inteligência de alocação (Control Plane) define onde os dados vão morar fisicamente.
+O Yggdrasil não decide onde os dados residem; ele apenas executa a decisão do Vanir.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Admin as 👤 Backoffice
+    participant Vanir as 👁 Vanir (Placement Hub)
     participant Controller as 🎮 Yggdrasil Controller
     participant Sidecar as 🧭 Sidecar (Stamp A)
     participant Yugabyte as 🐘 YugabyteDB (Stamp A)
 
-    Admin->>Controller: Criar Merchant (Region=BR)
+    Note over Vanir: Decisão de Placement Tomada
+    Vanir->>Controller: PublishTopology(Merchant-999 -> Stamp A)
 
-    Controller->>Controller: Aloca Shard "br-south-1"
-
-    Note over Controller, Sidecar: Replicação de Metadados (xCluster/Broadcast)
-    %% Controller grava na tabela de topologia, que será replicada
+    Controller->>Controller: Update Global State Trie
     Controller->>Yugabyte: INSERT INTO sys_topology (M-999 -> Stamp A)
 
-    Note over Sidecar: Sidecar agora vê o novo Merchant localmente
+    Note over Sidecar: Sidecar recebe atualização via Gossip/CDC
+    Sidecar->>Sidecar: Invalidate Cache (M-999)
 
-    Admin->>Sidecar: CreateMerchant(M-999)
-    Sidecar->>Yugabyte: INSERT INTO br-south-1 (Business Data)...
+    Note over Sidecar: Pronto para receber tráfego
 ```
 
-### 4.4 Ciclo de Vida do Nó
-
-<!-- Movido de: Seção 5.1 original -->
+### 4.5 Ciclo de Vida do Nó
 
 ```mermaid
 stateDiagram-v2
@@ -407,8 +402,6 @@ stateDiagram-v2
 ## 5. Resiliência e Continuidade
 
 ### 5.1 Stand-in Processing (SiP)
-
-<!-- Movido de: Seção 5.1 original -->
 
 O SiP é o mecanismo de sobrevivência gerenciado pelo Sidecar para garantir disponibilidade (AP) em falha total do banco.
 
@@ -438,16 +431,12 @@ stateDiagram-v2
 
 ### 5.2 Garantias de Implantação (StatefulSet)
 
-<!-- Movido de: Seção 5.2 original -->
-
 Para que o SiP funcione, a camada de computação (Huginn + Sidecar) deve ser um **StatefulSet**:
 
 1.  **Identidade Persistente:** Se o Pod reiniciar, ele volta com o mesmo nome (`huginn-0`).
 2.  **Sticky Storage:** O novo Pod remonta o mesmo PVC do anterior, permitindo que o buffer não drenado seja recuperado após um crash.
 
 ### 5.3 Mitigação de "Cold Cache" (Cache Warming)
-
-<!-- Movido de: Seção 5.3 original -->
 
 Quando o Sindri cria um novo Stamp (Stamp C):
 
@@ -461,8 +450,6 @@ Quando o Sindri cria um novo Stamp (Stamp C):
 
 ### 6.1 Classificação de Dados (Tiered Storage)
 
-<!-- Movido de: Seção 6.1 original -->
-
 | Tipo de Dado            | Exemplo                                                             | Estratégia de Replicação                                                                          | Comportamento em Failover                                                       |
 | :---------------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------ |
 | **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Bynchronous Geo-Distribution (Stretched Cluster):** Replicado para _todos_ os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente.                |
@@ -470,8 +457,6 @@ Quando o Sindri cria um novo Stamp (Stamp C):
 | **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?).                          | **Global Stretched (Source of Truth)** -> xCluster Async Broadcast (Local Cache)                  | Leitura Local (AP) sempre disponível. Escrita (CP) depende de quórum global.    |
 
 ### 6.2 Schema Físico (Event Sourcing)
-
-<!-- Movido de: Seção 6.2 original -->
 
 Utilizamos uma chave primária composta para garantir Data Locality.
 
@@ -638,32 +623,32 @@ message GetBlockResponse {
 | :------------ | :----------------- | :---------- | :---------------------------- | :------------------------------------- |
 | **Yggdrasil** | **YugabyteDB**     | **Crítica** | Perda de consistência global. | **SiP Mode:** Buffer em disco local.   |
 | **Yggdrasil** | **Network L3**     | **Crítica** | Isolamento do Sidecar.        | **SiP Mode:** Operação offline.        |
-| **Yggdrasil** | **Local PV (SSD)** | **Alta**    | Falha no buffer SiP.          | **Crash:** Pod reinicia em outro Node. |
+| **Yggdrasil** | **Local PV (SSD)** | **Alta**    | Falha na buffer SiP.          | **Crash:** Pod reinicia em outro Node. |
 
 ---
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID           | Título                                                                            | Contexto                                                           | Decisão                                                  |
-| :----------- | :-------------------------------------------------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------- |
-| **[ADR-01]** | **Yggdrasil como Data Mesh Global baseado em Sidecar Data Plane**                 | Necessidade de abstração de dados distribuídos.                    | Accepted                                                 |
-| **[ADR-02]** | **Adoção de YugabyteDB como Banco Distribuído e Topology Store Global**           | Necessidade de consistência geo-distribuída.                       | Accepted                                                 |
-| **[ADR-03]** | **Location Transparency através de Topologia gerenciada e Sidecar-Aware**         | Complexidade de roteamento em sharding dinâmico.                   | Accepted                                                 |
-| **[ADR-04]** | **Read-Your-Own-Writes via Sidecar Projector e L1 Cache em Memória**              | Latência de rede em leituras pós-escrita.                          | Accepted                                                 |
-| **[ADR-05]** | **Segurança Zero-Trust no Data Plane com mTLS e Autenticação de Pod**             | Risco de exposição de credenciais de banco.                        | Accepted                                                 |
-| **[ADR-06]** | **Smart Routing com Consciência de Tablet Leaders no YugabyteDB**                 | Overhead de saltos extras (hops) no cluster DB.                    | Accepted                                                 |
-| **[ADR-07]** | **Connection Pooling Inteligente no Sidecar para Proteger o Banco**               | Sobrecarga de conexões em arquitetura serverless/microservices.    | Accepted                                                 |
-| **[ADR-08]** | **Banco em Kubernetes com YugabyteDB Operator e Local Persistent Volumes (NVMe)** | Necessidade de automação e performance de I/O.                     | Accepted                                                 |
-| **[ADR-09]** | **Estratégia Multi-Stamp com Classificação de Dados e xCluster Replication**      | Requisito de isolamento de falhas e DR.                            | Accepted                                                 |
-| **[ADR-10]** | **Modelo CP/AP com Topologia Global Forte e Cópias Locais Assíncronas**           | Teorema CAP: Escolha entre consistência e disponibilidade.         | Accepted                                                 |
-| **[ADR-11]** | **Stand-in Processing (SiP) com Buffer em Disco e StatefulSet para Resiliência**  | Requisito de disponibilidade 99.999% mesmo sem DB.                 | Accepted                                                 |
-| **[ADR-12]** | **Modelagem de Tabela de Journal com Chave Composta para Localidade de Dados**    | Otimização de queries por Tenant.                                  | Accepted                                                 |
-| **[ADR-13]** | **Contratos gRPC Internos (EventStore e ContextLoader) entre Huginn e Sidecar**   | Desacoplamento entre App e DB.                                     | Accepted                                                 |
-| **[ADR-14]** | **Adoção de Rust para Core Node**                                                 | Necessidade de segurança de memória e performance sem GC.          | Utilizar Rust para o nó de consenso.                     |
-| **[ADR-15]** | **Uso de RocksDB como Storage Engine**                                            | Necessidade de storage embutido de alta performance para o Ledger. | Utilizar RocksDB via JNI/FFI no Core Node.               |
-| **[ADR-16]** | **libp2p para Networking**                                                        | Requisito de stack P2P modular e agnóstica de transporte.          | Utilizar libp2p para gossip e discovery.                 |
-| **[ADR-17]** | **Consenso Proof-of-Stake (PoS)**                                                 | Necessidade de finalidade rápida e eficiência energética.          | Adotar PoS com finalidade determinística (ex: HotStuff). |
-| **[ADR-18]** | **Regra de Fork Choice LMD-GHOST**                                                | Resolução de bifurcações em rede assíncrona.                       | Adotar LMD-GHOST para escolher a cadeia canônica.        |
+| ID                     | Título                                                                            | Contexto                                                           | Decisão                                                  |
+| :--------------------- | :-------------------------------------------------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------- |
+| **[ADR-YGGDRASIL-01]** | **Yggdrasil como Data Mesh Global baseado em Sidecar Data Plane**                 | Necessidade de abstração de dados distribuídos.                    | Accepted                                                 |
+| **[ADR-YGGDRASIL-02]** | **Adoção de YugabyteDB como Banco Distribuído e Topology Store Global**           | Necessidade de consistência geo-distribuída.                       | Accepted                                                 |
+| **[ADR-YGGDRASIL-03]** | **Location Transparency através de Topologia gerenciada e Sidecar-Aware**         | Complexidade de roteamento em sharding dinâmico.                   | Accepted                                                 |
+| **[ADR-YGGDRASIL-04]** | **Read-Your-Own-Writes via Sidecar Projector e L1 Cache em Memória**              | Latência de rede em leituras pós-escrita.                          | Accepted                                                 |
+| **[ADR-YGGDRASIL-05]** | **Segurança Zero-Trust no Data Plane com mTLS e Autenticação de Pod**             | Risco de exposição de credenciais de banco.                        | Accepted                                                 |
+| **[ADR-YGGDRASIL-06]** | **Smart Routing com Consciência de Tablet Leaders no YugabyteDB**                 | Overhead de saltos extras (hops) no cluster DB.                    | Accepted                                                 |
+| **[ADR-YGGDRASIL-07]** | **Connection Pooling Inteligente no Sidecar para Proteger o Banco**               | Sobrecarga de conexões em arquitetura serverless/microservices.    | Accepted                                                 |
+| **[ADR-YGGDRASIL-08]** | **Banco em Kubernetes com YugabyteDB Operator e Local Persistent Volumes (NVMe)** | Necessidade de automação e performance de I/O.                     | Accepted                                                 |
+| **[ADR-YGGDRASIL-09]** | **Estratégia Multi-Stamp com Classificação de Dados e xCluster Replication**      | Requisito de isolamento de falhas e DR.                            | Accepted                                                 |
+| **[ADR-YGGDRASIL-10]** | **Modelo CP/AP com Topologia Global Forte e Cópias Locais Assíncronas**           | Teorema CAP: Escolha entre consistência e disponibilidade.         | Accepted                                                 |
+| **[ADR-YGGDRASIL-11]** | **Stand-in Processing (SiP) com Buffer em Disco e StatefulSet para Resiliência**  | Requisito de disponibilidade 99.999% mesmo sem DB.                 | Accepted                                                 |
+| **[ADR-YGGDRASIL-12]** | **Modelagem de Tabela de Journal com Chave Composta para Localidade de Dados**    | Otimização de queries por Tenant.                                  | Accepted                                                 |
+| **[ADR-YGGDRASIL-13]** | **Contratos gRPC Internos (EventStore e ContextLoader) entre Huginn e Sidecar**   | Desacoplamento entre App e DB.                                     | Accepted                                                 |
+| **[ADR-YGGDRASIL-14]** | **Adoção de Rust para Core Node**                                                 | Necessidade de segurança de memória e performance sem GC.          | Utilizar Rust para o nó de consenso.                     |
+| **[ADR-YGGDRASIL-15]** | **Uso de RocksDB como Storage Engine**                                            | Necessidade de storage embutido de alta performance para o Ledger. | Utilizar RocksDB via JNI/FFI no Core Node.               |
+| **[ADR-YGGDRASIL-16]** | **libp2p para Networking**                                                        | Requisito de stack P2P modular e agnóstica de transporte.          | Utilizar libp2p para gossip e discovery.                 |
+| **[ADR-YGGDRASIL-17]** | **Consenso Proof-of-Stake (PoS)**                                                 | Necessidade de finalidade rápida e eficiência energética.          | Adotar PoS com finalidade determinística (ex: HotStuff). |
+| **[ADR-YGGDRASIL-18]** | **Regra de Fork Choice LMD-GHOST**                                                | Resolução de bifurcações em rede assíncrona.                       | Adotar LMD-GHOST para escolher a cadeia canônica.        |
 
 ---
 
@@ -674,8 +659,8 @@ message GetBlockResponse {
 | **ID**            | `yggdrasil-data-mesh`                                                          |
 | **Title**         | `Yggdrasil`                                                                    |
 | **Type**          | `Data-Platform-Spec`                                                           |
-| **Version**       | `2.1.0 (Sidecar-Based)`                                                        |
-| **Compatibility** | `["huginn-v2.1", "muninn-v2.1"]`                                               |
+| **Version**       | `2.2.0 (Audit-Remediation)`                                                    |
+| **Compatibility** | `["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]`                                 |
 | **Tech Stack**    | `Rust 1.75+`, `libp2p v0.53+`, `Go Sidecar`, `YugabyteDB Operator`, `Local PV` |
 | **Domain**        | `Global-Data-Plane`                                                            |
 | **Owners**        | `["Bifrost Data Team"]`                                                        |

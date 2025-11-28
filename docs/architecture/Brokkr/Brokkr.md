@@ -2,9 +2,10 @@
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
-version: 1.0.0
+version: 2.1.0 (Audit-Remediation)
+compatibility: ["heimdall-v2.2", "sindri-v2.1"]
 tech_stack:
-  ["Go 1.21", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
+  ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
 status: Draft
@@ -13,7 +14,7 @@ status: Draft
 # 🔨 Brokkr
 
 **Tipo:** Especificação de Serviço (Operator)
-**Versão:** 1.0.0
+**Versão:** 2.1.0 (Audit-Remediation)
 **Status:** Draft
 **Escopo:** Local (Infrastructure Stamp)
 
@@ -64,7 +65,7 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 
 | Domínio          | Componente          | Tecnologia / Padrão           | Justificativa Arquitetural                                                                |
 | :--------------- | :------------------ | :---------------------------- | :---------------------------------------------------------------------------------------- |
-| **Runtime**      | **Linguagem**       | **Go (Golang) 1.21**          | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
+| **Runtime**      | **Linguagem**       | **Go (Golang) 1.22**          | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
 | **Framework**    | **Operator SDK**    | **1.31+** [INFERIDO]          | Abstração robusta para gerenciamento de _Reconciliation Loops_ e geração de CRDs.         |
 | **Packaging**    | **Helm**            | **3.12+** [INFERIDO]          | Gerenciamento de releases e templates de charts para os workloads das células.            |
 | **Integração**   | **K8s Client**      | **0.28+** [INFERIDO]          | Interação direta e performática com a API do Kubernetes para manipulação de recursos.     |
@@ -237,7 +238,7 @@ flowchart TD
     CellSplit --> Deploy
 ```
 
-### 4.3 Diagrama de Sequência: Escala Automática
+### 4.4 Diagrama de Sequência: Escala Automática
 
 ```mermaid
 sequenceDiagram
@@ -530,53 +531,14 @@ graph TD
 
 As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 
-### [ADR-BROKKR-01] Escopo Local por Stamp
-
-**Status:** Aceito
-**Contexto:** Em um sistema global, a falha de um orquestrador central pode derrubar toda a plataforma. Precisamos de isolamento de falhas.
-**Decisão:** O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Cluster). Ele não tem visibilidade de outros Stamps.
-**Consequências:**
-
-- (+) **Resiliência:** A perda do Brokkr afeta apenas a capacidade de _auto-scaling_ de uma região, não o processamento de transações.
-- (-) **Gestão:** Requer múltiplos operadores rodando em paralelo (um por cluster).
-
-### [ADR-BROKKR-02] Pattern Kubernetes Operator
-
-**Status:** Aceito
-**Contexto:** Precisamos gerenciar recursos complexos (Células) que envolvem múltiplos objetos K8s e recursos externos (DB). Scripts imperativos são frágeis.
-**Decisão:** Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.
-**Consequências:**
-
-- (+) **Self-Healing:** O sistema corrige desvios de configuração automaticamente.
-- (+) **Nativo:** Integração perfeita com a API do Kubernetes.
-- (-) **Complexidade:** Curva de aprendizado do Operator SDK e Golang.
-
-### [ADR-BROKKR-05] Provisionamento Atômico
-
-**Status:** Aceito
-**Contexto:** Células parcialmente criadas (ex: sem DB ou sem Service) causam erros intermitentes e "zumbis" no cluster.
-**Decisão:** O processo de criação (The Forge) deve ser transacional. Se qualquer etapa falhar, o Brokkr deve reverter (rollback) ou marcar a célula como `Terminated` para limpeza.
-**Consequências:**
-
-- (+) **Confiabilidade:** Garantia de que toda célula ativa é funcional.
-- (-) **Latência:** O processo de criação é mais lento pois aguarda confirmações sequenciais.
-
-### [ADR-BROKKR-08] Safety Rails de Auto-Scaling
-
-**Status:** Aceito
-**Contexto:** Automação de escala sem limites pode consumir todos os recursos do cluster ou da conta de nuvem (efeito "Aprendiz de Feiticeiro").
-**Decisão:** Implementar travas rígidas: _Stamp Cap_ (limite físico), _Cool-down_ (tempo de silêncio) e _Anti-Flapping_.
-**Consequências:**
-
-- (+) **Segurança:** Protege o cluster contra exaustão de recursos.
-- (-) **Risco de Capacidade:** Em picos extremos e repentinos, o sistema pode parar de escalar antes de atender toda a demanda se o Cap for mal dimensionado.
-
-### Outras Decisões (Resumo)
-
-| ID                  | Título                                | Impacto                                                                                     |
-| :------------------ | :------------------------------------ | :------------------------------------------------------------------------------------------ |
-| **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          |
-| **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   |
-| **[ADR-BROKKR-06]** | **Estratégia Fresh Start**            | Define que novas células nascem vazias de dados (padrão).                                   |
-| **[ADR-BROKKR-07]** | **Cell Splitting (Advanced)**         | Permite mover Tenants logicamente para novas células sem mover dados físicos.               |
-| **[ADR-BROKKR-09]** | **Contrato via CRDs**                 | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. |
+| ID                  | Título                                | Resumo da Decisão                                                                           | Impacto neste Componente                                          |
+| :------------------ | :------------------------------------ | :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
+| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Cluster).                   | Requer múltiplos operadores rodando em paralelo (um por cluster). |
+| **[ADR-BROKKR-02]** | **Pattern Kubernetes Operator**       | Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.                            | Self-Healing e integração nativa com K8s.                         |
+| **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          | Centraliza a segurança e controle de recursos.                    |
+| **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   | Dependência crítica do Prometheus.                                |
+| **[ADR-BROKKR-05]** | **Provisionamento Atômico**           | O processo de criação (The Forge) deve ser transacional.                                    | Garante que toda célula ativa é funcional.                        |
+| **[ADR-BROKKR-06]** | **Estratégia Fresh Start**            | Define que novas células nascem vazias de dados (padrão).                                   | Simplifica a escala horizontal.                                   |
+| **[ADR-BROKKR-07]** | **Cell Splitting (Advanced)**         | Permite mover Tenants logicamente para novas células sem mover dados físicos.               | Permite lidar com "Vizinhos Barulhentos".                         |
+| **[ADR-BROKKR-08]** | **Safety Rails de Auto-Scaling**      | Implementar travas rígidas: _Stamp Cap_, _Cool-down_ e _Anti-Flapping_.                     | Protege o cluster contra exaustão de recursos.                    |
+| **[ADR-BROKKR-09]** | **Contrato via CRDs**                 | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. | Interface clara para GitOps.                                      |

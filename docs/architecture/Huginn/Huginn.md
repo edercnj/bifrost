@@ -2,9 +2,9 @@
 id: huginn-orchestrator
 title: Huginn
 type: Component-Architecture
-version: 2.1.0
-compatibility: ["yggdrasil-v2.1", "muninn-v2.1"]
-tech_stack: ["Go 1.21", "gRPC", "ISO8583", "Kubernetes"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
+tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
 status: Draft
@@ -13,7 +13,7 @@ status: Draft
 # 🐦 Huginn
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.1.0 (Zero-Latency)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Dependência:** Yggdrasil Sidecar (Localhost)
 **Status:** Draft
 
@@ -44,7 +44,7 @@ status: Draft
 
 O **Huginn** representa o cérebro operacional do Bifrost. Na mitologia nórdica, Huginn é um dos corvos de Odin, representando o "Pensamento". Ele voa pelo mundo coletando informações e trazendo-as de volta ao deus. Analogamente, este componente é a unidade de computação pura, responsável por processar o "pensamento" do pagamento (regras, validações, decisões) de forma extremamente rápida e eficiente.
 
-Nesta versão 2.1.0, o Huginn adota uma arquitetura estritamente **stateless** e **Zero-Latency**. Ele opera em simbiose total com o **Yggdrasil Sidecar**, delegando a ele toda a complexidade de acesso a dados. O Huginn não sabe onde o banco de dados fica; ele conversa apenas com o `localhost`, eliminando a latência de rede e a necessidade de caches manuais no código da aplicação. Essa separação permite que o "Pensamento" (Lógica) evolua independentemente da "Memória" (Dados).
+Nesta versão 2.2.0, o Huginn adota uma arquitetura estritamente **stateless** e **Zero-Latency**. Ele opera em simbiose total com o **Yggdrasil Sidecar**, delegando a ele toda a complexidade de acesso a dados. O Huginn não sabe onde o banco de dados fica; ele conversa apenas com o `localhost`, eliminando a latência de rede e a necessidade de caches manuais no código da aplicação. Essa separação permite que o "Pensamento" (Lógica) evolua independentemente da "Memória" (Dados).
 
 ---
 
@@ -54,7 +54,7 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 
 | Domínio             | Componente            | Tecnologia / Padrão            | Justificativa Arquitetural                                                             |
 | :------------------ | :-------------------- | :----------------------------- | :------------------------------------------------------------------------------------- |
-| **Runtime**         | **Core Logic**        | **Go (Golang) 1.21**           | Alta concorrência (Goroutines) e baixo footprint de memória para milhares de réplicas. |
+| **Runtime**         | **Core Logic**        | **Go (Golang) 1.22**           | Alta concorrência (Goroutines) e baixo footprint de memória para milhares de réplicas. |
 | **Comunicação**     | **Protocolo Interno** | **gRPC (v1.58+) / Protobuf**   | Comunicação binária eficiente e tipada com o Sidecar e Conectores.                     |
 |                     | **Protocolo Externo** | **ISO 8583 (1987) / TCP**      | Sockets persistentes e multiplexados para comunicação bancária legado.                 |
 | **Persistência**    | **Database**          | **YugabyteDB 2.20.x (LTS)**    | Banco SQL distribuído compatível com Postgres, usado para o Journal de eventos.        |
@@ -70,20 +70,20 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 
 A construção do Huginn é guiada por decisões fundamentais (ADRs) que garantem sua robustez e velocidade:
 
-1.  **Statelessness Puro ([ADR-01]):** O Huginn não guarda estado. Qualquer dado necessário para processar uma transação deve ser injetado ou buscado no Sidecar. Isso permite escala horizontal infinita.
-2.  **Simbiose com Sidecar ([ADR-02]):** O Huginn delega _todas_ as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
-3.  **Isolamento de Conectores ([ADR-09]):** Integrações com terceiros (Adquirentes) são instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na Cielo não afete a Rede.
+1.  **Statelessness Puro ([ADR-HUGINN-01]):** O Huginn não guarda estado. Qualquer dado necessário para processar uma transação deve ser injetado ou buscado no Sidecar. Isso permite escala horizontal infinita.
+2.  **Simbiose com Sidecar ([ADR-HUGINN-02]):** O Huginn delega _todas_ as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
+3.  **Isolamento de Conectores ([ADR-HUGINN-09]):** Integrações com terceiros (Adquirentes) são instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na Cielo não afete a Rede.
 
 ### Mapa de Decisões (ADR Mind-Map)
 
 ```mermaid
 flowchart LR
     subgraph ADRs ["Decisões Arquiteturais (ADRs)"]
-        ADR01["ADR-01: Statelessness"]
-        ADR02["ADR-02: Sidecar Pattern"]
-        ADR06["ADR-06: Ghost Transactions"]
-        ADR08["ADR-08: SiP (Offline)"]
-        ADR09["ADR-09: Bulkheads"]
+        ADR01["ADR-HUGINN-01: Statelessness"]
+        ADR02["ADR-HUGINN-02: Sidecar Pattern"]
+        ADR06["ADR-HUGINN-06: Ghost Transactions"]
+        ADR08["ADR-HUGINN-08: SiP (Offline)"]
+        ADR09["ADR-HUGINN-09: Bulkheads"]
     end
 
     subgraph Components ["Componentes Afetados"]
@@ -102,8 +102,8 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1.  **Aggregated Context Fetch ([ADR-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
-2.  **Event Sourcing ([ADR-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O saldo final é uma projeção calculada assincronamente.
+1.  **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
+2.  **Event Sourcing ([ADR-HUGINN-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O saldo final é uma projeção calculada assincronamente.
 3.  **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
 
 ---
@@ -188,7 +188,7 @@ sequenceDiagram
     end
 ```
 
-### 4.2 Gestão de Latência e "Ghost Transactions" ([ADR-06])
+### 4.2 Gestão de Latência e "Ghost Transactions" ([ADR-HUGINN-06])
 
 O mercado financeiro tem timeouts físicos longos (30s), mas a UX exige respostas rápidas (15s). Adotamos o padrão **"Reactive Sync with Late Reversal"**.
 
@@ -223,7 +223,7 @@ sequenceDiagram
     end
 ```
 
-### 4.3 Failover e Transações Órfãs (Blind Reversal) ([ADR-07])
+### 4.3 Failover e Transações Órfãs (Blind Reversal) ([ADR-HUGINN-07])
 
 **Problema:** Se a UBC-01 morre totalmente (crash) durante uma transação, o SDK migra para a UBC-02 pedindo cancelamento. A UBC-02 não tem acesso aos dados da UBC-01 (Offline).
 
@@ -251,7 +251,7 @@ sequenceDiagram
     Note over SDK, UBC2: 2. Failover Automático
     SDK->>UBC2: POST /reverse (Blind Token)
 
-    Note over UBC2: 3. Validação de Confiança (ADR-07)
+    Note over UBC2: 3. Validação de Confiança (ADR-HUGINN-07)
     UBC2->>UBC2: VerifySignature(Token)
 
     alt Assinatura Válida
@@ -271,7 +271,7 @@ sequenceDiagram
 
 ## 5. Resiliência e Continuidade
 
-### 5.1 Modo Offline (Stand-in Processing - SiP) ([ADR-08])
+### 5.1 Modo Offline (Stand-in Processing - SiP) ([ADR-HUGINN-08])
 
 O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportamento do Huginn. Se o banco global cair, o Sidecar passa a gravar no disco local (PVC).
 
@@ -510,17 +510,17 @@ flowchart TD
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Huginn.
 
-| ID           | Título                         | Resumo da Decisão                                                               | Impacto neste Componente                                                               |
-| :----------- | :----------------------------- | :------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- |
-| **[ADR-01]** | **Statelessness Puro**         | Adotar arquitetura sem estado local, delegando persistência.                    | Define que o Huginn não pode ter estado local, exigindo externalização para o Sidecar. |
-| **[ADR-02]** | **Sidecar Pattern**            | Acoplar um proxy de dados (Yggdrasil) a cada instância da aplicação.            | Estabelece o modelo de simbiose com o Yggdrasil para I/O e persistência.               |
-| **[ADR-03]** | **Aggregated Context**         | Buscar todos os dados necessários em uma única chamada RPC inicial.             | Otimiza a busca de dados em uma única chamada RPC para reduzir latência.               |
-| **[ADR-04]** | **Event Sourcing**             | Usar log de eventos imutáveis como fonte da verdade primária.                   | Define o modelo de escrita (Append-Only) que o Huginn deve usar.                       |
-| **[ADR-05]** | **Estratégia de Idempotência** | Usar chaves únicas de requisição para dedupilicar processamento.                | Garante que retentativas de rede não dupliquem cobranças (Chave de Idempotência).      |
-| **[ADR-06]** | **Ghost Transactions**         | Implementar estorno automático para respostas que chegam após o timeout.        | Define o protocolo de tratamento para respostas tardias de adquirentes.                |
-| **[ADR-07]** | **Blind Reversal**             | Permitir estorno baseado em prova criptográfica sem consultar o banco original. | Estabelece o mecanismo de estorno sem consulta ao banco em caso de failover.           |
-| **[ADR-08]** | **Stand-in Processing (SiP)**  | Ativar buffer local e processamento assíncrono quando o banco cai.              | Define o comportamento de contingência offline e recuperação.                          |
-| **[ADR-09]** | **Bulkhead de Conectores**     | Isolar conectores instáveis em processos/pods separados.                        | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583.                |
+| ID                  | Título                         | Resumo da Decisão                                                               | Impacto neste Componente                                                               |
+| :------------------ | :----------------------------- | :------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- |
+| **[ADR-HUGINN-01]** | **Statelessness Puro**         | Adotar arquitetura sem estado local, delegando persistência.                    | Define que o Huginn não pode ter estado local, exigindo externalização para o Sidecar. |
+| **[ADR-HUGINN-02]** | **Sidecar Pattern**            | Acoplar um proxy de dados (Yggdrasil) a cada instância da aplicação.            | Estabelece o modelo de simbiose com o Yggdrasil para I/O e persistência.               |
+| **[ADR-HUGINN-03]** | **Aggregated Context**         | Buscar todos os dados necessários em uma única chamada RPC inicial.             | Otimiza a busca de dados em uma única chamada RPC para reduzir latência.               |
+| **[ADR-HUGINN-04]** | **Event Sourcing**             | Usar log de eventos imutáveis como fonte da verdade primária.                   | Define o modelo de escrita (Append-Only) que o Huginn deve usar.                       |
+| **[ADR-HUGINN-05]** | **Estratégia de Idempotência** | Usar chaves únicas de requisição para dedupilicar processamento.                | Garante que retentativas de rede não dupliquem cobranças (Chave de Idempotência).      |
+| **[ADR-HUGINN-06]** | **Ghost Transactions**         | Implementar estorno automático para respostas que chegam após o timeout.        | Define o protocolo de tratamento para respostas tardias de adquirentes.                |
+| **[ADR-HUGINN-07]** | **Blind Reversal**             | Permitir estorno baseado em prova criptográfica sem consultar o banco original. | Estabelece o mecanismo de estorno sem consulta ao banco em caso de failover.           |
+| **[ADR-HUGINN-08]** | **Stand-in Processing (SiP)**  | Ativar buffer local e processamento assíncrono quando o banco cai.              | Define o comportamento de contingência offline e recuperação.                          |
+| **[ADR-HUGINN-09]** | **Bulkhead de Conectores**     | Isolar conectores instáveis em processos/pods separados.                        | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583.                |
 
 ---
 
@@ -567,14 +567,3 @@ func StartDrainWorker() {
     }
 }
 ```
-
-## Changelog de Reorganização
-
-- **Seções Movidas:**
-  - "Implementação de Referência" movida da Seção 6.1 para Apêndice A.
-- **Novas Subseções:**
-  - 5.2 Limites e Quotas do Sistema (Consolidada).
-- **Conteúdo Adicionado:**
-  - Nota explicativa sobre Cache L1 na Seção 4.1.
-- **Padronização:**
-  - Termo "Sidecar" unificado para "Yggdrasil Sidecar".

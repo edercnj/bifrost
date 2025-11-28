@@ -2,9 +2,9 @@
 id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
-version: 2.1.0
-compatibility: ["muninn-v2.1", "brokkr-v2.1"]
-tech_stack: ["Go 1.21", "Cloudflare CDN", "AWS S3", "ECDSA P-256"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["muninn-v2.2", "brokkr-v2.2", "vanir-v2.1"]
+tech_stack: ["Go 1.22", "Cloudflare CDN", "AWS S3", "ECDSA P-256"]
 domain: Edge-Networking
 owners: ["Bifrost Platform Team"]
 status: Draft
@@ -13,7 +13,7 @@ status: Draft
 # 🦅 Heimdall
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.1.0
+**Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
 
 ---
@@ -24,7 +24,7 @@ status: Draft
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Heimdall**        | O "Vigia". Serviço de descoberta responsável por manter e distribuir o mapa da topologia de rede para os clientes.                                 |
 | **Topology Map**    | Artefato JSON assinado contendo a lista de Células (UBCs) ativas e seus endereços, personalizado por Merchant.                                     |
-| **Publisher**       | Worker do Control Plane que escuta eventos de infraestrutura (do Brokkr) e gera/assina os mapas estáticos.                                         |
+| **Publisher**       | Worker do Control Plane que escuta eventos de infraestrutura (do Brokkr) e de placement (do Vanir) para gerar/assinar os mapas estáticos.          |
 | **Seed Node**       | Endereço DNS de "último recurso" (ex: `seed-br.bifrost.io`) que aponta para um cluster de emergência, usado para bootstrapping quando a CDN falha. |
 | **Keyring**         | Conjunto de chaves públicas embarcadas no SDK ou obtidas dinamicamente, usadas para validar a assinatura dos mapas.                                |
 | **Sticky Strategy** | Política de roteamento que fixa um cliente a uma Célula específica para maximizar a eficiência do cache L1/L2.                                     |
@@ -33,9 +33,8 @@ status: Draft
 | **Merchant**        | O cliente final (Lojista/Tenant) que utiliza a plataforma. Cada Merchant possui um ID único e é roteado para uma Célula específica.                |
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
 | **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Células. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.           |
+| **Vanir**           | Master Data & Placement Hub. Define qual é o "Home Stamp" de cada Merchant.                                                                        |
 | **Control Plane**   | Cluster de gerenciamento centralizado onde rodam os componentes globais (Sindri, Heimdall Publisher) e não processa transações de negócio.         |
-| **Cold Boot**       | Inicialização do App sem cache prévio. O SDK precisa buscar o mapa na CDN ou Seed Nodes.                                                           |
-| **Warm Boot**       | Inicialização com cache válido em disco. O SDK usa o mapa local imediatamente, verificando atualizações em background (stale-while-revalidate).    |
 
 ---
 
@@ -48,7 +47,7 @@ Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardwar
 A arquitetura é **Híbrida e Assimétrica**:
 
 1. **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON distribuídos via CDN Global, garantindo latência de milissegundos e custo próximo a zero para bilhões de requisições.
-2. **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr**.
+2. **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr** e decisões de placement do **Vanir**.
 
 Esta abordagem remove o "Middleman" da transação crítica, permitindo que o App do cliente conecte diretamente na Célula de processamento, reduzindo hops de rede e aumentando a disponibilidade global.
 
@@ -60,13 +59,13 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 | Domínio          | Componente           | Tecnologia / Padrão         | Justificativa Arquitetural                                                                           |
 | :--------------- | :------------------- | :-------------------------- | :--------------------------------------------------------------------------------------------------- |
-| **Core**         | **Publisher Worker** | **Go (Golang) 1.21**        | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.       |
+| **Core**         | **Publisher Worker** | **Go (Golang) 1.22**        | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.       |
 | **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)** | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                     |
 |                  | **Origin Storage**   | **AWS S3 (SDK v2)**         | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                       |
 | **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**   | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis.    |
 |                  | **Key Mgmt**         | **AWS KMS** (Padrão)        | Gestão do ciclo de vida das chaves privadas (Rotação e Auditoria). HashiCorp Vault como alternativa. |
 | **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**     | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                   |
-| **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**         | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) do Brokkr para o Publisher.           |
+| **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**         | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                          |
 
 ---
 
@@ -76,9 +75,9 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 A construção do Heimdall é guiada por três decisões fundamentais (ADRs) que moldam sua estrutura:
 
-1. **Integridade sobre Confidencialidade ([ADR-02]):** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
-2. **Disponibilidade sobre Consistência ([ADR-09]):** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
-3. **Segregação de Blast Radius ([ADR-07]):** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
+1. **Integridade sobre Confidencialidade ([ADR-HEIMDALL-02]):** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
+2. **Disponibilidade sobre Consistência ([ADR-HEIMDALL-09]):** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
+3. **Segregação de Blast Radius ([ADR-HEIMDALL-07]):** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
 
 ### 3.2 Diagrama de Contexto (C4 Nível 1)
 
@@ -97,13 +96,15 @@ C4Context
     }
 
     System_Ext(brokkr, "Brokkr Operator", "Orquestrador de Infra")
+    System_Ext(vanir, "Vanir", "Master Data & Placement")
     System_Ext(kms, "KMS", "Gestão de Chaves")
     System_Ext(storage, "Object Storage", "S3 Bucket")
 
     Rel(shopper, cdn, "1. Busca Mapa", "HTTPS/GET")
     Rel(shopper, seeds, "2. Fallback", "HTTPS/GET")
 
-    Rel(brokkr, publisher, "Notifica Mudança", "gRPC/Event")
+    Rel(brokkr, publisher, "Notifica Infra (CellUp)", "gRPC/Event")
+    Rel(vanir, publisher, "Notifica Placement (HomeStamp)", "gRPC/Event")
     Rel(publisher, kms, "Assina JSON", "API")
     Rel(publisher, storage, "Grava Mapa", "S3 API")
     Rel(publisher, cdn, "Purge Cache", "API")
@@ -135,7 +136,8 @@ O fluxo de informação flui do "Centro" (Control Plane) para a "Borda" (CDN/Cli
 ```mermaid
 graph LR
     subgraph Control_Plane ["🧠 Control Plane"]
-        Brokkr[🔨 Brokkr] -- "Event: Cell Created" --> Queue[Kafka/Queue]
+        Brokkr[🔨 Brokkr] -- "Event: Cell Created" --> Queue[RabbitMQ]
+        Vanir[🔮 Vanir] -- "Event: Home Assigned" --> Queue
         Queue --> Publisher[🦅 Heimdall Publisher]
         Publisher -- "Sign(Hash)" --> KMS[🔑 KMS Regional]
     end
@@ -154,36 +156,37 @@ graph LR
 
 ### 4.1 Fluxo de Publicação de Topologia (The Publisher)
 
-Este processo ocorre sempre que o **Brokkr** escala a infraestrutura (ex: cria uma nova Célula para Black Friday). O objetivo é propagar a nova rota em segundos.
+Este processo ocorre quando o **Brokkr** escala a infraestrutura ou quando o **Vanir** muda o Home Stamp de um Merchant.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Brokkr as 🔨 Brokkr
+    participant Vanir as 🔮 Vanir
     participant Pub as 🦅 Publisher
     participant KMS as 🔑 KMS
     participant S3 as 💾 S3
     participant CDN as ☁️ CDN
 
-    Note over Brokkr: Nova Célula UBC-99 provisionada
-    Brokkr->>Pub: Event(CellUp, Region="us-east-1")
-
-    Note right of Brokkr: Schema do Evento (Kafka/gRPC):<br/>{<br/>  "event_type": "CELL_UP",<br/>  "cell_id": "UBC-99",<br/>  "region": "us-east-1",<br/>  "endpoint": "https://ubc99.api.bifrost.io",<br/>  "timestamp": "2023-10-27T10:00:00Z"<br/>}
+    par Eventos de Entrada
+        Brokkr->>Pub: Event(CellUp, ID="UBC-99")
+        Vanir->>Pub: Event(HomeAssigned, Merchant="M1", Cell="UBC-99")
+    end
 
     Note over Pub: 1. Recálculo
     Pub->>Pub: Carrega Topologia Atual
-    Pub->>Pub: Adiciona UBC-99 à lista
-    Pub->>Pub: Gera JSON v56
+    Pub->>Pub: Atualiza Rota M1 -> UBC-99
+    Pub->>Pub: Gera JSON v57
 
-    Note over Pub: 2. Segurança (ADR-02)
+    Note over Pub: 2. Segurança (ADR-HEIMDALL-02)
     Pub->>KMS: Sign(Hash(JSON), KeyID="us-key-v1")
     KMS-->>Pub: Signature (Base64)
 
-    Note over Pub: 3. Publicação (ADR-08)
+    Note over Pub: 3. Publicação (ADR-HEIMDALL-08)
     par Publicação e Invalidação
-        Pub->>S3: PUT /maps/merchant-A.json
+        Pub->>S3: PUT /maps/M1.json
     and
-        Pub->>CDN: Purge Cache
+        Pub->>CDN: Purge Cache /maps/M1.json
         Note right of CDN: Cache invalidado.<br/>Próximo request buscará do S3.
     end
 ```
@@ -202,7 +205,7 @@ sequenceDiagram
     Pub->>Hash: ComputeHash(JSON Payload)
     Hash-->>Pub: Digest (32 bytes)
 
-    Note over Pub: 2. Assinatura (ADR-02)
+    Note over Pub: 2. Assinatura (ADR-HEIMDALL-02)
     Pub->>KMS: Sign(Digest, KeyID="us-v1")
     KMS-->>Pub: Signature (R, S values)
 
@@ -251,7 +254,7 @@ flowchart TD
 
 ## 5. Resiliência e Continuidade
 
-### 5.1 Seed Nodes: O Último Recurso ([ADR-06])
+### 5.1 Seed Nodes: O Último Recurso ([ADR-HEIMDALL-06])
 
 O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é resolvido pelos **Seed Nodes**.
 
@@ -296,7 +299,7 @@ stateDiagram-v2
 
 ## 6. Governança e Operação
 
-### 6.1 Gestão de Chaves e Blast Radius ([ADR-07, ADR-10])
+### 6.1 Gestão de Chaves e Blast Radius ([ADR-HEIMDALL-07, ADR-HEIMDALL-10])
 
 Para evitar que o vazamento de uma chave comprometa toda a plataforma global:
 
@@ -455,6 +458,7 @@ O Heimdall depende de serviços externos para operar, mas é desenhado para degr
 | Componente   | Dependência             | Criticidade | Impacto da Falha                              | Mitigação                                                                         |
 | :----------- | :---------------------- | :---------- | :-------------------------------------------- | :-------------------------------------------------------------------------------- |
 | **Heimdall** | **Brokkr**              | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   |
+| **Heimdall** | **Vanir**               | **Alta**    | Novos merchants não recebem rota (No Route).  | **Fallback:** Roteamento para célula default.                                     |
 | **Heimdall** | **Object Storage (S3)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). |
 | **Heimdall** | **KMS**                 | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
 | **Heimdall** | **CDN Global**          | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        |
@@ -469,18 +473,21 @@ graph LR
 
     %% Dependencies
     Brokkr["🔨 Brokkr Operator"]
+    Vanir["🔮 Vanir"]
     S3["💾 AWS S3"]
     KMS["🔑 AWS KMS"]
     CDN["☁️ Cloudflare CDN"]
 
     %% Styles
     style Brokkr fill:#ffe0b2,stroke:#e65100
+    style Vanir fill:#ffe0b2,stroke:#e65100
     style S3 fill:#ffe0b2,stroke:#e65100
     style KMS fill:#ffcdd2,stroke:#b71c1c
     style CDN fill:#ffcdd2,stroke:#b71c1c
 
     %% Relations
     Heimdall -- "Events" --> Brokkr
+    Heimdall -- "Events" --> Vanir
     Heimdall -- "Storage" --> S3
     Heimdall -- "Sign" --> KMS
     Heimdall -- "Purge" --> CDN
@@ -492,115 +499,15 @@ graph LR
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 
-### ADR-01: Arquitetura Híbrida (CDN + P2P)
-
-**Status:** Aceito
-**Contexto:** Depender apenas de um servidor central de Discovery cria um SPOF e gargalo de latência.
-**Decisão:** Usar CDN para distribuição em massa e Seed Nodes para fallback.
-**Consequências:**
-
-- (+) Alta disponibilidade e baixa latência global.
-- (-) Consistência eventual (atraso na propagação do cache).
-
-### ADR-02: Topologia Assinada (Integrity)
-
-**Status:** Aceito
-**Contexto:** Se um atacante alterar o IP do destino no mapa, pode desviar tráfego financeiro (Man-in-the-Middle).
-**Decisão:** Assinar digitalmente o JSON com ECDSA P-256. O SDK valida a assinatura antes de usar.
-**Consequências:**
-
-- (+) Garante integridade e autenticidade.
-- (-) Complexidade de gerenciamento de chaves no cliente.
-
-### ADR-03: Client-Side Load Balancing
-
-**Status:** Aceito
-**Contexto:** Load Balancers de hardware (L4/L7) introduzem latência e custo.
-**Decisão:** Remover o LB central e delegar a decisão de roteamento ao SDK (Muninn), que escolhe a célula de destino.
-**Consequências:**
-
-- (+) Menor latência (conexão direta).
-- (-) Lógica complexa no cliente (SDK).
-
-### ADR-04: Sticky Strategy
-
-**Status:** Aceito
-**Contexto:** Caches locais nas células (L1/L2) são frios se o cliente ficar trocando de célula a cada request.
-**Decisão:** Fixar o cliente a uma célula específica ("Home Cell") sempre que possível.
-**Consequências:**
-
-- (+) Maximiza hit ratio de cache e performance.
-- (-) Risco de "Hot Spots" se não houver rebalanceamento.
-
-### ADR-05: Formato JSON
-
-**Status:** Aceito
-**Contexto:** Precisamos de um formato de serialização para os mapas de topologia.
-**Decisão:** Usar JSON padrão.
-**Consequências:**
-
-- (+) Legibilidade humana e compatibilidade universal.
-- (-) Payload maior que Protobuf (mitigado por compressão GZIP na CDN).
-
-### ADR-06: Seed Nodes
-
-**Status:** Aceito
-**Contexto:** Se a CDN cair ou o DNS principal falhar, o App não consegue descobrir onde conectar ("Ovo e a Galinha").
-**Decisão:** Manter um cluster minimalista de "Seed Nodes" com DNS separado e hardcoded no App.
-**Consequências:**
-
-- (+) Resiliência extrema para bootstrapping.
-- (-) Custo extra de infraestrutura ociosa.
-
-### ADR-07: Chaves Regionais
-
-**Status:** Aceito
-**Contexto:** Vazamento de uma chave privada global comprometeria toda a plataforma.
-**Decisão:** Usar pares de chaves distintos por região geográfica.
-**Consequências:**
-
-- (+) Blast radius contido em caso de vazamento.
-- (-) Complexidade na gestão de múltiplos keyrings.
-
-### ADR-08: Publisher Worker
-
-**Status:** Aceito
-**Contexto:** A geração de mapas pode ser pesada se feita on-demand.
-**Decisão:** Gerar mapas assincronamente via eventos (Worker), desacoplando a leitura da escrita.
-**Consequências:**
-
-- (+) Escalabilidade de leitura infinita (arquivos estáticos).
-- (-) Atraso na propagação de mudanças (consistência eventual).
-
-### ADR-09: HTTP Caching (ETag)
-
-**Status:** Aceito
-**Contexto:** Baixar o mapa completo a cada start do App consome dados e bateria.
-**Decisão:** Usar headers HTTP (`ETag`, `If-None-Match`) para validar cache.
-**Consequências:**
-
-- (+) Economia de banda e bateria.
-- (-) Dependência da implementação correta de cache na CDN e Cliente.
-
-### ADR-10: Rotação sem Update
-
-**Status:** Aceito
-**Contexto:** Rotacionar chaves não deve exigir atualização do binário do App na Store.
-**Decisão:** Implementar mecanismo de _Chain of Trust_ onde a chave antiga assina a nova, ou busca em endpoint seguro.
-**Consequências:**
-
-- (+) Agilidade na resposta a incidentes de segurança.
-- (-) Lógica de validação de cadeia de confiança no SDK.
-
----
-
-## Changelog de Reorganização
-
-- **Seções Renumeradas:** Seção 8 (Interfaces) padronizada para 8.1, 8.2, 8.3.
-- **Conteúdo Movido:**
-  - "Topologia de Publicação" movido de 3.3 para 4.0 (Visão Geral do Fluxo).
-  - Detalhes de Segurança (Assinatura, Chaves) consolidados em 3.4 Arquitetura de Segurança.
-- **Novas Subseções:**
-  - 3.4 Arquitetura de Segurança (Consolidada).
-  - 4.0 Visão Geral do Fluxo de Dados.
-- **ADRs:** Expandidos para o formato completo (Contexto/Decisão/Consequências).
+| ID                    | Título                         | Resumo da Decisão                                                                       | Impacto neste Componente                             |
+| :-------------------- | :----------------------------- | :-------------------------------------------------------------------------------------- | :--------------------------------------------------- |
+| **[ADR-HEIMDALL-01]** | **Arquitetura Híbrida**        | Usar CDN para distribuição em massa e Seed Nodes para fallback.                         | Define a estratégia dual de distribuição de mapas.   |
+| **[ADR-HEIMDALL-02]** | **Topologia Assinada**         | Assinar digitalmente o JSON com ECDSA P-256.                                            | Exige integração com KMS e validação no SDK.         |
+| **[ADR-HEIMDALL-03]** | **Client-Side Load Balancing** | Remover o LB central e delegar a decisão de roteamento ao SDK.                          | Move a lógica de roteamento para o cliente (Muninn). |
+| **[ADR-HEIMDALL-04]** | **Sticky Strategy**            | Fixar o cliente a uma célula específica ("Home Cell") sempre que possível.              | Define o algoritmo de roteamento padrão.             |
+| **[ADR-HEIMDALL-05]** | **Formato JSON**               | Usar JSON padrão para serialização dos mapas.                                           | Garante legibilidade e compatibilidade.              |
+| **[ADR-HEIMDALL-06]** | **Seed Nodes**                 | Manter um cluster minimalista de "Seed Nodes" com DNS separado.                         | Garante bootstrapping em caso de falha da CDN.       |
+| **[ADR-HEIMDALL-07]** | **Chaves Regionais**           | Usar pares de chaves distintos por região geográfica.                                   | Limita o blast radius de vazamento de chaves.        |
+| **[ADR-HEIMDALL-08]** | **Publisher Worker**           | Gerar mapas assincronamente via eventos (Worker).                                       | Desacopla a geração da leitura.                      |
+| **[ADR-HEIMDALL-09]** | **HTTP Caching (ETag)**        | Usar headers HTTP (`ETag`, `If-None-Match`) para validar cache.                         | Otimiza consumo de banda e bateria.                  |
+| **[ADR-HEIMDALL-10]** | **Rotação sem Update**         | Implementar mecanismo de _Chain of Trust_ para rotação de chaves sem update de binário. | Permite rotação de chaves sem deploy do App.         |
