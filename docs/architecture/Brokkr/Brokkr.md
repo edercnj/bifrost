@@ -72,6 +72,15 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 | **Métricas**     | **Observabilidade** | Prometheus Operator (HA Pair) | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
 | **Database Ops** | **Driver**          | YugabyteDB Go Driver          | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
 
+### 2.1 Componentes do Operador
+
+O Brokkr é materializado nos seguintes artefatos Kubernetes:
+
+| Nome Técnico            | Tipo                      | Responsabilidade                                                                                                                            |
+| :---------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| `brokkr-operator`       | **Operator** (Deployment) | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              |
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
@@ -495,6 +504,7 @@ O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 | **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           |
 | **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            |
 | **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     |
+| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  |
 
 ### Mapa de Dependências
 
