@@ -57,7 +57,7 @@ status: Draft
 | **Vanir**            | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                                                                                                                                                                                     |
 | **Stamp**            | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura no Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter múltiplos Stamps. |
 | **Survival Unit**    | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                               |
-| **Sidecar**          | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                                                                                                                                                                                     |
+| **Yggdrasil Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                                                                                                                                                                                     |
 | **Geo-Partitioning** | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.                                                                                                                                                                      |
 | **Locality-Aware**   | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                                                                                                                                                                                    |
 | **CQRS**             | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas).                                                                                                                                                             |
@@ -95,11 +95,11 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | :---------------- | :--------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
 | **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Node.js, Go              | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
 |                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed           | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
-| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                        | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
+| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                        | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Yggdrasil Sidecars e Gateways.                   |
 |                   | **Orquestração**             | **Kubernetes 1.29.x**                        | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
 |                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)          | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
 | **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)       | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
-|                   | **Data Mesh**                | **Yggdrasil Core** (Rust) / **Sidecar** (Go) | **Abstraction:** Camada de acesso a dados que resolve topologia, cache e resiliência (SiP).                                         |
+|                   | **Data Mesh**                | **Yggdrasil Core** (Rust) / **Yggdrasil Sidecar** (Go) | **Abstraction:** Camada de acesso a dados que resolve topologia, cache e resiliência (SiP).                                         |
 |                   | **Operational Intelligence** | **Mimir System** (YugabyteDB)                | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
 |                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)           | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
 |                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)          | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
@@ -124,7 +124,7 @@ Além dos subsistemas, o Bifrost possui componentes transversais de governança:
 
 Adotamos a estratégia **"Everything on Kubernetes"**, tratando o Data Center como um computador único. Isso inclui não apenas aplicações stateless, mas também cargas de trabalho stateful críticas como o YugabyteDB e filas de mensagens.
 
-Utilizamos **StatefulSets** para garantir identidade de rede estável e persistência de volumes (PVC) para componentes como o YugabyteDB e o buffer de SiP do Sidecar. Isso permite que a infraestrutura se cure automaticamente (Self-Healing) mantendo a integridade dos dados.
+Utilizamos **StatefulSets** para garantir identidade de rede estável e persistência de volumes (PVC) para componentes como o YugabyteDB e o buffer de SiP do Yggdrasil Sidecar. Isso permite que a infraestrutura se cure automaticamente (Self-Healing) mantendo a integridade dos dados.
 
 ### 2.2 Configurações de Infraestrutura
 
@@ -135,7 +135,7 @@ Definições padronizadas para garantir consistência e performance.
 | **Dragonfly**  | `cache_mode`             | `true` (LRU)             | Evita OOM eliminando chaves menos usadas.                            |
 |                | `default-ttl`            | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
 | **YugabyteDB** | `ysql_enable_packed_row` | `true`                   | Otimização de storage para tabelas com muitas colunas.               |
-|                | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer (gerido pelo Sidecar).                |
+|                | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer (gerido pelo Yggdrasil Sidecar).      |
 | **RabbitMQ**   | `exchange_type`          | `topic`                  | Flexibilidade de roteamento por chave (ex: `payment.authorized.br`). |
 |                | `dlq_policy`             | `x-dead-letter-exchange` | Mensagens não processadas após 3 retries vão para DLQ.               |
 
@@ -168,8 +168,8 @@ flowchart TD
     subgraph Write_Side ["Write Side (Latency Critical)"]
         direction TB
         style Write_Side fill:#ffebee,stroke:#d32f2f,color:#000
-        Huginn[🐦 Huginn Orchestrator]:::compute -->|1. Gera Evento| Sidecar[🧭 Sidecar]:::compute
-        Sidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: Journal)]:::storage
+        Huginn[🐦 Huginn Orchestrator]:::compute -->|1. Gera Evento| YSidecar[🧭 Yggdrasil Sidecar]:::compute
+        YSidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: Journal)]:::storage
     end
 
     subgraph Read_Side ["Read Side (Projeção Async)"]
@@ -177,11 +177,11 @@ flowchart TD
         style Read_Side fill:#e3f2fd,stroke:#1976d2,color:#000
         Journal -.->|Async Stream / CDC| Projector[🎥 Projector Service]:::compute
         Projector -->|Upsert State| ReadDB[(Dragonfly/Cache L2)]:::storage
-        Sidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]
+        YSidecar -->|3. Update Local Cache| L1_Cache[🧠 L1 Cache RAM]
     end
 
-    NoteNode["📝 Read-Your-Own-Writes:<br/>Sidecar atualiza cache local<br/>imediatamente após o Append."]:::note
-    Sidecar -.- NoteNode
+    NoteNode["📝 Read-Your-Own-Writes:<br/>Yggdrasil Sidecar atualiza cache local<br/>imediatamente após o Append."]:::note
+    YSidecar -.- NoteNode
 ```
 
 ### 3.2 Visão C4 (Contexto e Containers)
@@ -301,12 +301,12 @@ Para eliminar a ambiguidade de "quem decide para onde vai a requisição", estab
 flowchart LR
     SDK[📱 Muninn SDK] -- "1. Escolhe Célula" --> Ingress[🚪 Ingress UBC-01]
     Ingress --> Huginn[🐦 Huginn]
-    Huginn -- "2. Localhost" --> Sidecar[🧭 Sidecar]
+    Huginn -- "2. Localhost" --> YSidecar[🧭 Yggdrasil Sidecar]
 
-    Sidecar -- "3. Consulta Topologia" --> Meta[🗺️ Local Meta Store]
-    Meta -.->|"Tenant A -> Shard 5"| Sidecar
+    YSidecar -- "3. Consulta Topologia" --> Meta[🗺️ Local Meta Store]
+    Meta -.->|"Tenant A -> Shard 5"| YSidecar
 
-    Sidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
+    YSidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
 ```
 
 ### 3.4 Topologia de Deployment (Kubernetes)
@@ -554,7 +554,7 @@ Proteção contra abuso e tráfego excessivo.
 - **Limites Padrão:**
   - **Public API:** 100 req/s por IP.
   - **Merchant API:** 1000 req/s por Tenant ID.
-  - **Internal (Sidecar):** Sem limite (confia na backpressure do TCP).
+  - **Internal (Yggdrasil Sidecar):** Sem limite (confia na backpressure do TCP).
 - **Resposta:** HTTP 429 Too Many Requests + Header `Retry-After`.
 
 #### Gestão de Segredos Estáticos
@@ -566,7 +566,7 @@ Para segredos que não podem ser geridos via mTLS (como API Keys de parceiros le
 Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governança no nível da infraestrutura:
 
 - **Resource Quotas:** Limites rígidos de IOPS de disco e ciclos de CPU impostos por Tenant no nível do banco de dados e do Kubernetes.
-- **Query Governance:** O Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
+- **Query Governance:** O Yggdrasil Sidecar atua como um firewall de banco de dados, bloqueando queries não indexadas (Full Table Scans) antes que elas cheguem ao disco, protegendo a performance global.
 - **Geo-Rebalancing:** Processo auditado de migração de dados. Se um Tenant muda de domicílio legal, o Control Plane orquestra a movimentação dos dados entre Shards Regionais sem downtime perceptível.
 
 #### Fluxo de Onboarding de Tenant
@@ -691,7 +691,7 @@ flowchart LR
     end
 
     subgraph Cluster ["☁️ Kubernetes Cluster"]
-        Sidecar["🧭 Sidecar (OTel Agent)"]
+        Sidecar["🧭 Yggdrasil Sidecar (OTel Agent)"]
         Collector["🔌 OTel Collector (Gateway)"]
     end
 
@@ -728,7 +728,7 @@ Logs são emitidos exclusivamente em formato **JSON** (ndjson) para ingestão ef
 
 ### 7.3 Métricas Douradas (RED Method)
 
-Os Sidecars expõem automaticamente métricas no formato Prometheus para cada serviço:
+Os Yggdrasil Sidecars expõem automaticamente métricas no formato Prometheus para cada serviço:
 
 - **Rate:** Requisições por segundo (RPS).
 - **Errors:** Taxa de erros (HTTP 5xx / gRPC Non-OK).
@@ -941,7 +941,7 @@ responses:
 | Interface                          | Protocolo/Porta                     | Segurança                 | Timeout / Retry                   | Notas de Payload / Headers                             |
 | :--------------------------------- | :---------------------------------- | :------------------------ | :-------------------------------- | :----------------------------------------------------- |
 | SDK ↔ Ingress (UBC)                | HTTP/2 + Protobuf @ 443             | mTLS (Svalinn)            | 15s negócio; retries no SDK       | Headers: `x-failover-origin`; idempotency-key.         |
-| Huginn ↔ Sidecar                   | gRPC v1 @ localhost:7443 [INFERIDO] | mTLS (SPIFFE) + JWT opc.  | 200ms; 3 retries (exponencial)    | `Authorize`, `GetContext`, `AppendEvent`.              |
+| Huginn ↔ Yggdrasil Sidecar         | gRPC v1 @ localhost:7443 [INFERIDO] | mTLS (SPIFFE) + JWT opc.  | 200ms; 3 retries (exponencial)    | `Authorize`, `GetContext`, `AppendEvent`.              |
 | SDK ↔ Heimdall CDN/Seed            | HTTPS GET @ 443                     | Assinatura ECDSA P-256    | 3s (CDN) / 5s (Seed); jitter      | `Topology Map` com `integrity.signature`.              |
 | Conectores ISO 8583 ↔ Adquirentes  | ISO8583/TCP @ 5000-5010 [INFERIDO]  | mTLS quando suportado     | 15s; 1 retry idempotente          | Mensagens 0100/0110, 0400/0410 (Blind Reversal).       |
 | RabbitMQ (Eventos de Domínio)      | AMQP 0-9-1 topic @ 5671             | mTLS + usuário por célula | Ack manual; DLQ após 3 tentativas | `MerchantCreated`, `AuthorizedEvent`, `GhostReversed`. |

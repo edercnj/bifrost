@@ -2,7 +2,7 @@
 
 ## 1. Visão Geral
 
-O **Svalinn** é a autoridade de **Identidade e Segurança Zero Trust** da plataforma. Ele gerencia o ciclo de vida de certificados X.509 para dispositivos (Muninn) e serviços (Huginn, Sidecars), além de integrar com o IdP (Keycloak) para autenticação humana.
+O **Svalinn** é a autoridade de **Identidade e Segurança Zero Trust** da plataforma. Ele gerencia o ciclo de vida de certificados X.509 para dispositivos (Muninn) e serviços (Huginn, Yggdrasil Sidecars), além de integrar com o IdP (Keycloak) para autenticação humana.
 
 Este mapa detalha os componentes de PKI, gestão de segredos e interfaces de identidade.
 

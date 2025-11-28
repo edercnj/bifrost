@@ -274,7 +274,7 @@ flowchart LR
     SvalinnDist["Svalinn CRL Distributor"]
     Heimdall["Heimdall"]
     CDN["CDN/Seed"]
-    Sidecar["Sidecars / SDKs"]
+    Sidecar["Yggdrasil Sidecars / SDKs"]
 
     Vault -- "Gera crl.pem" --> SvalinnDist
     SvalinnDist -- "Publica crl.pem" --> Heimdall
@@ -291,7 +291,7 @@ Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e as
 sequenceDiagram
     autonumber
     participant SDK as 📱 Muninn
-    participant Ingress as 🚪 Ingress/Sidecar (Stamp A/B)
+    participant Ingress as 🚪 Ingress/Yggdrasil Sidecar (Stamp A/B)
     participant Huginn as 🐦 Huginn (App)
 
     Note over SDK: Início da Transação
@@ -351,10 +351,10 @@ graph TD
 
 ### 5.2 Validação Descentralizada (O Pulo do Gato) ([ADR-SVALINN-04])
 
-Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matematicamente se o certificado do SDK é válido **sem consultar o Svalinn**.
+Como o Yggdrasil Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matematicamente se o certificado do SDK é válido **sem consultar o Svalinn**.
 
 - **Cenário:** SDK (Stamp A) conecta no Stamp B.
-- **Ação:** O Sidecar do Stamp B verifica: "Este certificado foi assinado pelo Svalinn? Sim. A assinatura é válida? Sim. Expirou? Não."
+- **Ação:** O Yggdrasil Sidecar do Stamp B verifica: "Este certificado foi assinado pelo Svalinn? Sim. A assinatura é válida? Sim. Expirou? Não."
 
 ### 5.3 SLIs/SLAs de Emissão e Distribuição
 

@@ -243,7 +243,7 @@ sequenceDiagram
     participant SDK as "Muninn SDK"
     participant CDN as "Heimdall (CDN)"
     participant UBC1 as "UBC-01 (Home)"
-    participant Sidecar as "🛡️ Ingress/Sidecar"
+    participant Sidecar as "🛡️ Ingress/Yggdrasil Sidecar"
 
     Note over SDK: 1. Discovery (Via Public Internet)
     SDK->>CDN: GET /topology/M123.json

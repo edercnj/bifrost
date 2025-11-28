@@ -86,7 +86,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["Apps/Sidecars"]
+    App["Apps/Yggdrasil Sidecars"]
     OTel["OTEL Collector"]
     Prom["Prometheus Regionais"]
     Tempo["Tempo/Jaeger"]

@@ -192,7 +192,7 @@ sequenceDiagram
     Brokkr->>Brokkr: Check quota/cooldown
     Brokkr->>K8s: Create UBC CR
     Brokkr->>YB: Create schema/user
-    Brokkr->>K8s: Deploy Huginn+Sidecar
+    Brokkr->>K8s: Deploy Huginn+Yggdrasil Sidecar
     K8s-->>Brokkr: Ready
     Brokkr-->>Heimdall: CellUp(UBC)
 ```

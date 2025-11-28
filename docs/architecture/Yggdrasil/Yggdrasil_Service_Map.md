@@ -62,12 +62,12 @@ Este mapa detalha os artefatos técnicos que devem ser construídos, deployados 
 
 ```mermaid
 flowchart LR
-    Core["yggdrasil-core-node (Global)"]
-    Meta["yb-global-meta (Global CP)"]
-    ShardA["yb-regional-shard (Stamp A)"]
-    ShardB["yb-regional-shard (Stamp B)"]
-    SidecarA["Sidecars (Stamp A)"]
-    SidecarB["Sidecars (Stamp B)"]
+    Core["yggdrasil-core-node </br>(Global)"]
+    Meta["yb-global-meta </br>(Global CP)"]
+    ShardA["yb-regional-shard </br>(Stamp A)"]
+    ShardB["yb-regional-shard </br>(Stamp B)"]
+    SidecarA["Yggdrasil Sidecars </br>(Stamp A)"]
+    SidecarB["Yggdrasil Sidecars </br>(Stamp B)"]
 
     Core -- "Consenso PoS" --> Core
     Core -- "Topologia/Chaves" --> Meta
