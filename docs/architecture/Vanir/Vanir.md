@@ -39,6 +39,7 @@ status: Draft
 **Tipo:** Documento de Arquitetura de Componente (CAD)
 **Versão:** 2.1.0 (Audit-Remediation)
 **Status:** Draft
+**Service Map:** [Vanir_Service_Map.md](./Vanir_Service_Map.md)
 
 ---
 
@@ -92,7 +93,7 @@ O Vanir é construído priorizando **consistência e durabilidade** sobre ultra-
 | **Events**      | **Event Bus**          | **RabbitMQ 3.13.x**   | Padrão da plataforma para mensageria assíncrona. Garante entrega confiável de Catalog Events para os Stamps via Exchanges do tipo Topic.                          |
 | **API Interna** | **Service-to-Service** | **gRPC + Protobuf**   | Comunicação de alta performance entre Vanir e outros componentes do Control Plane (Sindri, Svalinn). Contratos fortemente tipados via IDL.                        |
 | **API Externa** | **Backoffice Portal**  | **GraphQL**           | Interface flexível para portais administrativos. Permite consultas complexas e agregações sem necessidade de múltiplos endpoints REST.                            |
-| **Integration** | **Legacy Sync**        | **CDC / Connectors**  | Ingestão de dados de sistemas legados (Mainframes, ERPs corporativos) quando necessário para migração gradual.                                                    |
+| **Integration** | **Legacy Sync**        | **CDC / Connectors**  | Ingestão de dados de sistemas legados (Mainframes, ERPs corporativos) quando necessário para migração gradual. Implementado pelo worker `vanir-cdc-connector`.    |
 
 ### 2.1 Configurações de Infraestrutura
 
@@ -604,13 +605,14 @@ Os Catalog Events seguem o formato CloudEvents com extensões específicas:
 
 O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
 
-| Componente | Dependência    | Criticidade | Impacto da Falha                                | Mitigação                                                  |
-| :--------- | :------------- | :---------- | :---------------------------------------------- | :--------------------------------------------------------- |
-| **Vanir**  | **YugabyteDB** | **Crítica** | Perda total de capacidade de escrita e leitura. | Réplica síncrona + Failover automático (< 30s).            |
-| **Vanir**  | **Sindri**     | **Média**   | Não consegue verificar capacidade de Stamps.    | Cache local de Stamps ativos (TTL 5min).                   |
-| **Vanir**  | **Svalinn**    | **Alta**    | Não consegue validar identidades no onboarding. | Operação falha com erro explícito. Sem bypass.             |
-| **Vanir**  | **Event Bus**  | **Alta**    | Stamps não recebem atualizações de catálogo.    | Buffer em disco local + retry. Eventos nunca são perdidos. |
-| **Vanir**  | **Heimdall**   | **Baixa**   | Rotas não são atualizadas em tempo real.        | Heimdall usa cache. Impacto limitado a novos Merchants.    |
+| Componente | Dependência    | Criticidade | Impacto da Falha                                        | Mitigação                                                  |
+| :--------- | :------------- | :---------- | :------------------------------------------------------ | :--------------------------------------------------------- |
+| **Vanir**  | **YugabyteDB** | **Crítica** | Perda total de capacidade de escrita e leitura.         | Réplica síncrona + Failover automático (< 30s).            |
+| **Vanir**  | **Sindri**     | **Média**   | Não consegue verificar capacidade de Stamps.            | Cache local de Stamps ativos (TTL 5min).                   |
+| **Vanir**  | **Svalinn**    | **Alta**    | Não consegue validar identidades no onboarding.         | Operação falha com erro explícito. Sem bypass.             |
+| **Vanir**  | **Event Bus**  | **Alta**    | Stamps não recebem atualizações de catálogo.            | Buffer em disco local + retry. Eventos nunca são perdidos. |
+| **Vanir**  | **Heimdall**   | **Baixa**   | Rotas não são atualizadas em tempo real.                | Heimdall usa cache. Impacto limitado a novos Merchants.    |
+| **Vanir**  | **Legacy ERP** | **Baixa**   | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes.          |
 
 ### 9.1 Ordem de Inicialização (Boot Order)
 
