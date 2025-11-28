@@ -42,7 +42,7 @@ status: Draft
 
 O **Heimdall** é o componente que materializa a visão de "Inteligência na Borda" do Bifrost. Na mitologia nórdica, Heimdall é o guardião que tudo vê, vigiando a ponte Bifrost contra invasores. Analogamente, este serviço possui a **onisciência da infraestrutura**: ele sabe exatamente onde cada Célula (UBC) está, se está saudável e qual é a melhor rota para alcançá-la.
 
-Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha (SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing**. Ele entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado criptograficamente.
+Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha (SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing ([ADR-HEIMDALL-01])**. Ele entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado criptograficamente.
 
 A arquitetura é **Híbrida e Assimétrica**:
 
@@ -110,7 +110,7 @@ C4Context
     Rel(publisher, cdn, "Purge Cache", "API")
 ```
 
-### 3.4 Arquitetura de Segurança
+### 3.4 Arquitetura de Segurança ([ADR-HEIMDALL-05])
 
 A segurança do Heimdall é baseada na premissa de que a rede de distribuição (CDN) é não-confiável e pública. A confiança reside na criptografia, não no transporte.
 
@@ -154,7 +154,7 @@ graph LR
     Publisher -- "Invalidate" --> CDN
 ```
 
-### 4.1 Fluxo de Publicação de Topologia (The Publisher)
+### 4.1 Fluxo de Publicação de Topologia (The Publisher) ([ADR-HEIMDALL-03])
 
 Este processo ocorre quando o **Brokkr** escala a infraestrutura ou quando o **Vanir** muda o Home Stamp de um Merchant.
 
@@ -391,7 +391,7 @@ O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da distri
 
 O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibilidade web.
 
-### 8.1 Modelo de Topologia (Response)
+### 8.1 Modelo de Topologia (Response) ([ADR-HEIMDALL-11])
 
 ```json
 {
@@ -430,7 +430,7 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 | `X-Bifrost-Region` | Request  | Dica geográfica para o Seed Node otimizar a resposta.                |
 | `Cache-Control`    | Response | Define o tempo de vida do mapa na CDN e no Cliente.                  |
 
-### 8.3 Endpoints e Contratos
+### 8.3 Endpoints e Contratos ([ADR-HEIMDALL-04])
 
 #### A. CDN (Primary)
 
