@@ -42,6 +42,7 @@ Gerenciamento de ciclo de vida de Células (UBCs) dentro de um Stamp.
 | [ADR-BROKKR-07](../../Brokkr/ADR/ADR-BROKKR-07.md) | Estratégia Avançada de Cell Splitting por Tenant sem Migração Física de Dados         |
 | [ADR-BROKKR-08](../../Brokkr/ADR/ADR-BROKKR-08.md) | Safety Rails de Auto-Scaling (Stamp Cap, Cool-Down e Anti-Flapping)                   |
 | [ADR-BROKKR-09](../../Brokkr/ADR/ADR-BROKKR-09.md) | Uso de CRDs CellAutoscaler e UnifiedBusinessCell como Contrato Declarativo do Brokkr  |
+| [ADR-BROKKR-10](../../Brokkr/ADR/ADR-BROKKR-10.md) | Estratégia Fail-Static em Caso de Cegueira de Métricas                                |
 
 ## 👁️ Heimdall (Discovery)
 
