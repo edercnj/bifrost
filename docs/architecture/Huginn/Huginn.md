@@ -105,6 +105,7 @@ flowchart LR
 1.  **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
 2.  **Event Sourcing ([ADR-HUGINN-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O saldo final é uma projeção calculada assincronamente.
 3.  **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
+4.  **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única para cada requisição, garantindo que retries de rede não gerem duplicidade de cobrança (Exactly-Once Processing).
 
 ---
 
@@ -143,7 +144,7 @@ C4Component
     Rel(app_logic, connector_svc, "2. Authorize", "gRPC")
 ```
 
-### 4.2 Autorização de Pagamento (Happy Path)
+### 4.2 Autorização de Pagamento (Happy Path) ([ADR-HUGINN-05])
 
 > [!NOTE] > **Sobre o Cache L1:** O cache L1 no Yggdrasil Sidecar é populado via estratégia _Lazy Loading_ com TTL de 15 minutos. Em caso de _Cache Miss_, o Sidecar busca no banco global (YugabyteDB) e popula o cache. Se o banco estiver indisponível, entra em ação o mecanismo de SiP.
 
