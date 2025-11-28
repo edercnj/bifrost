@@ -96,7 +96,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 |                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)            | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
 |                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)           | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
 |                   | **Event Bus**                | **RabbitMQ 3.13.x**                           | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
-| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
+| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters (Crossplane/CAPI); Brokkr gerencia Células.                                            |
 | **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
 |                   | **Secrets & Certs**          | **Vault** / **cert-manager**                  | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
 

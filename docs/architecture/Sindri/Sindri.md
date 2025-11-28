@@ -73,12 +73,14 @@ Ele resolve o problema de "Limites Físicos do Kubernetes". Em vez de crescer um
 
 O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexidade multi-cloud.
 
-| Domínio           | Componente              | Tecnologia / Padrão                     | Justificativa Arquitetural                                                                     |
-| :---------------- | :---------------------- | :-------------------------------------- | :--------------------------------------------------------------------------------------------- |
-| **Orchestration** | **Cloud Resources**     | **Crossplane v1.15+ / Terraform v1.9+** | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s, permitindo "Infra as Data". |
-| **Lifecycle**     | **K8s Clusters**        | **Cluster API (CAPI) v1.7+**            | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.   |
-| **Observability** | **Metrics Aggregation** | **Thanos v0.35+ / PromFed v2.50+**      | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.     |
-| **Runtime**       | **Core Logic**          | **Go (Golang) 1.22**                    | Lógica de decisão de auto-scaling de infraestrutura e reconciliação de estado.                 |
+| Domínio           | Componente              | Nome Técnico         | Tecnologia / Padrão     | Justificativa Arquitetural                                                                     |
+| :---------------- | :---------------------- | :------------------- | :---------------------- | :--------------------------------------------------------------------------------------------- |
+| **Orchestration** | **Cloud Resources**     | `crossplane`         | **Crossplane v1.15+**   | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s, permitindo "Infra as Data". |
+| **Lifecycle**     | **K8s Clusters**        | `cluster-api` (CAPI) | **Cluster API v1.7+**   | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.   |
+| **Control Loop**  | **Controller**          | `sindri-controller`  | **Go (Golang) 1.22**    | Loop de controle global que monitora capacidade e orquestra pipelines de criação de Stamp.     |
+| **Management**    | **API / CLI**           | `sindri-api`         | **Go (Golang) 1.22**    | API de Gestão para SREs aplicarem políticas e forçarem rotação de Stamps.                      |
+| **State**         | **State Store**         | `sindri-state-store` | **Object Storage (S3)** | Armazena o estado do Terraform/Crossplane e logs de execução. Crítico para DR.                 |
+| **Observability** | **Metrics Aggregation** | `thanos-querier`     | **Thanos v0.35+**       | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.     |
 
 ---
 
@@ -91,6 +93,19 @@ A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e is
 1.  **Global Orchestrator ([ADR-SINDRI-01]):** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
 2.  **Universal Compute Plane ([ADR-SINDRI-02]):** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
 3.  **Infrastructure Stamps ([ADR-SINDRI-06]):** A unidade atômica de escala não é o servidor, mas o Stamp (Cluster + Dados + Rede), garantindo isolamento total.
+
+### 3.2 Componentes e Serviços
+
+A arquitetura é materializada nos seguintes componentes deployáveis no Control Plane Global:
+
+| Nome Técnico         | Tipo                     | Responsabilidade                                                                                                 |
+| :------------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `sindri-controller`  | **Service** (Deployment) | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp. |
+| `sindri-api`         | **Service** (Deployment) | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.         |
+| `crossplane`         | **Operator**             | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.      |
+| `cluster-api`        | **Operator**             | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).        |
+| `sindri-state-store` | **Storage** (S3)         | Armazena o estado do Terraform/Crossplane e logs de execução de provisionamento.                                 |
+| `sindri-lease-table` | **Storage** (YB Table)   | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps.                                 |
 
 ### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
 
@@ -176,7 +191,7 @@ stateDiagram-v2
 graph TB
     subgraph Global_Control_Plane ["🌍 Control Plane (O Olimpo)"]
         style Global_Control_Plane fill:#e8f5e9,stroke:#4caf50,color:#000
-        Sindri["🔥 Sindri (Global Provisioner)"]
+        Sindri["🔥 sindri-controller"]
         Metrics["📊 Global Metrics Aggregator"]
     end
 
@@ -220,7 +235,7 @@ O Sindri abstrai a complexidade de múltiplos provedores de nuvem através de um
 sequenceDiagram
     autonumber
     participant Metrics as "📊 Thanos (Metrics)"
-    participant Sindri as "🔥 Sindri"
+    participant Sindri as "🔥 sindri-controller"
     participant Cloud as "☁️ AWS/Azure API"
     participant NewK8s as "🏗️ Novo Cluster"
     participant Brokkr as "🔨 Novo Brokkr"
@@ -277,7 +292,7 @@ Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Sindri as "🔥 Sindri"
+    participant Sindri as "🔥 sindri-controller"
     participant Cloud as "☁️ Cloud API"
     participant BrokkrV1 as "🔨 Brokkr V1 (Old)"
     participant BrokkrV2 as "🔨 Brokkr V2 (New)"
@@ -321,7 +336,7 @@ Para evitar conflitos de provisionamento (Split-Brain na Cloud API):
 
 1. **Deploy:** O Sindri é implantado em duas regiões de gestão (ex: `mgmt-us-east` e `mgmt-eu-west`).
 2. **State:** O estado da infraestrutura (Terraform State) é armazenado em Object Storage com Replicação Global (Cross-Region Replication).
-3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global** como árbitro. Elas competem para adquirir um _Lease_ (registro com TTL) em uma tabela de controle (`sindri_leader_lease`).
+3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global** como árbitro. Elas competem para adquirir um _Lease_ (registro com TTL) na tabela de controle `sindri-lease-table`.
    - **Lease TTL:** 30 segundos.
    - **Renew Interval:** 10 segundos.
    - **Failover Window:** ~35 segundos (3 missed heartbeats + margem).
@@ -346,19 +361,19 @@ graph TD
 
         subgraph Region_US ["Region: US-East (Leader)"]
             style Region_US fill:#e8f5e9,stroke:#4caf50
-            Sindri_US["🔥 Sindri Instance A"]
+            Sindri_US["🔥 sindri-controller A"]
             YB_Node_1[("🐘 YB Node 1<br/>(Tablet Leader)")]
         end
 
         subgraph Region_BR ["Region: SA-East (Follower)"]
             style Region_BR fill:#fff3e0,stroke:#ff9800
-            Sindri_BR["🔥 Sindri Instance B"]
+            Sindri_BR["🔥 sindri-controller B"]
             YB_Node_2[("🐘 YB Node 2<br/>(Follower)")]
         end
 
         subgraph Region_EU ["Region: EU-West (Follower)"]
             style Region_EU fill:#e1f5fe,stroke:#039be5
-            Sindri_EU["🔥 Sindri Instance C"]
+            Sindri_EU["🔥 sindri-controller C"]
             YB_Node_3[("🐘 YB Node 3<br/>(Follower)")]
         end
 
@@ -428,6 +443,8 @@ O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 O Sindri monitora a saúde da "Forja" globalmente, garantindo que a capacidade física acompanhe a demanda.
 
 ### 7.1 Métricas de Provisionamento
+
+O `sindri-controller` expõe métricas Prometheus que são raspadas localmente e depois agregadas pelo `thanos-querier` global.
 
 | Métrica                             | Tipo      | Descrição                                            | Labels                   |
 | :---------------------------------- | :-------- | :--------------------------------------------------- | :----------------------- |
