@@ -36,9 +36,9 @@ Este mapa detalha o operador Kubernetes e os recursos customizados (CRDs) que el
 
 ## 5. Tópicos, Filas e Event Streams
 
-| Tópico / Subject     | Tipo      | Sistema      | Produtores        | Consumidores                              | Origem   |
-| :------------------- | :-------- | :----------- | :---------------- | :---------------------------------------- | :------- | ------------------------------------------------------------------------- |
-| `brokkr.cell.events` | **Event** | NATS / Kafka | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | `ADR-05` | Notifica criação/remoção de células para atualização de topologia global. |
+| Tópico / Subject     | Tipo      | Sistema  | Produtores        | Consumidores                              | Origem   |
+| :------------------- | :-------- | :------- | :---------------- | :---------------------------------------- | :------- | ------------------------------------------------------------------------- |
+| `brokkr.cell.events` | **Event** | RabbitMQ | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | `ADR-05` | Notifica criação/remoção de células para atualização de topologia global. |
 
 ---
 

@@ -38,9 +38,9 @@ Este mapa detalha os controladores e ferramentas de infraestrutura declarativa q
 
 ## 5. Tópicos, Filas e Event Streams
 
-| Tópico / Subject         | Tipo      | Sistema      | Produtores          | Consumidores                | Origem   |
-| :----------------------- | :-------- | :----------- | :------------------ | :-------------------------- | :------- | ---------------------------------------------------- |
-| `sindri.stamp.lifecycle` | **Event** | NATS / Kafka | `sindri-controller` | `heimdall-publisher`, Audit | `ADR-05` | Notifica quando um Stamp está `READY` ou `DRAINING`. |
+| Tópico / Subject         | Tipo      | Sistema  | Produtores          | Consumidores                | Origem   |
+| :----------------------- | :-------- | :------- | :------------------ | :-------------------------- | :------- | ---------------------------------------------------- |
+| `sindri.stamp.lifecycle` | **Event** | RabbitMQ | `sindri-controller` | `heimdall-publisher`, Audit | `ADR-05` | Notifica quando um Stamp está `READY` ou `DRAINING`. |
 
 ---
 

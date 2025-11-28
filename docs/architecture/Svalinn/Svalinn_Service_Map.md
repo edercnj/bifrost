@@ -38,9 +38,9 @@ Este mapa detalha os componentes de PKI, gestão de segredos e interfaces de ide
 
 ## 5. Tópicos, Filas e Event Streams
 
-| Tópico / Subject       | Tipo      | Sistema      | Produtores    | Consumidores                        | Origem   |
-| :--------------------- | :-------- | :----------- | :------------ | :---------------------------------- | :------- |
-| `svalinn.audit.events` | **Event** | Kafka / NATS | `svalinn-api` | `svalinn-audit-db` (via sink), SIEM | `ADR-08` |
+| Tópico / Subject       | Tipo      | Sistema  | Produtores    | Consumidores                        | Origem   |
+| :--------------------- | :-------- | :------- | :------------ | :---------------------------------- | :------- |
+| `svalinn.audit.events` | **Event** | RabbitMQ | `svalinn-api` | `svalinn-audit-db` (via sink), SIEM | `ADR-08` |
 
 ---
 

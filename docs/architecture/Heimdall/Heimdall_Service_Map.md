@@ -35,10 +35,10 @@ _O Heimdall reage a CRDs do Brokkr, mas não possui operadores próprios._
 
 ## 5. Tópicos, Filas e Event Streams
 
-| Tópico / Subject          | Tipo       | Sistema      | Produtores           | Consumidores         | Origem   |
-| :------------------------ | :--------- | :----------- | :------------------- | :------------------- | :------- |
-| `brokkr.cell.events`      | **Stream** | NATS / Kafka | `brokkr-controller`  | `heimdall-publisher` | `ADR-03` |
-| `heimdall.publish.events` | **Event**  | NATS / Kafka | `heimdall-publisher` | Audit / Ops          | `ADR-03` |
+| Tópico / Subject          | Tipo       | Sistema  | Produtores           | Consumidores         | Origem   |
+| :------------------------ | :--------- | :------- | :------------------- | :------------------- | :------- |
+| `brokkr.cell.events`      | **Stream** | RabbitMQ | `brokkr-controller`  | `heimdall-publisher` | `ADR-03` |
+| `heimdall.publish.events` | **Event**  | RabbitMQ | `heimdall-publisher` | Audit / Ops          | `ADR-03` |
 
 ---
 
