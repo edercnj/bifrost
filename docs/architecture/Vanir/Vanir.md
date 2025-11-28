@@ -2,7 +2,7 @@
 id: vanir-master-data-hub
 title: Vanir
 type: Component-Architecture
-version: 2.1.0 (Audit-Remediation)
+version: 2.2.0 (Audit-Remediation)
 compatibility: ["sindri-v2.2", "bifrost-v2.2"]
 tech_stack:
   [
@@ -22,6 +22,7 @@ status: Draft
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                                                      |
 | ------ | ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.                                                                                                                                                 |
 | 2.1.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22. Namespacing de ADRs.                                                                       |
 | 2.0.0  | 2025-11-28 | Technical Writer (AI) | Refatoração completa para o Golden Template. Reorganização estrutural das seções. Enriquecimento de conteúdo técnico. Adição de Nota Mitológica. Sanitização de diagramas Mermaid. Mapeamento de ADRs 20 e 21. |
 | 1.1.0  | 2025-11-27 | Bifrost Architect     | Refinamento para modelo de Placement Hub e Event-Driven Replication para Catalog Services.                                                                                                                     |
@@ -30,7 +31,7 @@ status: Draft
 # 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.1.0 (Audit-Remediation)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
 **Service Map:** [Vanir_Service_Map.md](./Vanir_Service_Map.md)
 **Impact Report:** [Vanir_Impact_Report.md](./Vanir_Impact_Report.md)

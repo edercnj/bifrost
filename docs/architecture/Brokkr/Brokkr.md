@@ -2,8 +2,8 @@
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
-version: 2.1.0 (Audit-Remediation)
-compatibility: ["heimdall-v2.2", "sindri-v2.1"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["heimdall-v2.2", "sindri-v2.2"]
 tech_stack:
   ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
@@ -14,9 +14,18 @@ status: Draft
 # 🔨 Brokkr
 
 **Tipo:** Especificação de Serviço (Operator)
-**Versão:** 2.1.0 (Audit-Remediation)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
 **Escopo:** Local (Infrastructure Stamp)
+
+---
+
+## Histórico de Versões
+
+| Versão | Data       | Autor             | Descrição                                                      |
+| ------ | ---------- | ----------------- | -------------------------------------------------------------- |
+| 2.2.0  | 2025-11-28 | Antigravity       | Atualização de versão para alinhamento com Control Plane v2.2. |
+| 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.   |
 
 ---
 
@@ -63,14 +72,14 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossistema Cloud Native para máxima integração com o Kubernetes.
 
-| Domínio          | Componente          | Tecnologia / Padrão           | Justificativa Arquitetural                                                                |
-| :--------------- | :------------------ | :---------------------------- | :---------------------------------------------------------------------------------------- |
-| **Runtime**      | **Linguagem**       | **Go (Golang) 1.22**          | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
-| **Framework**    | **Operator SDK**    | **1.31+** [INFERIDO]          | Abstração robusta para gerenciamento de _Reconciliation Loops_ e geração de CRDs.         |
-| **Packaging**    | **Helm**            | **3.12+** [INFERIDO]          | Gerenciamento de releases e templates de charts para os workloads das células.            |
-| **Integração**   | **K8s Client**      | **0.28+** [INFERIDO]          | Interação direta e performática com a API do Kubernetes para manipulação de recursos.     |
-| **Métricas**     | **Observabilidade** | Prometheus Operator (HA Pair) | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
-| **Database Ops** | **Driver**          | YugabyteDB Go Driver          | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
+| Domínio          | Componente          | Tecnologia / Padrão              | Justificativa Arquitetural                                                                |
+| :--------------- | :------------------ | :------------------------------- | :---------------------------------------------------------------------------------------- |
+| **Runtime**      | **Linguagem**       | **Go (Golang) 1.22**             | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
+| **Framework**    | **Operator SDK**    | **1.31+** [INFERIDO]             | Abstração robusta para gerenciamento de _Reconciliation Loops_ e geração de CRDs.         |
+| **Packaging**    | **Helm**            | **3.12+** [INFERIDO]             | Gerenciamento de releases e templates de charts para os workloads das células.            |
+| **Integração**   | **K8s Client**      | **0.28+** [INFERIDO]             | Interação direta e performática com a API do Kubernetes para manipulação de recursos.     |
+| **Métricas**     | **Observabilidade** | Prometheus Server (via Operator) | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
+| **Database Ops** | **Driver**          | YugabyteDB Go Driver             | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
 
 ### 2.1 Componentes do Operador
 
@@ -500,7 +509,7 @@ O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 
 | Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          |
 | :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- |
-| **Brokkr** | **Prometheus Operator** | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. |
+| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. |
 | **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           |
 | **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            |
 | **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     |

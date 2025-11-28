@@ -2,8 +2,8 @@
 id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
-version: 2.1.0 (Audit-Remediation)
-compatibility: ["muninn-v2.2", "huginn-v2.2", "bifrost-v2.2"], "vanir-v2.1"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["muninn-v2.2", "huginn-v2.2", "bifrost-v2.2", "vanir-v2.2"]
 tech_stack:
   [
     "Go 1.22",
@@ -20,7 +20,7 @@ status: Draft
 # 🛡️ Svalinn
 
 **Tipo:** Global PKI Authority / Certificate Manager
-**Versão:** 2.1.0 (Audit-Remediation)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Gerenciar o ciclo de vida de identidades criptográficas (mTLS) para dispositivos (Muninn) e serviços (Huginn/Sidecars).

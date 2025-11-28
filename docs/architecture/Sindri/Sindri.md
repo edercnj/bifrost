@@ -2,8 +2,8 @@
 id: sindri-global-provisioner
 title: Sindri
 type: Infrastructure-Spec
-version: 2.1.0 (Audit-Remediation)
-compatibility: ["vanir-v2.1", "bifrost-v2.2", "heimdall-v2.2"]
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["vanir-v2.2", "bifrost-v2.2", "heimdall-v2.2"]
 tech_stack:
   [
     "Go 1.22",
@@ -25,7 +25,7 @@ status: Draft
 # 🔥 Sindri
 
 **Tipo:** Global Infrastructure Provisioner / Multi-Cluster Orchestrator
-**Versão:** 2.1.0 (Audit-Remediation)
+**Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
@@ -36,6 +36,7 @@ status: Draft
 
 | Versão | Data       | Autor             | Descrição                                                                                                                                               |
 | ------ | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.2.0  | 2025-11-28 | Antigravity       | Atualização de versão para alinhamento com Control Plane v2.2.                                                                                          |
 | 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.                                                                                            |
 | 1.0.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de diagramas de provisionamento e CRDs. |
 
@@ -281,7 +282,7 @@ Além de crescer, o Sindri é responsável pela manutenção segura da infraestr
 
 Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O Sindri executa a rotação:
 
-1. **Criação:** Sindri cria um Stamp V2 (K8s v1.30) ao lado do Stamp V1 (K8s v1.29).
+1. **Criação:** Sindri cria um Stamp V2 (ex: K8s v1.30) ao lado do Stamp V1 (ex: K8s v1.29).
 2. **Drenagem:** Sindri ordena ao Brokkr V1: "Entre em Drain Mode".
    - O Brokkr V1 para de criar novas células.
    - O Brokkr V1 começa a migrar (ou recriar) UBCs no Stamp V2 (via orquestração do Sindri).

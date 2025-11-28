@@ -61,7 +61,7 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 | Domínio          | Componente           | Tecnologia / Padrão           | Justificativa Arquitetural                                                                        |
 | :--------------- | :------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------ |
-| **Core**         | **Publisher Worker** | **Go (Golang) 1.22**          | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.    |
+| **Core**         | **Heimdall Publisher** | **Go (Golang) 1.22**          | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.    |
 | **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)**   | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                  |
 |                  | **Origin Storage**   | **MinIO (S3 Compatible)**     | Armazenamento durável (`topology-bucket`) para a "Fonte da Verdade" dos arquivos gerados.         |
 |                  | **Metadata DB**      | **YugabyteDB (Global)**       | Armazena metadados de chaves (`heimdall-meta-db`) e histórico de publicações.                     |
@@ -462,6 +462,13 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 - **Status Codes:**
   - `200 OK`: Sucesso (retorna JSON idêntico à CDN).
   - `503 Service Unavailable`: Cluster sobrecarregado.
+
+#### C. Topology Registry (gRPC)
+
+- **Port:** `50051` (TCP)
+- **Service:** `TopologyRegistry`
+- **Clients:** Brokkr (Registration), Vanir (Placement).
+- **Protocol:** Protobuf (Internal).
 
 ---
 
