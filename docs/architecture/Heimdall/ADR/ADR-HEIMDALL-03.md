@@ -3,7 +3,7 @@ id: ADR-HEIMDALL-03
 title: Publicação Automatizada de Topologia via Heimdall Publisher Reagindo ao Brokkr
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -21,7 +21,7 @@ Criar o **Heimdall Publisher**, um worker do Control Plane que:
 - **Reage a eventos do Brokkr** (ex.: UBC criada, removida, marcada como Drain).
 - Consolida o estado de todas as UBCs de múltiplos Stamps.
 - Gera um **JSON unificado de topologia** (por merchant/região).
-- Assina o JSON com chave privada via KMS.
+- Assina o JSON com chave privada via **HashiCorp Vault**.
 - Publica o arquivo em Object Storage e dispara purge na CDN. fileciteturn5file0L63-L96
 
 Além disso, o Publisher pode usar **Follower Reads** no cluster global do YugabyteDB para reduzir latência de leitura de metadados de topologia.

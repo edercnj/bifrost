@@ -58,15 +58,15 @@ Esta abordagem remove o "Middleman" da transação crítica, permitindo que o Ap
 
 O Heimdall prioriza tecnologias de distribuição estática e criptografia padrão de mercado para garantir segurança e escala infinita.
 
-| Domínio          | Componente           | Tecnologia / Padrão         | Justificativa Arquitetural                                                                           |
-| :--------------- | :------------------- | :-------------------------- | :--------------------------------------------------------------------------------------------------- |
-| **Core**         | **Publisher Worker** | **Go (Golang) 1.22**        | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.       |
-| **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)** | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                     |
-|                  | **Origin Storage**   | **MinIO (S3 Compatible)**   | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                       |
-| **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**   | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis.    |
-|                  | **Key Mgmt**         | **AWS KMS** (Padrão)        | Gestão do ciclo de vida das chaves privadas (Rotação e Auditoria). HashiCorp Vault como alternativa. |
-| **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**     | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                   |
-| **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**         | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                          |
+| Domínio          | Componente           | Tecnologia / Padrão           | Justificativa Arquitetural                                                                        |
+| :--------------- | :------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------ |
+| **Core**         | **Publisher Worker** | **Go (Golang) 1.22**          | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.    |
+| **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)**   | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                  |
+|                  | **Origin Storage**   | **MinIO (S3 Compatible)**     | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                    |
+| **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**     | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis. |
+|                  | **Key Mgmt**         | **HashiCorp Vault** (Transit) | Gestão de chaves de assinatura e rotação. Substitui AWS KMS para evitar lock-in.                  |
+| **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**       | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                |
+| **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**           | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                       |
 
 ---
 
@@ -98,7 +98,7 @@ C4Context
 
     System_Ext(brokkr, "Brokkr Operator", "Orquestrador de Infra")
     System_Ext(vanir, "Vanir", "Master Data & Placement")
-    System_Ext(kms, "KMS", "Gestão de Chaves")
+    System_Ext(kms, "Vault", "Gestão de Chaves (Transit)")
     System_Ext(storage, "Object Storage", "MinIO Bucket")
 
     Rel(shopper, cdn, "1. Busca Mapa", "HTTPS/GET")
@@ -165,7 +165,7 @@ sequenceDiagram
     participant Brokkr as 🔨 Brokkr
     participant Vanir as 🔮 Vanir
     participant Pub as 🦅 Publisher
-    participant KMS as 🔑 KMS
+    participant KMS as 🔑 Vault
     participant MinIO as 💾 MinIO
     participant CDN as ☁️ CDN
 
@@ -180,8 +180,8 @@ sequenceDiagram
     Pub->>Pub: Gera JSON v57
 
     Note over Pub: 2. Segurança (ADR-HEIMDALL-02)
-    Pub->>KMS: Sign(Hash(JSON), KeyID="us-key-v1")
-    KMS-->>Pub: Signature (Base64)
+    Pub->>Vault: Sign(Hash(JSON), KeyID="us-key-v1")
+    Vault-->>Pub: Signature (Base64)
 
     Note over Pub: 3. Publicação (ADR-HEIMDALL-08)
     par Publicação e Invalidação
@@ -199,7 +199,7 @@ sequenceDiagram
     autonumber
     participant Pub as "🦅 Publisher"
     participant Hash as "⚙️ Hasher (SHA256)"
-    participant KMS as "🔑 KMS (Signer)"
+    participant Vault as "🔑 Vault (Signer)"
     participant SDK as "📱 SDK (Verifier)"
 
     Note over Pub: 1. Preparação
@@ -207,8 +207,8 @@ sequenceDiagram
     Hash-->>Pub: Digest (32 bytes)
 
     Note over Pub: 2. Assinatura (ADR-HEIMDALL-02)
-    Pub->>KMS: Sign(Digest, KeyID="us-v1")
-    KMS-->>Pub: Signature (R, S values)
+    Pub->>Vault: Sign(Digest, KeyID="us-v1")
+    Vault-->>Pub: Signature (R, S values)
 
     Note over Pub: 3. Empacotamento
     Pub->>Pub: Anexa Signature + KeyID ao JSON
@@ -265,15 +265,15 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
 
 ### 5.2 Estratégia de Fallback em Camadas
 
-1. **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
-   - **TTL Cache Local:** 24 horas (com revalidação em background).
-2. **CDN Global:** Caminho feliz, otimizado para performance.
-   - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
-3. **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
-   - **TTL DNS:** 60 segundos.
-   - **Réplicas:** Mínimo de 3 réplicas por região.
-   - **Health Check:** HTTP `/health` a cada 10s.
-4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
+1.  **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
+    - **TTL Cache Local:** 24 horas (com revalidação em background).
+2.  **CDN Global:** Caminho feliz, otimizado para performance.
+    - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
+3.  **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
+    - **TTL DNS:** 60 segundos.
+    - **Réplicas:** Mínimo de 3 réplicas por região.
+    - **Health Check:** HTTP `/health` a cada 10s.
+4.  **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
 
 ### Diagrama de Fallback (State Machine)
 
@@ -461,7 +461,7 @@ O Heimdall depende de serviços externos para operar, mas é desenhado para degr
 | **Heimdall** | **Brokkr**                 | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   |
 | **Heimdall** | **Vanir**                  | **Alta**    | Novos merchants não recebem rota (No Route).  | **Fallback:** Roteamento para célula default.                                     |
 | **Heimdall** | **Object Storage (MinIO)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). |
-| **Heimdall** | **KMS**                    | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
+| **Heimdall** | **Vault (KMS)**            | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
 | **Heimdall** | **CDN Global**             | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        |
 
 ### Mapa de Dependências
@@ -476,21 +476,21 @@ graph LR
     Brokkr["🔨 Brokkr Operator"]
     Vanir["🔮 Vanir"]
     MinIO["💾 MinIO Cluster"]
-    KMS["🔑 AWS KMS"]
+    Vault["🔑 HashiCorp Vault"]
     CDN["☁️ Cloudflare CDN"]
 
     %% Styles
     style Brokkr fill:#ffe0b2,stroke:#e65100
     style Vanir fill:#ffe0b2,stroke:#e65100
     style MinIO fill:#ffe0b2,stroke:#e65100
-    style KMS fill:#ffcdd2,stroke:#b71c1c
+    style Vault fill:#ffcdd2,stroke:#b71c1c
     style CDN fill:#ffcdd2,stroke:#b71c1c
 
     %% Relations
     Heimdall -- "Events" --> Brokkr
     Heimdall -- "Events" --> Vanir
     Heimdall -- "Storage" --> MinIO
-    Heimdall -- "Sign" --> KMS
+    Heimdall -- "Sign" --> Vault
     Heimdall -- "Purge" --> CDN
 ```
 

@@ -3,7 +3,7 @@ id: ADR-HEIMDALL-09
 title: Estratégia de Chaves Regionais e Keyring no SDK para Conter Blast Radius
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -16,7 +16,7 @@ Era necessário limitar o impacto potencial do comprometimento de uma chave sem 
 
 Adotar uma estratégia de chaves regionais isoladas, com suporte a **Keyring** no SDK:
 
-- Cada região possui sua própria chave de assinatura (ex.: `signing-key-br`, `signing-key-eu`), armazenada em KMS.
+- Cada região possui sua própria chave de assinatura (ex.: `signing-key-br`, `signing-key-eu`), armazenada no **HashiCorp Vault**.
 - O mapa inclui um campo `integrity.key_id` (`kid`) que identifica qual chave foi usada na assinatura.
 - O SDK possui um **Keyring** de chaves públicas e seleciona a chave correta com base no `kid`.
 - Em caso de comprometimento da chave de uma região, o impacto fica limitado aos mapas daquela região; outras regiões continuam seguras. fileciteturn5file0L302-L338
