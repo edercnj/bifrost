@@ -6,11 +6,11 @@ version: 2.2.0 (Audit-Remediation)
 compatibility: ["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]
 tech_stack:
   [
-    "Rust 1.75+ (Core Node)",
     "Go 1.22+ (Sidecar)",
     "YugabyteDB 2.20.x (Distributed SQL)",
-    "RocksDB v8.1+ (Ledger Storage)",
-    "libp2p v0.53+ (Gossip)",
+    "Rust 1.75+ (Core Node) [FUTURE]",
+    "RocksDB v8.1+ (Ledger Storage) [FUTURE]",
+    "libp2p v0.53+ (Gossip) [FUTURE]",
   ]
 domain: Global-Data-Plane
 owners: ["Bifrost Data Team"]
@@ -29,7 +29,7 @@ status: Draft
 | Termo                    | Definição                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **CDC**                  | _Change Data Capture_. Replicação assíncrona entre shards/regions.                                                                    |
-| **Core Node (DLT)**      | Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia.                                              |
+| **Core Node (DLT)**      | **[FUTURE]** Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia. No MVP, toda topologia é gerenciada pelo Heimdall e Vanir. |
 | **Data Mesh**            | Plataforma de dados distribuída controlada centralmente e acessada localmente.                                                        |
 | **Epoch**                | Período de tempo fixo (ex: 1 hora) onde um conjunto de validadores é eleito.                                                          |
 | **Gossipsub**            | Protocolo de rede P2P (PubSub) usado para propagação eficiente de blocos e transações.                                                |
@@ -52,10 +52,11 @@ status: Draft
 
 O **Yggdrasil** é o tecido conectivo de dados do Bifrost. Ele não é apenas um banco de dados, mas uma **Data Mesh** inteligente que abstrai a localização e a consistência dos dados.
 
-> [!IMPORTANT] > **Dualidade do Data Plane:** O Yggdrasil opera em dois modos distintos para garantir performance e integridade:
+> [!IMPORTANT] > **Arquitetura do Data Plane (MVP):** O Yggdrasil no MVP utiliza **YugabyteDB (SQL)** via Sidecar para todas as operações de dados, incluindo transações de pagamento (< 50ms) e metadados de configuração.
 >
-> 1. **Transactional Plane (Hot Path):** Utiliza **YugabyteDB (SQL)** via Sidecar para operações de pagamento de baixa latência (< 50ms). Não passa pelo consenso DLT.
-> 2. **Control Plane (Topology & Meta):** Utiliza **Core Node (Rust/DLT)** com consenso Proof-of-Stake para garantir consistência global de configurações, topologia e chaves de criptografia. **Nota:** O DLT não processa transações financeiras (Journal), apenas metadados.
+> **[FUTURE] Evolução para Dualidade (Control Plane + Data Plane):**
+> - **Transactional Plane (Hot Path):** YugabyteDB via Sidecar (já implementado)
+> - **Control Plane (Topology & Meta):** Core Node (Rust/DLT) com consenso Proof-of-Stake para garantir consistência global imutável de configurações, topologia e chaves. Esta camada será adicionada em fases futuras para auditoria criptográfica de metadados críticos.
 
 Ele implementa o conceito de **Sidecar Data Plane**, onde cada serviço de negócio (como o Huginn) possui um acompanhante local que gerencia todas as interações de dados, cache e resiliência.
 
@@ -69,11 +70,11 @@ Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplic
 
 | Componente            | Nome Técnico                  | Tecnologia                     | Função                                                                                                               |
 | :-------------------- | :---------------------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
-| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go (Golang) 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead.                                                                  |
-| **Controller**        | `yggdrasil-controller`        | **Go (Golang) 1.22+**          | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                             |
-| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
-| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
+| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**          | Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.                                                                  |
+| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**          | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                             |
+| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | **[FUTURE]** Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
+| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
+| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
 | **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                |
 | **Orchestration**     | `yugabyte-operator`           | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                           |
 | **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**               | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                         |
@@ -100,7 +101,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 
 | Nome Técnico                  | Tipo                      | Responsabilidade                                                                                                  |
 | :---------------------------- | :------------------------ | :---------------------------------------------------------------------------------------------------------------- |
-| `yggdrasil-core-node`         | **Service** (StatefulSet) | Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados. Executa protocolo Gossipsub e PoS. |
+| `yggdrasil-core-node`         | **Service** (StatefulSet) | **[FUTURE]** Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados. Executa protocolo Gossipsub e PoS. |
 | `yggdrasil-sidecar`           | **Sidecar** (Container)   | Proxy de dados local (Data Plane). Gerencia pool de conexões Yugabyte, Cache L1, SiP (Offline) e mTLS.            |
 | `yggdrasil-controller`        | **Service** (Deployment)  | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                          |
 | `yugabyte-operator`           | **Operator**              | Gerencia o ciclo de vida dos clusters YugabyteDB (Provisionamento, Scaling, Upgrades, Backups).                   |
@@ -108,7 +109,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 
 ### 3.2 Arquitetura de Containers (C4 Level 2)
 
-O Yggdrasil opera em um modelo híbrido: o **Core Node** (Rust) mantém o consenso global, enquanto o **Sidecar** (Go) provê acesso rápido local.
+O Yggdrasil opera com o **Sidecar** (Go) provendo acesso rápido local ao YugabyteDB. **[FUTURE]** O **Core Node** (Rust) será adicionado para manter consenso global de metadados críticos.
 
 ```mermaid
 graph TB
@@ -272,6 +273,20 @@ graph TB
     style Note fill:#ff9,stroke:#333
 ```
 
+#### Fluxo de Replicação xCluster (Master Data)
+
+```mermaid
+flowchart LR
+    Vanir["Vanir (Master Data)"]
+    YB_A["Yugabyte Stamp A"]
+    YB_B["Yugabyte Stamp B"]
+
+    Vanir -- "Write-Through" --> YB_A
+    YB_A -- "CDC xCluster (Config)" --> YB_B
+    YB_B -. "Hot Data não replicado" .- YB_A
+    YB_B -- "Read Local Config" --> YB_B
+```
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
@@ -367,6 +382,23 @@ flowchart TD
     style Slashing fill:#ffcdd2,stroke:#c62828
 ```
 
+#### Consenso (Parâmetros)
+
+```mermaid
+flowchart LR
+    Proposer["Proposer"]
+    Validators["Validators (≥2/3 quorum)"]
+    Slot["Slot = 2s"]
+    Finality["Finality ~2 slots"]
+    ForkChoice["Regra LMD-GHOST"]
+
+    Proposer -- "Propõe bloco" --> Validators
+    Validators -- "Votam" --> Finality
+    Finality -- "Alcança" --> ForkChoice
+    ForkChoice -- "Resolve forks" --> Proposer
+    Slot -- "Marca tempo" --> Proposer
+```
+
 ### 4.4 Fluxo de Materialização de Topologia (Placement)
 
 O Yggdrasil não decide onde os dados residem; ele apenas executa a decisão do Vanir.
@@ -444,6 +476,29 @@ stateDiagram-v2
 | **DRAINING** | `buffer_len > 0`      | **DRAINING**   | Ler lote do disco -> Inserir no Banco (Rate Limited). |
 | **DRAINING** | `buffer_len == 0`     | **HEALTHY**    | Desligar Worker. Retornar operação normal.            |
 
+#### Sequência: Escrita/Leitura com SiP
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Huginn as "Huginn"
+    participant Sidecar as "Sidecar"
+    participant YB as "YugabyteDB"
+    participant PVC as "SiP PVC"
+
+    Huginn->>Sidecar: PublishEvent
+    Sidecar->>YB: INSERT Journal
+    alt DB lento/erro
+        Sidecar--xYB: Falha (>3 ou P99>500ms)
+        Sidecar->>PVC: Bufferiza evento (SiP)
+        Sidecar-->>Huginn: 202 Accepted
+    else DB saudável
+        YB-->>Sidecar: OK
+        Sidecar-->>Huginn: 200 OK
+    end
+    Note over Sidecar: Em DRAINING, lê do PVC e reenvia ao YB com rate limit.
+```
+
 ### 5.2 Garantias de Implantação (StatefulSet)
 
 Para que o SiP funcione, a camada de computação (Huginn + Sidecar) deve ser um **StatefulSet**:
@@ -470,6 +525,8 @@ Quando o Sindri cria um novo Stamp (Stamp C):
 | **Tier 0: Master Data** | Configs de Merchant, Chaves de Criptografia, Cadastro de Terminais. | **Bynchronous Geo-Distribution (Stretched Cluster):** Replicado para _todos_ os Stamps da região. | **Transparente.** O Stamp B já possui a configuração localmente.                |
 | **Tier 1: Hot Data**    | Payment Journal, Idempotency Keys recentes.                         | **Local (Pinned):** Mantido apenas no Stamp de origem (Home).                                     | **Blind/Fresh:** Stamp B inicia um novo histórico. Não vê o passado do Stamp A. |
 | **Tier 2: Global Meta** | Mapa de Topologia (Onde está o Merchant?).                          | **Global Stretched (Source of Truth)** -> xCluster Async Broadcast (Local Cache)                  | Leitura Local (AP) sempre disponível. Escrita (CP) depende de quórum global.    |
+
+> [!NOTE] > Em failover, a Spare Cell opera com Journal local (Tier 1 fresh). O Home não é acessado enquanto indisponível; a reconciliação ocorre via CDC/compensação quando o Home volta.
 
 ### 6.2 Schema Físico (Event Sourcing) ([ADR-YGGDRASIL-12])
 
@@ -524,6 +581,17 @@ O Yggdrasil é a espinha dorsal de dados. Sua observabilidade foca na latência 
   "rows_returned": 1500
 }
 ```
+
+### 7.4 SLIs/SLAs do Data Plane
+
+| Indicador                        | Meta / Threshold                 | Observação                                                 |
+| :------------------------------- | :------------------------------- | :--------------------------------------------------------- |
+| **Latência P99 (Write)**         | < 50 ms                         | Inclui pool do Sidecar; se > 500 ms → ativa SiP.           |
+| **Latência P99 (Read)**          | < 30 ms                         | Cache L1/L2 ativo; cache miss pode ser maior.              |
+| **Cache Hit L1/L2**              | > 90%                           | Abaixo disso dispara prefetch/warming.                     |
+| **Lag xCluster (Master Data)**   | < 5 s                           | Monitora replicação entre Stamps.                          |
+| **Erro gRPC (Publish/Get)**      | < 0.1%                          | Se > 0.5% por 5 min → gatilho de investigação/failover.    |
+| **Uso de Pool (Max Active)**     | < 80%                           | Evita saturação de conexões para YugabyteDB.               |
 
 ---
 
@@ -629,6 +697,16 @@ message GetBlockResponse {
   bool is_finalized = 3;
 }
 ```
+
+### 8.3 Matriz de Interfaces e Timeouts
+
+| Interface/Serviço                    | Protocolo/Porta                       | Segurança               | Timeout / Retry                      | Observações                                               |
+| :----------------------------------- | :------------------------------------ | :---------------------- | :----------------------------------- | :-------------------------------------------------------- |
+| Huginn ↔ Sidecar (EventStore/Context)| gRPC v1 @ localhost:7443 [INFERIDO]   | mTLS (SPIFFE) + JWT opc | 200 ms; 3 retries (backoff exponencial) | `PublishEvent`, `GetProjection`, `GetPaymentContext`.     |
+| Sidecar ↔ YugabyteDB (YSQL)          | PostgreSQL wire @ 5433                | mTLS (SPIFFE)           | 100 ms; retries via driver           | Smart Routing para Tablet Leader (ADR-YGGDRASIL-06).      |
+| Sidecar ↔ xCluster Replication       | CDC (Yugabyte) @ 5433                 | mTLS                    | Lag alvo < 5 s; alerta se > 10 s     | Apenas Master Data replicado; Hot Data é pinned.          |
+| Sidecar ↔ Cache L2 (Dragonfly)       | RESP @ 6379                           | mTLS                    | 50 ms; 2 retries                     | Warming se hit-ratio < 90%.                               |
+| Control Plane (Core Node) ↔ Peers    | libp2p/Gossipsub + PoS                | TLS/Noise               | Slot time 2s; quorum > 2/3           | Mantém topologia/chaves; não carrega Hot Data.            |
 
 ---
 

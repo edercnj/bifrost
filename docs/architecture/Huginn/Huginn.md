@@ -36,7 +36,7 @@ status: Draft
 | **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.      |
 | **Write-Behind**      | Estratégia de escrita onde o dado é gravado na memória/disco local e sincronizado assincronamente com o banco de dados.                      |
 | **Journal**           | Tabela de eventos imutáveis (Append-Only) no YugabyteDB que armazena o histórico de todas as transações.                                     |
-| **L1 Cache**          | Cache em memória RAM (dentro do processo do Sidecar) para dados de altíssima frequência e baixa volatilidade (ex: Configuração de Merchant). |
+| **L1 Cache**          | Cache em memória RAM (Ristretto dentro do processo do Yggdrasil Sidecar) para dados de altíssima frequência e baixa volatilidade (ex: Configuração de Merchant). |
 
 ---
 

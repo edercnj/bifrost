@@ -188,7 +188,10 @@ O Svalinn é um serviço global, mas sua influência é replicada para todos os 
 
 ### 4.1 Onboarding (Ativação de Dispositivo) ([ADR-SVALINN-05])
 
-Este é o único momento em que a autenticação humana (Login/Senha ou Activation Code) é necessária para "bootstrapar" a confiança.
+Este é o único momento em que a autenticação humana (Activation Code) é necessária para "bootstrapar" a confiança.
+
+> [!NOTE]
+> **Pré-requisito:** O Merchant deve ter sido previamente criado no Vanir pelo backoffice, e o Keycloak deve ter gerado um `ActivationCode` válido. Para o fluxo completo de onboarding (incluindo criação de Merchant e provisionamento de célula), consulte a seção 6.2 do documento Bifrost.md.
 
 ```mermaid
 sequenceDiagram
@@ -217,7 +220,7 @@ sequenceDiagram
     Vanir-->>Svalinn: Active
 
     Note over Svalinn, Vault: Assinatura Delegada
-    Svalinn->>Vault: Write PKI/Sign (CSR, TTL=1y)
+    Svalinn->>Vault: Write PKI/Sign (CSR, TTL=90d)
     Vault-->>Svalinn: Certificado X.509 Assinado
 
     Svalinn->>Svalinn: Grava Audit Log
@@ -261,6 +264,23 @@ sequenceDiagram
 
     Note over SDK: 4. Replace Key
     SDK->>SDK: Keychain.Replace(Old, New)
+```
+
+#### Distribuição de CRL via Heimdall/CDN
+
+```mermaid
+flowchart LR
+    Vault["Vault (CRL Source)"]
+    SvalinnDist["Svalinn CRL Distributor"]
+    Heimdall["Heimdall"]
+    CDN["CDN/Seed"]
+    Sidecar["Sidecars / SDKs"]
+
+    Vault -- "Gera crl.pem" --> SvalinnDist
+    SvalinnDist -- "Publica crl.pem" --> Heimdall
+    Heimdall -- "Upload/Purge" --> CDN
+    CDN -- "Cache 15 min" --> CDN
+    Sidecar -- "Fetch CRL" --> CDN
 ```
 
 ### 4.3 Fluxo Transacional Seguro (Zero Trust) ([ADR-SVALINN-07])
@@ -335,6 +355,17 @@ Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matemat
 
 - **Cenário:** SDK (Stamp A) conecta no Stamp B.
 - **Ação:** O Sidecar do Stamp B verifica: "Este certificado foi assinado pelo Svalinn? Sim. A assinatura é válida? Sim. Expirou? Não."
+
+### 5.3 SLIs/SLAs de Emissão e Distribuição
+
+| Indicador                         | Meta / Threshold                  | Observação                                      |
+| :-------------------------------- | :-------------------------------- | :---------------------------------------------- |
+| **Latência de Emissão (Sign)**    | P95 < 2s                          | Inclui validação Keycloak/Vanir + Vault.        |
+| **Latência de Rotação (Rotate)**  | P95 < 2s                          | Requer mTLS com cert atual.                     |
+| **Disponibilidade da CA**         | 99.9%                             | Janela 30 dias.                                 |
+| **Freshness da CRL**              | Atualização a cada 15 min         | Distribuída via Heimdall/CDN.                   |
+| **Grace-period de Rotação**       | 24h coexistência old/new          | SDK mantém keyring com ambas.                   |
+| **Erro de Assinatura**            | 0%; alerta crítico imediato       | Qualquer falha interrompe emissão.              |
 - **Resultado:** Conexão aceita. O MerchantID é extraído do campo Subject Alternative Name (SAN) do certificado.
 
 ---
@@ -480,6 +511,21 @@ message RevokeResponse {
 ```
 
 > **Nota de Reconciliação de Protocolos:** Os diagramas de sequência utilizam terminologia REST (`POST /sign`, `POST /rotate`) para clareza conceitual e legibilidade. A implementação real deve seguir estritamente os contratos gRPC definidos acima.
+
+### 8.2 Matriz de APIs e SLAs
+
+| Endpoint/Serviço                 | Protocolo/Porta     | Segurança                       | Timeout/Retry                | Payload/Campos-chave                                | Códigos de Erro                                    |
+| :------------------------------- | :------------------ | :------------------------------ | :--------------------------- | :-------------------------------------------------- | :------------------------------------------------ |
+| `SignIdentity`                   | gRPC @ 443 [INFERIDO] | mTLS + `activation_code`        | 2s; 2 retries backoff        | `csr_pem`, `activation_code`, `device_fingerprint`  | INVALID_ARGUMENT, PERMISSION_DENIED, UNAVAILABLE  |
+| `RotateIdentity`                 | gRPC @ 443 [INFERIDO] | mTLS (cert atual)               | 2s; 2 retries backoff        | `csr_pem`                                           | UNAUTHENTICATED, INVALID_ARGUMENT, UNAVAILABLE    |
+| `RevokeCertificate`              | gRPC @ 443 [INFERIDO] | mTLS + RBAC                     | 2s; 1 retry                  | `serial_number`, `reason`, `operator_id`            | NOT_FOUND, PERMISSION_DENIED, UNAVAILABLE         |
+| `GET /crl.pem`                   | HTTPS @ 443         | TLS                             | 3s; cache CDN 15 min         | n/a                                                 | 200, 304, 404, 503                                |
+| `GET /keys/{kid}.pub` (KDC)      | HTTPS @ 443         | TLS + pinning                   | 3s; 1 retry                  | Path `kid`; assinatura da nova chave pela antiga    | 200, 404, 409 (assinatura inválida)               |
+
+### 8.3 Política de Rotação e Rollback
+
+- **Grace-period:** 24h com coexistência `old` + `new`; CRL inclui a chave revogada somente após grace expirar.
+- **Rollback:** Se a assinatura da chave nova falhar ou o SDK não validar, interromper distribuição, remover chave nova do KDC, manter CRL e chave antiga ativas.
 
 ---
 

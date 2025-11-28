@@ -4,7 +4,7 @@ id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
 version: 2.2.0 (Audit-Remediation)
-compatibility: ["muninn-v2.2", "bifrost-v2.2", "brokkr-v2.2", "vanir-v2.1"]
+compatibility: ["muninn-v2.2", "bifrost-v2.2", "brokkr-v2.2", "vanir-v2.2"]
 tech_stack:
   ["Go 1.22", "Cloudflare CDN", "MinIO (S3 Compatible)", "ECDSA P-256"]
 domain: Edge-Networking
@@ -167,6 +167,26 @@ graph LR
     Publisher -- "Invalidate" --> CDN
 ```
 
+### Diagrama: Publicação de Mapa (Evento → Assinatura → Purge)
+
+```mermaid
+flowchart LR
+    Brokkr["Brokkr (CellUp)"]
+    Vanir["Vanir (HomeAssigned)"]
+    Pub["Heimdall Publisher"]
+    Vault["Vault (Signer)"]
+    MinIO["MinIO (Origin)"]
+    CDN["CDN/Seed"]
+
+    Brokkr -- "CellUp" --> Pub
+    Vanir -- "HomeAssigned" --> Pub
+    Pub -- "Hash + Sign" --> Vault
+    Vault -- "Signature" --> Pub
+    Pub -- "Upload JSON" --> MinIO
+    Pub -- "Purge" --> CDN
+    CDN -- "Serve Map" --> Pub
+```
+
 ### 4.1 Fluxo de Publicação de Topologia (The Publisher) ([ADR-HEIMDALL-03])
 
 Este processo ocorre quando o **Brokkr** escala a infraestrutura ou quando o **Vanir** muda o Home Stamp de um Merchant.
@@ -203,6 +223,8 @@ sequenceDiagram
         Note right of CDN: Cache invalidado.<br/>Próximo request buscará do MinIO.
     end
 ```
+
+> [!NOTE] > Este fluxo é etapa obrigatória do onboarding de tenant: Brokkr envia `CellUp` e Vanir envia `HomeAssigned` para que o Publisher reconstrua e publique o mapa antes do tenant operar.
 
 #### Detalhe da Assinatura Digital
 
@@ -288,6 +310,16 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
     - **Health Check:** HTTP `/health` a cada 10s.
 4.  **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
 
+### 5.3 SLIs/SLAs de Publicação e Cache
+
+| Indicador                         | Meta / Threshold              | Observação                                               |
+| :-------------------------------- | :---------------------------- | :------------------------------------------------------- |
+| **Latência de Publicação**        | < 2s (Publisher → MinIO/CDN)  | Inclui assinatura e purge.                               |
+| **TTL CDN**                       | 60s                          | Propagação rápida de mudanças de rota.                   |
+| **Cache Local (SDK)**             | 24h (revalidação em bg)       | Garante operação offline; invalida em erro de assinatura.|
+| **Erro de Assinatura**            | 0%; alerta imediato           | Falha invalida publicação; SDK rejeita mapa.             |
+| **Key Rotation Grace**            | 24h de coexistência de chaves | Nova chave assinada pela antiga; SDK atualiza keyring.   |
+
 ### Diagrama de Fallback (State Machine)
 
 ```mermaid
@@ -307,6 +339,23 @@ stateDiagram-v2
     P2P_Gossip --> [*] : "Peer Found"
 
     Offline --> [*] : "Retry Later"
+```
+
+#### Fluxo de Fallback em Camadas (Visão Linear)
+
+```mermaid
+flowchart LR
+    Cache["Cache Local (24h)"]
+    CDN["CDN (TTL 60s)"]
+    Seed["Seed Nodes (TTL DNS 60s)"]
+    Panic["Panic Mode"]
+
+    Cache -- "Miss/Expirado" --> CDN
+    Cache -- "Hit" --> Cache
+    CDN -- "5xx/Timeout" --> Seed
+    CDN -- "200 OK" --> Cache
+    Seed -- "Sucesso" --> Cache
+    Seed -- "Cluster Down" --> Panic
 ```
 
 ---
@@ -343,6 +392,22 @@ sequenceDiagram
     end
 
     SDK->>SDK: Verify Topology Signature (using v2)
+```
+
+#### Cadeia de Confiança na Rotação de Chaves
+
+```mermaid
+flowchart LR
+    Old["Chave Antiga (kid=v1)"]
+    New["Chave Nova (kid=v2)"]
+    KDC["KDC / Key Store"]
+    SDK["Muninn SDK"]
+
+    Old -- "Assina chave nova" --> New
+    New -- "Publicada" --> KDC
+    SDK -- "Busca /keys/v2" --> KDC
+    SDK -- "Valida assinatura v1" --> New
+    SDK -- "Atualiza keyring" --> SDK
 ```
 
 ### 6.2 Comandos de Emergência
@@ -469,6 +534,23 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 - **Service:** `TopologyRegistry`
 - **Clients:** Brokkr (Registration), Vanir (Placement).
 - **Protocol:** Protobuf (Internal).
+
+### 8.4 APIs de Controle e Distribuição
+
+| Endpoint/Serviço                 | Método/Protocolo      | Payload/Parâmetros                                                                                   | Segurança                       | Timeout/Retry                         | Códigos de Erro                    |
+| :------------------------------- | :--------------------- | :--------------------------------------------------------------------------------------------------- | :------------------------------ | :------------------------------------ | :-------------------------------- |
+| `POST /publisher/rebuild`        | HTTPS                  | `{ merchant_id, cell_id, reason }`                                                                   | mTLS (SPIFFE) + RBAC            | 5s; 3 retries com backoff             | 400, 401, 403, 409, 500           |
+| `POST /publisher/purge`          | HTTPS                  | `{ path, region }`                                                                                   | mTLS (SPIFFE) + RBAC            | 3s; retry 1                          | 400, 401, 404, 429, 500           |
+| `GET /topology/{region}/{id}.json` (CDN) | HTTPS (GET)          | Path params (`region`, `merchant_id`); headers `If-None-Match`, `X-Bifrost-Region`                   | Assinatura ECDSA                | 3s; retries no SDK com jitter        | 200, 304, 404, 429                |
+| `GET /topology?hint={geo}&merchant={id}` (Seed) | HTTPS (GET)          | Query `hint`, `merchant`; headers `If-None-Match`                                                    | Assinatura ECDSA                | 5s; retries no SDK com jitter        | 200, 304, 404, 503                |
+| `GET /keys/{kid}.pub` (KDC)      | HTTPS (GET)            | Path `kid`; resposta inclui assinatura da nova chave pela chave anterior (chain of trust)           | TLS + pinning                   | 3s; retry 1                          | 200, 404, 409 (assinatura inválida) |
+| TopologyRegistry.Register (gRPC) | gRPC/Protobuf          | `CellUp` (`cell_id`, `region`, `endpoints`, `health`), `HomeAssigned` (`merchant_id`, `cell_id`)     | mTLS (SPIFFE)                   | 2s; retries com backoff exponencial  | gRPC codes: InvalidArgument, Unavailable, PermissionDenied |
+
+### 8.5 Políticas de Rotação de Chaves e TTLs
+
+- **TTL CDN:** 60s; **TTL Cache Local (SDK):** 24h (revalidação em background).
+- **Grace-period de rotação:** 24h com coexistência das chaves `old` + `new`; nova chave sempre assinada pela anterior.
+- **Rollback:** Em caso de assinatura inválida, Publisher rejeita e mantém chave anterior; SDK mantém keyring até expirar grace.
 
 ---
 

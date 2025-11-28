@@ -3,7 +3,7 @@ id: muninn-smart-sdk
 title: Muninn
 type: Client-SDK-Spec
 version: 2.2.0 (Audit-Remediation)
-compatibility: ["huginn-v2.2", "heimdall-v2.2", "svalinn-v2.1"]
+compatibility: ["huginn-v2.2", "heimdall-v2.2", "svalinn-v2.2"]
 tech_stack:
   [
     "Kotlin (Android)",
@@ -174,15 +174,18 @@ flowchart LR
 
 ### 4.0 Fluxo de Onboarding (Primeiro Uso)
 
-> **Pré-requisito:** O Merchant já deve ter sido cadastrado no Vanir (via Portal/Admin) e possuir um `ActivationCode`.
+> **Pré-requisito:** O Merchant já deve ter sido cadastrado no Vanir (via Portal/Admin) pelo time de backoffice. O Admin cria o Merchant e o Keycloak gera um `ActivationCode` que é enviado ao lojista por e-mail/SMS.
 
 Antes de processar qualquer transação, o SDK deve estabelecer uma identidade segura. Este processo ocorre na primeira inicialização ou após um reset de fábrica.
 
-1. **Merchant Login:** O usuário loga no App com credenciais do portal Bifrost.
+1. **User Input:** O lojista digita o `ActivationCode` recebido por e-mail/SMS no aplicativo.
 2. **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
-3. **CSR Request:** O SDK envia um CSR (Certificate Signing Request) para o Svalinn, autenticado pelo token de login do Merchant.
-4. **Certificate Issue:** O Svalinn valida o Merchant e emite um certificado X.509 (validade curta: 90 dias).
+3. **CSR Request:** O SDK cria um CSR (Certificate Signing Request) e o envia para o Svalinn junto com o `ActivationCode`.
+4. **Certificate Issue:** O Svalinn valida o código com o Keycloak, confirma o status do Merchant no Vanir e emite um certificado X.509 (validade: 90 dias).
 5. **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
+
+> [!NOTE]
+> **Fluxo Completo:** Para ver o fluxo de onboarding completo, incluindo a criação do Merchant no backoffice e o provisionamento da célula (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
 
 ### 4.1 Arquitetura de Roteamento (Via Heimdall) ([ADR-MUNINN-05])
 
@@ -196,6 +199,8 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 2. **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
 3. **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
 4. **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
+
+> [!NOTE] > Durante failover, a Spare Cell persiste no seu próprio Journal “fresh”. O Home Stamp não é acessado enquanto indisponível; a reconciliação ocorre depois via CDC/compensação.
 
 #### Schema do Mapa de Topologia (`M123.json`)
 

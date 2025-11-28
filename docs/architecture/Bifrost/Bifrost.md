@@ -8,9 +8,9 @@ compatibility:
     "huginn-v2.2",
     "yggdrasil-v2.2",
     "muninn-v2.2",
-    "vanir-v2.1",
-    "svalinn-v1.1",
-    "heimdall-v2.1",
+    "vanir-v2.2",
+    "svalinn-v2.2",
+    "heimdall-v2.2",
   ]
 tech_stack:
   [
@@ -376,11 +376,13 @@ sequenceDiagram
     Note over Huginn, RemoteYB: Event Sourcing (Persistência)
     Huginn->>Ingress: PublishEvent(Type="AUTHORIZED", Payload={...})
 
-    Note right of RemoteYB: Dados gravados no Home Stamp<br/>mesmo processados no Stamp B
+    Note right of RemoteYB: Stamp B opera com Journal próprio (fresh).<br/>Home permanece offline até reconciliação.
     Ingress->>RemoteYB: INSERT INTO payment_journal (Tenant...)
 
     Huginn-->>SDK: 200 OK
 ```
+
+> [!NOTE] > **Failover Consistente:** Durante failover, a Spare Cell grava no seu próprio Journal. O Home Stamp não é acessado enquanto indisponível; a convergência ocorre via CDC/compensação quando o Home volta.
 
 ### 4.3 Fluxo de Leitura Otimizado (Query) ([ADR-BIFROST-11])
 
@@ -465,6 +467,36 @@ Em um sistema distribuído CQRS, a consistência entre a escrita (Command) e a l
 - **RTO (Recovery Time Objective):** < 15 minutos (Provisionamento de novo Stamp via Sindri).
 - **Estratégia:** **Active-Passive** para dados frios (Backup Object Storage - MinIO) e **Active-Active** para dados quentes (Yugabyte xCluster Replication).
 
+### 5.7 SLIs/SLAs de Resiliência e Roteamento
+
+| Dimensão                 | Meta / Threshold                                     | Observação                                                                                  |
+| :----------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| **Latência P99 (Auth)**  | < 200 ms (Home); < 350 ms (Spare)                    | Inclui hop CSLB; se P99 > 500 ms por 3 janelas → ativa SiP/failover.                        |
+| **Erro 5xx (Auth)**      | < 0.5% por célula                                    | Se > 1% por 5 min → gatilho de failover para Spare.                                         |
+| **SiP Trigger**          | `db_error_count > 3` ou `P99 DB > 500 ms`             | Desvia para PVC local; retorna `202 Accepted`.                                              |
+| **Draining Rate**        | 10 req/s, batch 50                                   | Protege banco ao voltar do SiP.                                                             |
+| **Failover TTL do Mapa** | CDN 60s; Cache local 24h (revalidação em background) | Garantia de descoberta mesmo sem controle-plane; Spare opera com journal fresh.            |
+| **RPO/RTO**              | RPO < 5m / RTO < 15m                                 | Sindri + xCluster.                                                                          |
+
+### 5.8 Fluxo de Failover entre Stamps (Hot Data Pinned)
+
+```mermaid
+flowchart LR
+    SDK["Muninn SDK"]
+    Home["Home Stamp / UBC-Home"]
+    Spare["Spare Stamp / UBC-Spare"]
+    JournalHome["Journal Home (Pinned)"]
+    JournalSpare["Journal Spare (Fresh)"]
+    Recon["CDC / Compensação"]
+
+    SDK -- "CSLB Home First" --> Home
+    SDK -- "Timeout ou 5xx" --> Spare
+    Spare -- "Grava" --> JournalSpare
+    Home -. "Offline" .- JournalHome
+    JournalSpare -- "Reconcilia quando Home volta" --> Recon
+    Recon -- "Aplica correções" --> JournalHome
+```
+
 ### 5.4 Ciclo de Vida de Entidades (State Machine)
 
 ```mermaid
@@ -535,34 +567,104 @@ Para evitar o efeito "Vizinho Barulhento" (Noisy Neighbor), aplicamos governanç
 
 #### Fluxo de Onboarding de Tenant
 
+O onboarding completo de um Tenant (Merchant) ocorre em três fases distintas: criação no backoffice, ativação do dispositivo e provisionamento de célula sob demanda.
+
+##### Fase 1: Criação de Merchant (Backoffice)
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Admin as "👤 Admin"
     participant Vanir as "👁 Vanir (Master Data)"
-    participant Sindri as "🔥 Sindri (Infra)"
-    participant Brokkr as "🔨 Brokkr (Local)"
-    participant Yggdrasil as "🌳 Yggdrasil (Data)"
+    participant Keycloak as "🔑 Keycloak"
 
-    Admin->>Vanir: 1. CreateTenant(Region=BR)
-    Vanir->>Vanir: Validate & Create Entity
-    Vanir->>RabbitMQ: Publish(MerchantCreated)
+    Admin->>Vanir: CreateMerchant(Region=BR)
+    Vanir->>Vanir: Validate & Store Entity
+    Vanir->>Keycloak: CreateActivationCode(MerchantID)
+    Keycloak-->>Vanir: ActivationCode="ABC-123-XYZ"
+    Vanir-->>Admin: Merchant Created (Code via Email/SMS)
+```
 
-    Note over Sindri: Event-Driven Provisioning
-    RabbitMQ->>Sindri: Consume(MerchantCreated)
-    Sindri->>Sindri: Allocate Quotas
-    Sindri->>Brokkr: 3. ProvisionCell(Namespace)
+##### Fase 2: Ativação de Dispositivo
 
-    Note over Brokkr: Namespace & Pods
-    Brokkr->>Brokkr: Apply(K8s Manifests)
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as "👤 Lojista"
+    participant SDK as "📱 Muninn SDK"
+    participant Svalinn as "🛡️ Svalinn"
+    participant Keycloak as "🔑 Keycloak"
+    participant Vanir as "👁 Vanir"
+    participant Vault as "🔐 Vault"
 
-    Brokkr->>Yggdrasil: 4. InitSchema(TenantID)
-    Yggdrasil->>Yggdrasil: Create Users/Tables
+    User->>SDK: Digita ActivationCode
+    SDK->>SDK: GenerateKeyPair (Secure Enclave)
+    SDK->>SDK: CreateCSR (Public Key)
+    SDK->>Svalinn: POST /sign (CSR + ActivationCode)
+    Svalinn->>Keycloak: ValidateCode()
+    Keycloak-->>Svalinn: Valid (MerchantID="M-123")
+    Svalinn->>Vanir: GetMerchantStatus(M-123)
+    Vanir-->>Svalinn: Active
+    Svalinn->>Vault: Sign Certificate (TTL=90d)
+    Vault-->>Svalinn: Certificate X.509
+    Svalinn-->>SDK: Certificate + Chain
+    SDK->>SDK: Store in Keychain
+```
 
-    Yggdrasil-->>Brokkr: Schema Ready
-    Brokkr-->>Sindri: Cell Ready
-    Sindri-->>Vanir: Resources Active (Async Ack)
-    Vanir-->>Admin: Tenant Onboarded
+##### Fase 3: Provisionamento de Célula (Just-in-Time)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as "📱 Muninn SDK"
+    participant Heimdall as "🦅 Heimdall"
+    participant Ingress as "🚪 Gateway (UBC)"
+    participant Brokkr as "🔨 Brokkr"
+    participant Yggdrasil as "🌳 Yggdrasil"
+
+    Note over SDK, Heimdall: Primeira Transação
+    SDK->>Heimdall: GET /topology/M-123.json
+    Heimdall-->>SDK: Topology Map (Stamp com capacidade)
+    SDK->>Ingress: POST /authorize (mTLS)
+    Ingress->>Ingress: Extract MerchantID from Certificate
+    Ingress->>Brokkr: CheckCellExists(M-123)
+
+    alt No Cell Exists
+        Note over Brokkr: Provisionamento Sob Demanda
+        Brokkr->>Brokkr: Mitose - Create Namespace
+        Brokkr->>Yggdrasil: InitSchema(M-123)
+        Yggdrasil->>Yggdrasil: Create Tables/Users
+        Yggdrasil-->>Brokkr: Schema Ready
+        Brokkr->>Heimdall: RegisterCell(UBC-ID)
+        Heimdall->>Heimdall: Update Topology Map
+    end
+
+    Ingress-->>SDK: 200 OK (Transaction Processed)
+```
+
+> [!NOTE]
+> **Sindri vs Brokkr:** O Sindri provisiona Infrastructure Stamps (clusters globais), enquanto o Brokkr cria células (UBCs) localmente dentro de cada Stamp. O provisionamento de células ocorre sob demanda (primeira transação) ou via autoscaling (Mitose).
+
+##### Visão Unificada: Onboarding com Rebuild/Purge Heimdall
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin as "Admin"
+    participant Vanir as "Vanir"
+    participant Sindri as "Sindri"
+    participant Brokkr as "Brokkr"
+    participant Heimdall as "Heimdall Publisher"
+    participant CDN as "CDN/Seed"
+
+    Admin->>Vanir: CreateTenant
+    Vanir->>Sindri: Publish MerchantCreated
+    Sindri->>Brokkr: ProvisionCell + InitSchema
+    Brokkr-->>Heimdall: CellUp(UBC)
+    Vanir-->>Heimdall: HomeAssigned(Merchant->UBC)
+    Heimdall->>Heimdall: Sign JSON + Upload MinIO
+    Heimdall->>CDN: Purge /topology/{merchant}.json
+    CDN-->>Admin: Map vN pronto para SDK
 ```
 
 ### 6.3 Estratégia de Deployment Zero-Downtime
@@ -831,6 +933,19 @@ responses:
   "404": { description: Not Found }
 ```
 
+### 8.4 Matriz de Interfaces e SLAs
+
+| Interface                              | Protocolo/Porta                         | Segurança                | Timeout / Retry                     | Notas de Payload / Headers                        |
+| :------------------------------------- | :-------------------------------------- | :----------------------- | :---------------------------------- | :------------------------------------------------ |
+| SDK ↔ Ingress (UBC)                    | HTTP/2 + Protobuf @ 443                 | mTLS (Svalinn)           | 15s negócio; retries no SDK         | Headers: `x-failover-origin`; idempotency-key.    |
+| Huginn ↔ Sidecar                       | gRPC v1 @ localhost:7443 [INFERIDO]     | mTLS (SPIFFE) + JWT opc. | 200ms; 3 retries (exponencial)      | `Authorize`, `GetContext`, `AppendEvent`.         |
+| SDK ↔ Heimdall CDN/Seed                | HTTPS GET @ 443                         | Assinatura ECDSA P-256   | 3s (CDN) / 5s (Seed); jitter        | `Topology Map` com `integrity.signature`.         |
+| Conectores ISO 8583 ↔ Adquirentes      | ISO8583/TCP @ 5000-5010 [INFERIDO]      | mTLS quando suportado    | 15s; 1 retry idempotente            | Mensagens 0100/0110, 0400/0410 (Blind Reversal).  |
+| RabbitMQ (Eventos de Domínio)          | AMQP 0-9-1 topic @ 5671                 | mTLS + usuário por célula | Ack manual; DLQ após 3 tentativas   | `MerchantCreated`, `AuthorizedEvent`, `GhostReversed`. |
+| Brokkr/Sindri ↔ Heimdall Publisher     | gRPC/HTTPS @ 443                        | mTLS (SPIFFE)            | 5s; backoff exponencial             | `CellUp`, `HomeAssigned` para rebuild/purge mapa. |
+
+> [INFERIDO] indica parâmetros alinhados a padrões de mercado quando não explicitados em ADRs.
+
 ---
 
 ## 9. Dependências Explícitas
@@ -844,6 +959,34 @@ O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de de
 | **Muninn SDK** | **Heimdall**          | **Média**   | Falha na descoberta de topologia atualizada. | **Cache Local** (TTL longo) ou Seed DNS hardcoded.               |
 | **Muninn SDK** | **Svalinn**           | **Alta**    | Falha na renovação de certificados mTLS.     | Uso de certificado atual até expiração (Grace Period).           |
 | **Huginn**     | **Adquirentes**       | **Crítica** | Falha na autorização financeira externa.     | N/A (Falha de negócio). Retorno de erro amigável.                |
+
+### Mapa Visual de Dependências (Bifrost)
+
+```mermaid
+flowchart LR
+    Bifrost["Bifrost Platform"]
+    Huginn["Huginn (Compute)"]
+    Ygg["Yggdrasil Sidecar/Data"]
+    Heimdall["Heimdall"]
+    Muninn["Muninn SDK"]
+    Svalinn["Svalinn PKI"]
+    Sindri["Sindri (Global)"]
+    Brokkr["Brokkr (Local)"]
+    Rabbit["RabbitMQ"]
+
+    Bifrost -- "Compute" --> Huginn
+    Huginn -- "Data Plane" --> Ygg
+    Huginn -- "Eventos" --> Rabbit
+    Muninn -- "CSLB mTLS" --> Huginn
+    Muninn -- "Mapas" --> Heimdall
+    Muninn -- "Certs" --> Svalinn
+    Heimdall -- "CellUp/HomeAssigned" --> Brokkr
+    Brokkr -- "Provisiona UBC" --> Huginn
+    Sindri -- "Provisiona Stamps" --> Brokkr
+    Sindri -- "Coordena" --> Heimdall
+    Svalinn -- "CRL/Chaves" --> Heimdall
+    Bifrost -- "Governança" --> Sindri
+```
 
 ---
 
