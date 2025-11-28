@@ -184,8 +184,7 @@ Antes de processar qualquer transação, o SDK deve estabelecer uma identidade s
 4. **Certificate Issue:** O Svalinn valida o código com o Keycloak, confirma o status do Merchant no Vanir e emite um certificado X.509 (validade: 90 dias).
 5. **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
 
-> [!NOTE]
-> **Fluxo Completo:** Para ver o fluxo de onboarding completo, incluindo a criação do Merchant no backoffice e o provisionamento da célula (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
+> [!NOTE] > **Fluxo Completo:** Para ver o fluxo de onboarding completo, incluindo a criação do Merchant no backoffice e o provisionamento da célula (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
 
 ### 4.1 Arquitetura de Roteamento (Via Heimdall) ([ADR-MUNINN-05])
 
@@ -736,15 +735,17 @@ flowchart LR
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 
-| **[ADR-MUNINN-01]** | **Smart SDK Único** | Definir o Muninn como única porta de entrada oficial da plataforma. | Centraliza segurança e roteamento, evitando fragmentação. |
-| **[ADR-MUNINN-02]** | **Princípio Thin Client** | SDK coleta apenas dados de jornada, sem regras de negócio locais. | Facilita atualização de regras no backend sem deploy de app. |
-| **[ADR-MUNINN-03]** | **Uso de Heimdall e CSLB** | SDK decide roteamento baseado em mapa de topologia assinado. | Remove SPOF de Load Balancers centrais e reduz latência. |
-| **[ADR-MUNINN-04]** | **Validação de Topologia** | Obrigatória verificação de assinatura e integridade do mapa. | Protege contra envenenamento de rotas e ataques de redirecionamento. |
-| **[ADR-MUNINN-05]** | **Estratégia de Cache** | Boot bloqueante, uso de cache em transações e refresh assíncrono. | Equilibra latência de inicialização com frescor da informação. |
-| **[ADR-MUNINN-06]** | **Seed Nodes (DNS)** | Uso de nomes DNS rotativos para bootstrapping em vez de IPs fixos. | Permite mitigação de ataques via DNS sem atualizar binário. |
-| **[ADR-MUNINN-07]** | **Jitter & Backoff** | Atraso aleatório e exponencial em retries para evitar Thundering Herd. | Protege a infraestrutura de colapso em recuperações massivas. |
-| **[ADR-MUNINN-08]** | **Idempotency Key** | Geração de UUID único por intenção de pagamento. | Garante Exactly-Once Delivery e previne duplicidade. |
-| **[ADR-MUNINN-09]** | **Opaque panToken** | Tratamento do token de cartão como blob opaco, sem acesso à chave. | Reduz escopo PCI-DSS e risco de vazamento no cliente. |
-| **[ADR-MUNINN-10]** | **Zero Trust (mTLS)** | Autenticação mútua obrigatória com certificados de dispositivo. | Garante identidade forte do dispositivo na borda. |
-| **[ADR-MUNINN-11]** | **Offline First Parcial** | Store & Forward para confirmações/cancelamentos; Autorização online. | Garante consistência eventual sem assumir risco de crédito offline. |
-| **[ADR-MUNINN-12]** | **Auto-Rotation** | SDK gerencia renovação automática de seu próprio certificado. | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |
+| ID                  | Título                     | Impacto neste Componente                                               |
+| :------------------ | :------------------------- | :--------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **[ADR-MUNINN-01]** | **Smart SDK Único**        | Definir o Muninn como única porta de entrada oficial da plataforma.    | Centraliza segurança e roteamento, evitando fragmentação.                       |
+| **[ADR-MUNINN-02]** | **Princípio Thin Client**  | SDK coleta apenas dados de jornada, sem regras de negócio locais.      | Facilita atualização de regras no backend sem deploy de app.                    |
+| **[ADR-MUNINN-03]** | **Uso de Heimdall e CSLB** | SDK decide roteamento baseado em mapa de topologia assinado.           | Remove SPOF de Load Balancers centrais e reduz latência.                        |
+| **[ADR-MUNINN-04]** | **Validação de Topologia** | Obrigatória verificação de assinatura e integridade do mapa.           | Protege contra envenenamento de rotas e ataques de redirecionamento.            |
+| **[ADR-MUNINN-05]** | **Estratégia de Cache**    | Boot bloqueante, uso de cache em transações e refresh assíncrono.      | Equilibra latência de inicialização com frescor da informação.                  |
+| **[ADR-MUNINN-06]** | **Seed Nodes (DNS)**       | Uso de nomes DNS rotativos para bootstrapping em vez de IPs fixos.     | Permite mitigação de ataques via DNS sem atualizar binário.                     |
+| **[ADR-MUNINN-07]** | **Jitter & Backoff**       | Atraso aleatório e exponencial em retries para evitar Thundering Herd. | Protege a infraestrutura de colapso em recuperações massivas.                   |
+| **[ADR-MUNINN-08]** | **Idempotency Key**        | Geração de UUID único por intenção de pagamento.                       | Garante Exactly-Once Delivery e previne duplicidade.                            |
+| **[ADR-MUNINN-09]** | **Opaque panToken**        | Tratamento do token de cartão como blob opaco, sem acesso à chave.     | Reduz escopo PCI-DSS e risco de vazamento no cliente.                           |
+| **[ADR-MUNINN-10]** | **Zero Trust (mTLS)**      | Autenticação mútua obrigatória com certificados de dispositivo.        | Garante identidade forte do dispositivo na borda.                               |
+| **[ADR-MUNINN-11]** | **Offline First Parcial**  | Store & Forward para confirmações/cancelamentos; Autorização online.   | Garante consistência eventual sem assumir risco de crédito offline.             |
+| **[ADR-MUNINN-12]** | **Auto-Rotation**          | SDK gerencia renovação automática de seu próprio certificado.          | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |

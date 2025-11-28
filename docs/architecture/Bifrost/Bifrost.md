@@ -45,30 +45,30 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                    | Definição                                                                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Bifrost**              | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                        |
-| **Huginn**               | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                |
-| **Muninn**               | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).                       |
-| **Yggdrasil**            | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global.                               |
-| **Heimdall**             | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar.                                       |
-| **Sindri**               | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota.                          |
-| **Brokkr**               | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                          |
-| **Vanir**                | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                         |
-| **Infrastructure Stamp** | Unidade física de isolamento contendo 1 Cluster K8s e 1 Cluster de Dados. Uma região pode ter múltiplos Stamps.                                |
-| **Survival Unit**        | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                   |
-| **Sidecar**              | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                         |
-| **Geo-Partitioning**     | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.          |
-| **Locality-Aware**       | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                        |
-| **CQRS**                 | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas). |
-| **Event Sourcing**       | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_).                                |
-| **SiP**                  | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível. |
-| **Anycast**              | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário.                       |
-| **Entity**               | Objeto de domínio persistido (ex: Merchant, Terminal). Possui identidade única e ciclo de vida gerenciado.                                     |
-| **Command**              | Intenção de mudança de estado (ex: `CreateMerchant`). Operação de escrita, síncrona ou assíncrona.                                             |
-| **Query**                | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                          |
-| **Projection**           | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                |
-| **Event**                | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                    |
+| Termo                | Definição                                                                                                                                                                                                                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bifrost**          | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                                                                                                                                                                                    |
+| **Huginn**           | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                                                                                                                                                                            |
+| **Muninn**           | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).                                                                                                                                                                                   |
+| **Yggdrasil**        | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global.                                                                                                                                                                                           |
+| **Heimdall**         | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar.                                                                                                                                                                                                   |
+| **Sindri**           | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota.                                                                                                                                                                                      |
+| **Brokkr**           | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                                                                                                                                                                                      |
+| **Vanir**            | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                                                                                                                                                                                     |
+| **Stamp**            | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura no Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter múltiplos Stamps. |
+| **Survival Unit**    | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                               |
+| **Sidecar**          | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                                                                                                                                                                                     |
+| **Geo-Partitioning** | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.                                                                                                                                                                      |
+| **Locality-Aware**   | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                                                                                                                                                                                    |
+| **CQRS**             | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas).                                                                                                                                                             |
+| **Event Sourcing**   | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_).                                                                                                                                                                                            |
+| **SiP**              | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível.                                                                                                                                                             |
+| **Anycast**          | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário.                                                                                                                                                                                   |
+| **Entity**           | Objeto de domínio persistido (ex: Merchant, Terminal). Possui identidade única e ciclo de vida gerenciado.                                                                                                                                                                                                 |
+| **Command**          | Intenção de mudança de estado (ex: `CreateMerchant`). Operação de escrita, síncrona ou assíncrona.                                                                                                                                                                                                         |
+| **Query**            | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                                                                                                                                                                                      |
+| **Projection**       | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                                                                                                                                                                            |
+| **Event**            | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                                                                                                                                                                                |
 
 ---
 
@@ -280,6 +280,10 @@ graph TB
     Sindri -.->|Gerencia| Brokkr1
 ```
 
+### 3.3.1 Origem do Nome — Stamp
+
+O termo _Stamp_ vem do conceito de "carimbo geográfico". Um Stamp representa um selo físico padronizado (Cluster Kubernetes + Cluster de Dados + VPC) que é colocado no mapa de infraestrutura para indicar presença regional. A metáfora reforça que cada Stamp é uma unidade isolada, replicável e com blast radius controlado, usada para expansão e rotação de capacidade nas regiões. É o “carimbo” que define onde parte do Bifrost existe fisicamente.
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
@@ -469,14 +473,14 @@ Em um sistema distribuído CQRS, a consistência entre a escrita (Command) e a l
 
 ### 5.7 SLIs/SLAs de Resiliência e Roteamento
 
-| Dimensão                 | Meta / Threshold                                     | Observação                                                                                  |
-| :----------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------------------ |
-| **Latência P99 (Auth)**  | < 200 ms (Home); < 350 ms (Spare)                    | Inclui hop CSLB; se P99 > 500 ms por 3 janelas → ativa SiP/failover.                        |
-| **Erro 5xx (Auth)**      | < 0.5% por célula                                    | Se > 1% por 5 min → gatilho de failover para Spare.                                         |
-| **SiP Trigger**          | `db_error_count > 3` ou `P99 DB > 500 ms`             | Desvia para PVC local; retorna `202 Accepted`.                                              |
-| **Draining Rate**        | 10 req/s, batch 50                                   | Protege banco ao voltar do SiP.                                                             |
-| **Failover TTL do Mapa** | CDN 60s; Cache local 24h (revalidação em background) | Garantia de descoberta mesmo sem controle-plane; Spare opera com journal fresh.            |
-| **RPO/RTO**              | RPO < 5m / RTO < 15m                                 | Sindri + xCluster.                                                                          |
+| Dimensão                 | Meta / Threshold                                     | Observação                                                                      |
+| :----------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------ |
+| **Latência P99 (Auth)**  | < 200 ms (Home); < 350 ms (Spare)                    | Inclui hop CSLB; se P99 > 500 ms por 3 janelas → ativa SiP/failover.            |
+| **Erro 5xx (Auth)**      | < 0.5% por célula                                    | Se > 1% por 5 min → gatilho de failover para Spare.                             |
+| **SiP Trigger**          | `db_error_count > 3` ou `P99 DB > 500 ms`            | Desvia para PVC local; retorna `202 Accepted`.                                  |
+| **Draining Rate**        | 10 req/s, batch 50                                   | Protege banco ao voltar do SiP.                                                 |
+| **Failover TTL do Mapa** | CDN 60s; Cache local 24h (revalidação em background) | Garantia de descoberta mesmo sem controle-plane; Spare opera com journal fresh. |
+| **RPO/RTO**              | RPO < 5m / RTO < 15m                                 | Sindri + xCluster.                                                              |
 
 ### 5.8 Fluxo de Failover entre Stamps (Hot Data Pinned)
 
@@ -642,8 +646,7 @@ sequenceDiagram
     Ingress-->>SDK: 200 OK (Transaction Processed)
 ```
 
-> [!NOTE]
-> **Sindri vs Brokkr:** O Sindri provisiona Infrastructure Stamps (clusters globais), enquanto o Brokkr cria células (UBCs) localmente dentro de cada Stamp. O provisionamento de células ocorre sob demanda (primeira transação) ou via autoscaling (Mitose).
+> [!NOTE] > **Sindri vs Brokkr:** O Sindri provisiona Infrastructure Stamps (clusters globais), enquanto o Brokkr cria células (UBCs) localmente dentro de cada Stamp. O provisionamento de células ocorre sob demanda (primeira transação) ou via autoscaling (Mitose).
 
 ##### Visão Unificada: Onboarding com Rebuild/Purge Heimdall
 
@@ -935,14 +938,14 @@ responses:
 
 ### 8.4 Matriz de Interfaces e SLAs
 
-| Interface                              | Protocolo/Porta                         | Segurança                | Timeout / Retry                     | Notas de Payload / Headers                        |
-| :------------------------------------- | :-------------------------------------- | :----------------------- | :---------------------------------- | :------------------------------------------------ |
-| SDK ↔ Ingress (UBC)                    | HTTP/2 + Protobuf @ 443                 | mTLS (Svalinn)           | 15s negócio; retries no SDK         | Headers: `x-failover-origin`; idempotency-key.    |
-| Huginn ↔ Sidecar                       | gRPC v1 @ localhost:7443 [INFERIDO]     | mTLS (SPIFFE) + JWT opc. | 200ms; 3 retries (exponencial)      | `Authorize`, `GetContext`, `AppendEvent`.         |
-| SDK ↔ Heimdall CDN/Seed                | HTTPS GET @ 443                         | Assinatura ECDSA P-256   | 3s (CDN) / 5s (Seed); jitter        | `Topology Map` com `integrity.signature`.         |
-| Conectores ISO 8583 ↔ Adquirentes      | ISO8583/TCP @ 5000-5010 [INFERIDO]      | mTLS quando suportado    | 15s; 1 retry idempotente            | Mensagens 0100/0110, 0400/0410 (Blind Reversal).  |
-| RabbitMQ (Eventos de Domínio)          | AMQP 0-9-1 topic @ 5671                 | mTLS + usuário por célula | Ack manual; DLQ após 3 tentativas   | `MerchantCreated`, `AuthorizedEvent`, `GhostReversed`. |
-| Brokkr/Sindri ↔ Heimdall Publisher     | gRPC/HTTPS @ 443                        | mTLS (SPIFFE)            | 5s; backoff exponencial             | `CellUp`, `HomeAssigned` para rebuild/purge mapa. |
+| Interface                          | Protocolo/Porta                     | Segurança                 | Timeout / Retry                   | Notas de Payload / Headers                             |
+| :--------------------------------- | :---------------------------------- | :------------------------ | :-------------------------------- | :----------------------------------------------------- |
+| SDK ↔ Ingress (UBC)                | HTTP/2 + Protobuf @ 443             | mTLS (Svalinn)            | 15s negócio; retries no SDK       | Headers: `x-failover-origin`; idempotency-key.         |
+| Huginn ↔ Sidecar                   | gRPC v1 @ localhost:7443 [INFERIDO] | mTLS (SPIFFE) + JWT opc.  | 200ms; 3 retries (exponencial)    | `Authorize`, `GetContext`, `AppendEvent`.              |
+| SDK ↔ Heimdall CDN/Seed            | HTTPS GET @ 443                     | Assinatura ECDSA P-256    | 3s (CDN) / 5s (Seed); jitter      | `Topology Map` com `integrity.signature`.              |
+| Conectores ISO 8583 ↔ Adquirentes  | ISO8583/TCP @ 5000-5010 [INFERIDO]  | mTLS quando suportado     | 15s; 1 retry idempotente          | Mensagens 0100/0110, 0400/0410 (Blind Reversal).       |
+| RabbitMQ (Eventos de Domínio)      | AMQP 0-9-1 topic @ 5671             | mTLS + usuário por célula | Ack manual; DLQ após 3 tentativas | `MerchantCreated`, `AuthorizedEvent`, `GhostReversed`. |
+| Brokkr/Sindri ↔ Heimdall Publisher | gRPC/HTTPS @ 443                    | mTLS (SPIFFE)             | 5s; backoff exponencial           | `CellUp`, `HomeAssigned` para rebuild/purge mapa.      |
 
 > [INFERIDO] indica parâmetros alinhados a padrões de mercado quando não explicitados em ADRs.
 
