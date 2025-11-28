@@ -57,7 +57,7 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 | **Runtime**         | **Core Logic**        | **Go (Golang) 1.21**           | Alta concorrência (Goroutines) e baixo footprint de memória para milhares de réplicas. |
 | **Comunicação**     | **Protocolo Interno** | **gRPC (v1.58+) / Protobuf**   | Comunicação binária eficiente e tipada com o Sidecar e Conectores.                     |
 |                     | **Protocolo Externo** | **ISO 8583 (1987) / TCP**      | Sockets persistentes e multiplexados para comunicação bancária legado.                 |
-| **Persistência**    | **Database**          | **YugabyteDB (v2.18+)**        | Banco SQL distribuído compatível com Postgres, usado para o Journal de eventos.        |
+| **Persistência**    | **Database**          | **YugabyteDB 2.20.x (LTS)**    | Banco SQL distribuído compatível com Postgres, usado para o Journal de eventos.        |
 | **Observabilidade** | **Telemetry**         | **OpenTelemetry SDK (v1.21+)** | Instrumentação padrão para Tracing, Metrics e Logs.                                    |
 | **Segurança**       | **Auth**              | **mTLS / JWT Stateless**       | Zero-Trust entre Pods; Validação de Token local via JWKS (sem call-home).              |
 | **Resiliência**     | **Isolamento**        | **Bulkheads**                  | Conectores rodam em processos separados para evitar contaminação de falhas.            |

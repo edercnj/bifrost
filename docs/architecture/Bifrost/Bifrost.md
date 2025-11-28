@@ -80,35 +80,35 @@ Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost
 
 A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tecnologias Cloud-Native e Open Source para evitar _Vendor Lock-in_, garantindo que o Bifrost possa rodar em qualquer provedor de nuvem ou _on-premise_.
 
-| Domínio           | Componente                   | Tecnologia / Padrão                        | Justificativa Arquitetural                                                                                                          |
-| :---------------- | :--------------------------- | :----------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Java, .NET             | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
-|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed         | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
-| **Compute**       | **Runtime**                  | **Go (Golang) 1.21+**                      | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
-|                   | **Orquestração**             | **Kubernetes 1.29.x**                      | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
-|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)        | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
-| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)     | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
-|                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + MongoDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
-|                   | **Lifecycle & Growth**       | **Vanir System** (Temporal + Postgres)     | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
-|                   | **Cache**                    | **Redis 7.2.x** (Cluster)                  | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
-|                   | **Event Bus**                | **RabbitMQ 3.13.x**                        | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
-| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)   | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
-| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak               | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
+| Domínio           | Componente                   | Tecnologia / Padrão                           | Justificativa Arquitetural                                                                                                          |
+| :---------------- | :--------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Java, .NET                | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
+|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed            | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
+| **Compute**       | **Runtime**                  | **Go (Golang) 1.21+**                         | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
+|                   | **Orquestração**             | **Kubernetes 1.29.x**                         | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
+|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)           | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
+| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)        | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
+|                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + YugabyteDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
+|                   | **Lifecycle & Growth**       | **Vanir System** (Temporal + YugabyteDB)      | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
+|                   | **Cache**                    | **Redis 7.2.x** (Cluster)                     | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
+|                   | **Event Bus**                | **RabbitMQ 3.13.x**                           | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
+| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
+| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
 
 ### 2.1 Configurações de Infraestrutura
 
 Definições padronizadas para garantir consistência e performance.
 
-| Componente        | Parâmetro            | Valor / Política         | Justificativa                                                        |
-| :---------------- | :------------------- | :----------------------- | :------------------------------------------------------------------- |
-| **Redis**         | `maxmemory-policy`   | `allkeys-lru`            | Evita OOM eliminando chaves menos usadas.                            |
-|                   | `default-ttl`        | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
-| **Elasticsearch** | `number_of_shards`   | `3` (Primary)            | Balanceamento entre paralelismo e overhead.                          |
-|                   | `number_of_replicas` | `2`                      | Alta disponibilidade (tolera falha de 2 nós).                        |
-| **MongoDB**       | `writeConcern`       | `majority`               | Garante durabilidade em pelo menos 50%+1 dos nós.                    |
-|                   | `readPreference`     | `secondaryPreferred`     | Offload do Primary, aceitando eventual consistência na leitura.      |
-| **RabbitMQ**      | `exchange_type`      | `topic`                  | Flexibilidade de roteamento por chave (ex: `payment.authorized.br`). |
-|                   | `dlq_policy`         | `x-dead-letter-exchange` | Mensagens não processadas após 3 retries vão para DLQ.               |
+| Componente        | Parâmetro                | Valor / Política         | Justificativa                                                        |
+| :---------------- | :----------------------- | :----------------------- | :------------------------------------------------------------------- |
+| **Redis**         | `maxmemory-policy`       | `allkeys-lru`            | Evita OOM eliminando chaves menos usadas.                            |
+|                   | `default-ttl`            | `3600s` (1h)             | Evita dados obsoletos (stale data) por tempo indefinido.             |
+| **Elasticsearch** | `number_of_shards`       | `3` (Primary)            | Balanceamento entre paralelismo e overhead.                          |
+|                   | `number_of_replicas`     | `2`                      | Alta disponibilidade (tolera falha de 2 nós).                        |
+| **YugabyteDB**    | `ysql_enable_packed_row` | `true`                   | Otimização de storage para tabelas com muitas colunas.               |
+|                   | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer (gerido pelo Sidecar).                |
+| **RabbitMQ**      | `exchange_type`          | `topic`                  | Flexibilidade de roteamento por chave (ex: `payment.authorized.br`). |
+|                   | `dlq_policy`             | `x-dead-letter-exchange` | Mensagens não processadas após 3 retries vão para DLQ.               |
 
 ---
 
@@ -192,12 +192,19 @@ C4Container
 
     System_Boundary(bifrost_boundary, "Bifrost Platform") {
         Container(gateway, "API Gateway", "Go/Gin", "Roteamento e Auth")
+        Container(read_svc, "Mimir (Read Side)", "Go/GraphQL", "Consultas e Relatórios")
+        ContainerDb(redis, "Redis Cache", "Cluster", "Cache L2")
+        ContainerDb(yugabyte, "YugabyteDB", "YSQL", "Golden Record")
+        ContainerDb(elastic, "Elasticsearch", "Search Engine", "Indexação")
+        ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Event Bus")
 
-    Rel(read_svc, redis, "Check Cache", "RESP")
-    Rel(read_svc, mongo, "Read Fallback", "Driver")
-    Rel(read_svc, elastic, "Search", "HTTP")
-
-    Rel(rabbit, read_svc, "Consome Evento", "Async Update")
+        Rel(gateway, read_svc, "Proxy", "HTTP")
+        Rel(read_svc, redis, "Check Cache", "RESP")
+        Rel(read_svc, yugabyte, "Read Details", "YSQL")
+        Rel(read_svc, elastic, "Search", "HTTP")
+        Rel(rabbit, read_svc, "Consome Evento", "Async Update")
+    }
+    Rel(user, gateway, "HTTPS", "JSON")
 ```
 
 ### 3.3 Topologia de Infraestrutura Física
@@ -313,7 +320,7 @@ sequenceDiagram
     autonumber
     participant Client as "📱 Cliente"
     participant WriteSvc as "️ Write Service"
-    participant Mongo as "🍃 MongoDB"
+    participant Yugabyte as "🐘 YugabyteDB"
     participant Rabbit as " RabbitMQ"
     participant Consumer as "⚙️ Consumer"
     participant Redis as " Redis"
@@ -324,8 +331,8 @@ sequenceDiagram
 
     WriteSvc->>WriteSvc: Validate(Payload)
 
-    WriteSvc->>Mongo: Insert(Entity)
-    Mongo-->>WriteSvc: OK (ID)
+    WriteSvc->>Yugabyte: Insert(Entity)
+    Yugabyte-->>WriteSvc: OK (ID)
 
     WriteSvc->>Rabbit: Publish("entity.created", ID)
     WriteSvc-->>Client: 201 Created
@@ -354,7 +361,7 @@ sequenceDiagram
     participant Client as "📱 Cliente"
     participant ReadSvc as "📖 Read Service"
     participant Redis as "🔴 Redis"
-    participant Mongo as "🍃 MongoDB"
+    participant Yugabyte as "🐘 YugabyteDB"
 
     Note over Client, ReadSvc: Fluxo de Leitura (Query)
     Client->>ReadSvc: GET /entities/{id}
@@ -365,8 +372,8 @@ sequenceDiagram
         Redis-->>ReadSvc: JSON Payload
     else Cache Miss
         Redis-->>ReadSvc: (nil)
-        ReadSvc->>Mongo: FindById({id})
-        Mongo-->>ReadSvc: Entity Doc
+        ReadSvc->>Yugabyte: FindById({id})
+        Yugabyte-->>ReadSvc: Entity Doc
         ReadSvc->>Redis: SETEX entity:{id} 3600 Doc
     end
 
@@ -410,7 +417,7 @@ Protegemos o sistema contra falhas em cascata utilizando Circuit Breakers em tod
 | Dependência                | Configuração (Threshold) | Fallback Strategy                                                             |
 | :------------------------- | :----------------------- | :---------------------------------------------------------------------------- |
 | **YugabyteDB (Write)**     | 5 erros / 10s            | **SiP (Stand-in Processing):** Gravação em disco local (PVC).                 |
-| **Redis (Read)**           | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao MongoDB (com rate limiting).         |
+| **Redis (Read)**           | 10 erros / 10s           | **Direct DB Access:** Consulta direta ao YugabyteDB (com rate limiting).      |
 | **Elasticsearch (Search)** | 5 erros / 10s            | **Degraded Mode:** Retorna lista vazia ou erro amigável "Busca indisponível". |
 | **RabbitMQ (Publish)**     | 3 erros / 5s             | **Local Buffer:** Armazena evento em memória/disco para retry posterior.      |
 

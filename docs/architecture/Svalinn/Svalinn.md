@@ -10,7 +10,7 @@ tech_stack:
 "HashiCorp Vault v1.15+",
 "Cert-Manager v1.12+",
 "SPIFFE/SPIRE v1.8+",
-"YugabyteDB v2.18+",
+"YugabyteDB 2.20.x (LTS)",
 ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
@@ -516,16 +516,16 @@ _Nenhuma seção foi removida. Todo o conteúdo original foi integrado à nova e
 
 ## Apêndice B: Metadados do Documento
 
-| Campo             | Valor                                                                                                 |
-| :---------------- | :---------------------------------------------------------------------------------------------------- |
-| **ID**            | `svalinn-pki-service`                                                                                 |
-| **Title**         | `Svalinn`                                                                                             |
-| **Type**          | `Security-Spec`                                                                                       |
-| **Version**       | `1.1.0 (Zero-Trust)`                                                                                  |
-| **Compatibility** | `["bifrost-v2.1", "muninn-v2.1"]`                                                                     |
-| **Status**        | `Draft`                                                                                               |
-| **Owners**        | `["Bifrost Security Team"]`                                                                           |
-| **Tech Stack**    | `Go 1.21`, `HashiCorp Vault v1.15+`, `Cert-Manager v1.12+`, `SPIFFE/SPIRE v1.8+`, `YugabyteDB v2.18+` |
+| Campo             | Valor                                                                                                       |
+| :---------------- | :---------------------------------------------------------------------------------------------------------- |
+| **ID**            | `svalinn-pki-service`                                                                                       |
+| **Title**         | `Svalinn`                                                                                                   |
+| **Type**          | `Security-Spec`                                                                                             |
+| **Version**       | `1.1.0 (Zero-Trust)`                                                                                        |
+| **Compatibility** | `["bifrost-v2.1", "muninn-v2.1"]`                                                                           |
+| **Status**        | `Draft`                                                                                                     |
+| **Owners**        | `["Bifrost Security Team"]`                                                                                 |
+| **Tech Stack**    | `Go 1.21`, `HashiCorp Vault v1.15+`, `Cert-Manager v1.12+`, `SPIFFE/SPIRE v1.8+`, `YugabyteDB 2.20.x (LTS)` |
 
 ### Histórico de Versões
 

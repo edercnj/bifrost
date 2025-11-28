@@ -462,7 +462,7 @@ O Sindri é configurado via manifestos no Control Plane Global.
 | :------------------- | :-------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
 | **Cloud Provider**   | **REST / gRPC (SDK)**       | **IAM Role / Workload Identity** | O Sindri assume uma Role IAM com permissões de `AdministratorAccess` (ou escopo reduzido) na conta alvo para criar VPCs e EKS. |
 | **Metrics Provider** | **Thanos Store API (gRPC)** | **mTLS**                         | O Sindri consulta o Thanos Global via gRPC para agregar métricas. A query é feita via PromQL (`sum(brokkr_capacity_usage)`).   |
-| **YugabyteDB**       | **YSQL (PostgreSQL Wire)**  | **mTLS + User/Pass**             | Conexão direta com o banco global para Leader Election e persistência de estado.                                               |
+| **YugabyteDB**       | **YSQL (YugabyteDB SQL)**   | **mTLS + User/Pass**             | Conexão direta com o banco global para Leader Election e persistência de estado.                                               |
 | **Leader Election**  | **YSQL Lock**               | **mTLS**                         | `SELECT pg_advisory_lock(id)` ou tabela de Lease com TTL de 30s. Renovação a cada 10s.                                         |
 
 ### 8.1 InfrastructurePolicy

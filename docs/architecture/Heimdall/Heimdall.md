@@ -66,7 +66,7 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 | **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**   | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis.    |
 |                  | **Key Mgmt**         | **AWS KMS** (Padrão)        | Gestão do ciclo de vida das chaves privadas (Rotação e Auditoria). HashiCorp Vault como alternativa. |
 | **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**     | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                   |
-| **Messaging**    | **Event Bus**        | **Kafka 3.6+**              | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) do Brokkr para o Publisher.           |
+| **Messaging**    | **Event Bus**        | **RabbitMQ 3.13.x**         | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) do Brokkr para o Publisher.           |
 
 ---
 

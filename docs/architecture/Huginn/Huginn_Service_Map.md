@@ -36,10 +36,10 @@ Este mapa detalha os artefatos técnicos que compõem a camada de computação d
 
 ## 5. Tópicos, Filas e Event Streams
 
-| Tópico / Subject | Tipo       | Sistema          | Produtores          | Consumidores                       | Origem   |
-| :--------------- | :--------- | :--------------- | :------------------ | :--------------------------------- | :------- |
-| `payment.events` | **Stream** | Yugabyte CDC     | `yggdrasil-sidecar` | `connector-*` (para Late Reversal) | `ADR-06` |
-| `ghost.reversed` | **Event**  | Kafka / RabbitMQ | `connector-*`       | Backoffice / Audit                 | `ADR-06` |
+| Tópico / Subject | Tipo       | Sistema         | Produtores          | Consumidores                       | Origem   |
+| :--------------- | :--------- | :-------------- | :------------------ | :--------------------------------- | :------- |
+| `payment.events` | **Stream** | Yugabyte CDC    | `yggdrasil-sidecar` | `connector-*` (para Late Reversal) | `ADR-06` |
+| `ghost.reversed` | **Event**  | RabbitMQ 3.13.x | `connector-*`       | Backoffice / Audit                 | `ADR-06` |
 
 ---
 

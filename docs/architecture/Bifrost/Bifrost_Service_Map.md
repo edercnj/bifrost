@@ -34,7 +34,7 @@ _Os operadores específicos estão nos mapas de Sindri e Brokkr. O Bifrost em si
 
 ## 5. Tópicos, Filas e Event Streams
 
-_O Bifrost utiliza NATS/Kafka como barramento global de eventos de controle, mas os tópicos são definidos por cada sistema produtor._
+_O Bifrost utiliza RabbitMQ como barramento global de eventos de controle, mas os tópicos são definidos por cada sistema produtor._
 
 ---
 
