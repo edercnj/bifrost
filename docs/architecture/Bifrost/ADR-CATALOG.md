@@ -27,6 +27,7 @@ Decisões transversais que afetam toda a plataforma.
 | [ADR-BIFROST-19](./ADR/ADR-BIFROST-19.md) | RabbitMQ para Mensageria Assíncrona                                             |
 | [ADR-BIFROST-20](./ADR/ADR-BIFROST-20.md) | Mecanismo de Stand-in Processing (SiP)                                          |
 | [ADR-BIFROST-21](./ADR/ADR-BIFROST-21.md) | Migração de Redis para Dragonfly (Cache L2)                                     |
+| [ADR-BIFROST-22](./ADR/ADR-BIFROST-22.md) | Adoção de MinIO para Object Storage                                             |
 
 ## 🔨 Brokkr (Local Operator)
 

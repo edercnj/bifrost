@@ -448,7 +448,7 @@ Em um sistema distribuído CQRS, a consistência entre a escrita (Command) e a l
 
 - **RPO (Recovery Point Objective):** < 5 minutos (Snapshot de Disco + Replay de Logs).
 - **RTO (Recovery Time Objective):** < 15 minutos (Provisionamento de novo Stamp via Sindri).
-- **Estratégia:** **Active-Passive** para dados frios (Backup S3) e **Active-Active** para dados quentes (Yugabyte xCluster Replication).
+- **Estratégia:** **Active-Passive** para dados frios (Backup Object Storage - MinIO) e **Active-Active** para dados quentes (Yugabyte xCluster Replication).
 
 ### 5.4 Ciclo de Vida de Entidades (State Machine)
 

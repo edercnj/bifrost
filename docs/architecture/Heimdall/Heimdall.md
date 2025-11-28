@@ -4,7 +4,8 @@ title: Heimdall
 type: Component-Architecture
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["muninn-v2.2", "brokkr-v2.2", "vanir-v2.1"]
-tech_stack: ["Go 1.22", "Cloudflare CDN", "AWS S3", "ECDSA P-256"]
+tech_stack:
+  ["Go 1.22", "Cloudflare CDN", "MinIO (S3 Compatible)", "ECDSA P-256"]
 domain: Edge-Networking
 owners: ["Bifrost Platform Team"]
 status: Draft
@@ -61,7 +62,7 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 | :--------------- | :------------------- | :-------------------------- | :--------------------------------------------------------------------------------------------------- |
 | **Core**         | **Publisher Worker** | **Go (Golang) 1.22**        | Alta concorrência para processar eventos de milhares de células e regenerar JSONs rapidamente.       |
 | **Distribution** | **Primary Layer**    | **Cloudflare CDN (API v4)** | Cache agressivo na borda. O mapa é tratado como conteúdo estático com TTL curto.                     |
-|                  | **Origin Storage**   | **AWS S3 (SDK v2)**         | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                       |
+|                  | **Origin Storage**   | **MinIO (S3 Compatible)**   | Armazenamento durável e barato para a "Fonte da Verdade" dos arquivos gerados.                       |
 | **Security**     | **Signing**          | **ECDSA P-256 (SHA-256)**   | Curva elíptica para assinaturas digitais rápidas e pequenas, verificáveis em dispositivos móveis.    |
 |                  | **Key Mgmt**         | **AWS KMS** (Padrão)        | Gestão do ciclo de vida das chaves privadas (Rotação e Auditoria). HashiCorp Vault como alternativa. |
 | **Resilience**   | **Fallback**         | **Seed Nodes (GeoDNS)**     | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                   |
@@ -98,7 +99,7 @@ C4Context
     System_Ext(brokkr, "Brokkr Operator", "Orquestrador de Infra")
     System_Ext(vanir, "Vanir", "Master Data & Placement")
     System_Ext(kms, "KMS", "Gestão de Chaves")
-    System_Ext(storage, "Object Storage", "S3 Bucket")
+    System_Ext(storage, "Object Storage", "MinIO Bucket")
 
     Rel(shopper, cdn, "1. Busca Mapa", "HTTPS/GET")
     Rel(shopper, seeds, "2. Fallback", "HTTPS/GET")
@@ -143,11 +144,11 @@ graph LR
     end
 
     subgraph Storage_Layer ["💾 Storage Layer"]
-        Publisher -- "Upload JSON" --> S3[Bucket S3]
+        Publisher -- "Upload JSON" --> MinIO[MinIO Bucket]
     end
 
     subgraph Edge_Layer ["🌍 Edge Layer"]
-        S3 -.-> Origin_Fetch
+        MinIO -.-> Origin_Fetch
         CDN[☁️ Cloudflare] -- "Cache Hit" --> SDK[📱 Muninn SDK]
     end
 
@@ -165,7 +166,7 @@ sequenceDiagram
     participant Vanir as 🔮 Vanir
     participant Pub as 🦅 Publisher
     participant KMS as 🔑 KMS
-    participant S3 as 💾 S3
+    participant MinIO as 💾 MinIO
     participant CDN as ☁️ CDN
 
     par Eventos de Entrada
@@ -184,10 +185,10 @@ sequenceDiagram
 
     Note over Pub: 3. Publicação (ADR-HEIMDALL-08)
     par Publicação e Invalidação
-        Pub->>S3: PUT /maps/M1.json
+        Pub->>MinIO: PUT /maps/M1.json
     and
         Pub->>CDN: Purge Cache /maps/M1.json
-        Note right of CDN: Cache invalidado.<br/>Próximo request buscará do S3.
+        Note right of CDN: Cache invalidado.<br/>Próximo request buscará do MinIO.
     end
 ```
 
@@ -455,13 +456,13 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 
 O Heimdall depende de serviços externos para operar, mas é desenhado para degradar graciosamente.
 
-| Componente   | Dependência             | Criticidade | Impacto da Falha                              | Mitigação                                                                         |
-| :----------- | :---------------------- | :---------- | :-------------------------------------------- | :-------------------------------------------------------------------------------- |
-| **Heimdall** | **Brokkr**              | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   |
-| **Heimdall** | **Vanir**               | **Alta**    | Novos merchants não recebem rota (No Route).  | **Fallback:** Roteamento para célula default.                                     |
-| **Heimdall** | **Object Storage (S3)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). |
-| **Heimdall** | **KMS**                 | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
-| **Heimdall** | **CDN Global**          | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        |
+| Componente   | Dependência                | Criticidade | Impacto da Falha                              | Mitigação                                                                         |
+| :----------- | :------------------------- | :---------- | :-------------------------------------------- | :-------------------------------------------------------------------------------- |
+| **Heimdall** | **Brokkr**                 | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   |
+| **Heimdall** | **Vanir**                  | **Alta**    | Novos merchants não recebem rota (No Route).  | **Fallback:** Roteamento para célula default.                                     |
+| **Heimdall** | **Object Storage (MinIO)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). |
+| **Heimdall** | **KMS**                    | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
+| **Heimdall** | **CDN Global**             | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        |
 
 ### Mapa de Dependências
 
@@ -474,21 +475,21 @@ graph LR
     %% Dependencies
     Brokkr["🔨 Brokkr Operator"]
     Vanir["🔮 Vanir"]
-    S3["💾 AWS S3"]
+    MinIO["💾 MinIO Cluster"]
     KMS["🔑 AWS KMS"]
     CDN["☁️ Cloudflare CDN"]
 
     %% Styles
     style Brokkr fill:#ffe0b2,stroke:#e65100
     style Vanir fill:#ffe0b2,stroke:#e65100
-    style S3 fill:#ffe0b2,stroke:#e65100
+    style MinIO fill:#ffe0b2,stroke:#e65100
     style KMS fill:#ffcdd2,stroke:#b71c1c
     style CDN fill:#ffcdd2,stroke:#b71c1c
 
     %% Relations
     Heimdall -- "Events" --> Brokkr
     Heimdall -- "Events" --> Vanir
-    Heimdall -- "Storage" --> S3
+    Heimdall -- "Storage" --> MinIO
     Heimdall -- "Sign" --> KMS
     Heimdall -- "Purge" --> CDN
 ```
