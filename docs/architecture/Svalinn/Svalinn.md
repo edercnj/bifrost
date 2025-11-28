@@ -59,7 +59,7 @@ O sistema opera sob o princípio de **"Identity as Perimeter"**: não existem re
 
 ---
 
-## 2. Stack Tecnológico
+## 2. Stack Tecnológico ([ADR-SVALINN-02])
 
 A arquitetura de segurança utiliza componentes de mercado robustos para gestão de chaves e segredos, evitando implementações criptográficas proprietárias ("Don't roll your own crypto").
 
@@ -91,7 +91,7 @@ Esta seção detalha a estrutura de confiança e os componentes que compõem o s
 
 ### 3.1 Drivers Arquiteturais
 
-1.  **Zero Trust Networking:** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
+1.  **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
 2.  **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
 3.  **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
 
@@ -172,7 +172,7 @@ O Svalinn é um serviço global, mas sua influência é replicada para todos os 
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-### 4.1 Onboarding (Ativação de Dispositivo)
+### 4.1 Onboarding (Ativação de Dispositivo) ([ADR-SVALINN-05])
 
 Este é o único momento em que a autenticação humana (Login/Senha ou Activation Code) é necessária para "bootstrapar" a confiança.
 
@@ -214,7 +214,7 @@ sequenceDiagram
     SDK->>SDK: SaveToKeychain(Cert + PrivKey)
 ```
 
-### 4.2 Renovação Automática (Rotation)
+### 4.2 Renovação Automática (Rotation) ([ADR-SVALINN-06])
 
 Para evitar outages por certificados expirados, o SDK inicia a renovação proativamente.
 
@@ -249,7 +249,7 @@ sequenceDiagram
     SDK->>SDK: Keychain.Replace(Old, New)
 ```
 
-### 4.3 Fluxo Transacional Seguro (Zero Trust)
+### 4.3 Fluxo Transacional Seguro (Zero Trust) ([ADR-SVALINN-07])
 
 Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e assinatura de payload.
 
@@ -283,7 +283,7 @@ sequenceDiagram
 
 ## 5. Resiliência e Continuidade
 
-### 5.1 Cadeia de Confiança (Hierarquia Híbrida)
+### 5.1 Cadeia de Confiança (Hierarquia Híbrida) ([ADR-SVALINN-03])
 
 Para evitar que a Chave Raiz fique exposta online, adotamos o modelo de **Offline Root CA**.
 
@@ -315,7 +315,7 @@ graph TD
     InterCA -- "Signs (Automated)" --> Dev2
 ```
 
-### 5.2 Validação Descentralizada (O Pulo do Gato)
+### 5.2 Validação Descentralizada (O Pulo do Gato) ([ADR-SVALINN-04])
 
 Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matematicamente se o certificado do SDK é válido **sem consultar o Svalinn**.
 
@@ -335,7 +335,7 @@ Como o Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matemat
 | **Serviço**     | mTLS (SPIFFE)       | Svalinn  | Comunicação interna (East-West). |
 | **Humano**      | OIDC                | Keycloak | Acesso ao Portal e Backoffice.   |
 
-### 6.2 Revogação Rápida (CRL/OCSP)
+### 6.2 Revogação Rápida (CRL/OCSP) ([ADR-SVALINN-08])
 
 O que acontece se um POS for roubado?
 
@@ -419,7 +419,7 @@ O Svalinn é a raiz da confiança. Sua monitoria foca na validade das identidade
 
 ## 8. Especificações de Interfaces (Contratos)
 
-### 8.1 API de Gestão (gRPC)
+### 8.1 API de Gestão (gRPC) ([ADR-SVALINN-09])
 
 ```protobuf
 syntax = "proto3";
