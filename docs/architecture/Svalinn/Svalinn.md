@@ -508,14 +508,12 @@ graph LR
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID                   | Título                        | Contexto                                                   | Decisão                                                                              |
-| :------------------- | :---------------------------- | :--------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| **[ADR-SVALINN-01]** | **Svalinn como PKI Global**   | Necessidade de identidade forte sem tokens de sessão.      | Define o Svalinn como a autoridade central de identidade Zero Trust.                 |
-| **[ADR-SVALINN-02]** | **Vault + Shamir**            | Proteção da chave mestra contra acesso não autorizado.     | Estabelece o uso do Vault como engine e Shamir para proteção da chave mestra.        |
-| **[ADR-SVALINN-03]** | **Offline Root CA**           | Risco de comprometimento da chave raiz online.             | Define a hierarquia de confiança com Root desconectada para segurança máxima.        |
-| **[ADR-SVALINN-04]** | **Validação Descentralizada** | Latência e SPOF na validação centralizada.                 | Permite que Sidecars validem certificados localmente sem depender do Svalinn online. |
-| **[ADR-SVALINN-05]** | **Onboarding via CSR**        | Risco de tráfego de chaves privadas na rede.               | Garante que a chave privada seja gerada no dispositivo e nunca trafegue na rede.     |
-| **[ADR-SVALINN-06]** | **Renovação Automática**      | Risco de outage por expiração de certificados.             | Define o fluxo de rotação iniciado pelo SDK para evitar expiração.                   |
-| **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Autenticação apenas de transporte não é suficiente.        | Combina mTLS com assinatura de payload para segurança total.                         |
-| **[ADR-SVALINN-08]** | **Governança e Revogação**    | Necessidade de bloquear dispositivos roubados rapidamente. | Estabelece auditoria global e distribuição de CRLs.                                  |
-| **[ADR-SVALINN-09]** | **API gRPC**                  | Necessidade de performance e contratos estritos.           | Define o contrato de serviço para gestão de certificados.                            |
+| **[ADR-SVALINN-01]** | **Svalinn como PKI Global** | Define o Svalinn como a autoridade central de identidade Zero Trust. | Centraliza a emissão de identidades fortes para dispositivos e serviços. |
+| **[ADR-SVALINN-02]** | **Vault + Shamir** | Uso de HashiCorp Vault e Shamir's Secret Sharing para proteção de chaves. | Garante segurança da chave mestra sem dependência de HSM proprietário. |
+| **[ADR-SVALINN-03]** | **Offline Root CA** | Hierarquia de confiança com Root CA desconectada (Air-Gapped). | Protege a raiz da confiança contra comprometimento online. |
+| **[ADR-SVALINN-04]** | **Validação Descentralizada** | Sidecars validam certificados localmente sem depender do Svalinn online. | Garante baixa latência e resiliência em falhas de rede. |
+| **[ADR-SVALINN-05]** | **Onboarding via CSR** | Geração de chaves no Secure Enclave do dispositivo e assinatura via CSR. | Garante que a chave privada nunca saia do hardware do usuário. |
+| **[ADR-SVALINN-06]** | **Renovação Automática** | Processo de rotação iniciado pelo SDK para evitar expiração de certificados. | Mantém a continuidade do serviço sem intervenção manual. |
+| **[ADR-SVALINN-07]** | **Fluxo Zero Trust** | Combinação de mTLS e assinatura de payload para segurança total. | Elimina a necessidade de tokens de sessão no fluxo transacional. |
+| **[ADR-SVALINN-08]** | **Governança e Revogação** | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido. | Permite revogar dispositivos comprometidos em tempo hábil. |
+| **[ADR-SVALINN-09]** | **API gRPC** | Contrato de serviço via gRPC/Protobuf para gestão de certificados. | Define interfaces estritas e eficientes para automação e integração. |

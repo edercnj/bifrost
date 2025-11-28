@@ -136,6 +136,13 @@ Autoridade de certificação e identidade de máquinas.
 | [ADR-SVALINN-07](../../Svalinn/ADR/ADR-SVALINN-07.md) | Fluxo Transacional Zero Trust com mTLS e Assinatura de Payload pelo SDK                            |
 | [ADR-SVALINN-08](../../Svalinn/ADR/ADR-SVALINN-08.md) | Governança, Auditoria Multi-Regional e Revogação via CRL/OCSP Distribuídos                         |
 | [ADR-SVALINN-09](../../Svalinn/ADR/ADR-SVALINN-09.md) | API de Gestão do Svalinn via gRPC/Protobuf (CertificateAuthority Service)                          |
+| [ADR-SVALINN-02](../../Svalinn/ADR/ADR-SVALINN-02.md) | Uso de HashiCorp Vault como Motor de PKI com Shamir's Secret Sharing para Proteção de Chave Mestra |
+| [ADR-SVALINN-03](../../Svalinn/ADR/ADR-SVALINN-03.md) | Hierarquia de Confiança com Root CA Offline e Intermediate CA no Vault                             |
+| [ADR-SVALINN-04](../../Svalinn/ADR/ADR-SVALINN-04.md) | Validação Descentralizada de Certificados pelos Sidecars sem Dependência Online do Svalinn         |
+| [ADR-SVALINN-05](../../Svalinn/ADR/ADR-SVALINN-05.md) | Onboarding de Dispositivo com Geração de Chaves em Secure Enclave e CSR Assinado pelo Svalinn      |
+| [ADR-SVALINN-06](../../Svalinn/ADR/ADR-SVALINN-06.md) | Renovação Automática de Certificados Iniciada pelo SDK com Autenticação via mTLS Existente         |
+| [ADR-SVALINN-08](../../Svalinn/ADR/ADR-SVALINN-08.md) | Governança, Auditoria Multi-Regional e Revogação via CRL/OCSP Distribuídos                         |
+| [ADR-SVALINN-09](../../Svalinn/ADR/ADR-SVALINN-09.md) | API de Gestão do Svalinn via gRPC/Protobuf (CertificateAuthority Service)                          |
 
 ## 🌳 Yggdrasil (Data Mesh)
 
