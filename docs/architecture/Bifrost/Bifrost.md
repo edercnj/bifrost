@@ -71,7 +71,7 @@ O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, projetad
 
 Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost opera como um organismo descentralizado, onde a inteligência é empurrada para as pontas e a infraestrutura se autogerencia. A solução entrega infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado (Multi-Tenant Physical), alicerçada em quatro pilares estratégicos:
 
-1.  **Inteligência na Borda (Edge-First):** Eliminamos Load Balancers centralizados (SPOF). O roteamento é resolvido no dispositivo pelo **Muninn SDK** (Client-Side Load Balancing), guiado pelo mapa estático do **Heimdall**. Isso remove gargalos de rede e reduz a latência do primeiro salto.
+1.  **Inteligência na Borda (Edge-First) ([ADR-BIFROST-09]):** Eliminamos Load Balancers centralizados (SPOF). O roteamento é resolvido no dispositivo pelo **Muninn SDK** (Client-Side Load Balancing), guiado pelo mapa estático do **Heimdall**. Isso remove gargalos de rede e reduz a latência do primeiro salto.
 2.  **Gravidade de Dados (Locality-Aware):** Adotamos o paradigma "Bring Compute to Data". O processamento ocorre fisicamente na região de domicílio do Merchant, garantindo latência sub-200ms e conformidade nativa com leis de residência de dados (GDPR/LGPD).
 3.  **Sobrevivência Autônoma (Survival Units):** Cada Célula (UBC) é desenhada para processar vendas localmente (Offline/SiP) mesmo se desconectada do backbone global, garantindo disponibilidade (AP) extrema em cenários de partição de rede.
 4.  **Infraestrutura Orgânica:** O sistema escala via mitose em dois níveis: Células (geridas pelo operador local **Brokkr**) e Clusters Físicos (forjados pelo provisionador global **Sindri**), permitindo crescimento horizontal infinito.
@@ -89,7 +89,7 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                         | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Sidecars e Gateways.                             |
 |                   | **Orquestração**             | **Kubernetes 1.29.x**                         | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
 |                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)           | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
-| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)        | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados).                                  |
+| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)        | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
 |                   | **Operational Intelligence** | **Mimir System** (Elasticsearch + YugabyteDB) | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
 |                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)            | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
 |                   | **Cache**                    | **Redis 7.2.x** (Cluster)                     | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco.                                                                    |
@@ -97,7 +97,13 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)      | **Self-Driving:** Sindri provisiona Clusters Físicos (Terraform/CAPI); Brokkr gerencia Células Lógicas.                             |
 | **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
 
-### 2.1 Configurações de Infraestrutura
+### 2.1 Estratégia de Computação ([ADR-BIFROST-07])
+
+Adotamos a estratégia **"Everything on Kubernetes"**, tratando o Data Center como um computador único. Isso inclui não apenas aplicações stateless, mas também cargas de trabalho stateful críticas como o YugabyteDB e filas de mensagens.
+
+Utilizamos **StatefulSets** para garantir identidade de rede estável e persistência de volumes (PVC) para componentes como o YugabyteDB e o buffer de SiP do Sidecar. Isso permite que a infraestrutura se cure automaticamente (Self-Healing) mantendo a integridade dos dados.
+
+### 2.2 Configurações de Infraestrutura
 
 Definições padronizadas para garantir consistência e performance.
 
@@ -125,6 +131,10 @@ A arquitetura do Bifrost resolve o trilema de **Consistência, Latência e Dispo
 1.  **Locality-Aware (Geo-Partitioning):** O tráfego de entrada é roteado estritamente para a região onde os dados residem. Respeitamos a velocidade da luz; não fazemos transações transatlânticas síncronas.
 2.  **CQRS & Event Sourcing:** A escrita é sempre um _APPEND_ (rápido e imutável) em um Journal sequencial. O estado atual (saldo) é uma projeção reconstruída, garantindo auditabilidade total e performance de escrita.
 3.  **Universal Compute Plane:** Todos os componentes, incluindo cargas de trabalho stateful (Bancos de Dados), rodam em Kubernetes. Isso trata o Data Center como um computador único e abstrai diferenças entre AWS, Azure e GCP.
+
+#### 3.1.1 Otimização de Storage LSM ([ADR-BIFROST-06])
+
+O modelo de persistência alinha a natureza do **Event Sourcing** (Append-Only) com a estrutura física **LSM-Tree** do YugabyteDB. Evitamos updates destrutivos no Journal; correções são feitas via eventos compensatórios. Isso maximiza o throughput de escrita sequencial e minimiza a amplificação de escrita durante compactações.
 
 #### Fluxo Lógico de Escrita e Projeção (Event Sourcing)
 
@@ -209,7 +219,7 @@ C4Container
     Rel(user, gateway, "HTTPS", "JSON")
 ```
 
-### 3.3 Topologia de Infraestrutura Física
+### 3.3 Topologia de Infraestrutura Física ([ADR-BIFROST-08])
 
 A robustez do Bifrost advém de sua topologia "Bonecas Russas". Em vez de um cluster gigante e frágil, dividimos a infraestrutura em compartimentos estanques.
 
@@ -355,7 +365,7 @@ sequenceDiagram
     Huginn-->>SDK: 200 OK
 ```
 
-### 4.3 Fluxo de Leitura Otimizado (Query)
+### 4.3 Fluxo de Leitura Otimizado (Query) ([ADR-BIFROST-11])
 
 > [!NOTE] > **Cache Invalidation Strategy:** O cache (Redis) é invalidado ou atualizado de forma reativa (Event-Driven). Quando um comando de escrita é processado com sucesso, um evento é publicado no RabbitMQ. Um consumidor dedicado (`CacheUpdater`) escuta esses eventos e atualiza a entrada correspondente no Redis, garantindo que a leitura subsequente seja consistente.
 
@@ -462,7 +472,7 @@ stateDiagram-v2
 
 A operação de uma plataforma multi-tenant exige controles rígidos para garantir que um cliente não afete a performance de outro e que o acesso seja seguro e auditável.
 
-### 6.1 Matriz de Autenticação (Zero Trust)
+### 6.1 Matriz de Autenticação (Zero Trust) ([ADR-BIFROST-10])
 
 Implementamos uma segurança em camadas onde **Identidade é o Perímetro**. Não existem redes confiáveis; todas as conexões devem ser autenticadas mutuamente e criptografadas.
 
@@ -819,20 +829,23 @@ O Bifrost é um sistema distribuído complexo. Esta seção mapeia o grafo de de
 
 A arquitetura do Bifrost é resultado de escolhas deliberadas registradas formalmente. Abaixo, a relação das decisões estruturantes que fundamentam esta solução:
 
-| ID                   | Título                             | Impacto neste Componente                                                                                                                                |
-| :------------------- | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **[ADR-BIFROST-01]** | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                                                                              |
-| **[ADR-BIFROST-02]** | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.                                                           |
-| **[ADR-BIFROST-03]** | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                                                                                  |
-| **[ADR-BIFROST-05]** | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                                                                           |
-| **[ADR-SINDRI-08]**  | **Infrastructure Stamps**          | Define a topologia física de escala horizontal e multi-cloud.                                                                                           |
-| **[ADR-MUNINN-09]**  | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, alterando a borda da arquitetura.                                                                      |
-| **[ADR-SVALINN-10]** | **Separação de Segurança**         | Define a estratégia de identidade para máquinas (Svalinn) versus humanos (Keycloak).                                                                    |
-| **[ADR-BIFROST-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.                                                         |
-| **[ADR-BIFROST-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.                                                             |
-| **[ADR-BIFROST-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                                                                      |
-| **[ADR-BIFROST-16]** | **Redis como Cache Layer**         | Adoção do Redis Cluster como Cache L2 distribuído para reduzir a pressão no banco de dados e prover latência sub-milissegundo para leituras frequentes. |
-| **[ADR-BIFROST-17]** | **Go como Linguagem Padrão**       | Padroniza Go 1.22+ para alta performance e concorrência em todos os componentes de backend.                                                             |
-| **[ADR-BIFROST-18]** | **YugabyteDB Global**              | Define YugabyteDB como o banco de dados padrão para consistência forte e geo-distribuição.                                                              |
-| **[ADR-BIFROST-19]** | **RabbitMQ Messaging**             | Adota RabbitMQ para desacoplamento assíncrono e implementação de CQRS.                                                                                  |
-| **[ADR-BIFROST-20]** | **Stand-in Processing (SiP)**      | Mecanismo de resiliência que permite processamento offline quando o banco de dados está indisponível.                                                   |
+| ID                   | Título                             | Impacto neste Componente                                                                              |
+| :------------------- | :--------------------------------- | :---------------------------------------------------------------------------------------------------- |
+| **[ADR-BIFROST-01]** | **Arquitetura Locality-Aware**     | Define a estratégia global de roteamento e residência de dados por região.                            |
+| **[ADR-BIFROST-02]** | **Arquitetura Celular (UBCs)**     | Estabelece o padrão de isolamento de falhas e unidades de sobrevivência em toda a plataforma.         |
+| **[ADR-BIFROST-03]** | **Event Sourcing + CQRS**          | Define o paradigma fundamental de persistência e auditoria do sistema.                                |
+| **[ADR-BIFROST-04]** | **YugabyteDB Global**              | Padroniza o banco distribuído único para garantir consistência e geo-partitioning.                    |
+| **[ADR-BIFROST-05]** | **Consistência Híbrida (CP/AP)**   | Justifica o trade-off global entre latência (AP) e segurança financeira (CP).                         |
+| **[ADR-BIFROST-06]** | **Otimização LSM (Append-Only)**   | Alinha a modelagem do Journal com a estrutura física do banco para maximizar throughput.              |
+| **[ADR-BIFROST-07]** | **Everything on Kubernetes**       | Define K8s e StatefulSets como padrão para todas as cargas de trabalho, inclusive bancos.             |
+| **[ADR-BIFROST-08]** | **Multi-Cloud Stamps**             | Define a estratégia de escala horizontal via Stamps para evitar lock-in e limitar blast radius.       |
+| **[ADR-BIFROST-09]** | **Edge-First (CSLB)**              | Remove a dependência de Load Balancers centrais, movendo a decisão de roteamento para o SDK.          |
+| **[ADR-BIFROST-10]** | **Separação de Segurança**         | Isola identidades de máquina (Svalinn/mTLS) de identidades humanas (Keycloak/OIDC).                   |
+| **[ADR-BIFROST-11]** | **Cache em Camadas (L1/L2)**       | Define estratégia de cache multinível (Sidecar RAM + Redis) para otimizar leitura.                    |
+| **[ADR-BIFROST-12]** | **Topologia de Dados Multi-Stamp** | Estabelece a regra de não replicar dados quentes entre Stamps, vital para o design de failover.       |
+| **[ADR-BIFROST-13]** | **Abordagem Contract-First**       | Impõe o uso de gRPC/Protobuf como língua franca para integração entre todos os subsistemas.           |
+| **[ADR-BIFROST-14]** | **Observabilidade Padrão**         | Define a stack OpenTelemetry como requisito transversal para todos os componentes.                    |
+| **[ADR-BIFROST-17]** | **Go como Linguagem Padrão**       | Padroniza Go 1.22+ para alta performance e concorrência em todos os componentes de backend.           |
+| **[ADR-BIFROST-18]** | **YugabyteDB Global**              | Define YugabyteDB como o banco de dados padrão para consistência forte e geo-distribuição.            |
+| **[ADR-BIFROST-19]** | **RabbitMQ Messaging**             | Adota RabbitMQ para desacoplamento assíncrono e implementação de CQRS.                                |
+| **[ADR-BIFROST-20]** | **Stand-in Processing (SiP)**      | Mecanismo de resiliência que permite processamento offline quando o banco de dados está indisponível. |
