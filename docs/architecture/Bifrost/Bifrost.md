@@ -100,6 +100,17 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 | **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                  | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
 |                   | **Secrets & Certs**          | **Vault** / **cert-manager**                  | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
 
+### 2.1 Componentes Globais & Ferramentas
+
+Além dos subsistemas, o Bifrost possui componentes transversais de governança:
+
+| Nome Técnico          | Tipo              | Responsabilidade                                                                                                     |
+| :-------------------- | :---------------- | :------------------------------------------------------------------------------------------------------------------- |
+| `bifrost-cli`         | **CLI Tool**      | Ferramenta de linha de comando para SREs e Operadores. Interage com Sindri, Heimdall e Svalinn para gestão de frota. |
+| `bifrost-console-bff` | **Service** (BFF) | Backend-for-Frontend que agrega APIs do Sindri, Heimdall e Svalinn para o Portal Administrativo.                     |
+| `bifrost-portal`      | **Frontend**      | Console Web unificado para gestão da plataforma (visão de Stamps, UBCs, Merchants).                                  |
+| `bifrost-global-meta` | **Database**      | Cluster YugabyteDB (Tier 2) esticado globalmente que armazena metadados de todos os sistemas.                        |
+
 ### 2.1 Estratégia de Computação ([ADR-BIFROST-07])
 
 Adotamos a estratégia **"Everything on Kubernetes"**, tratando o Data Center como um computador único. Isso inclui não apenas aplicações stateless, mas também cargas de trabalho stateful críticas como o YugabyteDB e filas de mensagens.
@@ -577,14 +588,18 @@ flowchart LR
 
     subgraph Backend ["📊 Observability Backend"]
         Prometheus[("🔥 Prometheus (Metrics)")]
+        Thanos[("🌌 Thanos (Global View)")]
         Jaeger[("🕵️ Jaeger (Traces)")]
         Loki[("📝 Loki (Logs)")]
+        Grafana[("📈 Grafana (Dashboards)")]
     end
 
     SDK -- "Trace Context (W3C)" --> Sidecar
     Sidecar -- "OTLP (gRPC)" --> Collector
 
     Collector -- "Remote Write" --> Prometheus
+    Prometheus -- "Store API" --> Thanos
+    Thanos --> Grafana
     Collector -- "OTLP" --> Jaeger
     Collector -- "Loki Push" --> Loki
 ```
