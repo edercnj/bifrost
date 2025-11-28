@@ -67,7 +67,7 @@ Ele resolve o problema de "Limites Físicos do Kubernetes". Em vez de crescer um
 
 ---
 
-## 2. Stack Tecnológico
+## 2. Stack Tecnológico ([ADR-SINDRI-03])
 
 O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexidade multi-cloud.
 
@@ -143,7 +143,7 @@ graph TB
     Ingress -- "Routes" --> Brokkr
 ```
 
-### 3.3 Máquina de Estados de Provisionamento
+### 3.3 Máquina de Estados de Provisionamento ([ADR-SINDRI-04])
 
 O Sindri opera em um loop de controle global, observando métricas agregadas de todos os Stamps existentes.
 
@@ -210,7 +210,7 @@ graph TB
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-### 4.1 The Forge: Pipeline de Criação de Stamp
+### 4.1 The Forge: Pipeline de Criação de Stamp ([ADR-SINDRI-05])
 
 O Sindri abstrai a complexidade de múltiplos provedores de nuvem através de um pipeline de provisionamento robusto.
 
@@ -260,7 +260,7 @@ sequenceDiagram
 
 Além de crescer, o Sindri é responsável pela manutenção segura da infraestrutura via **Immutable Infrastructure**.
 
-### 5.1 Stamp Rotation (Blue/Green Clusters)
+### 5.1 Stamp Rotation (Blue/Green Clusters) ([ADR-SINDRI-06])
 
 Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O Sindri executa a rotação:
 
@@ -307,7 +307,7 @@ sequenceDiagram
     end
 ```
 
-### 5.2 Alta Disponibilidade (Disaster Recovery)
+### 5.2 Alta Disponibilidade (Disaster Recovery) ([ADR-SINDRI-08])
 
 O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede _autoscale_, mas não para as vendas.
 
@@ -409,7 +409,7 @@ flowchart TD
     style Block fill:#ffcdd2,stroke:#c62828
 ```
 
-### 6.2 Padronização de T-Shirt Sizing
+### 6.2 Padronização de T-Shirt Sizing ([ADR-SINDRI-07])
 
 O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 
@@ -469,7 +469,7 @@ O Sindri é configurado via manifestos no Control Plane Global.
 | **YugabyteDB**       | **YSQL (YugabyteDB SQL)**   | **mTLS + User/Pass**             | Conexão direta com o banco global para Leader Election e persistência de estado.                                               |
 | **Leader Election**  | **YSQL Lock**               | **mTLS**                         | `SELECT pg_advisory_lock(id)` ou tabela de Lease com TTL de 30s. Renovação a cada 10s.                                         |
 
-### 8.1 InfrastructurePolicy
+### 8.1 InfrastructurePolicy ([ADR-SINDRI-09])
 
 Define as regras de engajamento para uma região.
 
