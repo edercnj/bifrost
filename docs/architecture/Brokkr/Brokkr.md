@@ -55,7 +55,7 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar células locais.
 2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Cluster) coincidir com o desejo (Manifesto).
-3.  **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo do Brokkr. As células de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
+3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As células de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
 
@@ -78,7 +78,7 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 
 O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a autoridade local de infraestrutura.
 
-### 3.1 Escopo e Hierarquia
+### 3.1 Escopo e Hierarquia ([ADR-BROKKR-01])
 
 O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 
@@ -106,7 +106,7 @@ graph TD
     UBC -- "Contains" --> Huginn
 ```
 
-### 3.2 Anatomia do Operador
+### 3.2 Anatomia do Operador ([ADR-BROKKR-02])
 
 O Brokkr é composto por múltiplos loops de controle e servidores auxiliares rodando em um único Pod.
 
@@ -165,7 +165,7 @@ graph TD
 
 Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas unidades de negócio.
 
-### 4.1 Processo de Mitose (The Forge)
+### 4.1 Processo de Mitose (The Forge) ([ADR-BROKKR-04], [ADR-BROKKR-05])
 
 A criação de uma célula é um processo transacional e atômico. Ou a célula é criada completamente funcional, ou é revertida. Não existem "meias-células".
 
@@ -200,7 +200,7 @@ flowchart TD
     Register --> End(("✅ Fim"))
 ```
 
-### 4.2 Estratégias de Dados
+### 4.2 Estratégias de Dados ([ADR-BROKKR-06], [ADR-BROKKR-07])
 
 Ao criar uma nova célula, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
 
@@ -280,7 +280,7 @@ sequenceDiagram
 
 ---
 
-## 5. Resiliência e Proteção (Safety Rails)
+## 5. Resiliência e Proteção (Safety Rails) ([ADR-BROKKR-08])
 
 A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosas para evitar o efeito "Aprendiz de Feiticeiro" (criação infinita de recursos).
 
@@ -369,7 +369,7 @@ Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pe
 }
 ```
 
-### 7.3 Arquitetura de Observabilidade (HA & Scope)
+### 7.3 Arquitetura de Observabilidade (HA & Scope) ([ADR-BROKKR-10])
 
 Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um gargalo de escala, adotamos uma estratégia descentralizada:
 
@@ -381,7 +381,7 @@ Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um
 
 ---
 
-## 8. Especificações de Interfaces (CRDs e Protocolos)
+## 8. Especificações de Interfaces (CRDs e Protocolos) ([ADR-BROKKR-09])
 
 A interface do Brokkr são os Custom Resources e as chamadas gRPC para serviços externos.
 
