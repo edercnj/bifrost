@@ -522,17 +522,15 @@ status:
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 
-| ID                  | Título                          | Impacto neste Componente                                                              |
-| :------------------ | :------------------------------ | :------------------------------------------------------------------------------------ |
-| **[ADR-SINDRI-01]** | **Global Orchestrator**         | Define o Sindri como o ponto central de gestão de infraestrutura multi-cloud.         |
-| **[ADR-SINDRI-02]** | **Universal Compute Plane**     | Padroniza o Kubernetes como a camada de abstração para todos os Stamps.               |
-| **[ADR-SINDRI-03]** | **Multi-Cloud Strategy**        | Orienta o Sindri a suportar múltiplos provedores (AWS, Azure) para evitar lock-in.    |
-| **[ADR-SINDRI-04]** | **Infrastructure as Code**      | Define o uso de ferramentas declarativas (Terraform/Crossplane) para provisionamento. |
-| **[ADR-SINDRI-05]** | **Cluster API (CAPI)**          | Adota o padrão CAPI para gerenciamento do ciclo de vida dos clusters Kubernetes.      |
-| **[ADR-SINDRI-06]** | **Infrastructure Stamps**       | Estabelece o Stamp como a unidade atômica de escala e isolamento.                     |
-| **[ADR-SINDRI-07]** | **Global Control Plane**        | Centraliza a lógica de orquestração enquanto distribui a execução.                    |
-| **[ADR-SINDRI-08]** | **Automated Scaling**           | Define as regras e métricas para o auto-scaling proativo de infraestrutura.           |
-| **[ADR-SINDRI-09]** | **Self-Healing Infrastructure** | Capacita o Sindri a detectar e substituir Stamps defeituosos automaticamente.         |
+| **[ADR-SINDRI-01]** | **Global Orchestrator** | Define o Sindri como o ponto central de gestão de infraestrutura multi-cloud. | Centraliza a decisão de onde e quando criar novos clusters. |
+| **[ADR-SINDRI-02]** | **Infrastructure Stamp** | Adota o Stamp (Cluster+Dados+Rede) como unidade atômica de capacidade. | Padroniza a infraestrutura em blocos replicáveis e isolados. |
+| **[ADR-SINDRI-03]** | **Stack Declarativa** | Uso de Crossplane, CAPI e Thanos para gestão de recursos e métricas. | Define a tecnologia base para orquestração multi-cloud e observabilidade global. |
+| **[ADR-SINDRI-04]** | **Auto-Scaling Global** | Loop de controle que escala Stamps baseado na capacidade regional agregada. | Automatiza a expansão da infraestrutura antes da saturação. |
+| **[ADR-SINDRI-05]** | **Provisioning Pipeline** | Processo em 3 fases (Infra, Dados, Bootstrap) para criação de Stamps. | Garante observabilidade e robustez na criação de ambientes complexos. |
+| **[ADR-SINDRI-06]** | **Stamp Rotation** | Estratégia Blue/Green para atualização de clusters Kubernetes (Imutable Infra). | Elimina riscos de upgrades in-place e garante rollback seguro. |
+| **[ADR-SINDRI-07]** | **Governança & Sizing** | Políticas de Budget Cap e T-Shirt Sizing para controle de custos. | Impede crescimento desordenado e padroniza os custos de infraestrutura. |
+| **[ADR-SINDRI-08]** | **HA & Leader Election** | Uso de YugabyteDB Global para consenso e eleição de líder entre instâncias do Sindri. | Garante que apenas uma instância do Sindri tome decisões de provisionamento (evita Split-Brain). |
+| **[ADR-SINDRI-09]** | **CRDs de Contrato** | Uso de InfrastructurePolicy e StampStatus como interface declarativa. | Integra a operação do Sindri ao modelo Kubernetes (GitOps). |
 
 ---
 

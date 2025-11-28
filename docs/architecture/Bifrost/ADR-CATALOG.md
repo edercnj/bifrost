@@ -113,6 +113,13 @@ Provisionador de infraestrutura global e stamps.
 | [ADR-SINDRI-07](../../Sindri/ADR/ADR-SINDRI-07.md) | Governança de Custos com Budget Cap e T-Shirt Sizing de Stamps                        |
 | [ADR-SINDRI-08](../../Sindri/ADR/ADR-SINDRI-08.md) | Alta Disponibilidade Global do Sindri com Leader Election via YugabyteDB              |
 | [ADR-SINDRI-09](../../Sindri/ADR/ADR-SINDRI-09.md) | Uso de CRDs InfrastructurePolicy e StampStatus como Contrato Declarativo com o Sindri |
+| [ADR-SINDRI-02](../../Sindri/ADR/ADR-SINDRI-02.md) | Modelo Infrastructure Stamp como Unidade Atômica de Capacidade Regional               |
+| [ADR-SINDRI-03](../../Sindri/ADR/ADR-SINDRI-03.md) | Stack do Sindri com Crossplane/Terraform, Cluster API e Prometheus Federation         |
+| [ADR-SINDRI-04](../../Sindri/ADR/ADR-SINDRI-04.md) | Loop de Auto-Scaling Global baseado em Regional Capacity e Thresholds                 |
+| [ADR-SINDRI-05](../../Sindri/ADR/ADR-SINDRI-05.md) | Pipeline de Provisionamento de Stamp em Fases (Infra, Dados, Bootstrap)               |
+| [ADR-SINDRI-06](../../Sindri/ADR/ADR-SINDRI-06.md) | Stamp Rotation e Blue/Green para Atualização de Clusters Kubernetes                   |
+| [ADR-SINDRI-08](../../Sindri/ADR/ADR-SINDRI-08.md) | Alta Disponibilidade Global do Sindri com Leader Election via YugabyteDB              |
+| [ADR-SINDRI-09](../../Sindri/ADR/ADR-SINDRI-09.md) | Uso de CRDs InfrastructurePolicy e StampStatus como Contrato Declarativo com o Sindri |
 
 ## 🛡️ Svalinn (PKI Authority)
 
