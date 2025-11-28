@@ -651,95 +651,15 @@ flowchart LR
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 
-### ADR-MUNINN-01: Thin Client Strategy
-
-**Status:** Aceito
-**Contexto:** Dispositivos móveis e POS têm recursos limitados e são difíceis de atualizar. Regras de negócio complexas na borda geram fragmentação.
-**Decisão:** O SDK não conterá regras de negócio (cálculo de taxas, validação de cadastro). Ele será focado exclusivamente em coleta de dados, criptografia e transporte.
-**Consequências:**
-
-- (+) Atualizações de regras de negócio não exigem update do App.
-- (+) Menor consumo de bateria e CPU no dispositivo.
-- (-) Dependência total de conectividade para validações.
-
-### ADR-MUNINN-02: Client-Side Load Balancing (CSLB)
-
-**Status:** Aceito
-**Contexto:** Load Balancers de hardware (L4/L7) são pontos únicos de falha e gargalos de latência.
-**Decisão:** O SDK decidirá para qual servidor (UBC) enviar a requisição, baseando-se em um mapa de topologia assinado baixado da CDN.
-**Consequências:**
-
-- (+) Remoção de SPOF centralizado.
-- (+) Menor latência (conexão direta com o Pod de entrada).
-- (-) Complexidade de roteamento movida para o cliente.
-
-### ADR-MUNINN-03: Zero Trust (mTLS)
-
-**Status:** Aceito
-**Contexto:** A rede pública (Internet/4G) é hostil. Dispositivos podem ser comprometidos.
-**Decisão:** Toda comunicação deve ser autenticada mutuamente (mTLS). O dispositivo deve possuir um certificado único emitido pelo Svalinn.
-**Consequências:**
-
-- (+) Garantia de identidade do dispositivo.
-- (+) Criptografia em trânsito obrigatória.
-- (-) Complexidade de gestão de ciclo de vida de certificados no cliente.
-
-### ADR-MUNINN-04: Offline First (Parcial)
-
-**Status:** Aceito
-**Contexto:** Redes móveis são instáveis.
-**Decisão:** Implementar Store & Forward apenas para mensagens de confirmação e estorno. Transações financeiras (Autorização) exigem conexão online.
-**Consequências:**
-
-- (+) Garantia de consistência eventual para finalização de transações.
-- (-) Vendas não podem ser realizadas totalmente offline.
-
-### ADR-MUNINN-05: Jitter & Backoff
-
-**Status:** Aceito
-**Contexto:** Retentativas sincronizadas após falha massiva podem derrubar a infraestrutura (Thundering Herd).
-**Decisão:** Uso obrigatório de Jitter (atraso aleatório) e Backoff Exponencial em todas as retentativas de conexão.
-**Consequências:**
-
-- (+) Proteção da infraestrutura contra ataques de negação de serviço acidentais.
-- (-) Aumento no tempo total de falha perceptível pelo usuário.
-
-### ADR-MUNINN-06: DNS Seed List
-
-**Status:** Aceito
-**Contexto:** IPs fixos (Hardcoded) são difíceis de rotacionar em caso de ataque ou mudança de datacenter.
-**Decisão:** Usar nomes DNS regionais como sementes de descoberta inicial.
-**Consequências:**
-
-- (+) Flexibilidade para mudar IPs via DNS.
-- (-) Dependência da resolução de nomes (DNS) no dispositivo.
-
-### ADR-MUNINN-07: Key Rotation (Auto)
-
-**Status:** Aceito
-**Contexto:** Certificados expiram e chaves podem ser comprometidas.
-**Decisão:** O SDK é responsável por monitorar a validade de seu certificado e solicitar renovação automaticamente antes da expiração.
-**Consequências:**
-
-- (+) Redução do risco de interrupção por expiração de certificado.
-- (+) Menor janela de exposição em caso de compromisso de chave.
-
-### ADR-MUNINN-08: Idempotency Key
-
-**Status:** Aceito
-**Contexto:** Falhas de rede podem gerar dúvidas sobre o sucesso de uma transação (duplicidade).
-**Decisão:** O SDK deve gerar um UUID v4 único para cada intenção de pagamento e enviá-lo como chave de idempotência.
-**Consequências:**
-
-- (+) Garantia de "Exactly-Once Delivery" no backend.
-- (-) Necessidade de persistência da chave no cliente para retries.
-
-### ADR-MUNINN-09: Opaque panToken
-
-**Status:** Aceito
-**Contexto:** O manuseio de dados de cartão (PAN) aumenta o escopo PCI-DSS e o risco de vazamento.
-**Decisão:** O SDK tratará o token de cartão como um blob opaco, sem capacidade de descriptografá-lo ou inspecioná-lo.
-**Consequências:**
-
-- (+) Redução drástica do escopo PCI-DSS do aplicativo cliente.
-- (-) Impossibilidade de realizar validações de formato de cartão no cliente.
+| **[ADR-MUNINN-01]** | **Smart SDK Único** | Definir o Muninn como única porta de entrada oficial da plataforma. | Centraliza segurança e roteamento, evitando fragmentação. |
+| **[ADR-MUNINN-02]** | **Princípio Thin Client** | SDK coleta apenas dados de jornada, sem regras de negócio locais. | Facilita atualização de regras no backend sem deploy de app. |
+| **[ADR-MUNINN-03]** | **Uso de Heimdall e CSLB** | SDK decide roteamento baseado em mapa de topologia assinado. | Remove SPOF de Load Balancers centrais e reduz latência. |
+| **[ADR-MUNINN-04]** | **Validação de Topologia** | Obrigatória verificação de assinatura e integridade do mapa. | Protege contra envenenamento de rotas e ataques de redirecionamento. |
+| **[ADR-MUNINN-05]** | **Estratégia de Cache** | Boot bloqueante, uso de cache em transações e refresh assíncrono. | Equilibra latência de inicialização com frescor da informação. |
+| **[ADR-MUNINN-06]** | **Seed Nodes (DNS)** | Uso de nomes DNS rotativos para bootstrapping em vez de IPs fixos. | Permite mitigação de ataques via DNS sem atualizar binário. |
+| **[ADR-MUNINN-07]** | **Jitter & Backoff** | Atraso aleatório e exponencial em retries para evitar Thundering Herd. | Protege a infraestrutura de colapso em recuperações massivas. |
+| **[ADR-MUNINN-08]** | **Idempotency Key** | Geração de UUID único por intenção de pagamento. | Garante Exactly-Once Delivery e previne duplicidade. |
+| **[ADR-MUNINN-09]** | **Opaque panToken** | Tratamento do token de cartão como blob opaco, sem acesso à chave. | Reduz escopo PCI-DSS e risco de vazamento no cliente. |
+| **[ADR-MUNINN-10]** | **Zero Trust (mTLS)** | Autenticação mútua obrigatória com certificados de dispositivo. | Garante identidade forte do dispositivo na borda. |
+| **[ADR-MUNINN-11]** | **Offline First Parcial** | Store & Forward para confirmações/cancelamentos; Autorização online. | Garante consistência eventual sem assumir risco de crédito offline. |
+| **[ADR-MUNINN-12]** | **Auto-Rotation** | SDK gerencia renovação automática de seu próprio certificado. | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |

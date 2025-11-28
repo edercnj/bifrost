@@ -94,6 +94,9 @@ SDK inteligente embarcado nos dispositivos clientes.
 | [ADR-MUNINN-07](../../Muninn/ADR/ADR-MUNINN-07.md) | Proteção Anti-Thundering Herd em Fallback (Jitter e Exponential Backoff)             |
 | [ADR-MUNINN-08](../../Muninn/ADR/ADR-MUNINN-08.md) | Uso de Idempotency-Key Gerada no Dispositivo para Garantir Exactly-Once Delivery     |
 | [ADR-MUNINN-09](../../Muninn/ADR/ADR-MUNINN-09.md) | Tratamento do panToken como Envelope E2EE Opaco e Não Interpretável pelo SDK         |
+| [ADR-MUNINN-10](../../Muninn/ADR/ADR-MUNINN-10.md) | Estratégia Zero Trust com mTLS Obrigatório na Borda                                  |
+| [ADR-MUNINN-11](../../Muninn/ADR/ADR-MUNINN-11.md) | Estratégia Offline First Parcial (Store & Forward)                                   |
+| [ADR-MUNINN-12](../../Muninn/ADR/ADR-MUNINN-12.md) | Rotação Automática de Identidade (Self-Rotation)                                     |
 
 ## 🔥 Sindri (Global Provisioner)
 
