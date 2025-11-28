@@ -98,6 +98,16 @@ SDK inteligente embarcado nos dispositivos clientes.
 | [ADR-MUNINN-11](../../Muninn/ADR/ADR-MUNINN-11.md) | Estratégia Offline First Parcial (Store & Forward)                                   |
 | [ADR-MUNINN-12](../../Muninn/ADR/ADR-MUNINN-12.md) | Rotação Automática de Identidade (Self-Rotation)                                     |
 
+## 🏛️ Vanir (Master Data)
+
+Gerenciamento de dados mestres e configuração global.
+
+| ID                                              | Título                                                                   |
+| :---------------------------------------------- | :----------------------------------------------------------------------- |
+| [ADR-VANIR-20](../../Vanir/ADR/ADR-VANIR-20.md) | Vanir como Centralized Master Data Hub e Fonte Única de Verdade          |
+| [ADR-VANIR-21](../../Vanir/ADR/ADR-VANIR-21.md) | Desacoplamento de Placement (Home Stamp Dinâmico)                        |
+| [ADR-VANIR-22](../../Vanir/ADR/ADR-VANIR-22.md) | Replicação de Master Data Orientada a Eventos (Event-Driven Replication) |
+
 ## 🔥 Sindri (Global Provisioner)
 
 Provisionador de infraestrutura global e stamps.
