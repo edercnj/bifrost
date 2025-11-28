@@ -5,7 +5,7 @@ type: Component-Architecture
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
 tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
-domain: Payments-Core
+domain: Payments-C√<br/><br/><br/><br/>ore
 owners: ["Bifrost Platform Team"]
 status: Draft
 ---
@@ -89,11 +89,11 @@ A construção do Huginn é guiada por decisões fundamentais (ADRs) que garante
 ```mermaid
 flowchart LR
     subgraph ADRs ["Decisões Arquiteturais (ADRs)"]
-        ADR01["ADR-HUGINN-01: Statelessness"]
-        ADR02["ADR-HUGINN-02: Sidecar Pattern"]
-        ADR06["ADR-HUGINN-06: Ghost Transactions"]
-        ADR08["ADR-HUGINN-08: SiP (Offline)"]
-        ADR09["ADR-HUGINN-09: Bulkheads"]
+        ADR01["ADR-HUGINN-01: <br/>Statelessness"]
+        ADR02["ADR-HUGINN-02: <br/>Sidecar Pattern"]
+        ADR06["ADR-HUGINN-06: <br/>Ghost Transactions"]
+        ADR08["ADR-HUGINN-08: <br/>SiP (Offline)"]
+        ADR09["ADR-HUGINN-09: <br/>Bulkheads"]
     end
 
     subgraph Components ["Componentes Afetados"]
@@ -164,9 +164,10 @@ O foco arquitetural é a baixa latência. O cliente recebe `200 OK` assim que o 
 sequenceDiagram
     autonumber
     participant SDK as "📱 SDK"
-    participant Sidecar as "🧭 Yggdrasil Sidecar"
-    participant Huginn as "🐦 Huginn (App Logic)"
+    participant Sidecar as "🧭 Ingress Sidecar"
+    participant Huginn as "🐦 Huginn (App Logic) <br/> via Yggdrasil Sidecar"
     participant DB as "🐘 YugabyteDB (Journal)"
+    participant L2 as "🔴 Dragonfly (Cache L2)"
 
     Note over SDK, Sidecar: Camada de Transporte (mTLS)
     SDK->>Sidecar: POST /authorize (Certificado Svalinn)
@@ -181,7 +182,7 @@ sequenceDiagram
         Huginn--xSDK: 403 Forbidden (Identity Mismatch)
     else Identidade Confirmada
         Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
-        Sidecar-->>Huginn: Contexto Agregado
+        Sidecar-->>Huginn: Contexto Agregado (L1)
 
         Huginn->>Huginn: Valida Regras + Chama Adquirente
 
@@ -192,6 +193,8 @@ sequenceDiagram
             Sidecar->>DB: INSERT INTO Journal
         and Cache Update
             Sidecar->>Sidecar: Atualiza Cache L1
+        and L2 Update
+            Sidecar-->>L2: Atualiza Cache L2/Projeções
         and Response
             Sidecar-->>Huginn: 202 Accepted
             Huginn-->>SDK: 200 OK (Aprovado)

@@ -107,15 +107,15 @@ O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 ```mermaid
 graph TD
     subgraph Global_Scope ["🌍 Global Scope"]
-        Sindri["🔥 Sindri - Global Operator"]
+        Sindri["🔥 Sindri <br/>Global Operator"]
     end
 
-    subgraph Stamp_Scope ["🏗️ Infrastructure Stamp - Local Scope"]
-        Brokkr["🔨 Brokkr - Local Operator"]
+    subgraph Stamp_Scope ["🏗️ Local Scope"]
+        Brokkr["🔨 Brokkr <br/>Local Operator"]
 
         subgraph Cell_Layer ["Business Cells"]
-            UBC["📦 UBC - Unified Business Cell"]
-            Huginn["🐦 Huginn - App Workload"]
+            UBC["📦 UBC <br/>Unified Business Cell"]
+            Huginn["🐦 Huginn <br/>App Workload"]
         end
     end
 
@@ -131,12 +131,12 @@ O Brokkr é composto por múltiplos loops de controle e servidores auxiliares ro
 ```mermaid
 graph TB
     subgraph Pod ["📦 Brokkr Operator Pod"]
-        style Pod fill:#e1f5fe,stroke:#01579b
+        style Pod fill:#e1f5fe,stroke:#01579b, color:#01579b
 
         Manager["⚙️ Controller Manager"]
         Reconciler["🔄 Reconciler Loop"]
-        Webhook["🛡️ Webhook Server (Validating)"]
-        Metrics["📊 Metrics Server (:8080)"]
+        Webhook["🛡️ Webhook Server<br/>(Validating)"]
+        Metrics["📊 Metrics Server<br/>(8080)"]
 
         Manager --> Reconciler
         Manager --> Webhook

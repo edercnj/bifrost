@@ -93,7 +93,7 @@ Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplic
 
 | Componente            | Nome Técnico                  | Tecnologia                     | Função                                                                                                                            |
 | :-------------------- | :---------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**                   | Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.                                |
+| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**                   | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.             |
 | **Controller**        | `yggdrasil-controller`        | **Go 1.22+**                   | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                          |
 | **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | **[FUTURE]** Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
 | **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
@@ -125,7 +125,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 | Nome Técnico                  | Tipo                      | Responsabilidade                                                                                                               |
 | :---------------------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------- |
 | `yggdrasil-core-node`         | **Service** (StatefulSet) | **[FUTURE]** Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados. Executa protocolo Gossipsub e PoS. |
-| `yggdrasil-sidecar`           | **Sidecar** (Container)   | Proxy de dados local (Data Plane). Gerencia pool de conexões Yugabyte, Cache L1, SiP (Offline) e mTLS.                         |
+| `yggdrasil-sidecar`           | **Sidecar** (Container)   | Yggdrasil Sidecar: Proxy de dados local (Data Plane). Gerencia pool de conexões Yugabyte, Cache L1, SiP (Offline) e mTLS.       |
 | `yggdrasil-controller`        | **Service** (Deployment)  | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                       |
 | `yugabyte-operator`           | **Operator**              | Gerencia o ciclo de vida dos clusters YugabyteDB (Provisionamento, Scaling, Upgrades, Backups).                                |
 | `yggdrasil-topology-operator` | **Operator**              | Reconcilia a intenção de localização de dados (ex: "Tenant A deve estar no Brasil") com a configuração real.                   |

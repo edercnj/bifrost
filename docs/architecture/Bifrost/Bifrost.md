@@ -45,30 +45,30 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                | Definição                                                                                                                                                                                                                                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Bifrost**          | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                                                                                                                                                                                    |
-| **Huginn**           | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                                                                                                                                                                            |
-| **Muninn**           | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).                                                                                                                                                                                   |
-| **Yggdrasil**        | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global.                                                                                                                                                                                           |
-| **Heimdall**         | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar.                                                                                                                                                                                                   |
-| **Sindri**           | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota.                                                                                                                                                                                      |
-| **Brokkr**           | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                                                                                                                                                                                      |
-| **Vanir**            | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                                                                                                                                                                                     |
-| **Stamp**            | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura no Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter múltiplos Stamps. |
-| **Survival Unit**    | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                               |
+| Termo                 | Definição                                                                                                                                                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bifrost**           | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                                                                                                                                                                                    |
+| **Huginn**            | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                                                                                                                                                                            |
+| **Muninn**            | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).                                                                                                                                                                                   |
+| **Yggdrasil**         | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global.                                                                                                                                                                                           |
+| **Heimdall**          | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar.                                                                                                                                                                                                   |
+| **Sindri**            | O "Arquiteto". Operador Global que provisiona Clusters Físicos (Stamps) na nuvem quando a capacidade regional esgota.                                                                                                                                                                                      |
+| **Brokkr**            | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                                                                                                                                                                                      |
+| **Vanir**             | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                                                                                                                                                                                     |
+| **Stamp**             | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura no Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter múltiplos Stamps. |
+| **Survival Unit**     | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                               |
 | **Yggdrasil Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                                                                                                                                                                                     |
-| **Geo-Partitioning** | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.                                                                                                                                                                      |
-| **Locality-Aware**   | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                                                                                                                                                                                    |
-| **CQRS**             | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas).                                                                                                                                                             |
-| **Event Sourcing**   | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_).                                                                                                                                                                                            |
-| **SiP**              | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível.                                                                                                                                                             |
-| **Anycast**          | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário.                                                                                                                                                                                   |
-| **Entity**           | Objeto de domínio persistido (ex: Merchant, Terminal). Possui identidade única e ciclo de vida gerenciado.                                                                                                                                                                                                 |
-| **Command**          | Intenção de mudança de estado (ex: `CreateMerchant`). Operação de escrita, síncrona ou assíncrona.                                                                                                                                                                                                         |
-| **Query**            | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                                                                                                                                                                                      |
-| **Projection**       | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                                                                                                                                                                            |
-| **Event**            | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                                                                                                                                                                                |
+| **Geo-Partitioning**  | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.                                                                                                                                                                      |
+| **Locality-Aware**    | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                                                                                                                                                                                    |
+| **CQRS**              | _Command Query Responsibility Segregation_. Padrão que separa a via de escrita (rápida, append-only) da via de leitura (projeções otimizadas).                                                                                                                                                             |
+| **Event Sourcing**    | Paradigma onde o estado não é guardado, mas sim derivado de um histórico imutável de eventos (_Event Journal_).                                                                                                                                                                                            |
+| **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas em disco local quando o banco global está indisponível.                                                                                                                                                             |
+| **Anycast**           | Metodologia de rede onde um único IP global roteia o tráfego automaticamente para o Data Center mais próximo do usuário.                                                                                                                                                                                   |
+| **Entity**            | Objeto de domínio persistido (ex: Merchant, Terminal). Possui identidade única e ciclo de vida gerenciado.                                                                                                                                                                                                 |
+| **Command**           | Intenção de mudança de estado (ex: `CreateMerchant`). Operação de escrita, síncrona ou assíncrona.                                                                                                                                                                                                         |
+| **Query**             | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                                                                                                                                                                                      |
+| **Projection**        | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                                                                                                                                                                            |
+| **Event**             | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                                                                                                                                                                                |
 
 ---
 
@@ -91,23 +91,23 @@ Diferente de gateways monolíticos ou de microsserviços tradicionais, o Bifrost
 
 A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tecnologias Cloud-Native e Open Source para evitar _Vendor Lock-in_, garantindo que o Bifrost possa rodar em qualquer provedor de nuvem ou _on-premise_.
 
-| Domínio           | Componente                   | Tecnologia / Padrão                          | Justificativa Arquitetural                                                                                                          |
-| :---------------- | :--------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Node.js, Go              | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
-|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed           | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
-| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                        | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Yggdrasil Sidecars e Gateways.                   |
-|                   | **Orquestração**             | **Kubernetes 1.29.x**                        | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
-|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)          | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
-| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)       | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
+| Domínio           | Componente                   | Tecnologia / Padrão                                    | Justificativa Arquitetural                                                                                                          |
+| :---------------- | :--------------------------- | :----------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Client & Edge** | **Muninn SDK**               | Kotlin, Swift, C++, Node.js, Go                        | **Ubiqüidade:** Cobertura total de ecossistemas (POS, Mobile, Backend). O SDK é "burro" em regras, mas "inteligente" em roteamento. |
+|                   | **Discovery**                | CDN Global (Cloudflare) + DNS Seed                     | **Availability:** Entrega de topologia estática com cache agressivo na borda (< 5ms).                                               |
+| **Compute**       | **Runtime**                  | **Go (Golang) 1.22+**                                  | **Efficiency:** Baixo footprint de memória e alta concorrência para os milhares de Yggdrasil Sidecars e Gateways.                   |
+|                   | **Orquestração**             | **Kubernetes 1.29.x**                                  | **Portabilidade:** Abstração de infraestrutura e gestão de ciclo de vida (StatefulSets/Operators).                                  |
+|                   | **Protocolos**               | gRPC (Interno) / ISO 8583 (Externo)                    | **Performance vs. Legado:** Performance binária interna vs. Compatibilidade bancária externa.                                       |
+| **Data Plane**    | **Distributed DB**           | **YugabyteDB 2.20.x (LTS)** (LSM-Tree)                 | **Geo-Scale:** Banco nativamente distribuído para Dados Transacionais (Hot) e Config (Replicados). ([ADR-BIFROST-04])               |
 |                   | **Data Mesh**                | **Yggdrasil Core** (Rust) / **Yggdrasil Sidecar** (Go) | **Abstraction:** Camada de acesso a dados que resolve topologia, cache e resiliência (SiP).                                         |
-|                   | **Operational Intelligence** | **Mimir System** (YugabyteDB)                | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
-|                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)           | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
-|                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)          | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
-|                   | **Event Bus**                | **RabbitMQ 3.13.x**                          | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
-| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)     | **Self-Driving:** Sindri provisiona Clusters (Crossplane/CAPI); Brokkr gerencia Células.                                            |
-| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                 | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
-|                   | **Secrets & Certs**          | **Vault** / **cert-manager**                 | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
-|                   | **Object Storage**           | **MinIO**                                    | **S3 Compatible:** Armazenamento de Topology Maps (Heimdall) e Backups (DR).                                                        |
+|                   | **Operational Intelligence** | **Mimir System** (YugabyteDB)                          | **Read-Side:** Sistema dedicado para busca, relatórios e dashboards (CQRS). Ver [Mimir](../Mimir/Mimir.md).                         |
+|                   | **Lifecycle & Growth**       | **Vanir System** (Go + YugabyteDB)                     | **Management:** Sistema de Onboarding, Workflow e Gestão de Entidades (Merchants/Devices). Ver [Vanir](../Vanir/Vanir.md).          |
+|                   | **Cache**                    | **Dragonfly v1.x** (Multi-Threaded)                    | **Speed:** Camadas de proteção para evitar _hot-spots_ no disco. Substitui Redis.                                                   |
+|                   | **Event Bus**                | **RabbitMQ 3.13.x**                                    | **Decoupling:** Mensageria assíncrona para propagação de eventos de domínio.                                                        |
+| **Infra & Ops**   | **Automation**               | **Sindri** (Global) + **Brokkr** (Local)               | **Self-Driving:** Sindri provisiona Clusters (Crossplane/CAPI); Brokkr gerencia Células.                                            |
+| **Security**      | **Auth**                     | **Svalinn (PKI)** / Keycloak                           | **Zero-Trust:** mTLS obrigatório para comunicação entre serviços; OIDC para humanos.                                                |
+|                   | **Secrets & Certs**          | **Vault** / **cert-manager**                           | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
+|                   | **Object Storage**           | **MinIO**                                              | **S3 Compatible:** Armazenamento de Topology Maps (Heimdall) e Backups (DR).                                                        |
 
 ### 2.1 Componentes Globais & Ferramentas
 
@@ -200,7 +200,7 @@ C4Context
     Person(merchant, "Lojista / Merchant", "Cliente da plataforma")
 
     System_Boundary(bifrost_boundary, "Bifrost Payment Platform") {
-        System(bifrost, "Bifrost Core", "Plataforma global de pagamentos.")
+        System(bifrost, "Bifrost Core", "Plataforma global de pagamentos (Huginn + Yggdrasil).")
         System(svalinn, "Svalinn (PKI)", "Autoridade Certificadora Global.")
     }
 
@@ -215,27 +215,30 @@ C4Context
 
 #### 3.2.2 Diagrama de Containers Multi-Cloud (Nível 2)
 
-Visão da distribuição global, separando o **Controle** (Gestão de Metadados, Global) da **Execução** (Processamento de Vendas, Regional). Note a estratégia Multi-Cloud para evitar dependência de um único provedor.
+Visão da distribuição global, separando o **Controle** (Gestão de Metadados, Global) da **Execução** (Processamento de Vendas, Regional). Note a estratégia Multi-Cloud para evitar dependência de um único provedor. Componentes alinhados ao stack atual (Huginn + Yggdrasil Sidecar, Dragonfly, Yugabyte, RabbitMQ).
 
 ```mermaid
 C4Container
     title Diagrama de Containers - Visão Geral Bifrost
 
-    Person(user, "Usuário/Cliente", "Acessa via Mobile/Web")
+    Person(sdk, "Muninn SDK", "Cliente com CSLB")
 
     System_Boundary(bifrost_boundary, "Bifrost Platform") {
-        Container(gateway, "API Gateway", "Go/Gin", "Roteamento e Auth")
-        Container(read_svc, "Mimir (Read Side)", "Go/GraphQL", "Consultas e Relatórios")
-        ContainerDb(dragonfly, "Dragonfly", "Multi-Threaded", "Cache L2")
-        ContainerDb(yugabyte, "YugabyteDB", "YSQL", "Golden Record")
+        Container(gateway, "Ingress / UBC Gateway", "Envoy/gRPC", "Termina mTLS e encaminha para Huginn")
+        Container(huginn, "Huginn (Compute)", "Go/gRPC", "Orquestração de pagamentos; stateless")
+        Container(sidecar, "Yggdrasil Sidecar", "Go/gRPC", "Data Plane local; cache L1; SiP buffer")
+        ContainerDb(dragonfly, "Dragonfly (L2 Cache)", "Multi-Threaded", "Cache L2 e projeções")
+        ContainerDb(yugabyte, "YugabyteDB", "YSQL", "Journal / Event Store")
         ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Event Bus")
 
-        Rel(gateway, read_svc, "Proxy", "HTTP")
-        Rel(read_svc, dragonfly, "Check Cache", "RESP")
-        Rel(read_svc, yugabyte, "Read Details", "YSQL")
-        Rel(rabbit, read_svc, "Consome Evento", "Async Update")
+        Rel(gateway, huginn, "Roteia", "gRPC")
+        Rel(huginn, sidecar, "I/O de Dados", "gRPC localhost")
+        Rel(sidecar, yugabyte, "Read/Write", "YSQL (Smart Routing)")
+        Rel(sidecar, dragonfly, "Read/Cache", "RESP")
+        Rel(huginn, rabbit, "Publica eventos", "AMQP")
+        Rel(rabbit, sidecar, "Consome eventos (CDC/Projeção)", "Async")
     }
-    Rel(user, gateway, "HTTPS", "JSON")
+    Rel(sdk, gateway, "mTLS", "HTTP/2 + Protobuf")
 ```
 
 ### 3.3 Topologia de Infraestrutura Física ([ADR-BIFROST-08])
@@ -314,10 +317,10 @@ flowchart LR
 ```mermaid
 graph TB
     subgraph K8s_Cluster ["☁️ Kubernetes Cluster"]
-        style K8s_Cluster fill:#fcfcfc,stroke:#666
+        style K8s_Cluster fill:#fcfcfc,stroke:#666, color:#000
 
         subgraph Namespace_App ["Namespace: bifrost-app"]
-            style Namespace_App fill:#e3f2fd,stroke:#2196f3
+            style Namespace_App fill:#e3f2fd,stroke:#2196f3, color:#000
 
             Ingress["🚪 Ingress Controller<br/>(LoadBalancer)"]
             Service["🔌 Service (ClusterIP)"]
@@ -332,7 +335,7 @@ graph TB
         end
 
         subgraph Namespace_Data ["Namespace: bifrost-data"]
-            style Namespace_Data fill:#fff3e0,stroke:#ff9800
+            style Namespace_Data fill:#fff3e0,stroke:#ff9800, color:#000
 
             PVC["💾 PersistentVolumeClaim"]
             PV["💿 PersistentVolume"]
@@ -691,7 +694,7 @@ flowchart LR
     end
 
     subgraph Cluster ["☁️ Kubernetes Cluster"]
-        Sidecar["🧭 Yggdrasil Sidecar (OTel Agent)"]
+        Sidecar["🧭  Sidecar </br>(OTel Agent)"]
         Collector["🔌 OTel Collector (Gateway)"]
     end
 
