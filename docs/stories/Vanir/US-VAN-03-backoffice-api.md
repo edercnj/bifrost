@@ -1,0 +1,45 @@
+# História de Usuário: API GraphQL de Backoffice
+
+**ID:** US-VAN-03
+**Epic:** Core Master Data & Onboarding
+**Componente:** `vanir-core`
+
+---
+
+## Descrição
+
+Como **Desenvolvedor Frontend do Portal**,
+Eu quero **uma API GraphQL flexível para consultar dados de Merchants**,
+Para que **eu possa construir telas de gestão ricas sem fazer múltiplas chamadas de rede (Over-fetching/Under-fetching)**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Consulta Hierárquica
+
+**Quando** eu faço uma query pedindo `merchant { id, stores { terminals { serial } } }`
+**Então** o Vanir deve retornar a árvore completa de objetos em uma única resposta JSON
+
+### Cenário 2: Paginação e Filtros
+
+**Quando** eu peço a lista de Merchants filtrando por `status: ACTIVE` e paginando `first: 10`
+**Então** o retorno deve conter apenas os 10 primeiros resultados ativos e o cursor para a próxima página
+
+---
+
+## Requisitos Técnicos
+
+1.  **Framework:** Utilizar `gqlgen` (Go) ou similar.
+2.  **Schema:** Definir tipos `Merchant`, `Store`, `Terminal` conforme Seção 3.3 do documento de arquitetura.
+3.  **Segurança:** Proteger o endpoint `/query` com validação de Token OIDC e RBAC.
+
+---
+
+## Dependências
+
+- Definição do Schema GraphQL.
+
+## Referências
+
+- [Vanir.md] Seção 2 (Stack Tecnológico)
