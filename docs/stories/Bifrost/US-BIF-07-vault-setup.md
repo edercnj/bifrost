@@ -1,0 +1,48 @@
+# História de Usuário: Vault Setup
+
+**ID:** US-BIF-07
+**Epic:** Security & Identity
+**Componente:** `Infrastructure (Helm)`
+
+---
+
+## Descrição
+
+Como **Security Officer**,
+Eu quero **um cofre centralizado para gestão de segredos (Vault)**,
+Para que **as aplicações não tenham credenciais hardcoded e eu possa rotacioná-las automaticamente**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Injeção de Segredos
+
+**Dado** um Pod anotado com `vault.hashicorp.com/agent-inject: "true"`
+**Quando** o Pod inicia
+**Então** o Vault Agent Sidecar deve injetar o segredo em `/vault/secrets/config`
+**E** a aplicação deve conseguir ler o arquivo
+
+### Cenário 2: Auto Unseal
+
+**Dado** que o cluster Vault reinicia
+**Quando** ele sobe
+**Então** deve se desbloquear automaticamente (Auto Unseal) usando KMS da Cloud (AWS KMS / GCP KMS)
+
+---
+
+## Requisitos Técnicos
+
+1.  **Engine:** KV v2 e PKI.
+2.  **Storage:** Consul ou Raft (Integrated Storage).
+3.  **Integração:** Kubernetes Auth Method.
+
+---
+
+## Dependências
+
+- Chave KMS na Cloud Provider para Auto Unseal.
+
+## Referências
+
+- [Bifrost.md] Seção 6.1 - Gestão de Segredos Estáticos
