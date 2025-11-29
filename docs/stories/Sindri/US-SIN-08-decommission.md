@@ -1,0 +1,48 @@
+# História de Usuário: Drenagem e Decomissionamento
+
+**ID:** US-SIN-08
+**Epic:** Lifecycle & Resilience
+**Componente:** `sindri-controller`
+
+---
+
+## Descrição
+
+Como **Sindri Controller**,
+Eu quero **esvaziar um Stamp antigo antes de destruí-lo**,
+Para que **nenhuma transação ou dado de cliente seja perdido durante a rotação**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Comando de Drenagem
+
+**Dado** que o Stamp V1 precisa ser removido
+**Quando** o Sindri define o status do Stamp como `DRAINING`
+**Então** o Brokkr local deve parar de aceitar novas Células
+**E** começar a migrar as existentes para outros Stamps
+
+### Cenário 2: Destruição Segura
+
+**Dado** que o Stamp V1 está em `DRAINING`
+**Quando** o número de UBCs chega a zero
+**Então** o Sindri deve chamar a API da Cloud para destruir os recursos (VPC, Cluster)
+
+---
+
+## Requisitos Técnicos
+
+1.  **Sinalização:** Atualizar o CRD `Stamp` status para `Draining`.
+2.  **Observabilidade:** Monitorar a métrica `brokkr_active_ubcs` até zerar.
+3.  **Safety:** Implementar um "Grace Period" forçado (ex: 1h) antes do delete final, mesmo se vazio.
+
+---
+
+## Dependências
+
+- Brokkr implementando lógica de Drenagem.
+
+## Referências
+
+- [Sindri.md] Seção 5.1 (Stamp Rotation)
