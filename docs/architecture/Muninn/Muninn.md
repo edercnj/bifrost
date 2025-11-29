@@ -13,6 +13,7 @@ tech_stack:
     ".NET",
     "Node.js",
     "Go 1.22",
+    ¬,
   ]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
