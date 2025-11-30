@@ -47,3 +47,4 @@ Para que **a nova rota esteja disponível globalmente em segundos**.
 ## Referências
 
 - [ADR-HEIMDALL-02] Arquitetura Híbrida
+- [ADR-BIFROST-23] Uso de LocalStack para execução local/CI de operações S3

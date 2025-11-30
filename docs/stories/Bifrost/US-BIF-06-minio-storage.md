@@ -47,3 +47,4 @@ Para que **eu possa armazenar os mapas de topologia e backups de banco de dados*
 ## Referências
 
 - [Bifrost.md] Seção 2 - Stack Tecnológico (MinIO)
+- [ADR-BIFROST-23] Uso de LocalStack para ambientes locais/CI AWS-like

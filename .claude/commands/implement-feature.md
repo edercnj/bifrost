@@ -20,7 +20,9 @@ Se algum desses elementos estiver ausente, peça explicitamente ao usuário.
 2. Propor design alinhado à arquitetura Bifrost (DDD, Hexagonal, CQRS).
 3. Detalhar os passos de implementação (pastas/arquivos Go, APIs, eventos, DB).
 4. Definir testes e observabilidade mínimos.
-5. Conectar naturalmente com `/commit-code` e `/create-pull-request` ao final.
+5. Conectar naturalmente com `/commit-code`
+6. Conectar naturalmente com `/push-branch`
+7. Conectar naturalmente com `/create-pull-request` ao final.
 
 ## Orquestração sugerida
 

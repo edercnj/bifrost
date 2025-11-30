@@ -28,6 +28,7 @@ Decisões transversais que afetam toda a plataforma.
 | [ADR-BIFROST-20](./ADR/ADR-BIFROST-20.md) | Mecanismo de Stand-in Processing (SiP)                                          |
 | [ADR-BIFROST-21](./ADR/ADR-BIFROST-21.md) | Migração de Redis para Dragonfly (Cache L2)                                     |
 | [ADR-BIFROST-22](./ADR/ADR-BIFROST-22.md) | Adoção de MinIO para Object Storage                                             |
+| [ADR-BIFROST-23](./ADR/ADR-BIFROST-23.md) | Uso de LocalStack para Ambiente Local/CI AWS-Like                               |
 
 ## 🔨 Brokkr (Local Operator)
 

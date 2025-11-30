@@ -60,6 +60,63 @@ terraform {
 }
 ```
 
+### Usando LocalStack (dev/CI)
+
+Para evitar dependência de conta AWS em desenvolvimento/CI, o backend pode apontar para o **LocalStack** (S3+DynamoDB).
+Referência: [ADR-BIFROST-23](../architecture/Bifrost/ADR/ADR-BIFROST-23.md).
+
+1) Subir o LocalStack com serviços de `s3` e `dynamodb`:
+
+```bash
+docker run --rm -it -p 4566:4566 -e SERVICES="s3,dynamodb,sts" localstack/localstack:3
+awslocal s3 mb s3://bifrost-terraform-state
+awslocal dynamodb create-table \
+  --table-name bifrost-terraform-locks \
+  --attribute-definitions AttributeName=LockID,AttributeType=S \
+  --key-schema AttributeName=LockID,KeyType=HASH \
+  --provisioned-throughput ReadCapacityUnits=1,WriteCapacityUnits=1
+```
+
+2) Exemplo de `backend.tf` para LocalStack:
+
+```hcl
+terraform {
+  backend "s3" {
+    bucket                      = "bifrost-terraform-state"
+    key                         = "envs/dev/terraform.tfstate"
+    region                      = "us-east-1"
+    endpoint                    = "http://localhost:4566"
+    dynamodb_table              = "bifrost-terraform-locks"
+    dynamodb_endpoint           = "http://localhost:4566"
+    force_path_style            = true
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+  }
+}
+```
+
+3) Providers AWS apontando para o LocalStack:
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  s3_use_path_style           = true
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+
+  endpoints = {
+    s3       = "http://localhost:4566"
+    dynamodb = "http://localhost:4566"
+    sts      = "http://localhost:4566"
+  }
+}
+```
+
+> Use apenas para `dev`/CI. Ambientes `staging`/`prod` devem continuar apontando para AWS real.
+
 ---
 
 ## 4. Módulos Obrigatórios

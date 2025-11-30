@@ -43,3 +43,34 @@ Out-of-scope imediato: Crossplane CRDs para VPC (pode ser adicionado como provid
 - **Crossplane**: expor o módulo via XRD/Composition para o Sindri operar via Kubernetes (pendente).  
 - **Compliance**: adicionar SCP/IAM boundaries e VPC Flow Logs para auditoria.  
 - **Teste**: validar rotas com `aws ec2 reachability-analyzer` ou `ping` privado entre Stamps após deploy real.
+
+## 6. Execução local / CI com LocalStack
+
+Para rodar `terraform plan`/validações sem depender de conta AWS, usar LocalStack simulando S3+DynamoDB (state) e EC2/VPC (plan). Limitado a testes de sintaxe/plan; não substitui provisionamento real.
+Referência: [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md).
+
+1. Subir LocalStack com serviços mínimos:
+
+```bash
+docker run --rm -it -p 4566:4566 -e SERVICES="s3,dynamodb,ec2,iam,sts" localstack/localstack:3
+awslocal s3 mb s3://bifrost-terraform-state
+awslocal dynamodb create-table \
+  --table-name bifrost-terraform-locks \
+  --attribute-definitions AttributeName=LockID,AttributeType=S \
+  --key-schema AttributeName=LockID,KeyType=HASH \
+  --provisioned-throughput ReadCapacityUnits=1,WriteCapacityUnits=1
+```
+
+2. Apontar `backend.tf` e providers para `http://localhost:4566` (ver `docs/templates/golden-template-terraform.md` para snippet de backend e provider).
+
+3. Executar `terraform init`/`plan` com credenciais de teste:
+
+```bash
+AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test terraform init -upgrade
+terraform plan -out=tfplan
+```
+
+Observações:
+
+- O plan pode falhar para recursos ainda não suportados pelo LocalStack; validar no AWS real antes de qualquer rollout.
+- Não usar LocalStack para cenários de conectividade real (TGW, NAT). Serve apenas para lint/sanity check de módulos.

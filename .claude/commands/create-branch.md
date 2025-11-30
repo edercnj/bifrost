@@ -1,6 +1,6 @@
 ---
 description: Criar nome de branch padronizado para feature, bugfix ou refactor no fluxo Bifrost
-argument-hint: [feature-id] [tipo]
+argument-hint:  [feature-type] [feature-id]
 ---
 
 # /create-branch — Sugerir branch para trabalho (Bifrost)
@@ -16,9 +16,11 @@ Se algum dos argumentos estiver faltando, pergunte explicitamente ao usuário.
 
 1. Criar uma branch com o nome padronizado no formato:
 
-   - `feature/<feature-id>`
-   - `fix/<feature-id>`
-   - `refactor/<feature-id>`
+   - `<type>/<feature-id>`
+     Ex.:
+   - `feature/PAY-1234`
+   - `fix/123`
+   - `refactor/LED-98`
 
 2. Gerar o comando Git correspondente, por exemplo:
 
@@ -27,3 +29,7 @@ git checkout -b $2/$1
 ```
 
 3. Executar o comando Git.
+
+```bash
+git checkout -b $2/$1
+```
