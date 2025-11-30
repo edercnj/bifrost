@@ -1,0 +1,47 @@
+# História de Usuário: Hot Reload de Configuração
+
+**ID:** US-YGG-10
+**TYPE:** Feature
+**Epic:** Operations & DevExp
+**Componente:** `yggdrasil-sidecar`
+
+---
+
+## Descrição
+
+Como **SRE**,
+Eu quero **alterar timeouts e circuit breakers sem reiniciar a aplicação**,
+Para que **eu possa reagir a incidentes sem causar downtime**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Detecção de Mudança
+
+**Dado** que altero o ConfigMap `yggdrasil-config`
+**Quando** o K8s atualiza o volume montado
+**Então** o sidecar deve detectar a mudança (fsnotify) e recarregar a configuração em memória
+
+### Cenário 2: Aplicação Gradual
+
+**Dado** novas conexões
+**Então** elas devem usar os novos timeouts
+**Mas** conexões antigas em voo devem terminar graciosamente
+
+---
+
+## Requisitos Técnicos
+
+1.  **Lib:** Viper ou fsnotify.
+2.  **Métrica:** `yggdrasil_config_reload_success_total`.
+
+---
+
+## Dependências
+
+- Nenhuma.
+
+## Referências
+
+- [Yggdrasil.md] Seção 6 - Operação

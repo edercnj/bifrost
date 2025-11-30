@@ -1,0 +1,47 @@
+# História de Usuário: Reference App (POS Simulator)
+
+**ID:** US-MUN-11
+**TYPE:** Feature
+**Epic:** Platform Specifics & DevExp
+**Componente:** `muninn-example-app`
+
+---
+
+## Descrição
+
+Como **Integrador**,
+Eu quero **um aplicativo de exemplo (Open Source)**,
+Para que **eu entenda como integrar o SDK corretamente no meu PDV**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Fluxo Completo
+
+**Dado** que abro o App de Exemplo
+**Quando** clico em "Pagar R$ 10,00"
+**Então** ele deve usar o SDK para descobrir a topologia, autenticar e processar a venda
+**E** exibir o comprovante na tela
+
+### Cenário 2: Código Limpo
+
+**Dado** que leio o código fonte
+**Então** devo ver exemplos claros de tratamento de erros, retries e armazenamento de credenciais
+
+---
+
+## Requisitos Técnicos
+
+1.  **Plataformas:** Versões para Android e iOS (ou Flutter/React Native).
+2.  **Licença:** MIT/Apache 2.0.
+
+---
+
+## Dependências
+
+- SDK Muninn publicado.
+
+## Referências
+
+- N/A

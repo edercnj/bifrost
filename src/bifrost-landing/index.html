@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bifrost • Landing</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <main class="container">
+    <header class="topbar">
+      <div class="brand">Bifrost</div>
+      <nav class="nav">
+        <a href="#visao">Visão</a>
+        <a href="#arquitetura">Arquitetura</a>
+        <a href="#recursos">Recursos</a>
+      </nav>
+    </header>
+
+    <section class="hero" id="visao">
+      <h1 class="title" data-reveal>Passarela robusta entre mundos de dados</h1>
+      <p class="subtitle" data-reveal>Orquestração resiliente, desempenho extremo e confiabilidade para integrações críticas.</p>
+      <div class="cta" data-reveal>
+        <a class="btn primary" href="#recursos">Explorar</a>
+        <a class="btn ghost" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div class="stats" data-reveal>
+        <div class="stat">
+          <div class="value">99.99%</div>
+          <div class="label">Disponibilidade</div>
+        </div>
+        <div class="stat">
+          <div class="value"><span class="accent">∞</span></div>
+          <div class="label">Escalabilidade</div>
+        </div>
+        <div class="stat">
+          <div class="value"><span class="accent">ms</span></div>
+          <div class="label">Latência</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="features" id="recursos">
+      <div class="grid">
+        <div class="card" data-reveal>
+          <h3>Resiliência</h3>
+          <p>Fallback automático, retries inteligentes e isolamento de falhas.</p>
+        </div>
+        <div class="card" data-reveal>
+          <h3>Observabilidade</h3>
+          <p>Métricas, tracing e logs estruturados em tempo real.</p>
+        </div>
+        <div class="card" data-reveal>
+          <h3>Desempenho</h3>
+          <p>Pipeline otimizado e execução paralela de alto throughput.</p>
+        </div>
+        <div class="card" data-reveal>
+          <h3>Segurança</h3>
+          <p>Criptografia, políticas de acesso e hardening de superfície.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="architecture" id="arquitetura">
+      <div class="arch-wrap" data-reveal>
+        <h2>Arquitetura</h2>
+        <p>Edge-First, Locality-Aware e Células autônomas com isolamento por Stamp.</p>
+        <div class="arch-visual">
+
+
+          <div class="group devices">      
+            <div class="group-title">Devices</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+            <div class="node device">Munnin SDK</div>
+          </div>
+          <div class="group edge">
+            <div class="group-title">Borda & Identidade</div>
+            <div class="node edge full">Global WAF</div>
+            <div class="node edge edge-heimdall">Heimdall</div>
+            <div class="global-divider node control edge-sindri-left">Sindri</div>
+            <div class="global-divider node control edge-sindri-right">Sindri</div>
+            <div class="node edge edge-svalinn">Svalinn PKI</div>
+          </div>
+          <div class="group clouds">
+            <div class="cloud-row top">
+              <div class="cloud aws">
+                <div class="cloud-title">AWS</div>
+                <div class="k8s">
+                  <div class="k8s-title">Cluster Kubernetes A</div>
+                  <div class="node local ingress-cluster">Ingress</div>
+                  <div class="node local brokkr">Brokkr</div>
+                  <div class="namespaces">
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="k8s">
+                  <div class="k8s-title">Cluster Kubernetes A2</div>
+                  <div class="node local ingress-cluster">Ingress</div>
+                  <div class="node local brokkr">Brokkr</div>
+                  <div class="namespaces">
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="cloud gcp">
+                <div class="cloud-title">GCP</div>
+                <div class="k8s">
+                  <div class="k8s-title">Cluster Kubernetes B</div>
+                  <div class="node local ingress-cluster">Ingress</div>
+                  <div class="node local brokkr">Brokkr</div>
+                  <div class="namespaces">
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="k8s">
+                  <div class="k8s-title">Cluster Kubernetes B2</div>
+                  <div class="node local ingress-cluster">Ingress</div>
+                  <div class="node local brokkr">Brokkr</div>
+                  <div class="namespaces">
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="cloud azure">
+                <div class="cloud-title">Azure</div>
+                <div class="k8s">
+                  <div class="k8s-title">Cluster Kubernetes C</div>
+                  <div class="node local ingress-cluster">Ingress</div>
+                  <div class="node local brokkr">Brokkr</div>
+                  <div class="namespaces">
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="k8s">
+                  <div class="k8s-title">Cluster Kubernetes C2</div>
+                  <div class="node local ingress-cluster">Ingress</div>
+                  <div class="node local brokkr">Brokkr</div>
+                  <div class="namespaces">
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                    <div class="namespace">
+                      <div class="node cell-work">Huginn</div>
+                      <div class="node cell-side">Sidecar</div>
+                      <div class="node db">YugabyteDB</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+          <svg class="links" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-final">
+      <div class="cta-card" data-reveal>
+        <h2>Pronto para atravessar o Bifrost?</h2>
+        <p>Construa integrações à prova de falhas com uma base sólida e elegante.</p>
+        <a class="btn primary" href="#">Começar</a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© Bifrost</span>
+      <span>Feito com excelência</span>
+    </footer>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

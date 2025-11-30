@@ -1,0 +1,590 @@
+---
+id: sindri-global-provisioner
+title: Sindri
+type: Infrastructure-Spec
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["vanir-v2.2", "bifrost-v2.2", "heimdall-v2.2"]
+tech_stack:
+  [
+    "Go 1.22",
+    "Crossplane v1.15+",
+    "Terraform v1.9+",
+    "Cluster API (CAPI) v1.7+",
+    "Prometheus Federation v2.50+",
+    "Thanos v0.35+",
+    "YugabyteDB 2.20.x",
+    "Helm v3.15+",
+    "Yugabyte Operator (Orchestration)",
+    "Yggdrasil Topology Operator (Placement)",
+  ]
+domain: Infrastructure-Core
+owners: ["Platform Engineering Team"]
+status: Draft
+---
+
+# 🔥 Sindri
+
+**Tipo:** Global Infrastructure Provisioner / Multi-Cluster Orchestrator
+**Versão:** 2.2.0 (Audit-Remediation)
+**Status:** Draft
+**Escopo:** Global (Control Plane)
+**Responsabilidade:** Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
+
+---
+
+## Histórico de Versões
+
+| Versão | Data       | Autor             | Descrição                                                                                                                                               |
+| ------ | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.2.0  | 2025-11-28 | Antigravity       | Atualização de versão para alinhamento com Control Plane v2.2.                                                                                          |
+| 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.                                                                                            |
+| 1.0.0  | 2025-11-27 | Bifrost Architect | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de diagramas de provisionamento e CRDs. |
+
+---
+
+## 0. Glossário Ubíquo (Domain Dictionary)
+
+| Termo                    | Definição                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Sindri**               | O "Arquiteto". Operador global que gerencia o ciclo de vida da infraestrutura física (Cloud Resources).                        |
+| **Infrastructure Stamp** | Unidade física padronizada e isolada contendo: 1 Cluster K8s + 1 Cluster YugabyteDB + VPC.                                     |
+| **Regional Capacity**    | A soma da capacidade de todos os Stamps ativos em uma região geográfica (ex: us-east-1).                                       |
+| **Stamp Rotation**       | Processo de criar um Stamp novo e destruir um antigo para atualizações de versão (Blue/Green de Clusters).                     |
+| **Bootstrap**            | O processo de inicializar um cluster virgem instalando os componentes base (Ingress, Prometheus e Brokkr).                     |
+| **Crossplane**           | Ferramenta de IaC que permite provisionar recursos de nuvem usando manifestos Kubernetes.                                      |
+| **CAPI**                 | _Cluster API_. Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.                    |
+| **UBC**                  | **Unified Business Cell**. A unidade atômica de infraestrutura lógica (Namespace + Deployments).                               |
+| **Heimdall Global**      | Instância global do serviço de descoberta que aponta para os Ingresses de cada Stamp Regional.                                 |
+| **Brokkr**               | O "Ferreiro Local". Operator que roda dentro de cada Stamp e gerencia o ciclo de vida das Células (UBCs).                      |
+| **Draupnir**             | O anel multiplicador de Odin. Referência mitológica ao componente de replicação de dados (se aplicável) ou ao próprio scaling. |
+
+---
+
+## 1. Sumário Executivo
+
+O **Sindri** é a entidade soberana de infraestrutura do Bifrost. Enquanto o Brokkr gerencia o interior dos clusters (Células), o Sindri gerencia a existência dos próprios clusters.
+
+> **Nota Mitológica:** Na mitologia nórdica, Sindri (ou Eitri) era um dos irmãos anões ferreiros que forjaram os maiores tesouros dos deuses, incluindo o Mjölnir (martelo de Thor) e o Draupnir (anel de Odin). Analogamente, este componente é o "Ferreiro Mestre" que forja a infraestrutura física (Clusters e Redes) onde o sistema habita, garantindo que sempre haja recursos disponíveis para a expansão do Bifrost.
+
+Ele resolve o problema de "Limites Físicos do Kubernetes". Em vez de crescer um único cluster regional indefinidamente (criando um SPOF gigante), o Sindri monitora a saturação da região e, proativamente, "forja" novos Clusters (Stamps) na nuvem. Isso garante que o Blast Radius de uma falha crítica de infraestrutura seja limitado a um único Stamp, e não à região inteira.
+
+---
+
+## 2. Stack Tecnológico ([ADR-SINDRI-03])
+
+O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexidade multi-cloud.
+
+| Domínio           | Componente              | Nome Técnico         | Tecnologia / Padrão     | Justificativa Arquitetural                                                                     |
+| :---------------- | :---------------------- | :------------------- | :---------------------- | :--------------------------------------------------------------------------------------------- |
+| **Orchestration** | **Cloud Resources**     | `crossplane`         | **Crossplane v1.15+**   | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s, permitindo "Infra as Data". |
+| **Lifecycle**     | **K8s Clusters**        | `cluster-api` (CAPI) | **Cluster API v1.7+**   | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.   |
+| **Control Loop**  | **Controller**          | `sindri-controller`  | **Go (Golang) 1.22**    | Loop de controle global que monitora capacidade e orquestra pipelines de criação de Stamp.     |
+| **Management**    | **API / CLI**           | `sindri-api`         | **Go (Golang) 1.22**    | API de Gestão para SREs aplicarem políticas e forçarem rotação de Stamps.                      |
+| **State**         | **State Store**         | `sindri-state-store` | **Object Storage (S3)** | Armazena o estado do Terraform/Crossplane e logs de execução. Crítico para DR.                 |
+| **Observability** | **Metrics Aggregation** | `thanos-querier`     | **Thanos v0.35+**       | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.     |
+
+> Dev/CI: state S3/Dynamo para Terraform/Crossplane deve usar **LocalStack** (mock AWS) conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Não usar em staging/prod.
+
+---
+
+## 3. Princípios e Arquitetura (Visão Estática)
+
+### 3.1 Drivers Arquiteturais
+
+A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e isolamento de falhas:
+
+1.  **Global Orchestrator ([ADR-SINDRI-01]):** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
+2.  **Universal Compute Plane ([ADR-SINDRI-02]):** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
+3.  **Infrastructure Stamps ([ADR-SINDRI-06]):** A unidade atômica de escala não é o servidor, mas o Stamp (Cluster + Dados + Rede), garantindo isolamento total.
+
+### 3.2 Componentes e Serviços
+
+A arquitetura é materializada nos seguintes componentes deployáveis no Control Plane Global:
+
+| Nome Técnico         | Tipo                     | Responsabilidade                                                                                                 |
+| :------------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `sindri-controller`  | **Service** (Deployment) | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp. |
+| `sindri-api`         | **Service** (Deployment) | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.         |
+| `crossplane`         | **Operator**             | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.      |
+| `cluster-api`        | **Operator**             | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).        |
+| `sindri-state-store` | **Storage** (S3)         | Armazena o estado do Terraform/Crossplane e logs de execução de provisionamento.                                 |
+| `sindri-lease-table` | **Storage** (YB Table)   | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps.                                 |
+
+### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
+
+Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cria um ambiente completo.
+
+**Composição de um Stamp (v1):**
+
+- **Rede:** VPC dedicada, Subnets Privadas/Públicas, NAT Gateway.
+- **Language:** Go 1.22
+- **Compute:** Cluster Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
+- **Dados:** Cluster YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
+- **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd, Keycloak, Prometheus Stack (Local HA).
+
+#### Diagrama de Composição do Stamp
+
+```mermaid
+graph TB
+    subgraph Stamp ["📦 Infrastructure Stamp (Unit)"]
+        style Stamp fill:#f5f5f5,stroke:#333,stroke-width:2px
+
+        subgraph Network ["🌐 Network Layer"]
+            style Network fill:#e3f2fd,stroke:#2196f3
+            VPC["☁️ VPC / VNet"]
+            NAT["🔌 NAT Gateway"]
+        end
+
+        subgraph Compute ["⚙️ Compute Layer"]
+            style Compute fill:#e8f5e9,stroke:#4caf50
+            K8s["☸️ Kubernetes Cluster (EKS/AKS)"]
+
+            subgraph Base_Apps ["🛠️ Base Apps"]
+                style Base_Apps fill:#fff,stroke:#666
+                Brokkr["🔨 Brokkr Operator"]
+                Ingress["🚪 Ingress Controller"]
+                SPIRE["🛡️ SPIRE Agent"]
+                Fluentd["📝 Fluentd"]
+                Keycloak["🔑 Keycloak"]
+            end
+        end
+
+        subgraph Data ["💾 Data Layer"]
+            style Data fill:#fff3e0,stroke:#ff9800
+            YB["🐘 YugabyteDB Cluster"]
+        end
+    end
+
+    %% Relations
+    VPC -- "Hosts" --> K8s
+    VPC -- "Hosts" --> YB
+    K8s -- "Runs" --> Base_Apps
+    Brokkr -- "Manages" --> YB
+    Ingress -- "Routes" --> Brokkr
+```
+
+### 3.3 Máquina de Estados de Provisionamento ([ADR-SINDRI-04])
+
+O Sindri opera em um loop de controle global, observando métricas agregadas de todos os Stamps existentes.
+
+1. **Monitoramento (Watch):** O Sindri soma a capacidade de todos os Brokkrs da região `sa-east-1`.
+   - Ex: Stamp A (45/50 UBCs) + Stamp B (48/50 UBCs) = 93% Ocupado.
+2. **Decisão (Trigger):** Se Ocupação Regional > 80%, iniciar criação do Stamp C.
+3. **Forja (Provisioning):**
+   - Chama API da AWS para criar VPC e EKS.
+   - Instala `yugabyte-operator` e aplica CRDs de `YBCluster`.
+4. **Bootstrap:** Instala o Brokkr no novo cluster.
+5. **Ativação:** Registra o novo Stamp no Heimdall Global e no DNS.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+
+    Draft --> Provisioning : Trigger (Capacity < 20%)
+    Provisioning --> Bootstrapping : Cloud API OK
+
+    Bootstrapping --> Ready : Health Check OK
+    Ready --> Draining : Rotation Triggered
+
+    Draining --> Destroyed : UBC Count = 0
+    Destroyed --> [*]
+```
+
+```mermaid
+graph TB
+    subgraph Global_Control_Plane ["🌍 Control Plane (O Olimpo)"]
+        style Global_Control_Plane fill:#e8f5e9,stroke:#4caf50,color:#000
+        Sindri["🔥 sindri-controller"]
+        Metrics["📊 Global Metrics Aggregator"]
+    end
+
+    subgraph AWS_Cloud ["☁️ AWS Region: us-east-1"]
+        style AWS_Cloud fill:#fff3e0,stroke:#ff9800,color:#000
+
+        subgraph Cluster_1 ["Stamp 1 (Cluster Cheio)"]
+            Brokkr1["🔨 Brokkr (Local)"]
+            UBCs1["🏢 50 Células Ativas"]
+        end
+
+        subgraph Cluster_2 ["Stamp 2 (Cluster Novo)"]
+            style Cluster_2 stroke-dasharray: 5 5,color:#000
+            Brokkr2["🔨 Brokkr (Local)"]
+            UBCs2["🏗️ Células sendo criadas..."]
+        end
+    end
+
+    %% Fluxo de Decisão
+    Brokkr1 -- "1. Reporta: Estou Cheio!" --> Metrics
+    Metrics -- "2. Alerta de Capacidade" --> Sindri
+
+    Sindri -- "3. Terraform/Crossplane" --> Cluster_2
+
+    %% O Sindri instala o Brokkr no novo cluster
+    Sindri -.->|"4. Bootstraps"| Brokkr2
+
+    %% O Brokkr assume dali pra frente
+    Brokkr2 -- "5. Cria Namespaces" --> UBCs2
+```
+
+---
+
+## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
+
+### 4.1 The Forge: Pipeline de Criação de Stamp ([ADR-SINDRI-05])
+
+O Sindri abstrai a complexidade de múltiplos provedores de nuvem através de um pipeline de provisionamento robusto.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Metrics as "📊 Thanos (Metrics)"
+    participant Sindri as "🔥 sindri-controller"
+    participant Cloud as "☁️ AWS/Azure API"
+    participant NewK8s as "🏗️ Novo Cluster"
+    participant Brokkr as "🔨 Novo Brokkr"
+
+    loop Monitoring
+        Sindri->>Metrics: GetRegionalCapacity(Region="BR")
+        Metrics-->>Sindri: 92% Used
+    end
+
+    Note over Sindri: Threshold Excedido! Iniciando Forja.
+
+    rect rgb(240, 248, 255)
+        Note over Sindri: Fase 1: Infra Física (Lenta ~15min)
+        Sindri->>Cloud: CreateVPC()
+        Sindri->>Cloud: CreateK8sCluster(EKS)
+        Cloud-->>Sindri: Cluster Ready (Kubeconfig)
+    end
+
+    rect rgb(255, 250, 230)
+        Note over Sindri: Fase 2: Dados
+        Sindri->>NewK8s: Install(yugabyte-operator)
+        Sindri->>NewK8s: Apply(YBCluster CRD)
+        Note right of NewK8s: Provisionando SSDs e Pods de Banco...
+    end
+
+    rect rgb(230, 255, 230)
+        Note over Sindri: Fase 3: Bootstrap (Entrega ao Brokkr)
+        Sindri->>NewK8s: Helm Install (Brokkr, Ingress, Prometheus)
+        NewK8s-->>Brokkr: Start Process
+        Brokkr->>Sindri: Heartbeat (I am Alive & Empty)
+    end
+
+    Sindri->>Metrics: RegisterNewCapacity(+50 Slots)
+```
+
+---
+
+## 5. Resiliência e Manutenção
+
+Além de crescer, o Sindri é responsável pela manutenção segura da infraestrutura via **Immutable Infrastructure**.
+
+### 5.1 Stamp Rotation (Blue/Green Clusters) ([ADR-SINDRI-06])
+
+Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O Sindri executa a rotação:
+
+1. **Criação:** Sindri cria um Stamp V2 (ex: K8s v1.30) ao lado do Stamp V1 (ex: K8s v1.29).
+2. **Drenagem:** Sindri ordena ao Brokkr V1: "Entre em Drain Mode".
+   - O Brokkr V1 para de criar novas células.
+   - O Brokkr V1 começa a migrar (ou recriar) UBCs no Stamp V2 (via orquestração do Sindri).
+3. **Destruição:** Quando o Stamp V1 estiver vazio (0 UBCs), o Sindri chama a API da Cloud para `DestroyCluster()`.
+
+#### Sequência de Rotação (Blue/Green)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sindri as "🔥 sindri-controller"
+    participant Cloud as "☁️ Cloud API"
+    participant BrokkrV1 as "🔨 Brokkr V1 (Old)"
+    participant BrokkrV2 as "🔨 Brokkr V2 (New)"
+
+    rect rgb(230, 255, 230)
+        Note over Sindri, BrokkrV2: Fase 1: Criação (Green)
+        Sindri->>Cloud: CreateStamp(Version="v1.30")
+        Cloud-->>Sindri: Stamp V2 Ready
+        Sindri->>BrokkrV2: Bootstrap()
+        BrokkrV2-->>Sindri: Ready to Serve
+    end
+
+    rect rgb(255, 250, 230)
+        Note over Sindri, BrokkrV1: Fase 2: Drenagem (Blue)
+        Sindri->>BrokkrV1: SetState(DRAINING)
+
+        loop Migration
+            BrokkrV1->>BrokkrV1: Stop New UBCs
+            BrokkrV1->>BrokkrV2: Migrate Traffic (GSLB)
+        end
+
+        BrokkrV1-->>Sindri: UBC Count = 0
+    end
+
+    rect rgb(255, 230, 230)
+        Note over Sindri, Cloud: Fase 3: Destruição
+        Sindri->>Cloud: DestroyStamp(V1)
+        Cloud-->>Sindri: Resources Deleted
+    end
+```
+
+### Diagrama: Pipeline de Criação de Stamp
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Thanos as "Thanos (Metrics)"
+    participant Sindri as "Sindri Controller"
+    participant Crossplane as "Crossplane"
+    participant CAPI as "Cluster API"
+    participant Stamp as "Stamp (EKS/AKS + YB)"
+    participant Brokkr as "Brokkr"
+
+    Thanos-->>Sindri: Capacidade > threshold
+    Sindri->>Crossplane: Apply VPC/Subnet/NAT
+    Crossplane-->>Sindri: Infra OK
+    Sindri->>CAPI: Create Cluster
+    CAPI-->>Sindri: Cluster Ready
+    Sindri->>Stamp: Install Base Apps (Ingress, SPIRE, Prom)
+    Sindri->>Stamp: Deploy Brokkr/Yugabyte Operator
+    Stamp-->>Sindri: Ready
+    Sindri-->>Brokkr: Register Stamp
+```
+
+### 5.2 Alta Disponibilidade (Disaster Recovery) ([ADR-SINDRI-08])
+
+O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede _autoscale_, mas não para as vendas.
+
+#### Estratégia Multi-Region Consensus (Raft)
+
+> **Nota:** O Cluster Global deve abranger **no mínimo 3 regiões** (ex: US, EU, BR) para garantir quórum em caso de falha completa de uma região.
+
+Para evitar conflitos de provisionamento (Split-Brain na Cloud API):
+
+1. **Deploy:** O Sindri é implantado em duas regiões de gestão (ex: `mgmt-us-east` e `mgmt-eu-west`).
+2. **State:** O estado da infraestrutura (Terraform State) é armazenado em Object Storage com Replicação Global (Cross-Region Replication).
+3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global** como árbitro. Elas competem para adquirir um _Lease_ (registro com TTL) na tabela de controle `sindri-lease-table`.
+   - **Lease TTL:** 30 segundos.
+   - **Renew Interval:** 10 segundos.
+   - **Failover Window:** ~35 segundos (3 missed heartbeats + margem).
+4. **Failover:** Se o Líder na região `us-east` falhar e parar de renovar o Lease (Heartbeat), o Sindri da região `eu-west` detecta a expiração, adquire o lock atomicamente e assume o controle da frota.
+
+#### O Problema do Ovo e da Galinha (Fase 0: Genesis)
+
+Como o Sindri depende do YugabyteDB Global para eleição, quem cria o YugabyteDB Global?
+
+1. **Genesis Stamp:** O primeiro cluster de gestão (`mgmt-genesis`) é criado **manualmente** via CLI (Terraform local) por engenheiros fundadores.
+2. **Genesis DB:** O YugabyteDB Global é instalado neste cluster inicial.
+3. **Sindri Start:** O Sindri é implantado no Genesis Stamp e aponta para o DB recém-criado.
+4. **Self-Expansion:** A partir daí, o Sindri passa a gerenciar a criação de novos Stamps de gestão e de dados, podendo até substituir o Genesis Stamp no futuro (Self-Hosting).
+5. **Bootstrap Paradox:** O Sindri V1 (no Genesis) cria o Sindri V2 (em um novo Stamp gerido). O estado é migrado e o V1 é desligado.
+
+#### Diagrama de Cluster Global
+
+```mermaid
+graph TD
+    subgraph Global_Control_Plane ["🌍 Global Stretched Control Plane"]
+        direction TB
+
+        subgraph Region_US ["Region: US-East (Leader)"]
+            style Region_US fill:#e8f5e9,stroke:#4caf50
+            Sindri_US["🔥 sindri-controller A"]
+            YB_Node_1[("🐘 YB Node 1<br/>(Tablet Leader)")]
+        end
+
+        subgraph Region_BR ["Region: SA-East (Follower)"]
+            style Region_BR fill:#fff3e0,stroke:#ff9800
+            Sindri_BR["🔥 sindri-controller B"]
+            YB_Node_2[("🐘 YB Node 2<br/>(Follower)")]
+        end
+
+        subgraph Region_EU ["Region: EU-West (Follower)"]
+            style Region_EU fill:#e1f5fe,stroke:#039be5
+            Sindri_EU["🔥 sindri-controller C"]
+            YB_Node_3[("🐘 YB Node 3<br/>(Follower)")]
+        end
+
+        %% Consenso Raft
+        YB_Node_1 <-->|"Raft Consensus<br/>Sync Replication"| YB_Node_2
+        YB_Node_1 <-->|"Raft Consensus<br/>Sync Replication"| YB_Node_3
+        YB_Node_2 <--> YB_Node_3
+
+        %% Aplicação conecta localmente ou no líder
+        Sindri_US -- "Local Write Fast" --> YB_Node_1
+        Sindri_BR -.->|"Remote Write"| YB_Node_1
+        Sindri_EU -.->|"Remote Write"| YB_Node_1
+
+        %% Leitura de Lease
+        Sindri_BR -- "Follower Read" --> YB_Node_2
+    end
+
+    Note["RPO = 0<br/>Se US cair, BR ou EU assumem a liderança<br/>automaticamente via eleição Raft."]
+```
+
+---
+
+## 6. Governança e Operação
+
+O Sindri atua como o "Guardrail Financeiro" da nuvem.
+
+### 6.1 Políticas de Limite (Budget Cap)
+
+Antes de criar um novo cluster, o Sindri verifica:
+
+- **Global Max Stamps:** Existe um limite físico de clusters? (Ex: Max 10 por região).
+- **Budget API:** (Futuro) Consultar API de Billing da AWS para ver se há orçamento disponível.
+
+#### Fluxo de Decisão de Budget
+
+```mermaid
+flowchart TD
+    Start["Trigger: Capacity > 80%"] --> CheckMax{"Check Max Stamps<br/>(Count < 10?)"}
+
+    CheckMax -- "Sim" --> CheckBudget{"Check Budget API<br/>(Cost < Budget?)"}
+    CheckMax -- "Não" --> Block["❌ Provisioning Blocked<br/>(Max Capacity Reached)"]
+
+    CheckBudget -- "Sim" --> Approve["✅ Provisioning Approved"]
+    CheckBudget -- "Não" --> Block
+
+    Approve --> Create["Call Cloud API"]
+    Block --> Alert["Send Alert to FinOps"]
+
+    style Approve fill:#c8e6c9,stroke:#2e7d32
+    style Block fill:#ffcdd2,stroke:#c62828
+```
+
+### 6.2 Padronização de T-Shirt Sizing ([ADR-SINDRI-07])
+
+O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
+
+| Tamanho     | Nós K8s                 | Banco de Dados        | Capacidade Alvo |
+| ----------- | ----------------------- | --------------------- | --------------- |
+| **Stamp S** | 3 Workers (m5.xlarge)   | 3 Nós YB (i3.xlarge)  | ~10 UBCs        |
+| **Stamp M** | 10 Workers (m5.2xlarge) | 5 Nós YB (i3.2xlarge) | ~30 UBCs        |
+| **Stamp L** | 50 Workers (m5.4xlarge) | 9 Nós YB (i3.4xlarge) | ~100 UBCs       |
+
+---
+
+## 7. Observabilidade e Telemetria
+
+O Sindri monitora a saúde da "Forja" globalmente, garantindo que a capacidade física acompanhe a demanda.
+
+### 7.1 Métricas de Provisionamento
+
+O `sindri-controller` expõe métricas Prometheus que são raspadas localmente e depois agregadas pelo `thanos-querier` global.
+
+| Métrica                             | Tipo      | Descrição                                            | Labels                   |
+| :---------------------------------- | :-------- | :--------------------------------------------------- | :----------------------- |
+| `sindri_stamp_provisioning_seconds` | Histogram | Tempo total para criar um Stamp (Cloud + Bootstrap). | `provider`, `region`     |
+| `sindri_cloud_api_errors_total`     | Counter   | Falhas na comunicação com AWS/Azure/GCP.             | `provider`, `error_code` |
+
+### 7.2 Métricas de Capacidade
+
+| Métrica                              | Tipo  | Descrição                                         | Labels     |
+| :----------------------------------- | :---- | :------------------------------------------------ | :--------- |
+| `sindri_global_capacity_usage_ratio` | Gauge | % de ocupação global (Total UBCs / Max Capacity). | `region`   |
+| `sindri_stamp_health_status`         | Gauge | Status de saúde do Stamp (0=Down, 1=Up).          | `stamp_id` |
+
+### 7.3 Logs Estruturados
+
+```json
+{
+  "level": "info",
+  "ts": "2023-10-27T10:00:00Z",
+  "component": "sindri-provisioner",
+  "event": "stamp_created",
+  "stamp_id": "stamp-br-04",
+  "provider": "aws",
+  "region": "sa-east-1",
+  "duration_ms": 850000
+}
+```
+
+---
+
+## 8. Especificações de Interfaces (Contratos)
+
+O Sindri é configurado via manifestos no Control Plane Global.
+
+### 8.0 Protocolos de Integração
+
+| Integração           | Protocolo                   | Autenticação                     | Detalhes                                                                                                                       |
+| :------------------- | :-------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| **Cloud Provider**   | **REST / gRPC (SDK)**       | **IAM Role / Workload Identity** | O Sindri assume uma Role IAM com permissões de `AdministratorAccess` (ou escopo reduzido) na conta alvo para criar VPCs e EKS. |
+| **Metrics Provider** | **Thanos Store API (gRPC)** | **mTLS**                         | O Sindri consulta o Thanos Global via gRPC para agregar métricas. A query é feita via PromQL (`sum(brokkr_capacity_usage)`).   |
+| **YugabyteDB**       | **YSQL (YugabyteDB SQL)**   | **mTLS + User/Pass**             | Conexão direta com o banco global para Leader Election e persistência de estado.                                               |
+| **Leader Election**  | **YSQL Lock**               | **mTLS**                         | `SELECT pg_advisory_lock(id)` ou tabela de Lease com TTL de 30s. Renovação a cada 10s.                                         |
+
+### 8.1 InfrastructurePolicy ([ADR-SINDRI-09])
+
+Define as regras de engajamento para uma região.
+
+```yaml
+apiVersion: sindri.io/v1alpha1
+kind: InfrastructurePolicy
+metadata:
+  name: policy-brazil-south
+spec:
+  region: aws-sa-east-1
+  stampTemplate: "stamp-size-m" # Template padrão
+  scaling:
+  scaling:
+    minStamps: 2 # Sempre ter 2 clusters ativos (HA: RTO zero se um cair). Justificativa: Evita cold start em failover.
+    maxStamps: 10 # Teto de custo
+    scaleUpThreshold: 80 # % de ocupação agregada. Justificativa: O provisionamento leva ~15min (AWS EKS), então precisamos de 20% de buffer para absorver picos durante esse tempo.
+  maintenance:
+    window: "Sun:02:00-06:00"
+    strategy: "BlueGreen"
+```
+
+### 8.2 StampStatus (Read-Only)
+
+Reflete o estado atual da frota.
+
+```yaml
+status:
+  totalStamps: 3
+  totalCapacity: 150 UBCs
+  usedCapacity: 112 UBCs (74%)
+  health:
+    stamp-br-01: Healthy (v1.29)
+    stamp-br-02: Healthy (v1.29)
+    stamp-br-03: Provisioning (v1.30)
+```
+
+---
+
+## 9. Dependências Explícitas
+
+| Componente | Dependência            | Criticidade | Impacto da Falha                      | Mitigação                                                |
+| :--------- | :--------------------- | :---------- | :------------------------------------ | :------------------------------------------------------- |
+| **Sindri** | **Cloud Provider API** | **Crítica** | Incapacidade de criar novos Stamps.   | **Backoff Exponencial:** Retry com Jitter.               |
+| **Sindri** | **Metrics Provider**   | **Alta**    | Falha no Auto-Scaling (Cegueira).     | **Fail-Static:** Congela Escala (Transações continuam).  |
+| **Sindri** | **Brokkr Helm Chart**  | **Média**   | Falha no Bootstrap de novos clusters. | **Cache Local:** Usa versão anterior se Registry falhar. |
+
+---
+
+## 10. Registros de Decisão Arquitetural (ADRs)
+
+Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
+
+| **[ADR-SINDRI-01]** | **Global Orchestrator** | Define o Sindri como o ponto central de gestão de infraestrutura multi-cloud. | Centraliza a decisão de onde e quando criar novos clusters. |
+| **[ADR-SINDRI-02]** | **Infrastructure Stamp** | Adota o Stamp (Cluster+Dados+Rede) como unidade atômica de capacidade. | Padroniza a infraestrutura em blocos replicáveis e isolados. |
+| **[ADR-SINDRI-03]** | **Stack Declarativa** | Uso de Crossplane, CAPI e Thanos para gestão de recursos e métricas. | Define a tecnologia base para orquestração multi-cloud e observabilidade global. |
+| **[ADR-SINDRI-04]** | **Auto-Scaling Global** | Loop de controle que escala Stamps baseado na capacidade regional agregada. | Automatiza a expansão da infraestrutura antes da saturação. |
+| **[ADR-SINDRI-05]** | **Provisioning Pipeline** | Processo em 3 fases (Infra, Dados, Bootstrap) para criação de Stamps. | Garante observabilidade e robustez na criação de ambientes complexos. |
+| **[ADR-SINDRI-06]** | **Stamp Rotation** | Estratégia Blue/Green para atualização de clusters Kubernetes (Imutable Infra). | Elimina riscos de upgrades in-place e garante rollback seguro. |
+| **[ADR-SINDRI-07]** | **Governança & Sizing** | Políticas de Budget Cap e T-Shirt Sizing para controle de custos. | Impede crescimento desordenado e padroniza os custos de infraestrutura. |
+| **[ADR-SINDRI-08]** | **HA & Leader Election** | Uso de YugabyteDB Global para consenso e eleição de líder entre instâncias do Sindri. | Garante que apenas uma instância do Sindri tome decisões de provisionamento (evita Split-Brain). |
+| **[ADR-SINDRI-09]** | **CRDs de Contrato** | Uso de InfrastructurePolicy e StampStatus como interface declarativa. | Integra a operação do Sindri ao modelo Kubernetes (GitOps). |
+
+---
+
+## Apêndice: Recomendações de Remoção
+
+| Seção Original                      | Motivo da Recomendação                                      | Ação Tomada                                                   |
+| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
+| Scripts de Lock no YugabyteDB (SQL) | Detalhe de implementação de baixo nível sujeito a mudanças. | Mantido como referência no Anexo A (abaixo) para preservação. |
+
+## Anexo A: Scripts de Lock no YugabyteDB
+
+[TODO: Migrar scripts SQL de lock do documento legado]

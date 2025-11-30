@@ -1,0 +1,53 @@
+# História de Usuário: Provisionamento de Infraestrutura (Namespace/DB)
+
+**ID:** US-BRO-02
+**TYPE:** Feature
+**Epic:** Core Provisioning
+**Componente:** `brokkr-operator`
+
+---
+
+## Descrição
+
+Como **Brokkr Operator**,
+Eu quero **criar todos os recursos necessários para uma célula de forma atômica**,
+Para que **a célula nasça totalmente funcional e isolada**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Pipeline de Criação (The Forge)
+
+**Dado** que preciso criar a "ubc-02"
+**Quando** executo o pipeline de provisionamento
+**Então** devo criar um Namespace dedicado `bifrost-ubc-02`
+**E** criar um usuário e schema no YugabyteDB (`ubc_02_user`)
+**E** deployar os workloads (Huginn, Sidecar, Services)
+
+### Cenário 2: Falha e Rollback
+
+**Dado** que a criação do banco de dados falhou
+**Quando** detecto o erro
+**Então** devo abortar o processo
+**E** marcar o CRD com status `Failed` e motivo detalhado
+**E** limpar quaisquer recursos parciais criados (Namespace)
+
+---
+
+## Requisitos Técnicos
+
+1.  **Atomicidade:** Ou tudo é criado, ou nada é (evitar estado zumbi).
+2.  **Database:** Uso de driver SQL ou Operator do Yugabyte para DDL.
+3.  **ADR Compliance:** Seguir `ADR-BROKKR-05` (Provisionamento Atômico).
+
+---
+
+## Dependências
+
+- YugabyteDB acessível.
+- Permissões de ClusterAdmin para criar Namespaces.
+
+## Referências
+
+- [ADR-BROKKR-05] Provisionamento Atômico

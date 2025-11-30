@@ -1,0 +1,46 @@
+# História de Usuário: Simulação de Regras de Placement
+
+**ID:** US-VAN-11
+**TYPE:** Feature
+**Epic:** Data Operations & Compliance
+**Componente:** `vanir-api`
+
+---
+
+## Descrição
+
+Como **Gerente de Capacidade**,
+Eu quero **simular o impacto de uma nova regra de placement**,
+Para que **eu não sobrecarregue um Stamp acidentalmente**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Dry Run
+
+**Dado** que quero mover todos os merchants "VIP" para o Stamp "Premium"
+**Quando** executo a simulação
+**Então** o sistema deve me dizer: "Isso moverá 50.000 merchants e aumentará a carga do Stamp Premium em 20%"
+
+### Cenário 2: Aprovação
+
+**Dado** o resultado da simulação
+**Quando** aprovo
+**Então** a regra deve ser aplicada e a migração real iniciada
+
+---
+
+## Requisitos Técnicos
+
+1.  **Algoritmo:** O mesmo da engine de placement real, mas rodando em memória ou snapshot.
+
+---
+
+## Dependências
+
+- Métricas de consumo atual (Prometheus).
+
+## Referências
+
+- [Vanir.md] Seção 4.1 - Placement Engine
