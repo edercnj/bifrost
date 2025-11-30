@@ -1,6 +1,7 @@
 # História de Usuário: Transação Idempotente
 
 **ID:** US-MUN-07
+**TYPE:** Feature
 **Epic:** Transaction Reliability
 **Componente:** `muninn-sdk`
 

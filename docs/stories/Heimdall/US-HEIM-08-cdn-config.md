@@ -1,6 +1,7 @@
 # História de Usuário: Configuração de CDN e Purge
 
 **ID:** US-HEIM-08
+**TYPE:** Feature
 **Epic:** Operations & Analytics
 **Componente:** `Infrastructure (Terraform) / heimdall-publisher`
 

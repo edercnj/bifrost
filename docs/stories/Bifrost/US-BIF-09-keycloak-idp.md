@@ -1,6 +1,7 @@
 # História de Usuário: Keycloak IdP
 
 **ID:** US-BIF-09
+**TYPE:** Feature
 **Epic:** Security & Identity
 **Componente:** `Infrastructure (Helm/Operator)`
 

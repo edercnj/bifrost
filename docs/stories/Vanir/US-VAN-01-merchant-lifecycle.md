@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Ciclo de Vida de Merchant (CRUD)
 
 **ID:** US-VAN-01
+**TYPE:** Feature
 **Epic:** Core Master Data & Onboarding
 **Componente:** `vanir-core`
 

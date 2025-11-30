@@ -1,6 +1,7 @@
 # História de Usuário: Emissão de Identidade Inicial (Onboarding)
 
 **ID:** US-SVA-01
+**TYPE:** Feature
 **Epic:** Core PKI & Onboarding
 **Componente:** `svalinn-api`
 

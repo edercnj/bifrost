@@ -1,6 +1,7 @@
 # História de Usuário: API GraphQL de Backoffice
 
 **ID:** US-VAN-03
+**TYPE:** Feature
 **Epic:** Core Master Data & Onboarding
 **Componente:** `vanir-core`
 

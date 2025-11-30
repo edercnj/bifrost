@@ -1,6 +1,7 @@
 # História de Usuário: Rate Limiting do Seed Server
 
 **ID:** US-HEIM-11
+**TYPE:** Feature
 **Epic:** Operations & Analytics
 **Componente:** `heimdall-seed-server`
 

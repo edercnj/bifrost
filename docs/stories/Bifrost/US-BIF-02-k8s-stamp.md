@@ -1,6 +1,7 @@
 # História de Usuário: Provisionamento de K8s Clusters (Stamps)
 
 **ID:** US-BIF-02
+**TYPE:** Feature
 **Epic:** Foundation & Networking
 **Componente:** `Infrastructure (Terraform/Sindri)`
 

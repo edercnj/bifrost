@@ -1,6 +1,7 @@
 # História de Usuário: Publicação de Eventos de Ciclo de Vida (RabbitMQ)
 
 **ID:** US-BRO-10
+**TYPE:** Feature
 **Epic:** Advanced Reliability & Integration
 **Componente:** `brokkr-operator`
 

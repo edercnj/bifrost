@@ -1,6 +1,7 @@
 # História de Usuário: Provisionamento de VPC Multi-Region
 
 **ID:** US-BIF-01
+**TYPE:** Feature
 **Epic:** Foundation & Networking
 **Componente:** `Infrastructure (Terraform)`
 

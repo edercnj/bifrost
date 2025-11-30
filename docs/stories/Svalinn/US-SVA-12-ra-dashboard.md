@@ -1,6 +1,7 @@
 # História de Usuário: Dashboard de RA (Registration Authority)
 
 **ID:** US-SVA-12
+**TYPE:** Feature
 **Epic:** Advanced Security & Operations
 **Componente:** `svalinn-ra-ui`
 

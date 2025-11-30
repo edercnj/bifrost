@@ -1,6 +1,7 @@
 # História de Usuário: Console BFF
 
 **ID:** US-BIF-17
+**TYPE:** Feature
 **Epic:** Global Services & Backoffice
 **Componente:** `bifrost-console-bff`
 

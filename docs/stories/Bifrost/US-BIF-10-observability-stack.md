@@ -1,6 +1,7 @@
 # História de Usuário: Observability Stack
 
 **ID:** US-BIF-10
+**TYPE:** Feature
 **Epic:** Observability Platform
 **Componente:** `Infrastructure (Helm)`
 

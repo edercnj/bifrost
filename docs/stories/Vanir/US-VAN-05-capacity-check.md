@@ -1,6 +1,7 @@
 # História de Usuário: Integração de Capacidade (Sindri)
 
 **ID:** US-VAN-05
+**TYPE:** Feature
 **Epic:** Placement Engine & Topology
 **Componente:** `vanir-core`
 

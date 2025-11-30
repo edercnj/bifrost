@@ -1,6 +1,7 @@
 # História de Usuário: Dragonfly Cache (L2)
 
 **ID:** US-BIF-11
+**TYPE:** Feature
 **Epic:** Advanced Data & Security
 **Componente:** `Infrastructure (Helm)`
 

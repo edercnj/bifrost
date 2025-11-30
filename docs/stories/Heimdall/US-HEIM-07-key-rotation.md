@@ -1,6 +1,7 @@
 # História de Usuário: Rotação Chain of Trust
 
 **ID:** US-HEIM-07
+**TYPE:** Feature
 **Epic:** Security & Governance
 **Componente:** `heimdall-publisher`
 

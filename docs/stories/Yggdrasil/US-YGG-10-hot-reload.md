@@ -1,6 +1,7 @@
 # História de Usuário: Hot Reload de Configuração
 
 **ID:** US-YGG-10
+**TYPE:** Feature
 **Epic:** Operations & DevExp
 **Componente:** `yggdrasil-sidecar`
 

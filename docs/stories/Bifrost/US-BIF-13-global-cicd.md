@@ -1,6 +1,7 @@
 # História de Usuário: Global CI/CD Pipelines
 
 **ID:** US-BIF-13
+**TYPE:** Feature
 **Epic:** Developer Experience
 **Componente:** `Infrastructure (GitHub Actions/Tekton)`
 

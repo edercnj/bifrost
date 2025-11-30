@@ -1,6 +1,7 @@
 # História de Usuário: Cache L1 para Consistência de Leitura
 
 **ID:** US-YGG-08
+**TYPE:** Feature
 **Epic:** Performance & Smart Routing
 **Componente:** `yggdrasil-sidecar`
 

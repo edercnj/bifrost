@@ -1,6 +1,7 @@
 # História de Usuário: Recuperação e Drenagem de Buffer (SiP Drain)
 
 **ID:** US-YGG-06
+**TYPE:** Feature
 **Epic:** Resilience & Offline Mode (SiP)
 **Componente:** `yggdrasil-sidecar`
 

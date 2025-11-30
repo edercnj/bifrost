@@ -1,6 +1,7 @@
 # História de Usuário: Reconciliação de CRD UBC
 
 **ID:** US-BRO-01
+**TYPE:** Feature
 **Epic:** Core Provisioning
 **Componente:** `brokkr-operator`
 

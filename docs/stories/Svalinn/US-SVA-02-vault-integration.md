@@ -1,6 +1,7 @@
 # História de Usuário: Integração com Vault PKI
 
 **ID:** US-SVA-02
+**TYPE:** Feature
 **Epic:** Core PKI & Onboarding
 **Componente:** `svalinn-api`
 

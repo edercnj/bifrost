@@ -1,6 +1,7 @@
 # História de Usuário: Leader Election Global (HA)
 
 **ID:** US-SIN-07
+**TYPE:** Feature
 **Epic:** Lifecycle & Resilience
 **Componente:** `sindri-controller`
 

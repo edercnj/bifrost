@@ -1,6 +1,7 @@
 # História de Usuário: Publicação de Eventos de Catálogo (RabbitMQ)
 
 **ID:** US-VAN-07
+**TYPE:** Feature
 **Epic:** Propagation & Consistency
 **Componente:** `vanir-core`
 

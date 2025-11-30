@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Perfis de Certificado
 
 **ID:** US-SVA-10
+**TYPE:** Feature
 **Epic:** Advanced Security & Operations
 **Componente:** `svalinn-api`
 

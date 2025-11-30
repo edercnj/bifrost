@@ -1,6 +1,7 @@
 # História de Usuário: Tratamento de Ghost Transactions
 
 **ID:** US-HUG-05
+**TYPE:** Feature
 **Epic:** Connector Integration
 **Componente:** `connector-iso8583`
 

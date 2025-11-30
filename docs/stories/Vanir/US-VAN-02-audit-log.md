@@ -1,6 +1,7 @@
 # História de Usuário: Auditoria de Mudanças Cadastrais
 
 **ID:** US-VAN-02
+**TYPE:** Feature
 **Epic:** Core Master Data & Onboarding
 **Componente:** `vanir-core`
 

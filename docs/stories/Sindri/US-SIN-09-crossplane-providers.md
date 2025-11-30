@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Providers Crossplane
 
 **ID:** US-SIN-09
+**TYPE:** Feature
 **Epic:** Infrastructure Management & Governance
 **Componente:** `sindri-operator`
 

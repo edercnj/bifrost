@@ -1,6 +1,7 @@
 # História de Usuário: Drenagem e Decomissionamento
 
 **ID:** US-SIN-08
+**TYPE:** Feature
 **Epic:** Lifecycle & Resilience
 **Componente:** `sindri-controller`
 

@@ -1,6 +1,7 @@
 # História de Usuário: API de Gestão de Emergência (Rebuild/Purge)
 
 **ID:** US-HEIM-05
+**TYPE:** Feature
 **Epic:** Resilience & Fallback
 **Componente:** `heimdall-api`
 

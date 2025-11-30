@@ -1,6 +1,7 @@
 # História de Usuário: Webhook de Injeção Automática
 
 **ID:** US-YGG-09
+**TYPE:** Feature
 **Epic:** Operations & DevExp
 **Componente:** `yggdrasil-injector`
 

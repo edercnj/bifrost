@@ -1,6 +1,7 @@
 # História de Usuário: Modo Fail-Static (Resiliência)
 
 **ID:** US-BRO-06
+**TYPE:** Feature
 **Epic:** Intelligent Auto-Scaling
 **Componente:** `brokkr-operator`
 

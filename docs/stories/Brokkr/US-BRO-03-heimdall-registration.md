@@ -1,6 +1,7 @@
 # História de Usuário: Registro de Topologia no Heimdall
 
 **ID:** US-BRO-03
+**TYPE:** Feature
 **Epic:** Core Provisioning
 **Componente:** `brokkr-operator`
 

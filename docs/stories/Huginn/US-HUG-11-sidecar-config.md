@@ -1,6 +1,7 @@
 # História de Usuário: Configuração de Recursos do Sidecar
 
 **ID:** US-HUG-11
+**TYPE:** Feature
 **Epic:** Operations & Infrastructure
 **Componente:** `yggdrasil-sidecar`
 

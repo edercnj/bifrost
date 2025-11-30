@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Políticas de Infraestrutura (CRD)
 
 **ID:** US-SIN-04
+**TYPE:** Feature
 **Epic:** Governance & Policies
 **Componente:** `sindri-api`
 

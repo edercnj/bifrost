@@ -1,6 +1,7 @@
 # História de Usuário: Validação de Contexto e Regras
 
 **ID:** US-HUG-01
+**TYPE:** Feature
 **Epic:** Core Payment Engine
 **Componente:** `huginn-core`
 

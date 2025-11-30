@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Chaves Regionais (Vault)
 
 **ID:** US-HEIM-06
+**TYPE:** Feature
 **Epic:** Security & Governance
 **Componente:** `heimdall-publisher`
 

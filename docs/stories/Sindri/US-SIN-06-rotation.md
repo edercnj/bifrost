@@ -1,6 +1,7 @@
 # História de Usuário: Rotação Blue/Green
 
 **ID:** US-SIN-06
+**TYPE:** Feature
 **Epic:** Lifecycle & Resilience
 **Componente:** `sindri-controller`
 

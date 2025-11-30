@@ -1,6 +1,7 @@
 # História de Usuário: MinIO Storage
 
 **ID:** US-BIF-06
+**TYPE:** Feature
 **Epic:** Data Plane Infrastructure
 **Componente:** `Infrastructure (Helm)`
 

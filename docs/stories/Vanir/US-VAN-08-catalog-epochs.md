@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Epochs e Consistência Eventual
 
 **ID:** US-VAN-08
+**TYPE:** Feature
 **Epic:** Propagation & Consistency
 **Componente:** `vanir-core`
 

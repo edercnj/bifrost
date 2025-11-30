@@ -1,6 +1,7 @@
 # História de Usuário: Estimativa de Custos (Infracost)
 
 **ID:** US-SIN-10
+**TYPE:** Feature
 **Epic:** Infrastructure Management & Governance
 **Componente:** `sindri-api`
 

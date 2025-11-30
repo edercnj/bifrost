@@ -1,6 +1,7 @@
 # História de Usuário: Ingestão de Eventos de Célula e Placement
 
 **ID:** US-HEIM-01
+**TYPE:** Feature
 **Epic:** Core Topology Publishing
 **Componente:** `heimdall-publisher`
 

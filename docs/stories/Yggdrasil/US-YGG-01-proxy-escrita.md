@@ -1,6 +1,7 @@
 # História de Usuário: Proxy de Escrita de Eventos (PublishEvent)
 
 **ID:** US-YGG-01
+**TYPE:** Feature
 **Epic:** Core Data Plane & Connectivity
 **Componente:** `yggdrasil-sidecar`
 

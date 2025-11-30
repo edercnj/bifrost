@@ -1,6 +1,7 @@
 # História de Usuário: Safety Rails (Cap/Cooldown)
 
 **ID:** US-BRO-05
+**TYPE:** Feature
 **Epic:** Intelligent Auto-Scaling
 **Componente:** `brokkr-operator`
 

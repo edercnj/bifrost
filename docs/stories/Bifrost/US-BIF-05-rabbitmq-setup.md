@@ -1,6 +1,7 @@
 # História de Usuário: RabbitMQ Setup
 
 **ID:** US-BIF-05
+**TYPE:** Feature
 **Epic:** Data Plane Infrastructure
 **Componente:** `Infrastructure (Helm/Operator)`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Operação em Modo SiP (Offline)
 
 **ID:** US-HUG-07
+**TYPE:** Feature
 **Epic:** High Availability & Resilience
 **Componente:** `huginn-core`
 

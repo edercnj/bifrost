@@ -1,6 +1,7 @@
 # História de Usuário: Store & Forward (Offline)
 
 **ID:** US-MUN-08
+**TYPE:** Feature
 **Epic:** Transaction Reliability
 **Componente:** `muninn-sdk`
 

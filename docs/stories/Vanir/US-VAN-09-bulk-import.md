@@ -1,6 +1,7 @@
 # História de Usuário: Importação em Massa (Bulk Import)
 
 **ID:** US-VAN-09
+**TYPE:** Feature
 **Epic:** Data Operations & Compliance
 **Componente:** `vanir-worker`
 

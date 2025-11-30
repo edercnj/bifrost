@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Políticas via CRD CellAutoscaler
 
 **ID:** US-BRO-07
+**TYPE:** Feature
 **Epic:** Governance & Observability
 **Componente:** `brokkr-operator`
 

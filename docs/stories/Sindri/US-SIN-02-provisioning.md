@@ -1,6 +1,7 @@
 # História de Usuário: Provisionamento de Infraestrutura (Crossplane/CAPI)
 
 **ID:** US-SIN-02
+**TYPE:** Feature
 **Epic:** Core Orchestration & Provisioning
 **Componente:** `sindri-controller`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Infraestrutura e Escala de Conectores
 
 **ID:** US-HUG-09
+**TYPE:** Feature
 **Epic:** Operations & Infrastructure
 **Componente:** `connector-iso8583`
 

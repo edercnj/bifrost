@@ -3,12 +3,13 @@ description: Guiar implementação ponta a ponta de uma feature em Go no ecossis
 argument-hint: [feature-id] [titulo-curto]
 ---
 
-# /implement-feature — Implementar feature ponta a ponta (Bifrost / Go)
+# /implement-feature — Implementar feature ponta a ponta (Bifrost)
 
 Use este comando para conduzir a implementação completa de uma feature: design, código Go,
-dados, testes, segurança, observabilidade e preparação para PR.
+dados, testes, segurança, observabilidade, infraestrutura e preparação para PR.
 
-- Trate `$1` como **feature-id** quando presente (ex.: `PAY-1234`).
+- Trate `$1` como **feature-id** quando presente (ex.: `PAY-1234`)
+- Trate `$2` como **type** quando presente (ex.: `feature`)
 - Trate o restante de `$ARGUMENTS` como título/resumo da feature.
 
 Se algum desses elementos estiver ausente, peça explicitamente ao usuário.

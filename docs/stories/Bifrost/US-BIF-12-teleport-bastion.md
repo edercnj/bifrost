@@ -1,6 +1,7 @@
 # História de Usuário: Teleport Bastion Access
 
 **ID:** US-BIF-12
+**TYPE:** Feature
 **Epic:** Advanced Data & Security
 **Componente:** `Infrastructure (Helm)`
 

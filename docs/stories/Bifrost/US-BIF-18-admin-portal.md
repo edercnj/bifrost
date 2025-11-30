@@ -1,6 +1,7 @@
 # História de Usuário: Admin Portal (Frontend)
 
 **ID:** US-BIF-18
+**TYPE:** Feature
 **Epic:** Global Services & Backoffice
 **Componente:** `bifrost-portal`
 

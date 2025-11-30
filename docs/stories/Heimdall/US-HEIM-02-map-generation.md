@@ -1,6 +1,7 @@
 # História de Usuário: Geração e Assinatura de Mapa (JSON)
 
 **ID:** US-HEIM-02
+**TYPE:** Feature
 **Epic:** Core Topology Publishing
 **Componente:** `heimdall-publisher`
 

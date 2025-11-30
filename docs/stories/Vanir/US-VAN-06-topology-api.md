@@ -1,6 +1,7 @@
 # História de Usuário: API de Topologia (Heimdall)
 
 **ID:** US-VAN-06
+**TYPE:** Feature
 **Epic:** Placement Engine & Topology
 **Componente:** `vanir-core`
 

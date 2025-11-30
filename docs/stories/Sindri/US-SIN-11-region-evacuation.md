@@ -1,6 +1,7 @@
 # História de Usuário: Evacuação de Região (DR)
 
 **ID:** US-SIN-11
+**TYPE:** Feature
 **Epic:** Infrastructure Management & Governance
 **Componente:** `sindri-controller`
 

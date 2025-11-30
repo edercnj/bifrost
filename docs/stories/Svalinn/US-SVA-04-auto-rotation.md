@@ -1,6 +1,7 @@
 # História de Usuário: Renovação Automática de Certificado (Rotate)
 
 **ID:** US-SVA-04
+**TYPE:** Feature
 **Epic:** Lifecycle & Rotation
 **Componente:** `svalinn-api`
 

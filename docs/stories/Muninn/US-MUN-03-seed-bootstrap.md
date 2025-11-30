@@ -1,6 +1,7 @@
 # História de Usuário: Bootstrapping de Emergência (Seed Nodes)
 
 **ID:** US-MUN-03
+**TYPE:** Feature
 **Epic:** Connectivity & Routing
 **Componente:** `muninn-sdk`
 

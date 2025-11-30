@@ -1,6 +1,7 @@
 # História de Usuário: Biblioteca Base (bifrost-go-common)
 
 **ID:** US-BIF-15
+**TYPE:** Feature
 **Epic:** Developer Experience
 **Componente:** `bifrost-go-common`
 

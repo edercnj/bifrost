@@ -1,6 +1,7 @@
 # História de Usuário: Mecanismo de Circuit Breaker e Detecção de Falha
 
 **ID:** US-YGG-04
+**TYPE:** Feature
 **Epic:** Resilience & Offline Mode (SiP)
 **Componente:** `yggdrasil-sidecar`
 

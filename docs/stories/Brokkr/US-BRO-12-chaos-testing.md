@@ -1,6 +1,7 @@
 # História de Usuário: Teste de Caos (Fail-Static Verification)
 
 **ID:** US-BRO-12
+**TYPE:** Feature
 **Epic:** Advanced Reliability & Integration
 **Componente:** `Test Suite`
 

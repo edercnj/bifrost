@@ -1,6 +1,7 @@
 # História de Usuário: Event Sourcing e Auditoria
 
 **ID:** US-HUG-08
+**TYPE:** Feature
 **Epic:** High Availability & Resilience
 **Componente:** `huginn-core`
 

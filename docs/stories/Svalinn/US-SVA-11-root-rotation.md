@@ -1,6 +1,7 @@
 # História de Usuário: Rotação de Emergência (Root CA)
 
 **ID:** US-SVA-11
+**TYPE:** Feature
 **Epic:** Advanced Security & Operations
 **Componente:** `svalinn-core`
 

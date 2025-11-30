@@ -1,6 +1,7 @@
 # História de Usuário: Global Meta Schema Definition
 
 **ID:** US-BIF-19
+**TYPE:** Feature
 **Epic:** Advanced Data & Security
 **Componente:** `bifrost-global-meta`
 

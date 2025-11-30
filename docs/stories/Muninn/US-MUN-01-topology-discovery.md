@@ -1,6 +1,7 @@
 # História de Usuário: Discovery e Validação de Topologia
 
 **ID:** US-MUN-01
+**TYPE:** Feature
 **Epic:** Connectivity & Routing
 **Componente:** `muninn-sdk`
 

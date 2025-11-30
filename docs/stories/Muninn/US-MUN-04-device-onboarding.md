@@ -1,6 +1,7 @@
 # História de Usuário: Onboarding de Dispositivo
 
 **ID:** US-MUN-04
+**TYPE:** Feature
 **Epic:** Identity & Security
 **Componente:** `muninn-sdk`
 

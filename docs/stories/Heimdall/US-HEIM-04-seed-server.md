@@ -1,6 +1,7 @@
 # História de Usuário: Seed Server (Fallback DNS)
 
 **ID:** US-HEIM-04
+**TYPE:** Feature
 **Epic:** Resilience & Fallback
 **Componente:** `heimdall-seed-server`
 

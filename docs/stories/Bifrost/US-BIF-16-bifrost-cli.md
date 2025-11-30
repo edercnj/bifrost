@@ -1,6 +1,7 @@
 # História de Usuário: Bifrost CLI Tool
 
 **ID:** US-BIF-16
+**TYPE:** Feature
 **Epic:** Global Services & Backoffice
 **Componente:** `bifrost-cli`
 

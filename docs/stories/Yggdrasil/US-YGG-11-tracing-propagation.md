@@ -1,6 +1,7 @@
 # História de Usuário: Propagação de Contexto (Tracing)
 
 **ID:** US-YGG-11
+**TYPE:** Feature
 **Epic:** Operations & DevExp
 **Componente:** `yggdrasil-sidecar`
 

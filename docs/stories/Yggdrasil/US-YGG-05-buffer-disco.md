@@ -1,6 +1,7 @@
 # História de Usuário: Bufferização em Disco (SiP Write)
 
 **ID:** US-YGG-05
+**TYPE:** Feature
 **Epic:** Resilience & Offline Mode (SiP)
 **Componente:** `yggdrasil-sidecar`
 

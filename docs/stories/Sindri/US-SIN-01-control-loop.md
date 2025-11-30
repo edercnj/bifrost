@@ -1,6 +1,7 @@
 # História de Usuário: Loop de Controle de Capacidade
 
 **ID:** US-SIN-01
+**TYPE:** Feature
 **Epic:** Core Orchestration & Provisioning
 **Componente:** `sindri-controller`
 

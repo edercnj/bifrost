@@ -1,6 +1,7 @@
 # História de Usuário: Bootstrap de Stamp (Base Apps)
 
 **ID:** US-SIN-03
+**TYPE:** Feature
 **Epic:** Core Orchestration & Provisioning
 **Componente:** `sindri-controller`
 

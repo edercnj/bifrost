@@ -1,6 +1,7 @@
 # História de Usuário: Templates de Stamp (T-Shirt Sizing)
 
 **ID:** US-SIN-05
+**TYPE:** Feature
 **Epic:** Governance & Policies
 **Componente:** `sindri-controller`
 

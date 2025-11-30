@@ -1,6 +1,7 @@
 # História de Usuário: Interface Administrativa Local
 
 **ID:** US-YGG-12
+**TYPE:** Feature
 **Epic:** Operations & DevExp
 **Componente:** `yggdrasil-sidecar`
 

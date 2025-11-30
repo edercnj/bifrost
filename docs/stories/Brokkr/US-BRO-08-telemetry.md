@@ -1,6 +1,7 @@
 # História de Usuário: Telemetria Operacional (Prometheus Exporter)
 
 **ID:** US-BRO-08
+**TYPE:** Feature
 **Epic:** Governance & Observability
 **Componente:** `brokkr-metrics-server`
 

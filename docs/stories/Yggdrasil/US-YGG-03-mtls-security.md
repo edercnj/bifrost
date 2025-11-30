@@ -1,6 +1,7 @@
 # História de Usuário: Segurança Zero-Trust (mTLS) Local
 
 **ID:** US-YGG-03
+**TYPE:** Feature
 **Epic:** Core Data Plane & Connectivity
 **Componente:** `yggdrasil-sidecar`
 

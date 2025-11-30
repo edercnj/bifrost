@@ -1,6 +1,7 @@
 # História de Usuário: Integração Cloud HSM
 
 **ID:** US-SVA-09
+**TYPE:** Feature
 **Epic:** Advanced Security & Operations
 **Componente:** `svalinn-ca`
 

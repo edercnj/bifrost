@@ -1,6 +1,7 @@
 # História de Usuário: Motor de Regras de Placement Dinâmico
 
 **ID:** US-VAN-04
+**TYPE:** Feature
 **Epic:** Placement Engine & Topology
 **Componente:** `vanir-core`
 

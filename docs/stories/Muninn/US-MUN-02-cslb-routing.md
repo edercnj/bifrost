@@ -1,6 +1,7 @@
 # História de Usuário: Client-Side Load Balancing (CSLB)
 
 **ID:** US-MUN-02
+**TYPE:** Feature
 **Epic:** Connectivity & Routing
 **Componente:** `muninn-sdk`
 

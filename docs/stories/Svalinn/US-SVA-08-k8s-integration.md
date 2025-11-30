@@ -1,6 +1,7 @@
 # História de Usuário: Integração K8s Cert-Manager
 
 **ID:** US-SVA-08
+**TYPE:** Feature
 **Epic:** Revocation & Governance
 **Componente:** `svalinn-cert-manager-webhook`
 

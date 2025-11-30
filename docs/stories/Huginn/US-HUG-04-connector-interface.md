@@ -1,6 +1,7 @@
 # História de Usuário: Interface gRPC com Conectores
 
 **ID:** US-HUG-04
+**TYPE:** Feature
 **Epic:** Connector Integration
 **Componente:** `huginn-core`
 

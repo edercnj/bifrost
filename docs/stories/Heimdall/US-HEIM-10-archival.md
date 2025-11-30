@@ -1,6 +1,7 @@
 # História de Usuário: Versionamento e Arquivamento de Mapas
 
 **ID:** US-HEIM-10
+**TYPE:** Feature
 **Epic:** Operations & Analytics
 **Componente:** `heimdall-publisher`
 

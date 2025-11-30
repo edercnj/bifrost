@@ -1,6 +1,7 @@
 # História de Usuário: Vault Setup
 
 **ID:** US-BIF-07
+**TYPE:** Feature
 **Epic:** Security & Identity
 **Componente:** `Infrastructure (Helm)`
 

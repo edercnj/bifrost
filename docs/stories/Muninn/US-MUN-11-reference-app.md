@@ -1,6 +1,7 @@
 # História de Usuário: Reference App (POS Simulator)
 
 **ID:** US-MUN-11
+**TYPE:** Feature
 **Epic:** Platform Specifics & DevExp
 **Componente:** `muninn-example-app`
 

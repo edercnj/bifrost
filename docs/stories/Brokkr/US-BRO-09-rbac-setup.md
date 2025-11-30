@@ -1,6 +1,7 @@
 # História de Usuário: Configuração de RBAC (ClusterRole)
 
 **ID:** US-BRO-09
+**TYPE:** Feature
 **Epic:** Advanced Reliability & Integration
 **Componente:** `brokkr-operator`
 

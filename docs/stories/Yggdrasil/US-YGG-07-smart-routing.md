@@ -1,6 +1,7 @@
 # História de Usuário: Implementação de Smart Routing (Tablet Aware)
 
 **ID:** US-YGG-07
+**TYPE:** Feature
 **Epic:** Performance & Smart Routing
 **Componente:** `yggdrasil-sidecar`
 

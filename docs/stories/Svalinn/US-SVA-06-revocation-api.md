@@ -1,6 +1,7 @@
 # História de Usuário: Revogação Administrativa de Certificado
 
 **ID:** US-SVA-06
+**TYPE:** Feature
 **Epic:** Revocation & Governance
 **Componente:** `svalinn-api`
 

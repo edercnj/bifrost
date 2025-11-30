@@ -1,6 +1,7 @@
 # História de Usuário: Repositório Central de Contratos (bifrost-proto)
 
 **ID:** US-BIF-14
+**TYPE:** Feature
 **Epic:** Developer Experience
 **Componente:** `bifrost-proto`
 

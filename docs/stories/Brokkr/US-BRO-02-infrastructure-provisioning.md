@@ -1,6 +1,7 @@
 # História de Usuário: Provisionamento de Infraestrutura (Namespace/DB)
 
 **ID:** US-BRO-02
+**TYPE:** Feature
 **Epic:** Core Provisioning
 **Componente:** `brokkr-operator`
 

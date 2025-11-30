@@ -1,6 +1,7 @@
 # História de Usuário: Ingestão de Métricas e Decisão de Mitose
 
 **ID:** US-BRO-04
+**TYPE:** Feature
 **Epic:** Intelligent Auto-Scaling
 **Componente:** `brokkr-operator`
 

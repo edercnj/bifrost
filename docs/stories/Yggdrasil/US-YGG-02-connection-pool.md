@@ -1,6 +1,7 @@
 # História de Usuário: Connection Pooling e Multiplexação
 
 **ID:** US-YGG-02
+**TYPE:** Feature
 **Epic:** Core Data Plane & Connectivity
 **Componente:** `yggdrasil-sidecar`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Distribuição de CRL (Heimdall Integration)
 
 **ID:** US-SVA-07
+**TYPE:** Feature
 **Epic:** Revocation & Governance
 **Componente:** `svalinn-crl-distributor`
 

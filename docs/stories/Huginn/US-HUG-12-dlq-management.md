@@ -1,6 +1,7 @@
 # História de Usuário: Gestão de Dead Letter Queues (DLQ)
 
 **ID:** US-HUG-12
+**TYPE:** Feature
 **Epic:** Operations & Infrastructure
 **Componente:** `huginn-core`
 

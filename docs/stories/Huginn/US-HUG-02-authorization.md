@@ -1,6 +1,7 @@
 # História de Usuário: Autorização Síncrona (Orchestration)
 
 **ID:** US-HUG-02
+**TYPE:** Feature
 **Epic:** Core Payment Engine
 **Componente:** `huginn-core`
 

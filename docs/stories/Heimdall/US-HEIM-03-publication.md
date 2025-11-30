@@ -1,6 +1,7 @@
 # História de Usuário: Publicação em CDN e S3
 
 **ID:** US-HEIM-03
+**TYPE:** Feature
 **Epic:** Core Topology Publishing
 **Componente:** `heimdall-publisher`
 

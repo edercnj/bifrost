@@ -1,6 +1,7 @@
 # História de Usuário: Blind Reversal (Cross-Cell)
 
 **ID:** US-HUG-06
+**TYPE:** Feature
 **Epic:** High Availability & Resilience
 **Componente:** `huginn-core`
 

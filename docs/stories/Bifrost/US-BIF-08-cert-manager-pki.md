@@ -1,6 +1,7 @@
 # História de Usuário: Cert-Manager PKI
 
 **ID:** US-BIF-08
+**TYPE:** Feature
 **Epic:** Security & Identity
 **Componente:** `Infrastructure (Helm)`
 

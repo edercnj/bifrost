@@ -1,6 +1,7 @@
 # História de Usuário: Integração Android Keystore
 
 **ID:** US-MUN-09
+**TYPE:** Feature
 **Epic:** Platform Specifics & DevExp
 **Componente:** `muninn-android-sdk`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Anonimização de Dados (LGPD)
 
 **ID:** US-VAN-12
+**TYPE:** Feature
 **Epic:** Data Operations & Compliance
 **Componente:** `vanir-worker`
 

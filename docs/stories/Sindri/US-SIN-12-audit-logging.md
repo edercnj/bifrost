@@ -1,6 +1,7 @@
 # História de Usuário: Auditoria de Infraestrutura
 
 **ID:** US-SIN-12
+**TYPE:** Feature
 **Epic:** Infrastructure Management & Governance
 **Componente:** `sindri-api`
 

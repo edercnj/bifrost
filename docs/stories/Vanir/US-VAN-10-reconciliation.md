@@ -1,6 +1,7 @@
 # História de Usuário: Reconciliação de Catálogo (Anti-Entropy)
 
 **ID:** US-VAN-10
+**TYPE:** Feature
 **Epic:** Data Operations & Compliance
 **Componente:** `vanir-worker`
 

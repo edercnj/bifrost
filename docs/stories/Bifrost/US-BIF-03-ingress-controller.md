@@ -1,6 +1,7 @@
 # História de Usuário: Ingress e Service Mesh
 
 **ID:** US-BIF-03
+**TYPE:** Feature
 **Epic:** Foundation & Networking
 **Componente:** `Infrastructure (K8s)`
 

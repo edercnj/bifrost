@@ -1,6 +1,7 @@
 # História de Usuário: Conexão Segura (mTLS)
 
 **ID:** US-MUN-06
+**TYPE:** Feature
 **Epic:** Identity & Security
 **Componente:** `muninn-sdk`
 

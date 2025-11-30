@@ -1,6 +1,7 @@
 # História de Usuário: Telemetria do SDK
 
 **ID:** US-MUN-12
+**TYPE:** Feature
 **Epic:** Platform Specifics & DevExp
 **Componente:** `muninn-core`
 

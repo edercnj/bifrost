@@ -1,6 +1,7 @@
 # História de Usuário: Integração iOS Keychain
 
 **ID:** US-MUN-10
+**TYPE:** Feature
 **Epic:** Platform Specifics & DevExp
 **Componente:** `muninn-ios-sdk`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Analytics de Acesso à Topologia
 
 **ID:** US-HEIM-09
+**TYPE:** Feature
 **Epic:** Operations & Analytics
 **Componente:** `heimdall-seed-server`
 

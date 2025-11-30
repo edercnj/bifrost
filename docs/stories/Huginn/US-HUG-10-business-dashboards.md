@@ -1,6 +1,7 @@
 # História de Usuário: Dashboards de Negócio (Golden Signals)
 
 **ID:** US-HUG-10
+**TYPE:** Feature
 **Epic:** Operations & Infrastructure
 **Componente:** `huginn-core`
 

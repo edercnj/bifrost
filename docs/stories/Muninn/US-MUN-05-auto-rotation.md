@@ -1,6 +1,7 @@
 # História de Usuário: Renovação Automática de Identidade
 
 **ID:** US-MUN-05
+**TYPE:** Feature
 **Epic:** Identity & Security
 **Componente:** `muninn-sdk`
 

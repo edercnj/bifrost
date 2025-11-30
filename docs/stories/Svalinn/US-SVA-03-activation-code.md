@@ -1,6 +1,7 @@
 # História de Usuário: Validação de Activation Code (Keycloak)
 
 **ID:** US-SVA-03
+**TYPE:** Feature
 **Epic:** Core PKI & Onboarding
 **Componente:** `svalinn-api`
 

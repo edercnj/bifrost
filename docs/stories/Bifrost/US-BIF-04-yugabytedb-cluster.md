@@ -1,6 +1,7 @@
 # História de Usuário: YugabyteDB Global Cluster
 
 **ID:** US-BIF-04
+**TYPE:** Feature
 **Epic:** Data Plane Infrastructure
 **Componente:** `Infrastructure (Helm/Operator)`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Auditoria de Ciclo de Vida (Log Imutável)
 
 **ID:** US-SVA-05
+**TYPE:** Feature
 **Epic:** Lifecycle & Rotation
 **Componente:** `svalinn-api`
 

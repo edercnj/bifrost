@@ -7,16 +7,24 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 
 ---
 
+## 0. Inicialização
+
+**input-hint:** [arquivo-userstory]
+**Comando:** `/create-branch $1/$2` onde $1 é extraido do arquivo-userstory {ID} e $2 é extraido do arquivo-userstory {TYPE}
+**Agente principal:** `backend-go-bifrost`
+**Agentes de apoio:** `backend-go-bifrost` `tests-bifrost` `security-bifrost` `database-bifrost` `observability-bifrost` `devops-bifrost`
+
+**Saídas esperadas:**
+
+- repositório Git inicializado caso não esteja
+- branch `feature/{ID}` criada
+- checkout para branch `feature/{ID}`
+
 ## 1. Arquitetura da Feature
 
 **Comando:** `/design-architecture`  
 **Agente principal:** `architect-bifrost`  
-**Agentes de apoio:**
-
-- `backend-go-bifrost` (viabilidade de implementação)
-- `observability-bifrost` (SLIs, impactos em métricas/spans)
-- `security-bifrost` (implicações de segurança)
-- `database-bifrost` (estratégias de dados)
+**Agentes de apoio:** `devops-bifrost` `backend-go-bifrost` `observability-bifrost` `security-bifrost` `database-bifrost`
 
 **Saídas esperadas:**
 
@@ -31,8 +39,8 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 ## 2. Implementação
 
 **Comando:** `/implement-feature`  
-**Agente principal:** `backend-go-bifrost`  
-**Agentes de apoio:**
+**Agentes principais:** `backend-go-bifrost` `tests-bifrost` `security-bifrost` `database-bifrost` `observability-bifrost` `devops-bifrost`
+**Agentes de apoio:** `architect-bifrost`
 
 - `architect-bifrost`
 - `tests-bifrost`
@@ -43,6 +51,8 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 **Saídas esperadas:**
 
 - código Go funcional
+- códgio funcional de infraestrutura
+- código funcional de banco de dados
 - handlers REST/gRPC
 - comandos/queries CQRS
 - instrumentação OTel básica (logs/metrics/traces)

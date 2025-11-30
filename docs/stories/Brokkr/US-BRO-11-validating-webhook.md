@@ -1,6 +1,7 @@
 # História de Usuário: Validating Admission Webhook Infra
 
 **ID:** US-BRO-11
+**TYPE:** Feature
 **Epic:** Advanced Reliability & Integration
 **Componente:** `brokkr-operator`
 

@@ -1,6 +1,7 @@
 # História de Usuário: Idempotência e Deduplicação
 
 **ID:** US-HUG-03
+**TYPE:** Feature
 **Epic:** Core Payment Engine
 **Componente:** `huginn-core`
 
