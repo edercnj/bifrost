@@ -19,6 +19,7 @@ Obter uma análise detalhada de um PR com perspectivas de cada especialista (Jav
 ### Phase 1: Coleta de Informações (Paralelo)
 
 Todos os 7 agentes analisam simultaneamente:
+
 - Código implementado
 - Testes adicionados/modificados
 - Banco de dados (se afetado)
@@ -30,6 +31,7 @@ Todos os 7 agentes analisam simultaneamente:
 ### Phase 2: Análise Individual (Paralelo)
 
 Cada agente fornece:
+
 1. **Considerações** - O que avaliou
 2. **Pontos de Melhoria** - Sugestões específicas
 3. **Recomendação** - Aprovar, Recusar, ou Aprovar com Condições
@@ -37,6 +39,7 @@ Cada agente fornece:
 ### Phase 3: Consolidação (Sequencial)
 
 Resumo executivo com:
+
 - Recomendação geral
 - Pontos críticos encontrados
 - Ações recomendadas
@@ -45,16 +48,19 @@ Resumo executivo com:
 ## Entrada Esperada
 
 ### Opção 1: Com URL do GitHub
+
 ```bash
 /analyze-pr https://github.com/seu-projeto/pull/123
 ```
 
 ### Opção 2: Com Feature ID
+
 ```bash
 /analyze-pr PROJ-123
 ```
 
 ### Opção 3: Completo
+
 ```bash
 /analyze-pr
 ---
@@ -87,10 +93,10 @@ Confiança: 85%
 Pontos Críticos:
 1. ⚠️ Segurança: Tokens não têm expiração
    Severidade: ALTA
-   
+
 2. ⚠️ Performance: Query sem índice
    Severidade: MÉDIA
-   
+
 3. ⚠️ Observabilidade: Logs não estruturados
    Severidade: BAIXA
 
@@ -106,6 +112,7 @@ Recomendação: Resolver 1 e 2 antes de merge
 ## 1️⃣ JAVA DEVELOPER - Implementação e Código
 
 ### Considerações:
+
 ```
 ✅ Código segue padrões de clean code
 ✅ Design patterns aplicados corretamente
@@ -115,21 +122,23 @@ Recomendação: Resolver 1 e 2 antes de merge
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. REFACTOR: Extrair lógica de validação em método separado
    Arquivo: OAuthController.java, linhas 45-65
    Benefício: Reutilização, testabilidade
-   
+
 2. IMPROVE: Usar record para DTO simples
    Arquivo: OAuthTokenDTO.java
    Benefício: Menos código boilerplate
-   
+
 3. REFACTOR: Aplicar Strategy pattern para providers
    Arquivo: OAuthService.java
    Benefício: Facilitar novos providers
 ```
 
 ### Recomendação:
+
 ```
 ⚠️ APROVAR COM CONDIÇÕES
 
@@ -149,6 +158,7 @@ Score: 7/10
 ## 2️⃣ TEST EXPERT - Testes e Qualidade
 
 ### Considerações:
+
 ```
 ✅ 45 testes adicionados
 ✅ Coverage: 85% (target: 80%)
@@ -158,24 +168,26 @@ Score: 7/10
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. ADD: E2E test para fluxo completo OAuth2
    Arquivos: test/e2e/OAuthE2ETest.java
    Estimado: 2 horas
-   
+
 2. IMPROVE: Testes com dados mais realistas
    Arquivos: test/unit/OAuthServiceTest.java, linha 156
    Mudança: Usar faker para dados de teste
-   
+
 3. ADD: Performance tests
    Estimado: 3 horas
-   
+
 4. IMPROVE: Testar edge cases (tokens expirados, etc)
    Atual: 2 casos
    Recomendado: 8 casos
 ```
 
 ### Recomendação:
+
 ```
 ⚠️ APROVAR COM CONDIÇÕES
 
@@ -194,6 +206,7 @@ Score: 7.5/10
 ## 3️⃣ BACKEND DEVELOPER - Arquitetura e APIs
 
 ### Considerações:
+
 ```
 ✅ APIs seguem REST principles
 ✅ Versioning strategy clara
@@ -203,26 +216,28 @@ Score: 7.5/10
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. ADD: Paginação em /oauth/tokens
    Endpoint: GET /api/v1/oauth/tokens
    Parâmetros: page, size, sort
    Estimado: 1 hora
-   
+
 2. ADD: Rate limiting
    Usar: Spring Security + Bucket4j
    Configuração: 1000 req/hora por usuário
    Estimado: 2 horas
-   
+
 3. IMPROVE: Error responses
    Status: 400, 401, 403, 429 não tratados explicitamente
    Adicionar ResponseEntity com error details
-   
+
 4. ADD: Webhook suport para OAuth events
    Events: token_created, token_refreshed, token_revoked
 ```
 
 ### Recomendação:
+
 ```
 ⚠️ APROVAR COM CONDIÇÕES
 
@@ -241,6 +256,7 @@ Score: 7/10
 ## 4️⃣ SECURITY REVIEWER - Segurança
 
 ### Considerações:
+
 ```
 ❌ CRÍTICO: Tokens sem expiração automática
 ❌ CRÍTICO: Secrets em environment variables (não em vault)
@@ -251,38 +267,40 @@ Score: 7/10
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. CRITICAL: Implementar token expiration
    Arquivo: OAuthTokenService.java
    Ação: Adicionar expiração em 1 hora
    Risco: Sem isso, tokens vivem forever
    Estimado: 1 hora
-   
+
 2. CRITICAL: Usar secrets manager
    Substituir: hardcoded secrets
    Por: AWS Secrets Manager / HashiCorp Vault
    Estimado: 3 horas
-   
+
 3. HIGH: Habilitar CSRF protection
    Framework: Spring Security
    Configuração: @EnableWebSecurity + CSRF filter
    Estimado: 30 min
-   
+
 4. HIGH: Usar prepared statements
    Arquivo: OAuthUserRepository.java, linha 42
    Risco: SQL injection vulnerability
    Estimado: 1 hora
-   
+
 5. MEDIUM: Add input validation
    Todos endpoints devem validar entrada
    Usar: @Valid + custom validators
-   
+
 6. MEDIUM: Implement audit logging
    Log: Todas operações de autenticação
    Arquivo: Novo: OAuthAuditLog.java
 ```
 
 ### Recomendação:
+
 ```
 ❌ RECUSAR
 
@@ -304,6 +322,7 @@ Score: 3/10 (muitos problemas de segurança)
 ## 5️⃣ DATABASE SPECIALIST - Banco de Dados
 
 ### Considerações:
+
 ```
 ⚠️ Schema não versionado
 ⚠️ Índices não otimizados
@@ -313,29 +332,31 @@ Score: 3/10 (muitos problemas de segurança)
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. CRITICAL: Criar migration versionada
    Arquivo: db/migrations/V1__create_oauth_tables.sql
    Status: Faltando
-   
+
 2. HIGH: Adicionar índices
    Índice 1: UNIQUE(user_id, oauth_provider)
    Índice 2: INDEX(created_at) para cleanup de tokens antigos
    Índice 3: INDEX(expires_at) para busca de expirados
-   
+
 3. MEDIUM: Planejar particionamento
    Estratégia: Partition por created_at (mensal)
    Razão: Tabela oauth_tokens crescerá rapidamente
-   
+
 4. MEDIUM: Adicionar soft delete
    Coluna: deleted_at
    Razão: Auditoria de tokens revogados
-   
+
 5. LOW: Documentar schema
    Arquivo: db/schema.md
 ```
 
 ### Recomendação:
+
 ```
 ❌ RECUSAR
 
@@ -356,6 +377,7 @@ Score: 4/10
 ## 6️⃣ DEVOPS ENGINEER - Deployment e Infraestrutura
 
 ### Considerações:
+
 ```
 ⚠️ Dockerfile ausente
 ⚠️ Kubernetes manifests não atualizados
@@ -364,36 +386,38 @@ Score: 4/10
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. CRITICAL: Criar Dockerfile
    Arquivo: Dockerfile
    Base: openjdk:21-slim
    Multi-stage build
    Size target: < 500MB
-   
+
 2. CRITICAL: Atualizar Kubernetes manifests
    Arquivo: k8s/deployment-oauth.yaml
    Replicas: 2 (HA)
    Resources: requests/limits
-   
+
 3. HIGH: Implementar health check
    Endpoint: /health/oauth
    Response: {"status":"healthy", "timestamp":"..."}
-   
+
 4. HIGH: Documentar variáveis de ambiente
    Arquivo: docs/environment-variables.md
    Variáveis: 15 (client_id, client_secret, etc)
-   
+
 5. MEDIUM: CI/CD pipeline
    Arquivo: .github/workflows/oauth-deploy.yml
    Stages: Build → Test → Scan → Deploy
-   
+
 6. MEDIUM: Readiness probe
    Endpoint: /health/ready
    Delay: 30s
 ```
 
 ### Recomendação:
+
 ```
 ❌ RECUSAR
 
@@ -414,6 +438,7 @@ Score: 2/10
 ## 7️⃣ OBSERVABILITY ENGINEER - Logging, Métricas e Tracing
 
 ### Considerações:
+
 ```
 ❌ Logs não estruturados
 ❌ Sem métricas Prometheus
@@ -422,6 +447,7 @@ Score: 2/10
 ```
 
 ### Pontos de Melhoria:
+
 ```
 1. CRITICAL: Implementar structured logging
    Formato: JSON com trace_id, span_id, user_id
@@ -436,28 +462,28 @@ Score: 2/10
      "status": "success",
      "duration_ms": 145
    }
-   
+
 2. CRITICAL: Adicionar Prometheus metrics
    Métrica 1: oauth2_requests_total{provider="google"}
    Métrica 2: oauth2_request_duration_seconds
    Métrica 3: oauth2_errors_total{error_type="invalid_token"}
    Métrica 4: oauth2_active_sessions
-   
+
 3. HIGH: Implementar distributed tracing
    Tool: Jaeger
    Instrumentação: OpenTelemetry
    Spans: authorize → validate → generate_token → create_session
-   
+
 4. HIGH: Criar dashboards
    Dashboard 1: Service Health
    Dashboard 2: OAuth2 Metrics
    Dashboard 3: Error Tracking
-   
+
 5. MEDIUM: Definir SLOs
    Availability: 99.9%
    Latency P99: < 500ms
    Error Rate: < 0.1%
-   
+
 6. MEDIUM: Alerting rules
    Alert 1: Error rate > 5%
    Alert 2: Latency P99 > 1s
@@ -465,6 +491,7 @@ Score: 2/10
 ```
 
 ### Recomendação:
+
 ```
 ❌ RECUSAR
 
@@ -552,13 +579,13 @@ PRÓXIMAS STEPS (Prioridade):
    - Mover secrets para vault
    - Criar Dockerfile e K8s manifests
    - Implementar structured logging
-   
+
 2. ALTO (Próxima iteração):
    - Adicionar CSRF protection
    - Implementar índices de DB
    - Criar health checks
    - Adicionar Prometheus metrics
-   
+
 3. MÉDIO (Depois):
    - Refatorar código duplicado
    - Adicionar E2E tests
@@ -595,12 +622,14 @@ Esta PR não está pronta para produção devido a:
 ### O que fazer?
 
 **Para o autor do PR:**
+
 1. Resolver todos os problemas **CRÍTICOS** listados
 2. Implementar **ALTO** priority items
 3. Atualizar a PR com as mudanças
 4. Solicitar nova análise
 
 **Para a equipe:**
+
 1. Ajudar a corrigir itens críticos
 2. Fazer pair programming se necessário
 3. Focar em segurança e infraestrutura
@@ -613,15 +642,18 @@ Esta PR não está pronta para produção devido a:
 Para cada agente:
 
 ### Considerações
+
 - ✅ Pontos positivos
 - ⚠️ Alertas
 - ❌ Problemas
 
 ### Pontos de Melhoria
+
 - Número, tipo de melhoria, arquivo, estimativa
 - Benefício e racional
 
 ### Recomendação
+
 - Status final (✅ APROVAR / ⚠️ CONDIÇÕES / ❌ RECUSAR)
 - Score: X/10
 - Racional breve
@@ -654,6 +686,7 @@ Para cada agente:
 ## ✅ Boas Práticas
 
 ✅ **FAÇA:**
+
 - Use `/analyze-pr` antes de qualquer merge
 - Resolva TODOS os problemas CRÍTICOS
 - Considere problemas ALTOS também
@@ -661,6 +694,7 @@ Para cada agente:
 - Documente decisões de merge
 
 ❌ **NÃO FAÇA:**
+
 - Ignorar recomendações dos agentes
 - Fazer merge com problemas críticos
 - Pular análise porque PR é "pequena"
@@ -672,11 +706,13 @@ Para cada agente:
 ## 📞 Suporte
 
 **Dúvidas sobre a análise?**
+
 - Cada agente explica seu ponto de vista
 - Recomendações são justificadas
 - Priorizadas por severidade
 
 **Discorda da recomendação?**
+
 - Documente seu raciocínio
 - Crie um GitHub discussion
 - Equipe decide junto
