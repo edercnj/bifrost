@@ -46,12 +46,9 @@ func TestNetworkModule(t *testing.T) {
 
 	// Validate Subnet IDs Output
 	publicSubnets := terraform.OutputList(t, terraformOptions, "public_subnet_ids")
-	assert.Equal(t, 2, length(publicSubnets), "Should have created 2 public subnets")
+	assert.Equal(t, 2, len(publicSubnets), "Should have created 2 public subnets")
 
 	privateSubnets := terraform.OutputList(t, terraformOptions, "private_subnet_ids")
-	assert.Equal(t, 2, length(privateSubnets), "Should have created 2 private subnets")
+	assert.Equal(t, 2, len(privateSubnets), "Should have created 2 private subnets")
 }
 
-func length(list []string) int {
-	return len(list)
-}

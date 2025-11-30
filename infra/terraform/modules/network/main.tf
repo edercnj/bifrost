@@ -56,14 +56,16 @@ resource "aws_subnet" "private" {
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.main.id
-  }
-
   tags = merge(local.common_tags, {
     Name = "bifrost-public-rt-${var.environment}"
   })
+}
+
+resource "aws_route" "public_internet" {
+  count                  = 1 // Only one IGW per VPC, so one public route
+  route_table_id         = aws_route_table.public.id
+  destination_cidr_block = "0.0.0.0/0"
+  gateway_id             = aws_internet_gateway.main.id
 }
 
 resource "aws_route_table_association" "public" {
@@ -102,15 +104,17 @@ resource "aws_route_table" "private" {
 
   vpc_id = aws_vpc.main.id
 
-  # Route to NAT in same AZ (simplified assumption: index matches)
-  route {
-    cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.main[count.index % length(aws_nat_gateway.main)].id
-  }
-
   tags = merge(local.common_tags, {
     Name = "bifrost-private-rt-${var.environment}-${count.index}"
   })
+}
+
+resource "aws_route" "private_nat" {
+  count = length(var.private_subnets)
+
+  route_table_id         = aws_route_table.private[count.index].id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.main[count.index].id
 }
 
 resource "aws_route_table_association" "private" {
