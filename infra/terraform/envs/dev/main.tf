@@ -5,10 +5,6 @@ terraform {
       version = "~> 5.0"
     }
   }
-  # Using local backend for LocalStack simulation stability
-  backend "local" {
-    path = "terraform.tfstate"
-  }
 }
 
 provider "aws" {
