@@ -1,0 +1,46 @@
+# História de Usuário: Configuração de CDN e Purge
+
+**ID:** US-HEIM-08
+**Epic:** Operations & Analytics
+**Componente:** `Infrastructure (Terraform) / heimdall-publisher`
+
+---
+
+## Descrição
+
+Como **SRE**,
+Eu quero **configurar as regras de cache na CDN e permitir purga programática**,
+Para que **os mapas de topologia sejam cacheados agressivamente na borda, mas atualizados instantaneamente quando necessário**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Regras de Page Rules
+
+**Dado** que o Terraform é aplicado
+**Então** a rota `/topology/*.json` deve ter `Cache-Level: Cache Everything`
+**E** `Edge-Cache-TTL: 1 month` (invalidação explícita)
+
+### Cenário 2: Purge Automático
+
+**Dado** que o Heimdall Publisher gerou um novo mapa para o Merchant M-123
+**Quando** ele faz upload para o S3
+**Então** ele deve chamar a API da CDN (ex: Cloudflare) para purgar a URL específica `/topology/M-123.json`
+
+---
+
+## Requisitos Técnicos
+
+1.  **Provider:** Cloudflare ou AWS CloudFront.
+2.  **Segurança:** Token de API da CDN armazenado no Vault.
+
+---
+
+## Dependências
+
+- Conta na CDN.
+
+## Referências
+
+- [ADR-HEIMDALL-02] Arquitetura Híbrida (CDN)

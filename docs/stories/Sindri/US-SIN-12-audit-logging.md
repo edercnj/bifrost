@@ -1,0 +1,45 @@
+# História de Usuário: Auditoria de Infraestrutura
+
+**ID:** US-SIN-12
+**Epic:** Infrastructure Management & Governance
+**Componente:** `sindri-api`
+
+---
+
+## Descrição
+
+Como **Auditor de Segurança**,
+Eu quero **um log imutável de todas as operações de provisionamento e destruição**,
+Para que **eu possa rastrear quem criou ou deletou recursos críticos**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Registro de Ação
+
+**Dado** que o usuário `alice` deletou um Stamp
+**Quando** a operação é aceita
+**Então** um evento de auditoria deve ser gravado com `{ "actor": "alice", "action": "DELETE_STAMP", "resource": "stamp-01", "timestamp": "..." }`
+
+### Cenário 2: Imutabilidade
+
+**Dado** logs de auditoria
+**Então** eles devem ser enviados para um bucket WORM (Write Once Read Many) ou banco de dados append-only
+
+---
+
+## Requisitos Técnicos
+
+1.  **Storage:** Tabela `audit_logs` no YugabyteDB ou S3 com Object Lock.
+2.  **Formato:** CloudEvents ou CADF.
+
+---
+
+## Dependências
+
+- YugabyteDB Global.
+
+## Referências
+
+- [Sindri.md] Seção 7 - Observabilidade

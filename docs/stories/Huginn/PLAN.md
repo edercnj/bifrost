@@ -75,3 +75,7 @@ _Foco: O sistema deve sobreviver a falhas._
 | **US-HUG-06** | Blind Reversal        | Resilience  | `docs/stories/Huginn/US-HUG-06-blind-reversal.md`      |
 | **US-HUG-07** | Modo SiP              | Resilience  | `docs/stories/Huginn/US-HUG-07-sip-mode.md`            |
 | **US-HUG-08** | Event Sourcing        | Resilience  | `docs/stories/Huginn/US-HUG-08-event-sourcing.md`      |
+| **US-HUG-09** | Connector Infra       | Operations  | `docs/stories/Huginn/US-HUG-09-connector-infra.md`     |
+| **US-HUG-10** | Business Dashboards   | Operations  | `docs/stories/Huginn/US-HUG-10-business-dashboards.md` |
+| **US-HUG-11** | Sidecar Config        | Operations  | `docs/stories/Huginn/US-HUG-11-sidecar-config.md`      |
+| **US-HUG-12** | DLQ Management        | Operations  | `docs/stories/Huginn/US-HUG-12-dlq-management.md`      |

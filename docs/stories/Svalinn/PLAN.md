@@ -70,13 +70,17 @@ _Foco: Matar identidades comprometidas._
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID            | Título                        | Epic       | Arquivo                                               |
-| :------------ | :---------------------------- | :--------- | :---------------------------------------------------- |
-| **US-SVA-01** | Emissão de Identidade Inicial | Core       | `docs/stories/Svalinn/US-SVA-01-initial-issuance.md`  |
-| **US-SVA-02** | Integração com Vault PKI      | Core       | `docs/stories/Svalinn/US-SVA-02-vault-integration.md` |
-| **US-SVA-03** | Validação de Activation Code  | Core       | `docs/stories/Svalinn/US-SVA-03-activation-code.md`   |
-| **US-SVA-04** | Renovação Automática (Rotate) | Lifecycle  | `docs/stories/Svalinn/US-SVA-04-auto-rotation.md`     |
-| **US-SVA-05** | Auditoria de Ciclo de Vida    | Lifecycle  | `docs/stories/Svalinn/US-SVA-05-audit-logging.md`     |
-| **US-SVA-06** | Revogação Administrativa      | Revocation | `docs/stories/Svalinn/US-SVA-06-revocation-api.md`    |
-| **US-SVA-07** | Distribuição de CRL           | Revocation | `docs/stories/Svalinn/US-SVA-07-crl-distribution.md`  |
-| **US-SVA-08** | Integração K8s Cert-Manager   | Revocation | `docs/stories/Svalinn/US-SVA-08-k8s-integration.md`   |
+| ID            | Título             | Epic         | Arquivo                                               |
+| :------------ | :----------------- | :----------- | :---------------------------------------------------- |
+| **US-SVA-01** | Emissão Inicial    | Core         | `docs/stories/Svalinn/US-SVA-01-initial-issuance.md`  |
+| **US-SVA-02** | Integração Vault   | Core         | `docs/stories/Svalinn/US-SVA-02-vault-integration.md` |
+| **US-SVA-03** | Código de Ativação | Core         | `docs/stories/Svalinn/US-SVA-03-activation-code.md`   |
+| **US-SVA-04** | Rotação Automática | Lifecycle    | `docs/stories/Svalinn/US-SVA-04-auto-rotation.md`     |
+| **US-SVA-05** | Audit Logging      | Governance   | `docs/stories/Svalinn/US-SVA-05-audit-logging.md`     |
+| **US-SVA-06** | API de Revogação   | Security     | `docs/stories/Svalinn/US-SVA-06-revocation-api.md`    |
+| **US-SVA-07** | Distribuição CRL   | Security     | `docs/stories/Svalinn/US-SVA-07-crl-distribution.md`  |
+| **US-SVA-08** | K8s Integration    | Integration  | `docs/stories/Svalinn/US-SVA-08-k8s-integration.md`   |
+| **US-SVA-09** | Cloud HSM          | Advanced Sec | `docs/stories/Svalinn/US-SVA-09-cloud-hsm.md`         |
+| **US-SVA-10** | Cert Profiles      | Operations   | `docs/stories/Svalinn/US-SVA-10-cert-profiles.md`     |
+| **US-SVA-11** | Root Rotation      | Advanced Sec | `docs/stories/Svalinn/US-SVA-11-root-rotation.md`     |
+| **US-SVA-12** | RA Dashboard       | Operations   | `docs/stories/Svalinn/US-SVA-12-ra-dashboard.md`      |

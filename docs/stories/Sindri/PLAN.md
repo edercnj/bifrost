@@ -71,13 +71,17 @@ _Foco: O sistema deve manter a frota saudável e atualizada._
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID            | Título                            | Epic       | Arquivo                                            |
-| :------------ | :-------------------------------- | :--------- | :------------------------------------------------- |
-| **US-SIN-01** | Loop de Controle de Capacidade    | Core       | `docs/stories/Sindri/US-SIN-01-control-loop.md`    |
-| **US-SIN-02** | Provisionamento de Infraestrutura | Core       | `docs/stories/Sindri/US-SIN-02-provisioning.md`    |
-| **US-SIN-03** | Bootstrap de Stamp                | Core       | `docs/stories/Sindri/US-SIN-03-bootstrap.md`       |
-| **US-SIN-04** | Gestão de Políticas (CRD)         | Governance | `docs/stories/Sindri/US-SIN-04-policies.md`        |
-| **US-SIN-05** | Templates de Stamp (Sizing)       | Governance | `docs/stories/Sindri/US-SIN-05-sizing.md`          |
-| **US-SIN-06** | Rotação Blue/Green                | Lifecycle  | `docs/stories/Sindri/US-SIN-06-rotation.md`        |
-| **US-SIN-07** | Leader Election Global            | Lifecycle  | `docs/stories/Sindri/US-SIN-07-leader-election.md` |
-| **US-SIN-08** | Drenagem e Decomissionamento      | Lifecycle  | `docs/stories/Sindri/US-SIN-08-decommission.md`    |
+| ID            | Título                  | Epic       | Arquivo                                                 |
+| :------------ | :---------------------- | :--------- | :------------------------------------------------------ |
+| **US-SIN-01** | Loop de Controle        | Core       | `docs/stories/Sindri/US-SIN-01-control-loop.md`         |
+| **US-SIN-02** | Provisionamento Infra   | Core       | `docs/stories/Sindri/US-SIN-02-provisioning.md`         |
+| **US-SIN-03** | Bootstrapping K8s       | Core       | `docs/stories/Sindri/US-SIN-03-bootstrap.md`            |
+| **US-SIN-04** | Políticas de Compliance | Governance | `docs/stories/Sindri/US-SIN-04-policies.md`             |
+| **US-SIN-05** | T-Shirt Sizing          | Governance | `docs/stories/Sindri/US-SIN-05-sizing.md`               |
+| **US-SIN-06** | Rotação de Credenciais  | Security   | `docs/stories/Sindri/US-SIN-06-rotation.md`             |
+| **US-SIN-07** | Leader Election         | Resilience | `docs/stories/Sindri/US-SIN-07-leader-election.md`      |
+| **US-SIN-08** | Decommissioning         | Resilience | `docs/stories/Sindri/US-SIN-08-decommission.md`         |
+| **US-SIN-09** | Crossplane Providers    | Infra Mgmt | `docs/stories/Sindri/US-SIN-09-crossplane-providers.md` |
+| **US-SIN-10** | Cost Estimation         | Governance | `docs/stories/Sindri/US-SIN-10-cost-estimation.md`      |
+| **US-SIN-11** | Region Evacuation       | Resilience | `docs/stories/Sindri/US-SIN-11-region-evacuation.md`    |
+| **US-SIN-12** | Audit Logging           | Governance | `docs/stories/Sindri/US-SIN-12-audit-logging.md`        |

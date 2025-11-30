@@ -1,0 +1,47 @@
+# História de Usuário: Versionamento e Arquivamento de Mapas
+
+**ID:** US-HEIM-10
+**Epic:** Operations & Analytics
+**Componente:** `heimdall-publisher`
+
+---
+
+## Descrição
+
+Como **Auditor**,
+Eu quero **ter um histórico de todas as versões de topologia geradas**,
+Para que **eu possa investigar incidentes de roteamento no passado**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Versionamento no S3
+
+**Dado** que gero um novo mapa para M-123
+**Quando** salvo no S3
+**Então** devo salvar também uma cópia em `/archive/M-123/{timestamp}.json`
+**E** habilitar o S3 Object Versioning no bucket principal
+
+### Cenário 2: Lifecycle Policy
+
+**Dado** arquivos antigos no arquivo
+**Quando** eles completam 1 ano
+**Então** devem ser movidos para Glacier (Cold Storage) para economizar custos
+
+---
+
+## Requisitos Técnicos
+
+1.  **Storage:** MinIO/S3 Bucket Policies.
+2.  **Formato:** Manter a assinatura criptográfica junto com o arquivo.
+
+---
+
+## Dependências
+
+- MinIO (US-BIF-06).
+
+## Referências
+
+- [Heimdall.md] Seção 6.2 - Auditoria

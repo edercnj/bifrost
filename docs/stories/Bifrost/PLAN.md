@@ -74,6 +74,30 @@ _Foco: Visibilidade total._
 - **US-BIF-10:** Metrics Stack (Prometheus/Thanos)
 - **US-BIF-11:** Logs & Tracing Stack (Loki/Tempo)
 
+### Epic 5: Developer Experience (DevExp)
+
+_Foco: Ferramentas para acelerar o desenvolvimento._
+
+- **US-BIF-13:** Global CI/CD Pipelines
+- **US-BIF-14:** Repositório Central de Contratos (`bifrost-proto`)
+- **US-BIF-15:** Biblioteca Base (`bifrost-go-common`)
+
+### Epic 6: Global Services & Backoffice
+
+_Foco: Ferramentas de gestão para humanos._
+
+- **US-BIF-16:** Bifrost CLI Tool
+- **US-BIF-17:** Console BFF
+- **US-BIF-18:** Admin Portal (Frontend)
+
+### Epic 7: Advanced Data & Security
+
+_Foco: Cache e Acesso Seguro._
+
+- **US-BIF-11:** Dragonfly Cache (L2)
+- **US-BIF-12:** Teleport Bastion Access
+- **US-BIF-19:** Global Meta Schema Definition
+
 ---
 
 ## 3. Roadmap Incremental
@@ -98,3 +122,12 @@ _Foco: Visibilidade total._
 | **US-BIF-08** | Cert-Manager PKI    | Security      | `docs/stories/Bifrost/US-BIF-08-cert-manager-pki.md`    |
 | **US-BIF-09** | Keycloak IdP        | Security      | `docs/stories/Bifrost/US-BIF-09-keycloak-idp.md`        |
 | **US-BIF-10** | Observability Stack | Observability | `docs/stories/Bifrost/US-BIF-10-observability-stack.md` |
+| **US-BIF-11** | Dragonfly Cache     | Data          | `docs/stories/Bifrost/US-BIF-11-dragonfly-cache.md`     |
+| **US-BIF-12** | Teleport Bastion    | Security      | `docs/stories/Bifrost/US-BIF-12-teleport-bastion.md`    |
+| **US-BIF-13** | Global CI/CD        | DevExp        | `docs/stories/Bifrost/US-BIF-13-global-cicd.md`         |
+| **US-BIF-14** | Proto Repository    | DevExp        | `docs/stories/Bifrost/US-BIF-14-proto-repository.md`    |
+| **US-BIF-15** | Common Library      | DevExp        | `docs/stories/Bifrost/US-BIF-15-common-library.md`      |
+| **US-BIF-16** | Bifrost CLI         | Global Svcs   | `docs/stories/Bifrost/US-BIF-16-bifrost-cli.md`         |
+| **US-BIF-17** | Console BFF         | Global Svcs   | `docs/stories/Bifrost/US-BIF-17-console-bff.md`         |
+| **US-BIF-18** | Admin Portal        | Global Svcs   | `docs/stories/Bifrost/US-BIF-18-admin-portal.md`        |
+| **US-BIF-19** | Global Meta Schema  | Data          | `docs/stories/Bifrost/US-BIF-19-global-meta-schema.md`  |

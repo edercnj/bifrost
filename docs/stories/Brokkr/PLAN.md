@@ -67,13 +67,17 @@ _Foco: O operador deve ser auditável e configurável via GitOps._
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID            | Título                | Epic       | Arquivo                                                        |
-| :------------ | :-------------------- | :--------- | :------------------------------------------------------------- |
-| **US-BRO-01** | Reconciliação UBC     | Core       | `docs/stories/Brokkr/US-BRO-01-ubc-reconciliation.md`          |
-| **US-BRO-02** | Provisionamento Infra | Core       | `docs/stories/Brokkr/US-BRO-02-infrastructure-provisioning.md` |
-| **US-BRO-03** | Registro Heimdall     | Core       | `docs/stories/Brokkr/US-BRO-03-heimdall-registration.md`       |
-| **US-BRO-04** | Decisão de Mitose     | Scaling    | `docs/stories/Brokkr/US-BRO-04-mitosis-decision.md`            |
-| **US-BRO-05** | Safety Rails          | Scaling    | `docs/stories/Brokkr/US-BRO-05-safety-rails.md`                |
-| **US-BRO-06** | Fail-Static           | Scaling    | `docs/stories/Brokkr/US-BRO-06-fail-static.md`                 |
-| **US-BRO-07** | CRD Autoscaler        | Governance | `docs/stories/Brokkr/US-BRO-07-autoscaler-policy.md`           |
-| **US-BRO-08** | Telemetria            | Governance | `docs/stories/Brokkr/US-BRO-08-telemetry.md`                   |
+| ID            | Título                | Epic        | Arquivo                                                        |
+| :------------ | :-------------------- | :---------- | :------------------------------------------------------------- |
+| **US-BRO-01** | Reconciliação UBC     | Core        | `docs/stories/Brokkr/US-BRO-01-ubc-reconciliation.md`          |
+| **US-BRO-02** | Provisionamento Infra | Core        | `docs/stories/Brokkr/US-BRO-02-infrastructure-provisioning.md` |
+| **US-BRO-03** | Registro Heimdall     | Core        | `docs/stories/Brokkr/US-BRO-03-heimdall-registration.md`       |
+| **US-BRO-04** | Decisão de Mitose     | Scaling     | `docs/stories/Brokkr/US-BRO-04-mitosis-decision.md`            |
+| **US-BRO-05** | Safety Rails          | Scaling     | `docs/stories/Brokkr/US-BRO-05-safety-rails.md`                |
+| **US-BRO-06** | Fail-Static           | Scaling     | `docs/stories/Brokkr/US-BRO-06-fail-static.md`                 |
+| **US-BRO-07** | CRD Autoscaler        | Governance  | `docs/stories/Brokkr/US-BRO-07-autoscaler-policy.md`           |
+| **US-BRO-08** | Telemetria            | Governance  | `docs/stories/Brokkr/US-BRO-08-telemetry.md`                   |
+| **US-BRO-09** | RBAC Setup            | Security    | `docs/stories/Brokkr/US-BRO-09-rbac-setup.md`                  |
+| **US-BRO-10** | Lifecycle Events      | Integration | `docs/stories/Brokkr/US-BRO-10-lifecycle-events.md`            |
+| **US-BRO-11** | Validating Webhook    | Security    | `docs/stories/Brokkr/US-BRO-11-validating-webhook.md`          |
+| **US-BRO-12** | Chaos Testing         | Reliability | `docs/stories/Brokkr/US-BRO-12-chaos-testing.md`               |

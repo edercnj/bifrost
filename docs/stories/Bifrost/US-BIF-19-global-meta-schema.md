@@ -1,0 +1,46 @@
+# História de Usuário: Global Meta Schema Definition
+
+**ID:** US-BIF-19
+**Epic:** Advanced Data & Security
+**Componente:** `bifrost-global-meta`
+
+---
+
+## Descrição
+
+Como **DBA**,
+Eu quero **definir o schema do banco de dados global de metadados**,
+Para que **eu possa armazenar informações críticas como Usuários, Tenants, Políticas e Topologia**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Tabelas Core
+
+**Dado** que aplico o script DDL
+**Então** as tabelas `tenants`, `users`, `roles`, `stamps`, `cells` devem ser criadas
+**E** devem ter chaves primárias UUID e índices apropriados
+
+### Cenário 2: Replicação Global
+
+**Dado** que o banco é Global (YugabyteDB)
+**Quando** defino o Tablespace
+**Então** devo configurar `placement_policy` para replicar dados entre 3 regiões (ex: US, EU, BR) para alta disponibilidade
+
+---
+
+## Requisitos Técnicos
+
+1.  **Engine:** YSQL (PostgreSQL compatible).
+2.  **Migrations:** Ferramenta de migração (Flyway/Goose) integrada ao CI/CD.
+
+---
+
+## Dependências
+
+- Cluster YugabyteDB Global (US-BIF-04).
+
+## Referências
+
+- [Bifrost_Service_Map.md] Seção 4 - Databases

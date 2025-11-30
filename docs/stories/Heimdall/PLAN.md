@@ -60,17 +60,22 @@ _Foco: O sistema deve proteger a integridade da rota._
 1.  **Sprint 1:** Epic 1 (Core) - O Heimdall ouve e fala (gera JSON).
 2.  **Sprint 2:** Epic 2 (Resilience) - O Heimdall garante entrega (Seed/API).
 3.  **Sprint 3:** Epic 3 (Security) - O Heimdall protege a rota (Chaves/Rotação).
+4.  **Sprint 4:** Epic 4 (Operations) - O Heimdall opera e aprende (CDN/Analytics/Arquivamento/Rate Limiting).
 
 ---
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID             | Título                   | Epic       | Arquivo                                               |
-| :------------- | :----------------------- | :--------- | :---------------------------------------------------- |
-| **US-HEIM-01** | Ingestão de Eventos      | Core       | `docs/stories/Heimdall/US-HEIM-01-event-ingestion.md` |
-| **US-HEIM-02** | Geração e Assinatura     | Core       | `docs/stories/Heimdall/US-HEIM-02-map-generation.md`  |
-| **US-HEIM-03** | Publicação CDN/S3        | Core       | `docs/stories/Heimdall/US-HEIM-03-publication.md`     |
-| **US-HEIM-04** | Seed Server Fallback     | Resilience | `docs/stories/Heimdall/US-HEIM-04-seed-server.md`     |
-| **US-HEIM-05** | API de Gestão            | Resilience | `docs/stories/Heimdall/US-HEIM-05-management-api.md`  |
-| **US-HEIM-06** | Gestão de Chaves (Vault) | Security   | `docs/stories/Heimdall/US-HEIM-06-key-management.md`  |
-| **US-HEIM-07** | Rotação Chain of Trust   | Security   | `docs/stories/Heimdall/US-HEIM-07-key-rotation.md`    |
+| ID             | Título              | Epic       | Arquivo                                               |
+| :------------- | :------------------ | :--------- | :---------------------------------------------------- |
+| **US-HEIM-01** | Ingestão de Eventos | Core       | `docs/stories/Heimdall/US-HEIM-01-event-ingestion.md` |
+| **US-HEIM-02** | Geração de Mapa     | Core       | `docs/stories/Heimdall/US-HEIM-02-map-generation.md`  |
+| **US-HEIM-03** | Publicação CDN/S3   | Core       | `docs/stories/Heimdall/US-HEIM-03-publication.md`     |
+| **US-HEIM-04** | Seed Server         | Resilience | `docs/stories/Heimdall/US-HEIM-04-seed-server.md`     |
+| **US-HEIM-05** | Management API      | Resilience | `docs/stories/Heimdall/US-HEIM-05-management-api.md`  |
+| **US-HEIM-06** | Key Management      | Security   | `docs/stories/Heimdall/US-HEIM-06-key-management.md`  |
+| **US-HEIM-07** | Key Rotation        | Security   | `docs/stories/Heimdall/US-HEIM-07-key-rotation.md`    |
+| **US-HEIM-08** | CDN Config          | Operations | `docs/stories/Heimdall/US-HEIM-08-cdn-config.md`      |
+| **US-HEIM-09** | Analytics           | Operations | `docs/stories/Heimdall/US-HEIM-09-analytics.md`       |
+| **US-HEIM-10** | Archival            | Operations | `docs/stories/Heimdall/US-HEIM-10-archival.md`        |
+| **US-HEIM-11** | Rate Limiting       | Operations | `docs/stories/Heimdall/US-HEIM-11-rate-limiting.md`   |

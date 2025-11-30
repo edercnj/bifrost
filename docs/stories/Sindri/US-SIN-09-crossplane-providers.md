@@ -1,0 +1,46 @@
+# História de Usuário: Gestão de Providers Crossplane
+
+**ID:** US-SIN-09
+**Epic:** Infrastructure Management & Governance
+**Componente:** `sindri-operator`
+
+---
+
+## Descrição
+
+Como **Engenheiro de Plataforma**,
+Eu quero **instalar e configurar Providers do Crossplane (AWS, GCP, Azure)**,
+Para que **o Sindri possa provisionar recursos em múltiplas nuvens de forma transparente**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Instalação de Provider
+
+**Dado** que preciso suportar AWS
+**Quando** aplico o manifesto `Provider` do Crossplane
+**Então** o controller da AWS deve subir e ficar `Healthy`
+
+### Cenário 2: Configuração de Credenciais
+
+**Dado** uma Service Account na AWS
+**Quando** crio o `ProviderConfig` com as credenciais (referenciando um Secret)
+**Então** o Crossplane deve conseguir autenticar na AWS para criar VPCs
+
+---
+
+## Requisitos Técnicos
+
+1.  **Ferramenta:** Crossplane.
+2.  **Segurança:** Usar IRSA (IAM Roles for Service Accounts) em vez de chaves estáticas sempre que possível.
+
+---
+
+## Dependências
+
+- Cluster de Management onde o Sindri roda.
+
+## Referências
+
+- [Sindri.md] Seção 2 - Stack Tecnológico

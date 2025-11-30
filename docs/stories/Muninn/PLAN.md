@@ -67,13 +67,17 @@ _Foco: O SDK deve garantir que a transação ocorra com integridade._
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID            | Título                             | Epic         | Arquivo                                               |
-| :------------ | :--------------------------------- | :----------- | :---------------------------------------------------- |
-| **US-MUN-01** | Discovery e Validação de Topologia | Connectivity | `docs/stories/Muninn/US-MUN-01-topology-discovery.md` |
-| **US-MUN-02** | Client-Side Load Balancing         | Connectivity | `docs/stories/Muninn/US-MUN-02-cslb-routing.md`       |
-| **US-MUN-03** | Bootstrapping de Emergência        | Connectivity | `docs/stories/Muninn/US-MUN-03-seed-bootstrap.md`     |
-| **US-MUN-04** | Onboarding de Dispositivo          | Security     | `docs/stories/Muninn/US-MUN-04-device-onboarding.md`  |
-| **US-MUN-05** | Renovação Automática de Identidade | Security     | `docs/stories/Muninn/US-MUN-05-auto-rotation.md`      |
-| **US-MUN-06** | Conexão Segura (mTLS)              | Security     | `docs/stories/Muninn/US-MUN-06-mtls-connection.md`    |
-| **US-MUN-07** | Transação Idempotente              | Reliability  | `docs/stories/Muninn/US-MUN-07-idempotency.md`        |
-| **US-MUN-08** | Store & Forward (Offline)          | Reliability  | `docs/stories/Muninn/US-MUN-08-offline-sync.md`       |
+| ID            | Título               | Epic        | Arquivo                                               |
+| :------------ | :------------------- | :---------- | :---------------------------------------------------- |
+| **US-MUN-01** | Descoberta Topologia | Core        | `docs/stories/Muninn/US-MUN-01-topology-discovery.md` |
+| **US-MUN-02** | Roteamento CSLB      | Core        | `docs/stories/Muninn/US-MUN-02-cslb-routing.md`       |
+| **US-MUN-03** | Seed Bootstrap       | Resilience  | `docs/stories/Muninn/US-MUN-03-seed-bootstrap.md`     |
+| **US-MUN-04** | Onboarding           | Core        | `docs/stories/Muninn/US-MUN-04-device-onboarding.md`  |
+| **US-MUN-05** | Rotação Automática   | Security    | `docs/stories/Muninn/US-MUN-05-auto-rotation.md`      |
+| **US-MUN-06** | Conexão mTLS         | Security    | `docs/stories/Muninn/US-MUN-06-mtls-connection.md`    |
+| **US-MUN-07** | Idempotência         | Reliability | `docs/stories/Muninn/US-MUN-07-idempotency.md`        |
+| **US-MUN-08** | Offline Sync         | Reliability | `docs/stories/Muninn/US-MUN-08-offline-sync.md`       |
+| **US-MUN-09** | Android Keystore     | Platform    | `docs/stories/Muninn/US-MUN-09-android-keystore.md`   |
+| **US-MUN-10** | iOS Keychain         | Platform    | `docs/stories/Muninn/US-MUN-10-ios-keychain.md`       |
+| **US-MUN-11** | Reference App        | DevExp      | `docs/stories/Muninn/US-MUN-11-reference-app.md`      |
+| **US-MUN-12** | Telemetry            | DevExp      | `docs/stories/Muninn/US-MUN-12-telemetry.md`          |

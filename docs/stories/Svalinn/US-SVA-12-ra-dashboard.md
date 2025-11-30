@@ -1,0 +1,47 @@
+# História de Usuário: Dashboard de RA (Registration Authority)
+
+**ID:** US-SVA-12
+**Epic:** Advanced Security & Operations
+**Componente:** `svalinn-ra-ui`
+
+---
+
+## Descrição
+
+Como **Analista de Suporte**,
+Eu quero **uma interface web para aprovar solicitações de certificado manuais**,
+Para que **eu possa desbloquear parceiros que não conseguem usar a automação**.
+
+---
+
+## Critérios de Aceitação (Gherkin)
+
+### Cenário 1: Fila de Aprovação
+
+**Dado** uma solicitação pendente
+**Quando** acesso o Dashboard
+**Então** devo ver os detalhes do solicitante (CNPJ, Razão Social)
+**E** botões para Aprovar ou Rejeitar
+
+### Cenário 2: Auditoria Visual
+
+**Dado** que aprovei uma solicitação
+**Quando** consulto o histórico
+**Então** devo ver meu usuário associado àquela emissão
+
+---
+
+## Requisitos Técnicos
+
+1.  **UI:** Integrada ao Admin Portal (US-BIF-18).
+2.  **Backend:** API do Svalinn.
+
+---
+
+## Dependências
+
+- Admin Portal.
+
+## Referências
+
+- [Svalinn.md] Seção 3 - Componentes

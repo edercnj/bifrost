@@ -67,18 +67,23 @@ _Foco: Distribuir a "verdade" para os Stamps._
 1.  **Sprint 1:** Epic 1 (Core) - O sistema nasce capaz de cadastrar clientes e auditar.
 2.  **Sprint 2:** Epic 2 (Placement) - O sistema aprende a alocar clientes em Stamps.
 3.  **Sprint 3:** Epic 3 (Propagação) - O sistema conecta o cérebro (Vanir) ao corpo (Stamps).
+4.  **Sprint 4:** Epic 4 (Data Ops & Compliance) - O sistema ganha ferramentas de gestão de dados e conformidade.
 
 ---
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID            | Título                              | Epic        | Arquivo                                              |
-| :------------ | :---------------------------------- | :---------- | :--------------------------------------------------- |
-| **US-VAN-01** | Gestão de Ciclo de Vida de Merchant | Core        | `docs/stories/Vanir/US-VAN-01-merchant-lifecycle.md` |
-| **US-VAN-02** | Auditoria de Mudanças Cadastrais    | Core        | `docs/stories/Vanir/US-VAN-02-audit-log.md`          |
-| **US-VAN-03** | API GraphQL de Backoffice           | Core        | `docs/stories/Vanir/US-VAN-03-backoffice-api.md`     |
-| **US-VAN-04** | Motor de Regras de Placement        | Placement   | `docs/stories/Vanir/US-VAN-04-placement-engine.md`   |
-| **US-VAN-05** | Integração de Capacidade (Sindri)   | Placement   | `docs/stories/Vanir/US-VAN-05-capacity-check.md`     |
-| **US-VAN-06** | API de Topologia (Heimdall)         | Placement   | `docs/stories/Vanir/US-VAN-06-topology-api.md`       |
-| **US-VAN-07** | Publicação de Eventos de Catálogo   | Propagation | `docs/stories/Vanir/US-VAN-07-catalog-events.md`     |
-| **US-VAN-08** | Gestão de Epochs                    | Propagation | `docs/stories/Vanir/US-VAN-08-catalog-epochs.md`     |
+| ID            | Título                 | Epic        | Arquivo                                              |
+| :------------ | :--------------------- | :---------- | :--------------------------------------------------- |
+| **US-VAN-01** | Ciclo de Vida Merchant | Core        | `docs/stories/Vanir/US-VAN-01-merchant-lifecycle.md` |
+| **US-VAN-02** | Audit Log              | Core        | `docs/stories/Vanir/US-VAN-02-audit-log.md`          |
+| **US-VAN-03** | Backoffice API         | Core        | `docs/stories/Vanir/US-VAN-03-backoffice-api.md`     |
+| **US-VAN-04** | Placement Engine       | Placement   | `docs/stories/Vanir/US-VAN-04-placement-engine.md`   |
+| **US-VAN-05** | Checagem Capacidade    | Placement   | `docs/stories/Vanir/US-VAN-05-capacity-check.md`     |
+| **US-VAN-06** | Topology API           | Placement   | `docs/stories/Vanir/US-VAN-06-topology-api.md`       |
+| **US-VAN-07** | Catalog Events         | Propagation | `docs/stories/Vanir/US-VAN-07-catalog-events.md`     |
+| **US-VAN-08** | Catalog Epochs         | Propagation | `docs/stories/Vanir/US-VAN-08-catalog-epochs.md`     |
+| **US-VAN-09** | Bulk Import            | Data Ops    | `docs/stories/Vanir/US-VAN-09-bulk-import.md`        |
+| **US-VAN-10** | Reconciliation         | Data Ops    | `docs/stories/Vanir/US-VAN-10-reconciliation.md`     |
+| **US-VAN-11** | Placement Sim          | Data Ops    | `docs/stories/Vanir/US-VAN-11-placement-sim.md`      |
+| **US-VAN-12** | GDPR Anonymization     | Compliance  | `docs/stories/Vanir/US-VAN-12-gdpr-anonymization.md` |

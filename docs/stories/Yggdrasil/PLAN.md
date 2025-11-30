@@ -64,18 +64,23 @@ _Foco: Otimizar latência e consistência._
 1.  **Sprint 1:** Epic 1 (Core) - Entregar o Sidecar capaz de falar com o Yugabyte.
 2.  **Sprint 2:** Epic 2 (SiP) - Implementar a rede de segurança para falhas.
 3.  **Sprint 3:** Epic 3 (Perf) - Otimizar a latência com Smart Routing e Cache.
+4.  **Sprint 4:** Epic 4 (Ops/DevExp) - Melhorar a experiência de operação e desenvolvimento.
 
 ---
 
 ## 4. Índice de Histórias (Arquivos)
 
-| ID            | Título                        | Epic | Arquivo                                                   |
-| :------------ | :---------------------------- | :--- | :-------------------------------------------------------- |
-| **US-YGG-01** | Proxy de Escrita de Eventos   | Core | `docs/stories/Yggdrasil/US-YGG-01-proxy-escrita.md`       |
-| **US-YGG-02** | Connection Pooling            | Core | `docs/stories/Yggdrasil/US-YGG-02-connection-pool.md`     |
-| **US-YGG-03** | Segurança mTLS Local          | Core | `docs/stories/Yggdrasil/US-YGG-03-mtls-security.md`       |
-| **US-YGG-04** | Circuit Breaker & SiP         | SiP  | `docs/stories/Yggdrasil/US-YGG-04-circuit-breaker-sip.md` |
-| **US-YGG-05** | Bufferização em Disco         | SiP  | `docs/stories/Yggdrasil/US-YGG-05-buffer-disco.md`        |
-| **US-YGG-06** | Drenagem de Buffer            | SiP  | `docs/stories/Yggdrasil/US-YGG-06-drenagem-buffer.md`     |
-| **US-YGG-07** | Smart Routing                 | Perf | `docs/stories/Yggdrasil/US-YGG-07-smart-routing.md`       |
-| **US-YGG-08** | Cache L1 Read-Your-Own-Writes | Perf | `docs/stories/Yggdrasil/US-YGG-08-cache-l1.md`            |
+| ID            | Título                | Epic        | Arquivo                                                   |
+| :------------ | :-------------------- | :---------- | :-------------------------------------------------------- |
+| **US-YGG-01** | Proxy de Escrita      | Core        | `docs/stories/Yggdrasil/US-YGG-01-proxy-escrita.md`       |
+| **US-YGG-02** | Connection Pooling    | Performance | `docs/stories/Yggdrasil/US-YGG-02-connection-pool.md`     |
+| **US-YGG-03** | Segurança mTLS        | Security    | `docs/stories/Yggdrasil/US-YGG-03-mtls-security.md`       |
+| **US-YGG-04** | Circuit Breaker (SiP) | Resilience  | `docs/stories/Yggdrasil/US-YGG-04-circuit-breaker-sip.md` |
+| **US-YGG-05** | Buffer em Disco       | Resilience  | `docs/stories/Yggdrasil/US-YGG-05-buffer-disco.md`        |
+| **US-YGG-06** | Drenagem de Buffer    | Resilience  | `docs/stories/Yggdrasil/US-YGG-06-drenagem-buffer.md`     |
+| **US-YGG-07** | Smart Routing         | Core        | `docs/stories/Yggdrasil/US-YGG-07-smart-routing.md`       |
+| **US-YGG-08** | Cache L1              | Performance | `docs/stories/Yggdrasil/US-YGG-08-cache-l1.md`            |
+| **US-YGG-09** | Auto Injection        | DevExp      | `docs/stories/Yggdrasil/US-YGG-09-auto-injection.md`      |
+| **US-YGG-10** | Hot Reload            | Operations  | `docs/stories/Yggdrasil/US-YGG-10-hot-reload.md`          |
+| **US-YGG-11** | Tracing Propagation   | Operations  | `docs/stories/Yggdrasil/US-YGG-11-tracing-propagation.md` |
+| **US-YGG-12** | Local Admin           | Operations  | `docs/stories/Yggdrasil/US-YGG-12-local-admin.md`         |
