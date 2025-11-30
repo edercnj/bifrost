@@ -20,6 +20,7 @@ func TestNetworkModule(t *testing.T) {
 			"environment":     "test",
 			"bounded_context": "InfraTest",
 			"service_name":    "NetworkModuleTest",
+			"owner":           "Test Owner",
 			"public_subnets": []map[string]string{
 				{"az": "us-east-1a", "cidr": "10.0.1.0/24"},
 				{"az": "us-east-1b", "cidr": "10.0.2.0/24"},

@@ -25,7 +25,7 @@ provider "aws" {
   skip_requesting_account_id  = true
   s3_use_path_style           = true
 
-  endpoints {
+  endpoints = {
     ec2      = var.localstack_endpoint
     sts      = var.localstack_endpoint
     iam      = var.localstack_endpoint
@@ -43,7 +43,7 @@ provider "aws" {
   skip_requesting_account_id  = true
   s3_use_path_style           = true
 
-  endpoints {
+  endpoints = {
     ec2      = var.localstack_endpoint
     sts      = var.localstack_endpoint
     iam      = var.localstack_endpoint
@@ -143,13 +143,17 @@ module "network_sae1" {
 
 # TGW and Peering (Simplified for brevity, but ensuring logic)
 resource "aws_ec2_transit_gateway" "use1" {
-  provider = aws.use1
-  tags     = merge(local.common_tags, { Name = "tgw-use1" })
+  provider                            = aws.use1
+  default_route_table_association     = "enable"
+  default_route_table_propagation     = "enable"
+  tags                                = merge(local.common_tags, { Name = "tgw-use1" })
 }
 
 resource "aws_ec2_transit_gateway" "sae1" {
-  provider = aws.sae1
-  tags     = merge(local.common_tags, { Name = "tgw-sae1" })
+  provider                            = aws.sae1
+  default_route_table_association     = "enable"
+  default_route_table_propagation     = "enable"
+  tags                                = merge(local.common_tags, { Name = "tgw-sae1" })
 }
 
 resource "aws_ec2_transit_gateway_vpc_attachment" "use1" {
