@@ -19,7 +19,7 @@ Para que **eu possa migrar a base legada para o Bifrost em janelas curtas**.
 
 ### Cenário 1: Ingestão Assíncrona
 
-**Dado** um arquivo `merchants_export.parquet` no S3
+**Dado** um arquivo `merchants_export.parquet` no Object Storage
 **Quando** disparo o job de importação
 **Então** o Vanir deve processar em chunks paralelos
 **E** alocar cada merchant em uma célula usando a engine de placement
@@ -41,7 +41,7 @@ Para que **eu possa migrar a base legada para o Bifrost em janelas curtas**.
 
 ## Dependências
 
-- Bucket S3.
+- Bucket de Object Storage.
 
 ## Referências
 

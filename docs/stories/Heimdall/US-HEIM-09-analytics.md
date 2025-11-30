@@ -26,7 +26,7 @@ Para que **eu possa planejar a expansão de capacidade**.
 ### Cenário 2: Ingestão de Logs da CDN
 
 **Dado** que a maioria do tráfego fica na CDN
-**Quando** o Logpush da CDN envia logs para o S3
+**Quando** o Logpush da CDN envia logs para o Object Storage
 **Então** um job deve ingerir esses logs no Loki/BigQuery para análise unificada
 
 ---

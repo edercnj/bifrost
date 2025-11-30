@@ -32,7 +32,7 @@ Para que **eu possa rastrear quem criou ou deletou recursos críticos**.
 
 ## Requisitos Técnicos
 
-1.  **Storage:** Tabela `audit_logs` no YugabyteDB ou S3 com Object Lock.
+1.  **Storage:** Tabela `audit_logs` no YugabyteDB ou Object Storage (MinIO) com Object Lock.
 2.  **Formato:** CloudEvents ou CADF.
 
 ---

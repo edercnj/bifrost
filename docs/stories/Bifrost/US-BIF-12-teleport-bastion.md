@@ -36,7 +36,7 @@ Para que **engenheiros possam acessar servidores e clusters K8s sem chaves SSH p
 
 1.  **Componentes:** Teleport Proxy, Auth Server.
 2.  **Auth:** Integração com Keycloak (OIDC) ou GitHub.
-3.  **Storage:** S3 (Session Recordings) e DynamoDB/Yugabyte (Audit Log).
+3.  **Storage:** Object Storage (MinIO) (Session Recordings) e YugabyteDB (Audit Log).
 
 ---
 

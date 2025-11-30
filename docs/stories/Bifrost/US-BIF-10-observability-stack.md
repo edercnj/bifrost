@@ -42,7 +42,7 @@ Para que **eu possa monitorar a saúde da plataforma e investigar incidentes**.
 ## Requisitos Técnicos
 
 1.  **Stack:** Kube-Prometheus-Stack (Prometheus, Grafana, Alertmanager), Loki Stack, Tempo.
-2.  **Storage:** Object Storage (MinIO/S3) para retenção de longo prazo (Thanos/Loki/Tempo).
+2.  **Storage:** Object Storage (MinIO) para retenção de longo prazo (Thanos/Loki/Tempo).
 3.  **Dashboards:** Provisionamento de dashboards padrão via ConfigMaps.
 
 ---

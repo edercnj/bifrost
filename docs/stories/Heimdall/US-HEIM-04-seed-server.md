@@ -21,7 +21,7 @@ Para que **eu não fique inoperante durante outages globais de CDN**.
 
 **Dado** que o SDK conecta no endpoint `/topology` do Seed Server
 **Quando** ele solicita o mapa do Merchant "M-100"
-**Então** o servidor deve buscar o JSON mais recente no S3 (ou cache local)
+**Então** o servidor deve buscar o JSON mais recente no Object Storage (ou cache local)
 **E** retornar com status 200 OK
 
 ### Cenário 2: Geo-Localização

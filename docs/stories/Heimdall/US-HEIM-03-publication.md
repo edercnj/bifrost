@@ -1,4 +1,4 @@
-# História de Usuário: Publicação em CDN e S3
+# História de Usuário: Publicação em CDN e Object Storage
 
 **ID:** US-HEIM-03
 **TYPE:** Feature
@@ -34,7 +34,7 @@ Para que **a nova rota esteja disponível globalmente em segundos**.
 
 ## Requisitos Técnicos
 
-1.  **Storage:** Compatível com S3 (MinIO/AWS S3).
+1.  **Storage:** Compatível com Object Storage (MinIO/AWS S3).
 2.  **CDN:** Integração com API de Purge (Cloudflare/CloudFront).
 3.  **Resiliência:** Retry com backoff em caso de falha na API da CDN.
 

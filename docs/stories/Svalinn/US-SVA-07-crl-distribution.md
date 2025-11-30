@@ -35,7 +35,7 @@ Para que **eu possa rejeitar conexões de dispositivos comprometidos na borda**.
 ## Requisitos Técnicos
 
 1.  **Formato:** X.509 CRL v2 (RFC 5280).
-2.  **Distribuição:** Upload para S3/CDN ou endpoint público no Heimdall.
+2.  **Distribuição:** Upload para Object Storage/CDN ou endpoint público no Heimdall.
 3.  **Performance:** O arquivo deve ser otimizado (apenas seriais não expirados).
 
 ---

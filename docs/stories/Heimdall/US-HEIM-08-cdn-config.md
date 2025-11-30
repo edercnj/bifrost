@@ -26,7 +26,7 @@ Para que **os mapas de topologia sejam cacheados agressivamente na borda, mas at
 ### Cenário 2: Purge Automático
 
 **Dado** que o Heimdall Publisher gerou um novo mapa para o Merchant M-123
-**Quando** ele faz upload para o S3
+**Quando** ele faz upload para o Object Storage (MinIO)
 **Então** ele deve chamar a API da CDN (ex: Cloudflare) para purgar a URL específica `/topology/M-123.json`
 
 ---
