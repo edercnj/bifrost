@@ -190,3 +190,20 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 - alertas ajustados
 
 ---
+
+## 10. Revisão de Deploy
+
+**Comando:** `/review-deploy`  
+**Agente principal:** `devops-bifrost`  
+**Agentes de apoio:**
+
+- `backend-go-bifrost`
+- `observability-bifrost`
+- `security-bifrost`
+
+**Saídas esperadas:**
+
+- deploy revisado
+- monitoramento ativo (SLIs/SLOs)
+- incidentes mitigados
+- alertas ajustados
