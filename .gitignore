@@ -917,3 +917,9 @@ FodyWeavers.xsd
 # Additional files built by Visual Studio
 
 # End of https://www.toptal.com/developers/gitignore/api/visualstudiocode,visualstudio,intellij+all,eclipse,maven,gradle,xcode,java,go,rust,dotnetcore,node
+### Terraform ###
+**/.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfvars
+.terraform.lock.hcl
