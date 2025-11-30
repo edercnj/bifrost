@@ -1,11 +1,8 @@
 locals {
-  common_tags = merge({
-    Project               = "Bifrost"
+  common_tags = merge(var.tags, {
     BifrostBoundedContext = var.bounded_context
     BifrostService        = var.service_name
-    Environment           = var.environment
-    Owner                 = var.owner
-  }, var.tags)
+  })
 }
 
 resource "aws_vpc" "main" {
