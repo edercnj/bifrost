@@ -116,6 +116,7 @@ provider "aws" {
 ```
 
 > Use apenas para `dev`/CI. Ambientes `staging`/`prod` devem continuar apontando para AWS real.
+> Em pipelines CI, suba o container do LocalStack (`docker run ...localstack:3`) e crie bucket/tabela antes do `terraform init`.
 
 ---
 

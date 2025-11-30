@@ -31,6 +31,8 @@ _O Heimdall reage a CRDs do Brokkr, mas não possui operadores próprios._
 | `topology-bucket`  | **Object Storage** | S3 / GCS / Azure Blob | Armazena os arquivos JSON de topologia (`{merchant_id}.json`) versionados.       | `ADR-02`, `ADR-04` | Origem para a CDN. Deve ter versionamento ativado.   |
 | `heimdall-meta-db` | **Database**       | YugabyteDB (Global)   | Armazena metadados de chaves de assinatura (Keyring) e histórico de publicações. | `ADR-09`           | Acessa o mesmo cluster global do Yggdrasil (Tier 2). |
 
+> Dev/CI: buckets S3 simulados via **LocalStack** conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). CDN pode ser mock/noop local.
+
 ---
 
 ## 5. Tópicos, Filas e Event Streams

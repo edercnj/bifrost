@@ -33,7 +33,8 @@
       "Todos os sistemas são cloud-native.",
       "Tenants devem ser totalmente isolados.",
       "IAM multi-cloud precisa ser federado e seguro.",
-      "Operators têm permissão ampla e precisam ser auditáveis."
+      "Operators têm permissão ampla e precisam ser auditáveis.",
+      "Ambientes dev/CI usam LocalStack para simular APIs AWS (S3/Dynamo/STS) conforme ADR-BIFROST-23; não assumir uso de conta AWS real em testes locais."
     ],
     "known_constraints": [
       "Custos e latência entre clouds.",

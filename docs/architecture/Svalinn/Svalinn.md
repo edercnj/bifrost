@@ -109,6 +109,8 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 | `svalinn-cert-manager-webhook` | **Service** (K8s Webhook)       | Integração com `cert-manager` para emitir certificados de workload (Pods) automaticamente via Svalinn CA.                        |
 | `external-secrets`             | **Operator**                    | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                            |
 
+> Dev/CI: publicação/consumo de CRL via Object Storage deve usar **LocalStack** como mock S3 conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Não cobre KMS nem CDN real.
+
 ### 3.2 Visão C4 (Contexto e Containers)
 
 #### 3.2.1 Diagrama de Contexto (Nível 1)

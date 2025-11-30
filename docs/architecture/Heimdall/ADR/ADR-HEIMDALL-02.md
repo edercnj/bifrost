@@ -28,6 +28,8 @@ Adotar uma **Arquitetura Híbrida (CDN + Fallback P2P)**:
   - Cada UBC expõe um endpoint `/topology` capaz de servir o mesmo mapa assinado.
   - Em falhas massivas da CDN, o SDK pode consultar diretamente uma UBC para obter topologia. fileciteturn5file0L37-L63
 
+> Ambientes dev/CI: usar **LocalStack** como origem S3 compatível para armazenar o Cell Map (mock AWS), conforme [ADR-BIFROST-23](../../Bifrost/ADR/ADR-BIFROST-23.md). CDN pode ser mock/noop.
+
 ## Consequências
 
 ### Positivas

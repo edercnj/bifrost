@@ -28,6 +28,8 @@ Representar a topologia como um **documento JSON assinado** consumido via HTTP G
 
 - O JSON contém metadados (versão, TTL, estratégia), Home Cell, Spare Cells e bloco de **integrity** com `alg`, `key_id` e `signature`. fileciteturn5file0L96-L137
 
+> Dev/CI: armazenar/servir o JSON via **LocalStack** (mock S3) conforme [ADR-BIFROST-23](../../Bifrost/ADR/ADR-BIFROST-23.md); CDN pode ser mock/noop.
+
 A segurança foca em **integridade**, não em confidencialidade (os endpoints de UBC não são considerados segredos de Estado).
 
 ## Consequências

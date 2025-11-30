@@ -22,6 +22,8 @@ Tornar obrigatória a **validação criptográfica do Cell Map pelo SDK**, defin
 
 A segurança do Heimdall, portanto, é **“Integrity First”**.
 
+> Dev/CI: mapas servidos via **LocalStack** (mock S3) devem seguir o mesmo contrato e assinatura, conforme [ADR-BIFROST-23](../../Bifrost/ADR/ADR-BIFROST-23.md).
+
 ## Consequências
 
 ### Positivas

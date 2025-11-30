@@ -45,6 +45,7 @@ Para que **a infraestrutura física (VPC, Cluster K8s) seja criada na nuvem de f
 
 - Crossplane e CAPI instalados no cluster de gestão.
 - Credenciais de Cloud Provider configuradas.
+- Dev/CI: LocalStack pode ser usado apenas para lint/plan Terraform (mock AWS) conforme [ADR-BIFROST-23]; provisionamento real continua em cloud.
 
 ## Referências
 

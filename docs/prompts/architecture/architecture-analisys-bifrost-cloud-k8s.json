@@ -34,7 +34,8 @@
       "O Bifrost deve suportar multi-região e multi-stamp.",
       "A arquitetura é orientada a operadores, sidecars e CRDs.",
       "Componentes críticos precisam de alta disponibilidade e resiliência.",
-      "Distribuição de dados é um fator chave."
+      "Distribuição de dados é um fator chave.",
+      "Ambientes dev/CI usam LocalStack como mock AWS (S3/Dynamo/STS) conforme ADR-BIFROST-23; não assumir conta AWS real para testes locais."
     ],
     "known_constraints": [
       "Custos de replicação multi-cloud devem ser controlados.",

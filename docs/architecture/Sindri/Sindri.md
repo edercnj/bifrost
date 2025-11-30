@@ -83,6 +83,8 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 | **State**         | **State Store**         | `sindri-state-store` | **Object Storage (S3)** | Armazena o estado do Terraform/Crossplane e logs de execução. Crítico para DR.                 |
 | **Observability** | **Metrics Aggregation** | `thanos-querier`     | **Thanos v0.35+**       | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.     |
 
+> Dev/CI: state S3/Dynamo para Terraform/Crossplane deve usar **LocalStack** (mock AWS) conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Não usar em staging/prod.
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)

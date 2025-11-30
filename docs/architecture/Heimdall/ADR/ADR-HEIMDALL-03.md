@@ -24,6 +24,8 @@ Criar o **Heimdall Publisher**, um worker do Control Plane que:
 - Assina o JSON com chave privada via **HashiCorp Vault**.
 - Publica o arquivo em Object Storage e dispara purge na CDN. fileciteturn5file0L63-L96
 
+> Dev/CI: publicar para S3 compatível no **LocalStack** (mock AWS) conforme [ADR-BIFROST-23](../../Bifrost/ADR/ADR-BIFROST-23.md); CDN pode ser mock/noop.
+
 Além disso, o Publisher pode usar **Follower Reads** no cluster global do YugabyteDB para reduzir latência de leitura de metadados de topologia.
 
 ## Consequências

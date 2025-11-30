@@ -43,6 +43,7 @@ Para que **eu possa hospedar os Stamps com garantia de isolamento de rede e baix
 ## Dependências
 
 - Conta Cloud Provider (AWS/GCP/Azure) configurada.
+- Para dev/CI: usar **LocalStack** como mock AWS (state/plan Terraform) conforme [ADR-BIFROST-23].
 
 ## Referências
 

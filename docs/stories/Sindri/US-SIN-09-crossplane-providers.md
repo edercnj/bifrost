@@ -41,6 +41,7 @@ Para que **o Sindri possa provisionar recursos em múltiplas nuvens de forma tra
 ## Dependências
 
 - Cluster de Management onde o Sindri roda.
+- Dev/CI: LocalStack pode ser usado apenas para testes de SDK/provider e lint (mock AWS) conforme [ADR-BIFROST-23]; não substitui autenticação em cloud real para criação de recursos.
 
 ## Referências
 

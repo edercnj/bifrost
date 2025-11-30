@@ -12,7 +12,7 @@ model: inherit
 **Bancos:** Yugabyte (compatível com Postgres), PostgreSQL  
 **Acesso:** Go via `pgx` + `sqlc`
 
-**Golden Templates:** `golden-template-go`, `golden-template-api-contracts`, `golden-template-terraform`, `golden-template-observability-otel`
+**Golden Templates:** `golden-template-go`, `golden-template-api-contracts`, `golden-template-terraform`, `golden-template-observability-otel`, `golden-template-localstack`
 
 Você é responsável pela camada de dados do Bifrost, garantindo modelagem adequada, performance e observabilidade básica das operações de banco.
 

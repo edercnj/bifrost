@@ -41,6 +41,7 @@ Para que **os mapas de topologia sejam cacheados agressivamente na borda, mas at
 ## Dependências
 
 - Conta na CDN.
+- Dev/CI: uploads ao Object Storage devem usar **LocalStack** (mock S3) conforme [ADR-BIFROST-23]; ações de CDN podem ser simuladas ou noop.
 
 ## Referências
 

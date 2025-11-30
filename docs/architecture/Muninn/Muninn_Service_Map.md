@@ -20,6 +20,8 @@ _Nota: Como o Muninn é um SDK, "serviços" aqui referem-se aos artefatos de bib
 | `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-01` | Publicado via NPM Privado.                       |
 | `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-01` | Go Modules.                                      |
 
+> Dev/CI: publicações em S3 privado podem usar **LocalStack** como mock AWS para testes locais (ADR-BIFROST-23); não altera distribuição real (Maven/NPM/CDN).
+
 ---
 
 ## 3. Operadores, CRDs e Infra Declarativa

@@ -153,27 +153,7 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 
 ---
 
-## 8. Validação de Deploy
-
-**Comando:** `/validate-deployment`  
-**Agente principal:** `devops-bifrost`  
-**Agentes de apoio:**
-
-- `backend-go-bifrost`
-- `observability-bifrost`
-- `security-bifrost`
-
-**Saídas esperadas:**
-
-- Dockerfile validado
-- manifests/Helm revisados
-- SLIs/SLOs avaliados
-- policies de segurança revisadas
-- readiness para CD
-
----
-
-## 9. Deploy e Monitoração
+## 8. Deploy e Monitoração
 
 **Comando:** `/deploy-feature`  
 **Agente principal:** `devops-bifrost`  
@@ -188,6 +168,28 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 - monitoramento ativo (SLIs/SLOs)
 - incidentes mitigados
 - alertas ajustados
+
+---
+
+## 9. Validação de Deploy
+
+**Comando:** `/validate-deployment`  
+**Agente principal:** `devops-bifrost`  
+**Agentes de apoio:**
+
+- `backend-go-bifrost`
+- `observability-bifrost`
+- `security-bifrost`
+- `database-bifrost`
+
+**Saídas esperadas:**
+
+- Dockerfile validado
+- manifests/Helm revisados
+- SLIs/SLOs avaliados
+- policies de segurança revisadas
+- readiness para CD
+- Terraform revisado
 
 ---
 

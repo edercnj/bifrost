@@ -109,6 +109,8 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 |                   | **Secrets & Certs**          | **Vault** / **cert-manager**                           | **Protection:** Gestão de segredos e automação de certificados (Workload Identity).                                                 |
 |                   | **Object Storage**           | **MinIO**                                              | **S3 Compatible:** Armazenamento de Topology Maps (Heimdall) e Backups (DR).                                                        |
 
+> Ambiente dev/CI: serviços que dependem de APIs AWS devem usar **LocalStack** (mock S3/Dynamo/STS) conforme [ADR-BIFROST-23](./ADR/ADR-BIFROST-23.md). Não aplicar em staging/prod.
+
 ### 2.1 Componentes Globais & Ferramentas
 
 Além dos subsistemas, o Bifrost possui componentes transversais de governança:

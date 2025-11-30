@@ -69,6 +69,8 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 | **Resilience**   | **Fallback**           | **Seed Nodes (GeoDNS)**       | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                |
 | **Messaging**    | **Event Bus**          | **RabbitMQ 3.13.x**           | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                       |
 
+> Ambiente dev/CI: usar **LocalStack** como endpoint S3 compatível para publicação/consumo dos mapas (mock AWS) conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md); CDN pode ser mock/noop local.
+
 ### 2.1 Componentes do Control Plane
 
 O Heimdall é composto por serviços de gerenciamento centralizados e componentes de borda distribuídos:

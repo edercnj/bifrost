@@ -43,6 +43,7 @@ Para que **as aplicações não tenham credenciais hardcoded e eu possa rotacion
 ## Dependências
 
 - Chave KMS na Cloud Provider para Auto Unseal.
+- Dev/CI: LocalStack não cobre KMS de forma completa; usar método de unseal manual ou mock específico. Referência [ADR-BIFROST-23].
 
 ## Referências
 
