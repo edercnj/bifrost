@@ -1,0 +1,29 @@
+name: Muninn CI
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Muninn/**'
+  pull_request:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Muninn/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    # Placeholder for Kotlin/Swift/C++ build
+    - name: Set up JDK 17
+      uses: actions/setup-java@v3
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Build with Gradle
+      run: |
+        # Placeholder: ./src/Muninn/gradlew build
+        echo "Building Muninn with Gradle..." && ls -R src/Muninn

@@ -19,10 +19,10 @@ Este mapa detalha o operador Kubernetes e os recursos customizados (CRDs) que el
 
 ## 3. Operadores, CRDs e Infra Declarativa
 
-| Nome do Operador  | CRDs Gerenciados            | Escopo     | Origem   | Descrição                                                                                                       |
-| :---------------- | :-------------------------- | :--------- | :------- | :-------------------------------------------------------------------------------------------------------------- |
+| Nome do Operador  | CRDs Gerenciados            | Escopo     | Origem   | Descrição                                                                                                                 |
+| :---------------- | :-------------------------- | :--------- | :------- | :------------------------------------------------------------------------------------------------------------------------ |
 | `brokkr-operator` | `UnifiedBusinessCell` (UBC) | Namespaced | `ADR-09` | Representa uma Célula (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
-| `brokkr-operator` | `CellAutoscaler`            | Cluster    | `ADR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                             |
+| `brokkr-operator` | `CellAutoscaler`            | Cluster    | `ADR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                       |
 
 ---
 

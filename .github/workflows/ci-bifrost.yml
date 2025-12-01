@@ -1,0 +1,21 @@
+name: Bifrost CI
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Bifrost/**'
+  pull_request:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Bifrost/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    # Vanilla JS/HTML - No build step required yet
+    - name: List files
+      run: ls -R src/Bifrost
