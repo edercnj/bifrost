@@ -6,10 +6,11 @@ version: 2.2.0 (Audit-Remediation)
 compatibility: ["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]
 tech_stack:
   [
-    "Go 1.22+ (Sidecar & Core Node)",
+    "Go 1.22+ (Sidecar)",
     "YugabyteDB 2.20.x (Distributed SQL)",
+    "Rust 1.75+ (Core Node) [FUTURE]",
     "RocksDB v8.1+ (Ledger Storage) [FUTURE]",
-    "go-libp2p v0.32+ (Gossip) [FUTURE]",
+    "libp2p v0.53+ (Gossip) [FUTURE]",
   ]
 domain: Global-Data-Plane
 owners: ["Bifrost Data Team"]Quero que você atualize o documento do Bifrost seguindo exatamente o mesmo padrão dos demais componentes do ecossistema (como Brokkr, Sindri e Vanir), adicionando:
@@ -47,25 +48,25 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                    | Definição                                                                                                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **CDC**                  | _Change Data Capture_. Replicação assíncrona entre shards/regions.                                                                                               |
-| **Core Node (DLT)**      | **[FUTURE]** Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia. No MVP, toda topologia é gerenciada pelo Heimdall e Vanir. |
-| **Data Mesh**            | Plataforma de dados distribuída controlada centralmente e acessada localmente.                                                                                   |
-| **Epoch**                | Período de tempo fixo (ex: 1 hora) onde um conjunto de validadores é eleito.                                                                                     |
-| **Gossipsub**            | Protocolo de rede P2P (PubSub) usado para propagação eficiente de blocos e transações.                                                                           |
-| **Hot Data**             | Dados transacionais (Journal, Eventos) com alta frequência. Residem apenas no Stamp "Dono" (Home Stamp).                                                         |
-| **Infrastructure Stamp** | Unidade física isolada onde reside um cluster YugabyteDB dedicado.                                                                                               |
-| **L2 Cache**             | Cache distribuído (**Dragonfly**) usado pelo Projector Service para materializar projeções globais acessíveis por múltiplos Sidecars.                            |
-| **Master Data**          | Dados de configuração (Merchant, Terminal, Chaves) com baixa frequência de alteração. Devem existir em todos os Stamps.                                          |
-| **Merkle Patricia Trie** | Estrutura de dados usada para armazenar o estado global de forma criptograficamente verificável.                                                                 |
-| **Proposer**             | Validador eleito deterministicamente para criar o bloco em um Slot específico.                                                                                   |
-| **Sidecar Data Plane**   | Proxy local (Go) que executa cache, roteamento, TLS, SiP e pooling.                                                                                              |
-| **SiP Buffer**           | Buffer em disco (PVC) usado no modo _Stand‑in Processing_ (Offline).                                                                                             |
-| **Slot**                 | Unidade atômica de tempo (ex: 2s) dentro de uma Epoch, onde um bloco pode ser proposto.                                                                          |
-| **Stamp**                | Unidade de dados virtual que abrange um ou mais Infrastructure Stamps.                                                                                           |
-| **Validator**            | Nó que participa do consenso, votando na validade dos blocos propostos.                                                                                          |
-| **xCluster Rep**         | _Cross-Cluster Replication_. Mecanismo do YugabyteDB para replicar tabelas específicas entre clusters diferentes de forma assíncrona.                            |
+| Termo                    | Definição                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CDC**                  | _Change Data Capture_. Replicação assíncrona entre shards/regions.                                                                                                                                                                                                                                         |
+| **Core Node (DLT)**      | **[FUTURE]** Nó da rede blockchain (Rust) responsável pelo consenso global e manutenção da topologia. No MVP, toda topologia é gerenciada pelo Heimdall e Vanir.                                                                                                                                           |
+| **Data Mesh**            | Plataforma de dados distribuída controlada centralmente e acessada localmente.                                                                                                                                                                                                                             |
+| **Epoch**                | Período de tempo fixo (ex: 1 hora) onde um conjunto de validadores é eleito.                                                                                                                                                                                                                               |
+| **Gossipsub**            | Protocolo de rede P2P (PubSub) usado para propagação eficiente de blocos e transações.                                                                                                                                                                                                                     |
+| **Hot Data**             | Dados transacionais (Journal, Eventos) com alta frequência. Residem apenas no Stamp "Dono" (Home Stamp).                                                                                                                                                                                                   |
+| **Infrastructure Stamp** | Unidade física isolada onde reside um cluster YugabyteDB dedicado.                                                                                                                                                                                                                                         |
+| **L2 Cache**             | Cache distribuído (**Dragonfly**) usado pelo Projector Service para materializar projeções globais acessíveis por múltiplos Sidecars.                                                                                                                                                                      |
+| **Master Data**          | Dados de configuração (Merchant, Terminal, Chaves) com baixa frequência de alteração. Devem existir em todos os Stamps.                                                                                                                                                                                    |
+| **Merkle Patricia Trie** | Estrutura de dados usada para armazenar o estado global de forma criptograficamente verificável.                                                                                                                                                                                                           |
+| **Proposer**             | Validador eleito deterministicamente para criar o bloco em um Slot específico.                                                                                                                                                                                                                             |
+| **Sidecar Data Plane**   | Proxy local (Go) que executa cache, roteamento, TLS, SiP e pooling.                                                                                                                                                                                                                                        |
+| **SiP Buffer**           | Buffer em disco (PVC) usado no modo _Stand‑in Processing_ (Offline).                                                                                                                                                                                                                                       |
+| **Slot**                 | Unidade atômica de tempo (ex: 2s) dentro de uma Epoch, onde um bloco pode ser proposto.                                                                                                                                                                                                                    |
+| **Stamp**                | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura no Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter múltiplos Stamps. |
+| **Validator**            | Nó que participa do consenso, votando na validade dos blocos propostos.                                                                                                                                                                                                                                    |
+| **xCluster Rep**         | _Cross-Cluster Replication_. Mecanismo do YugabyteDB para replicar tabelas específicas entre clusters diferentes de forma assíncrona.                                                                                                                                                                      |
 
 ---
 
@@ -90,16 +91,16 @@ Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplic
 
 ## 2. Stack Tecnológico
 
-| Componente            | Nome Técnico                  | Tecnologia               | Função                                                                                                                |
-| :-------------------- | :---------------------------- | :----------------------- | :-------------------------------------------------------------------------------------------------------------------- |
-| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**             | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente. |
-| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**             | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                              |
-| **Core Node**         | `yggdrasil-core-node`         | **Go 1.22+ / go-libp2p** | **[FUTURE]** Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados ([ADR-YGGDRASIL-19]).      |
-| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)** | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                   |
-| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**        | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                     |
-| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**    | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                 |
-| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**         | Gestão automatizada de clusters de banco e _Self-Healing_.                                                            |
-| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**         | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                          |
+| Componente            | Nome Técnico                  | Tecnologia                     | Função                                                                                                                            |
+| :-------------------- | :---------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
+| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**                   | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.             |
+| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**                   | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                          |
+| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | **[FUTURE]** Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
+| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
+| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
+| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                             |
+| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                                        |
+| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**               | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                                      |
 
 ---
 
@@ -138,7 +139,7 @@ graph TB
     subgraph Pod_Yggdrasil ["📦 Yggdrasil Node Pod"]
         style Pod_Yggdrasil fill:#f5f5f5,stroke:#333
 
-        subgraph Core_Container ["🐹 yggdrasil-core-node (Go)"]
+        subgraph Core_Container ["🦀 yggdrasil-core-node (Rust)"]
             style Core_Container fill:#e3f2fd,stroke:#2196f3
             Net["🌐 Networking<br/>(libp2p)"]
             Consensus["⚖️ Consensus<br/>(PoS/HotStuff)"]
@@ -208,6 +209,10 @@ graph TB
 ### 3.4 Topologia de Infraestrutura Física (Data Sharding) ([ADR-YGGDRASIL-08])
 
 O Yggdrasil é implantado seguindo o modelo de **Infrastructure Stamps**. Cada Cluster Kubernetes possui seu próprio cluster YugabyteDB dedicado. Isso isola falhas de dados: a corrupção de armazenamento em um Stamp não afeta vizinhos na mesma região.
+
+### Origem do Nome — Stamp
+
+O termo _Stamp_ vem do conceito de "carimbo geográfico". Um Stamp representa um selo físico padronizado (Cluster Kubernetes + Cluster de Dados + VPC) que é colocado no mapa de infraestrutura para indicar presença regional. A metáfora reforça que cada Stamp é uma unidade isolada, replicável e com blast radius controlado, usada para expansão e rotação de capacidade nas regiões. É o “carimbo” que define onde parte do Bifrost existe fisicamente.
 
 ```mermaid
 graph TB
@@ -759,7 +764,7 @@ message GetBlockResponse {
 | **[ADR-YGGDRASIL-11]** | **Stand-in Processing (SiP) com Buffer em Disco e StatefulSet para Resiliência**  | Requisito de disponibilidade 99.999% mesmo sem DB.                 | Accepted                                                 |
 | **[ADR-YGGDRASIL-12]** | **Modelagem de Tabela de Journal com Chave Composta para Localidade de Dados**    | Otimização de queries por Tenant.                                  | Accepted                                                 |
 | **[ADR-YGGDRASIL-13]** | **Contratos gRPC Internos (EventStore e ContextLoader) entre Huginn e Sidecar**   | Desacoplamento entre App e DB.                                     | Accepted                                                 |
-| **[ADR-YGGDRASIL-19]** | **Adoção de Go para Core Node**                                                   | Necessidade de unificação de stack e maturidade do GC.             | Utilizar Go para o nó de consenso (Supersedes ADR-14).   |
+| **[ADR-YGGDRASIL-14]** | **Adoção de Rust para Core Node**                                                 | Necessidade de segurança de memória e performance sem GC.          | Utilizar Rust para o nó de consenso.                     |
 | **[ADR-YGGDRASIL-15]** | **Uso de RocksDB como Storage Engine**                                            | Necessidade de storage embutido de alta performance para o Ledger. | Utilizar RocksDB via JNI/FFI no Core Node.               |
 | **[ADR-YGGDRASIL-16]** | **libp2p para Networking**                                                        | Requisito de stack P2P modular e agnóstica de transporte.          | Utilizar libp2p para gossip e discovery.                 |
 | **[ADR-YGGDRASIL-17]** | **Consenso Proof-of-Stake (PoS)**                                                 | Necessidade de finalidade rápida e eficiência energética.          | Adotar PoS com finalidade determinística (ex: HotStuff). |
@@ -769,14 +774,14 @@ message GetBlockResponse {
 
 ## Apêndice B: Metadados do Documento
 
-| Campo             | Valor                                                      |
-| :---------------- | :--------------------------------------------------------- |
-| **ID**            | `yggdrasil-data-mesh`                                      |
-| **Title**         | `Yggdrasil`                                                |
-| **Type**          | `Data-Platform-Spec`                                       |
-| **Version**       | `2.2.0 (Audit-Remediation)`                                |
-| **Compatibility** | `["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]`             |
-| **Tech Stack**    | `Go 1.22+`, `go-libp2p`, `YugabyteDB Operator`, `Local PV` |
-| **Domain**        | `Global-Data-Plane`                                        |
-| **Owners**        | `["Bifrost Data Team"]`                                    |
-| **Status**        | `Draft`                                                    |
+| Campo             | Valor                                                                          |
+| :---------------- | :----------------------------------------------------------------------------- |
+| **ID**            | `yggdrasil-data-mesh`                                                          |
+| **Title**         | `Yggdrasil`                                                                    |
+| **Type**          | `Data-Platform-Spec`                                                           |
+| **Version**       | `2.2.0 (Audit-Remediation)`                                                    |
+| **Compatibility** | `["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]`                                 |
+| **Tech Stack**    | `Rust 1.75+`, `libp2p v0.53+`, `Go Sidecar`, `YugabyteDB Operator`, `Local PV` |
+| **Domain**        | `Global-Data-Plane`                                                            |
+| **Owners**        | `["Bifrost Data Team"]`                                                        |
+| **Status**        | `Draft`                                                                        |
