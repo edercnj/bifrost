@@ -1,7 +1,7 @@
 ---
 id: ADR-YGGDRASIL-14
 title: Adoção de Rust para o Core Node (Consenso e Topologia)
-status: Accepted
+status: Superseded by ADR-YGGDRASIL-19
 date: 2025-11-28
 deciders: ["Bifrost Data Team", "Platform Engineering"]
 ---

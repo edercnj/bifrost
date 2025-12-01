@@ -182,3 +182,4 @@ Data Mesh global e camada de persistência.
 | [ADR-YGGDRASIL-16](../../Yggdrasil/ADR/ADR-YGGDRASIL-16.md) | Adoção de libp2p para Networking P2P Modular                                  |
 | [ADR-YGGDRASIL-17](../../Yggdrasil/ADR/ADR-YGGDRASIL-17.md) | Consenso Proof-of-Stake (PoS) Determinístico                                  |
 | [ADR-YGGDRASIL-18](../../Yggdrasil/ADR/ADR-YGGDRASIL-18.md) | Regra de Fork Choice LMD-GHOST                                                |
+| [ADR-YGGDRASIL-19](../../Yggdrasil/ADR/ADR-YGGDRASIL-19.md) | Adoção de Go para o Core Node (Unificação de Stack)                           |
