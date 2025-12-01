@@ -59,10 +59,13 @@ resource "aws_route_table" "public" {
 }
 
 resource "aws_route" "public_internet" {
-  count                  = 1 // Only one IGW per VPC, so one public route
-  route_table_id         = aws_route_table.public.id
+
+  route_table_id = aws_route_table.public.id
+
   destination_cidr_block = "0.0.0.0/0"
-  gateway_id             = aws_internet_gateway.main.id
+
+  gateway_id = aws_internet_gateway.main.id
+
 }
 
 resource "aws_route_table_association" "public" {
@@ -73,6 +76,7 @@ resource "aws_route_table_association" "public" {
 }
 
 # NAT Gateway per AZ (assuming 1:1 mapping between public subnets and AZs for NAT placement)
+# Intentional HA design: one NAT Gateway per public subnet/AZ.
 resource "aws_eip" "nat" {
   count  = length(var.public_subnets)
   domain = "vpc"

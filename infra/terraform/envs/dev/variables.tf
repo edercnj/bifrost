@@ -26,5 +26,3 @@ variable "owner" {
   description = "Owner of the resource"
   default     = "Bifrost Team"
 }
-
-
