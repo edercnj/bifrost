@@ -6,11 +6,10 @@ version: 2.2.0 (Audit-Remediation)
 compatibility: ["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]
 tech_stack:
   [
-    "Go 1.22+ (Sidecar)",
+    "Go 1.22+ (Sidecar & Core Node)",
     "YugabyteDB 2.20.x (Distributed SQL)",
-    "Rust 1.75+ (Core Node) [FUTURE]",
     "RocksDB v8.1+ (Ledger Storage) [FUTURE]",
-    "libp2p v0.53+ (Gossip) [FUTURE]",
+    "go-libp2p v0.32+ (Gossip) [FUTURE]",
   ]
 domain: Global-Data-Plane
 owners: ["Bifrost Data Team"]Quero que você atualize o documento do Bifrost seguindo exatamente o mesmo padrão dos demais componentes do ecossistema (como Brokkr, Sindri e Vanir), adicionando:
@@ -91,16 +90,16 @@ Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplic
 
 ## 2. Stack Tecnológico
 
-| Componente            | Nome Técnico                  | Tecnologia                     | Função                                                                                                                            |
-| :-------------------- | :---------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**                   | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.             |
-| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**                   | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                          |
-| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | **[FUTURE]** Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
-| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
-| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
-| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                             |
-| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                                        |
-| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**               | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                                      |
+| Componente            | Nome Técnico                  | Tecnologia               | Função                                                                                                                |
+| :-------------------- | :---------------------------- | :----------------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**             | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente. |
+| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**             | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                              |
+| **Core Node**         | `yggdrasil-core-node`         | **Go 1.22+ / go-libp2p** | **[FUTURE]** Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados ([ADR-YGGDRASIL-19]).      |
+| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)** | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                   |
+| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**        | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                     |
+| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**    | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                 |
+| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**         | Gestão automatizada de clusters de banco e _Self-Healing_.                                                            |
+| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**         | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                          |
 
 ---
 
@@ -125,7 +124,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 | Nome Técnico                  | Tipo                      | Responsabilidade                                                                                                               |
 | :---------------------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------- |
 | `yggdrasil-core-node`         | **Service** (StatefulSet) | **[FUTURE]** Nó de consenso global (Control Plane). Mantém a topologia, chaves e metadados. Executa protocolo Gossipsub e PoS. |
-| `yggdrasil-sidecar`           | **Sidecar** (Container)   | Yggdrasil Sidecar: Proxy de dados local (Data Plane). Gerencia pool de conexões Yugabyte, Cache L1, SiP (Offline) e mTLS.       |
+| `yggdrasil-sidecar`           | **Sidecar** (Container)   | Yggdrasil Sidecar: Proxy de dados local (Data Plane). Gerencia pool de conexões Yugabyte, Cache L1, SiP (Offline) e mTLS.      |
 | `yggdrasil-controller`        | **Service** (Deployment)  | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                       |
 | `yugabyte-operator`           | **Operator**              | Gerencia o ciclo de vida dos clusters YugabyteDB (Provisionamento, Scaling, Upgrades, Backups).                                |
 | `yggdrasil-topology-operator` | **Operator**              | Reconcilia a intenção de localização de dados (ex: "Tenant A deve estar no Brasil") com a configuração real.                   |
@@ -139,7 +138,7 @@ graph TB
     subgraph Pod_Yggdrasil ["📦 Yggdrasil Node Pod"]
         style Pod_Yggdrasil fill:#f5f5f5,stroke:#333
 
-        subgraph Core_Container ["🦀 yggdrasil-core-node (Rust)"]
+        subgraph Core_Container ["🐹 yggdrasil-core-node (Go)"]
             style Core_Container fill:#e3f2fd,stroke:#2196f3
             Net["🌐 Networking<br/>(libp2p)"]
             Consensus["⚖️ Consensus<br/>(PoS/HotStuff)"]
@@ -760,7 +759,7 @@ message GetBlockResponse {
 | **[ADR-YGGDRASIL-11]** | **Stand-in Processing (SiP) com Buffer em Disco e StatefulSet para Resiliência**  | Requisito de disponibilidade 99.999% mesmo sem DB.                 | Accepted                                                 |
 | **[ADR-YGGDRASIL-12]** | **Modelagem de Tabela de Journal com Chave Composta para Localidade de Dados**    | Otimização de queries por Tenant.                                  | Accepted                                                 |
 | **[ADR-YGGDRASIL-13]** | **Contratos gRPC Internos (EventStore e ContextLoader) entre Huginn e Sidecar**   | Desacoplamento entre App e DB.                                     | Accepted                                                 |
-| **[ADR-YGGDRASIL-14]** | **Adoção de Rust para Core Node**                                                 | Necessidade de segurança de memória e performance sem GC.          | Utilizar Rust para o nó de consenso.                     |
+| **[ADR-YGGDRASIL-19]** | **Adoção de Go para Core Node**                                                   | Necessidade de unificação de stack e maturidade do GC.             | Utilizar Go para o nó de consenso (Supersedes ADR-14).   |
 | **[ADR-YGGDRASIL-15]** | **Uso de RocksDB como Storage Engine**                                            | Necessidade de storage embutido de alta performance para o Ledger. | Utilizar RocksDB via JNI/FFI no Core Node.               |
 | **[ADR-YGGDRASIL-16]** | **libp2p para Networking**                                                        | Requisito de stack P2P modular e agnóstica de transporte.          | Utilizar libp2p para gossip e discovery.                 |
 | **[ADR-YGGDRASIL-17]** | **Consenso Proof-of-Stake (PoS)**                                                 | Necessidade de finalidade rápida e eficiência energética.          | Adotar PoS com finalidade determinística (ex: HotStuff). |
@@ -770,14 +769,14 @@ message GetBlockResponse {
 
 ## Apêndice B: Metadados do Documento
 
-| Campo             | Valor                                                                          |
-| :---------------- | :----------------------------------------------------------------------------- |
-| **ID**            | `yggdrasil-data-mesh`                                                          |
-| **Title**         | `Yggdrasil`                                                                    |
-| **Type**          | `Data-Platform-Spec`                                                           |
-| **Version**       | `2.2.0 (Audit-Remediation)`                                                    |
-| **Compatibility** | `["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]`                                 |
-| **Tech Stack**    | `Rust 1.75+`, `libp2p v0.53+`, `Go Sidecar`, `YugabyteDB Operator`, `Local PV` |
-| **Domain**        | `Global-Data-Plane`                                                            |
-| **Owners**        | `["Bifrost Data Team"]`                                                        |
-| **Status**        | `Draft`                                                                        |
+| Campo             | Valor                                                      |
+| :---------------- | :--------------------------------------------------------- |
+| **ID**            | `yggdrasil-data-mesh`                                      |
+| **Title**         | `Yggdrasil`                                                |
+| **Type**          | `Data-Platform-Spec`                                       |
+| **Version**       | `2.2.0 (Audit-Remediation)`                                |
+| **Compatibility** | `["huginn-v2.2", "muninn-v2.2", "vanir-v2.1"]`             |
+| **Tech Stack**    | `Go 1.22+`, `go-libp2p`, `YugabyteDB Operator`, `Local PV` |
+| **Domain**        | `Global-Data-Plane`                                        |
+| **Owners**        | `["Bifrost Data Team"]`                                    |
+| **Status**        | `Draft`                                                    |
