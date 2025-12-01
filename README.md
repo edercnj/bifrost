@@ -29,19 +29,21 @@ As pastas já existem como placeholders para o código das nove frentes; a imple
 
 ## Layout do Repositório
 
-- `docs/`: biblioteca principal (arquitetura, cyber, melhorias, histórias e templates).
-- `agents/`: personas e playbooks de comandos para agentes/automatizações.
-- `prompts/`: modelos de prompts prontos para novos fluxos de IA.
-- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`: instruções operacionais para agentes.
-- `.github/workflows/`: CI stub para cada componente.
+- `docs/`: biblioteca principal (arquitetura, cyber, melhorias, histórias e templates).  
+- `docs/environments/`: visão geral de ambientes e guia de desenvolvimento local.  
+- `agents/`: personas e playbooks de comandos para agentes/automatizações.  
+- `prompts/`: modelos de prompts prontos para novos fluxos de IA.  
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`: instruções operacionais para agentes.  
+- `.github/workflows/`: CI stub para cada componente.  
 - `src/`: placeholders dos serviços (ver tabela acima).
 
 ## Estado do Código (scaffold)
 
-- `src/bifrost/web`: landing estática inicial (HTML/CSS/JS vanilla) com resumo dos pilares; pronta para evoluir sem bundler.
+- `src/bifrost-landing/`: landing estática inicial (HTML/CSS/JS vanilla) com resumo dos pilares; pronta para evoluir sem bundler.
 - `infra/terraform/modules/network`: módulo placeholder com variáveis padrão e saída `module_ready` para manter pipelines verdes.
 - `infra/terraform/modules/k8s_stamp`: módulo placeholder para Stamp Kubernetes, com variáveis e saída `module_ready`.
 - `infra/terraform/envs/dev`: ambiente de exemplo que referencia os módulos acima; pronto para receber provedores/backends reais.
+- `infra/local/docker-compose.yml`: stack local com LocalStack, MinIO, RabbitMQ, Keycloak e YugabyteDB para desenvolvimento offline.
 - `tests/infra/network/`: módulo Go (1.22) com teste `t.Skip` para o caso `TestK8sStampModuleValidate`; README orienta próximos passos.
 
 ## Biblioteca de Documentação
@@ -69,7 +71,7 @@ As pastas já existem como placeholders para o código das nove frentes; a imple
 
 Diretrizes consolidadas em `AGENTS.md` (use como fonte da verdade):
 
-- **Landing estática:** prevista em `src/bifrost/web/`; para pré-visualizar use `python3 -m http.server 8000` a partir da pasta e abra `http://localhost:8000`.
+- **Landing estática:** prevista em `src/bifrost-landing/`; para pré-visualizar use `python3 -m http.server 8000` a partir da pasta e abra `http://localhost:8000`.
 - **Infra Terraform:** módulos esperados em `infra/terraform/modules/{network,k8s_stamp}` e ambiente de exemplo em `infra/terraform/envs/dev/`; valide com `terraform -chdir=... validate`.
 - **Terratest:** suíte Go em `tests/infra/network/`; teste seguro (somente validate) via `go test -run TestK8sStampModuleValidate -count=1`; teste completo (provisiona cloud) via `go test ./...` com credenciais AWS.
 
@@ -86,3 +88,4 @@ Diretrizes consolidadas em `AGENTS.md` (use como fonte da verdade):
 - Leia `docs/architecture/Bifrost/Bifrost.md` para entender pilares, stack (Kubernetes, Go 1.22, gRPC/Protobuf, YugabyteDB, Dragonfly, Keycloak, RabbitMQ) e decisões-chave (Edge-first, CQRS/Event Sourcing, SiP).
 - Consulte o Service Map e o ADR catalog de cada domínio em `docs/architecture/<Componente>/` antes de sugerir mudanças.
 - Use as histórias em `docs/stories/<Domínio>/` para alinhar backlog e critérios de aceite; `docs/cyber/*` para garantir conformidade de segurança.
+- Veja `docs/environments/overview.md` para o mapa de ambientes (Local, Dev, Staging, Prod) e `docs/environments/local-dev.md` para o setup padronizado (compose, comandos e endpoints).
