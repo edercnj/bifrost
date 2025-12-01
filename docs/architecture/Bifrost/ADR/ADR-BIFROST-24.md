@@ -3,7 +3,7 @@ id: ADR-BIFROST-24
 title: Estratégia de Provisionamento de Identidade e Segredos (Global vs Local)
 status: Accepted
 date: 2025-12-01
-deciders: ["Bifrost Platform Team"]
+deciders: [ "Bifrost Platform Team" ]
 ---
 
 ## Contexto
