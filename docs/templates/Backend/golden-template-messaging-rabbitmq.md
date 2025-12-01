@@ -145,12 +145,9 @@ Regra:
   - via chart Helm de infraestrutura.
 
 O código pode:
-- validar que os recursos existem;
-- falhar de forma clara se não existirem.
 
-> Ambientes dev/CI que simulam AWS devem usar **LocalStack** para qualquer recurso AWS usado pelo Terraform (state/locks). Ver [ADR-BIFROST-23](../architecture/Bifrost/ADR/ADR-BIFROST-23.md).
-
----
+- validar que os recursos existem
+- falhar de forma clara se não existirem
 
 ## 8. Padrão de Consumer em Go
 

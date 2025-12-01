@@ -33,64 +33,67 @@ Focado em: **DDD + Hexagonal + CQRS + OTel + REST/gRPC + SQLC + pgx + Docker + K
 Estrutura mínima para qualquer serviço Go Bifrost:
 
 ```text
-bifrost-<bounded-context>-<service>/
-  cmd/
-    api/
-      main.go          # HTTP/gRPC server wiring
-    worker/
-      main.go          # consumers, jobs, schedulers
-  internal/
-    domain/
-      <aggregate>/
-        model.go       # entidades, value objects
-        events.go      # eventos de domínio
-        repository.go  # interfaces de repositório
-        service.go     # domain services (opcional)
-    app/
-      command/
-        <usecase>_command.go
-      query/
-        <usecase>_query.go
-    adapter/
-      http/
-        <resource>_handler.go
-        health_handler.go
-      grpc/
-        <resource>_service.go
-      db/
-        <aggregate>_repo_pg.go
-        sqlc/                   # código gerado pelo sqlc
-      messaging/
-        <topic>_consumer.go
-      cache/
-        <aggregate>_cache.go
-    platform/
-      config/
-        config.go
-      logging/
-        otel_logger.go
-      metrics/
-        metrics.go
-      tracing/
-        tracing.go
-  api/
-    proto/
-      <service>.proto
-    openapi/
-      <service>.yaml
-  build/
-    Dockerfile
-    k8s/
-      deployment.yaml
-      service.yaml
-      hpa.yaml
-      pdb.yaml
-      networkpolicy.yaml
-  go.mod
-  go.sum
+src/
+  backend/
+    bifrost-<bounded-context>-<service>/
+      cmd/
+        api/
+          main.go          # HTTP/gRPC server wiring
+        worker/
+          main.go          # consumers, jobs, schedulers
+      internal/
+        domain/
+          <aggregate>/
+            model.go       # entidades, value objects
+            events.go      # eventos de domínio
+            repository.go  # interfaces de repositório
+            service.go     # domain services (opcional)
+        app/
+          command/
+            <usecase>_command.go
+          query/
+            <usecase>_query.go
+        adapter/
+          http/
+            <resource>_handler.go
+            health_handler.go
+          grpc/
+            <resource>_service.go
+          db/
+            <aggregate>_repo_pg.go
+            sqlc/                   # código gerado pelo sqlc
+          messaging/
+            <topic>_consumer.go
+          cache/
+            <aggregate>_cache.go
+        platform/
+          config/
+            config.go
+          logging/
+            otel_logger.go
+          metrics/
+            metrics.go
+          tracing/
+            tracing.go
+      api/
+        proto/
+          <service>.proto
+        openapi/
+          <service>.yaml
+      build/
+        Dockerfile
+        k8s/
+          deployment.yaml
+          service.yaml
+          hpa.yaml
+          pdb.yaml
+          networkpolicy.yaml
+      go.mod
+      go.sum
 ```
 
 Regras:
+
 - `cmd/*` só faz wiring (construção de dependências e start de servidores/consumers).
 - Código reutilizável entre serviços deve ir em `pkg/` ou repositórios separados, nunca em `internal` de outro serviço.
 
