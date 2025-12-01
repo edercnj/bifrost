@@ -26,3 +26,15 @@ variable "owner" {
   description = "Owner of the resource"
   default     = "Bifrost Team"
 }
+
+variable "enable_k8s_stamp" {
+  type        = bool
+  description = "Controla a criação do cluster EKS (desabilitado para LocalStack)"
+  default     = false
+}
+
+variable "kubernetes_version" {
+  type        = string
+  description = "Versão do Kubernetes utilizada nos Stamps"
+  default     = "1.29"
+}
