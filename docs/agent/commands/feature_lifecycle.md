@@ -33,6 +33,7 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 - contratos iniciais (REST/gRPC/eventos)
 - riscos e trade-offs
 - necessidade de ADR (opcional)
+- todos os steps para o desenvolvimento da feature
 
 ---
 
@@ -76,6 +77,7 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 - melhorias de código e arquitetura
 - riscos técnicos identificados
 - padrões corrigidos
+- caso sejam encontrados melhorias, executar `/apply-code-review` e repetir o `/code-review`
 
 ---
 
@@ -94,6 +96,7 @@ Todos os nomes de agentes e comandos correspondem exatamente aos arquivos oficia
 - análise de dados sensíveis e RBAC
 - revisão de secrets e políticas K8s
 - recomendações obrigatórias
+- caso sejam encontrados melhorias, executar `/apply-code-review` e repetir o `/security-review`
 
 ---
 
