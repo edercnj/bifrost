@@ -1,0 +1,30 @@
+name: Yggdrasil CI
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Yggdrasil/**'
+  pull_request:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Yggdrasil/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    # Assuming Rust or Go. Using generic check for now.
+    - name: Install Rust toolchain
+      uses: actions-rs/toolchain@v1
+      with:
+        toolchain: stable
+        override: true
+
+    - name: Build
+      run: cargo build --verbose --manifest-path src/Yggdrasil/Cargo.toml
+
+    - name: Test
+      run: cargo test --verbose --manifest-path src/Yggdrasil/Cargo.toml

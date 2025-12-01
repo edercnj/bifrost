@@ -1,0 +1,28 @@
+name: Heimdall CI
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Heimdall/**'
+  pull_request:
+    branches: [ "main", "develop" ]
+    paths:
+      - 'src/Heimdall/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: '1.21'
+
+    - name: Build
+      run: go build -v ./src/Heimdall/...
+
+    - name: Test
+      run: go test -v ./src/Heimdall/...
