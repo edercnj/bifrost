@@ -1,0 +1,23 @@
+apiVersion: v2
+name: yb-bifrost
+description: YugabyteDB Helm chart for Bifrost payment platform
+type: application
+version: 0.1.0
+appVersion: "2024.2"
+
+maintainers:
+  - name: Bifrost Infrastructure Team
+    email: infrastructure@bifrost.local
+
+keywords:
+  - yugabytedb
+  - distributed-database
+  - postgresql
+  - bifrost
+
+home: https://docs.yugabyte.com/
+sources:
+  - https://github.com/yugabyte/charts
+  - https://docs.yugabyte.com/latest/deploy/kubernetes/
+
+dependencies: []

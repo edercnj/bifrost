@@ -1,0 +1,65 @@
+apiVersion: yugabyte.com/v1alpha1
+kind: YBCluster
+metadata:
+  name: {{ .Values.releaseName }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "yb-bifrost.labels" . | nindent 4 }}
+spec:
+  replicationFactor: {{ .Values.replicationFactor }}
+  
+  image:
+    repository: {{ .Values.image.repository }}
+    tag: {{ .Values.image.tag }}
+    pullPolicy: {{ .Values.image.pullPolicy }}
+
+  master:
+    replicas: {{ .Values.replicaCount.master }}
+    storage:
+      count: 1
+      size: 10Gi
+      storageClassName: {{ .Values.storageClass.name }}
+    resources:
+      requests:
+        cpu: {{ .Values.resources.master.requests.cpu }}
+        memory: {{ .Values.resources.master.requests.memory }}
+      limits:
+        cpu: {{ .Values.resources.master.limits.cpu }}
+        memory: {{ .Values.resources.master.limits.memory }}
+    podManagementPolicy: Parallel
+
+  tserver:
+    replicas: {{ .Values.replicaCount.tserver }}
+    storage:
+      count: 2 # 1 Data + 1 WAL usually, or determined by operator. But assuming 2 from architecture doc.
+      size: {{ .Values.persistence.size }}
+      storageClassName: {{ .Values.storageClass.name }}
+    resources:
+      requests:
+        cpu: {{ .Values.resources.tserver.requests.cpu }}
+        memory: {{ .Values.resources.tserver.requests.memory }}
+      limits:
+        cpu: {{ .Values.resources.tserver.limits.cpu }}
+        memory: {{ .Values.resources.tserver.limits.memory }}
+    
+    {{- if .Values.affinity.nodeAffinity.enabled }}
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: bifrost/tier
+            operator: In
+            values:
+            - data
+    {{- end }}
+
+  tls:
+    enabled: {{ .Values.ysql.requireSSL }}
+
+  # Use the GFlags from values
+  tserverGFlags:
+    ysql_log_min_messages: "INFO"
+    rpc_slow_log_threshold_ms: "1000"
+    
+  masterGFlags:
+    ysql_log_min_messages: "INFO"

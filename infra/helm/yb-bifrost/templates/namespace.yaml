@@ -1,0 +1,10 @@
+{{- if .Values.namespaceCreate }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.namespace }}
+  labels:
+    {{- include "yb-bifrost.labels" . | nindent 4 }}
+  annotations:
+    description: "YugabyteDB Data Plane for Bifrost"
+{{- end }}
