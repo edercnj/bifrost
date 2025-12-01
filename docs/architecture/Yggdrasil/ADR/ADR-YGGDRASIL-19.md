@@ -3,7 +3,7 @@ id: ADR-YGGDRASIL-19
 title: Adoção de Go para o Core Node (Unificação de Stack)
 status: Accepted
 date: 2025-12-01
-deciders: ["Bifrost Data Team", "Platform Engineering"]
+deciders: [ "Bifrost Data Team", "Platform Engineering" ]
 supersedes: ADR-YGGDRASIL-14
 ---
 
