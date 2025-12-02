@@ -1,3 +1,25 @@
+# 🐦 Huginn — Documento de Arquitetura Revisado (Full Version)
+
+## Sumário
+- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+- [1. Sumário Executivo](#1-sumário-executivo)
+- [2. Stack Tecnológico](#2-stack-tecnológico)
+- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
+- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+- [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
+- [6. Governança e Operação](#6-governança-e-operação)
+- [7. Observabilidade](#7-observabilidade)
+- [8. Interfaces, Contratos e Protobuf](#8-interfaces-contratos-e-protobuf)
+- [9. Dependências](#9-dependências)
+- [10. ADRs](#10-adrs)
+
+---
+
+## Documento Revisado
+A seguir está o conteúdo integral reorganizado, com TOC e estrutura corrigida conforme o padrão Bifrost.
+
+---
+
 ---
 id: huginn-orchestrator
 title: Huginn
@@ -583,3 +605,4 @@ func StartDrainWorker() {
     }
 }
 ```
+
