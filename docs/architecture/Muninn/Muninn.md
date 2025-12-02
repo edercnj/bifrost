@@ -1,3 +1,25 @@
+# 🪽 Muninn — Documento de Arquitetura Revisado (Full Version)
+
+## Sumário
+- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+- [1. Sumário Executivo](#1-sumário-executivo)
+- [2. Stack Tecnológico](#2-stack-tecnológico)
+- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
+- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+- [5. Resiliência e Bootstrapping](#5-resiliência-e-bootstrapping)
+- [6. Governança e Operação](#6-governança-e-operação)
+- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+- [8. Interface Pública e Protobuf](#8-interface-pública-e-protobuf)
+- [9. Dependências](#9-dependências)
+- [10. ADRs](#10-adrs)
+
+---
+
+## Documento Revisado
+A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost.
+
+---
+
 ---
 id: muninn-smart-sdk
 title: Muninn
@@ -756,3 +778,4 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 | **[ADR-MUNINN-10]** | **Zero Trust (mTLS)**      | Autenticação mútua obrigatória com certificados de dispositivo.        | Garante identidade forte do dispositivo na borda.                               |
 | **[ADR-MUNINN-11]** | **Offline First Parcial**  | Store & Forward para confirmações/cancelamentos; Autorização online.   | Garante consistência eventual sem assumir risco de crédito offline.             |
 | **[ADR-MUNINN-12]** | **Auto-Rotation**          | SDK gerencia renovação automática de seu próprio certificado.          | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |
+
