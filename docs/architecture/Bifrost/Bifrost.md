@@ -27,6 +27,63 @@ owners: ["Bifrost Platform Team"]
 status: Draft
 ---
 
+# 🌈 Bifrost
+
+## Sumário
+
+- [🌈 Bifrost](#bifrost)
+  - [Histórico de Versões](#hist-rico-de-vers-es)
+  - [0. Glossário Ubíquo (Domain Dictionary)](#0-gloss-rio-ub-quo-domain-dictionary)
+  - [1. Sumário Executivo](#1-sum-rio-executivo)
+  - [2. Stack Tecnológico](#2-stack-tecnol-gico)
+    - [2.1 Componentes Globais & Ferramentas](#2-1-componentes-globais-ferramentas)
+    - [2.2 Bibliotecas e SDKs Internos](#2-2-bibliotecas-e-sdks-internos)
+    - [2.3 Estratégia de Computação ([ADR-BIFROST-07])](#2-3-estrat-gia-de-computa-o-adr-bifrost-07)
+    - [2.4 Configurações de Infraestrutura](#2-4-configura-es-de-infraestrutura)
+  - [3. Princípios e Arquitetura (Visão Estática)](#3-princ-pios-e-arquitetura-vis-o-est-tica)
+    - [3.1 Drivers Arquiteturais](#3-1-drivers-arquiteturais)
+    - [3.2 Visão C4 (Contexto e Containers)](#3-2-vis-o-c4-contexto-e-containers)
+    - [3.3 Topologia de Infraestrutura Física ([ADR-BIFROST-08])](#3-3-topologia-de-infraestrutura-f-sica-adr-bifrost-08)
+    - [3.3.1 Origem do Nome — Stamp](#3-3-1-origem-do-nome-stamp)
+    - [3.4 Topologia de Deployment (Kubernetes)](#3-4-topologia-de-deployment-kubernetes)
+  - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-vis-o-din-mica)
+    - [4.1 O Caminho do Dado (Data Routing Path)](#4-1-o-caminho-do-dado-data-routing-path)
+    - [4.3 Fluxo de Leitura Otimizado (Query) ([ADR-BIFROST-11])](#4-3-fluxo-de-leitura-otimizado-query-adr-bifrost-11)
+  - [5. Resiliência e Continuidade](#5-resili-ncia-e-continuidade)
+    - [5.1 Survival Units (Unidades de Sobrevivência)](#5-1-survival-units-unidades-de-sobreviv-ncia)
+    - [5.2 Stand-in Processing (SiP)](#5-2-stand-in-processing-sip)
+    - [5.3 Redução de Blast Radius (Contenção de Danos)](#5-3-redu-o-de-blast-radius-conten-o-de-danos)
+    - [5.4 Circuit Breakers e Fallbacks](#5-4-circuit-breakers-e-fallbacks)
+    - [5.5 Consistência Eventual e Garantias](#5-5-consist-ncia-eventual-e-garantias)
+    - [5.6 Disaster Recovery (DR)](#5-6-disaster-recovery-dr)
+    - [5.7 SLIs/SLAs de Resiliência e Roteamento](#5-7-slis-slas-de-resili-ncia-e-roteamento)
+    - [5.8 Fluxo de Failover entre Stamps (Hot Data Pinned)](#5-8-fluxo-de-failover-entre-stamps-hot-data-pinned)
+    - [5.9 Ciclo de Vida de Entidades (State Machine)](#5-9-ciclo-de-vida-de-entidades-state-machine)
+  - [6. Governança e Operação](#6-governan-a-e-opera-o)
+    - [Visão do Control Plane](#vis-o-do-control-plane)
+    - [6.1 Matriz de Autenticação (Zero Trust) ([ADR-BIFROST-10])](#6-1-matriz-de-autentica-o-zero-trust-adr-bifrost-10)
+    - [6.2 Governança de Tenants](#6-2-governan-a-de-tenants)
+    - [6.3 Estratégia de Deployment Zero-Downtime](#6-3-estrat-gia-de-deployment-zero-downtime)
+  - [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+    - [7.1 Tracing Distribuído (W3C Trace Context)](#7-1-tracing-distribu-do-w3c-trace-context)
+    - [7.2 Logs Estruturados](#7-2-logs-estruturados)
+    - [7.3 Métricas Douradas (RED Method)](#7-3-m-tricas-douradas-red-method)
+    - [7.4 Metas de Nível de Serviço (SLIs/SLOs)](#7-4-metas-de-n-vel-de-servi-o-slis-slos)
+  - [8. Especificações de Interfaces (Contratos)](#8-especifica-es-de-interfaces-contratos)
+    - [8.1 Contrato Público SDK → Huginn (Gateway)](#8-1-contrato-p-blico-sdk-huginn-gateway)
+    - [8.2 Contrato Discovery (SDK → Heimdall)](#8-2-contrato-discovery-sdk-heimdall)
+    - [8.3 API de Gestão de Entidades (REST/OpenAPI)](#8-3-api-de-gest-o-de-entidades-rest-openapi)
+    - [8.4 Matriz de Interfaces e SLAs](#8-4-matriz-de-interfaces-e-slas)
+  - [9. Dependências Explícitas](#9-depend-ncias-expl-citas)
+    - [Mapa Visual de Dependências (Bifrost)](#mapa-visual-de-depend-ncias-bifrost)
+  - [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decis-o-arquitetural-adrs)
+
+**Tipo:** Documento de Arquitetura de Solução (SAD)
+**Versão:** 2.2.0 (Audit-Remediation)
+**Status:** Draft
+
+---
+
 ## Histórico de Versões
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                |
@@ -34,14 +91,6 @@ status: Draft
 | 2.3.0  | 2025-11-28 | Technical Writer (AI) | Migração de Redis para Dragonfly (Cache L2). Atualização de diagramas e inclusão de ADR-BIFROST-21.                                                                      |
 | 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir. Namespacing de ADRs. |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf.                    |
-
-# 🌈 Bifrost
-
-**Tipo:** Documento de Arquitetura de Solução (SAD)
-**Versão:** 2.2.0 (Audit-Remediation)
-**Status:** Draft
-
----
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
@@ -201,6 +250,8 @@ Utilizamos o modelo C4 para documentar as fronteiras do sistema em diferentes n�
 
 Visão macroscópica que situa o Bifrost no ecossistema financeiro, intermediando a relação entre o Portador, o Lojista e as Adquirentes.
 
+<!-- ANEXO A: Diagramas C4 -->
+
 ```mermaid
 C4Context
     title Diagrama de Contexto - Plataforma Bifrost
@@ -296,31 +347,6 @@ graph TB
 
 O termo _Stamp_ vem do conceito de "carimbo geográfico". Um Stamp representa um selo físico padronizado (Cluster Kubernetes + Cluster de Dados + VPC) que é colocado no mapa de infraestrutura para indicar presença regional. A metáfora reforça que cada Stamp é uma unidade isolada, replicável e com blast radius controlado, usada para expansão e rotação de capacidade nas regiões. É o “carimbo” que define onde parte do Bifrost existe fisicamente.
 
----
-
-## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
-
-Esta seção descreve como a plataforma se comporta durante a execução de uma transação ("Dinâmica do Dado") e como os componentes interagem no tempo.
-
-### 4.1 O Caminho do Dado (Data Routing Path)
-
-Para eliminar a ambiguidade de "quem decide para onde vai a requisição", estabelecemos um modelo de dois estágios:
-
-1.  **Muninn SDK (Cliente):** Decide qual **Célula** chamar com base no Mapa do Heimdall (Critério: Latência e Disponibilidade de Rede).
-2.  **Yggdrasil Sidecar (Servidor):** Decide qual **Shard de Banco** chamar com base na Topologia Local (Critério: Data Locality e Particionamento).
-
-```mermaid
-flowchart LR
-    SDK[📱 Muninn SDK] -- "1. Escolhe Célula" --> Ingress[🚪 Ingress UBC-01]
-    Ingress --> Huginn[🐦 Huginn]
-    Huginn -- "2. Localhost" --> YSidecar[🧭 Yggdrasil Sidecar]
-
-    YSidecar -- "3. Consulta Topologia" --> Meta[🗺️ Local Meta Store]
-    Meta -.->|"Tenant A -> Shard 5"| YSidecar
-
-    YSidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
-```
-
 ### 3.4 Topologia de Deployment (Kubernetes)
 
 ```mermaid
@@ -400,6 +426,33 @@ sequenceDiagram
 
 > [!NOTE] > **Failover Consistente:** Durante failover, a Spare Cell grava no seu próprio Journal. O Home Stamp não é acessado enquanto indisponível; a convergência ocorre via CDC/compensação quando o Home volta.
 
+---
+
+## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
+
+<!-- ANEXO B: Fluxos e Sequence Diagrams -->
+
+Esta seção descreve como a plataforma se comporta durante a execução de uma transação ("Dinâmica do Dado") e como os componentes interagem no tempo.
+
+### 4.1 O Caminho do Dado (Data Routing Path)
+
+Para eliminar a ambiguidade de "quem decide para onde vai a requisição", estabelecemos um modelo de dois estágios:
+
+1.  **Muninn SDK (Cliente):** Decide qual **Célula** chamar com base no Mapa do Heimdall (Critério: Latência e Disponibilidade de Rede).
+2.  **Yggdrasil Sidecar (Servidor):** Decide qual **Shard de Banco** chamar com base na Topologia Local (Critério: Data Locality e Particionamento).
+
+```mermaid
+flowchart LR
+    SDK[📱 Muninn SDK] -- "1. Escolhe Célula" --> Ingress[🚪 Ingress UBC-01]
+    Ingress --> Huginn[🐦 Huginn]
+    Huginn -- "2. Localhost" --> YSidecar[🧭 Yggdrasil Sidecar]
+
+    YSidecar -- "3. Consulta Topologia" --> Meta[🗺️ Local Meta Store]
+    Meta -.->|"Tenant A -> Shard 5"| YSidecar
+
+    YSidecar -- "4. Roteia Query" --> Shard5[("🐘 YB Shard 5")]
+```
+
 ### 4.3 Fluxo de Leitura Otimizado (Query) ([ADR-BIFROST-11])
 
 > [!NOTE] > **Cache Invalidation Strategy:** O cache (Dragonfly) é invalidado ou atualizado de forma reativa (Event-Driven). Quando um comando de escrita é processado com sucesso, um evento é publicado no RabbitMQ. Um consumidor dedicado (`CacheUpdater`) escuta esses eventos e atualiza a entrada correspondente no Dragonfly, garantindo que a leitura subsequente seja consistente.
@@ -432,6 +485,8 @@ sequenceDiagram
 ---
 
 ## 5. Resiliência e Continuidade
+
+<!-- ANEXO C: SLOs e Garantias -->
 
 A sobrevivência do sistema não é um acidente, mas uma característica arquitetural. A resiliência é definida por software, não apenas por redundância de hardware.
 
@@ -513,7 +568,7 @@ flowchart LR
     Recon -- "Aplica correções" --> JournalHome
 ```
 
-### 5.4 Ciclo de Vida de Entidades (State Machine)
+### 5.9 Ciclo de Vida de Entidades (State Machine)
 
 ```mermaid
 stateDiagram-v2
