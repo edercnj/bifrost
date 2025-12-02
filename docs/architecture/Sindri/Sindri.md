@@ -101,14 +101,22 @@ A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e is
 
 A arquitetura é materializada nos seguintes componentes deployáveis no Control Plane Global:
 
-| Nome Técnico         | Tipo                     | Responsabilidade                                                                                                 |
-| :------------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------- |
-| `sindri-controller`  | **Service** (Deployment) | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp. |
-| `sindri-api`         | **Service** (Deployment) | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.         |
-| `crossplane`         | **Operator**             | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.      |
-| `cluster-api`        | **Operator**             | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).        |
-| `sindri-state-store` | **Storage** (S3)         | Armazena o estado do Terraform/Crossplane e logs de execução de provisionamento.                                 |
-| `sindri-lease-table` | **Storage** (YB Table)   | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps.                                 |
+| Nome Técnico         | Tipo                     | Stack               | Responsabilidade                                                                                                 | Origem / ADR    |
+| :------------------- | :----------------------- | :------------------ | :--------------------------------------------------------------------------------------------------------------- | :-------------- |
+| `sindri-controller`  | **Service** (Deployment) | Go 1.21+            | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp. | `ADR-SINDRI-01` |
+| `sindri-api`         | **Service** (Deployment) | Go 1.21+            | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.         | `ADR-SINDRI-09` |
+| `crossplane`         | **Operator**             | Crossplane          | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.      | `ADR-SINDRI-03` |
+| `cluster-api`        | **Operator**             | CAPI                | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).        | `ADR-SINDRI-03` |
+| `sindri-state-store` | **Storage** (S3)         | S3 / GCS            | Armazena o estado do Terraform/Crossplane e logs de execução de provisionamento.                                 | `ADR-SINDRI-08` |
+| `sindri-lease-table` | **Storage** (YB Table)   | YugabyteDB (Global) | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps.                                 | `ADR-SINDRI-08` |
+
+### 3.2.1 Recursos Customizados (CRDs)
+
+| Nome do Operador     | CRDs Gerenciados                    | Escopo | Origem          | Descrição                                                                                                            |
+| :------------------- | :---------------------------------- | :----- | :-------------- | :------------------------------------------------------------------------------------------------------------------- |
+| `crossplane`         | `CompositeResourceDefinition` (XRD) | Global | `ADR-SINDRI-03` | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base do Stamp. |
+| `cluster-api` (CAPI) | `Cluster`, `MachineDeployment`      | Global | `ADR-SINDRI-03` | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps.                                                         |
+| `sindri-operator`    | `InfrastructurePolicy`, `Stamp`     | Global | `ADR-SINDRI-09` | _Implícito:_ O próprio `sindri-controller` atua como operador desses CRDs customizados.                              |
 
 ### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
 
@@ -273,6 +281,14 @@ sequenceDiagram
 
     Sindri->>Metrics: RegisterNewCapacity(+50 Slots)
 ```
+
+### 4.2 Eventos de Ciclo de Vida (RabbitMQ)
+
+O Sindri emite eventos para notificar outros sistemas globais sobre mudanças na infraestrutura física.
+
+| Tópico / Subject         | Tipo      | Produtores          | Consumidores                | Origem          | Descrição                                            |
+| :----------------------- | :-------- | :------------------ | :-------------------------- | :-------------- | :--------------------------------------------------- |
+| `sindri.stamp.lifecycle` | **Event** | `sindri-controller` | `heimdall-publisher`, Audit | `ADR-SINDRI-05` | Notifica quando um Stamp está `READY` ou `DRAINING`. |
 
 ---
 
@@ -499,6 +515,12 @@ O `sindri-controller` expõe métricas Prometheus que são raspadas localmente e
 }
 ```
 
+### 7.4 Bibliotecas e SDKs Internos
+
+| Nome da Lib        | Linguagem | Propósito                                                             | Origem          |
+| :----------------- | :-------- | :-------------------------------------------------------------------- | :-------------- |
+| `sindri-go-client` | Go        | Client para interagir com a API do Sindri e manipular CRDs de Policy. | `ADR-SINDRI-09` |
+
 ---
 
 ## 8. Especificações de Interfaces (Contratos)
@@ -555,11 +577,11 @@ status:
 
 ## 9. Dependências Explícitas
 
-| Componente | Dependência            | Criticidade | Impacto da Falha                      | Mitigação                                                |
-| :--------- | :--------------------- | :---------- | :------------------------------------ | :------------------------------------------------------- |
-| **Sindri** | **Cloud Provider API** | **Crítica** | Incapacidade de criar novos Stamps.   | **Backoff Exponencial:** Retry com Jitter.               |
-| **Sindri** | **Metrics Provider**   | **Alta**    | Falha no Auto-Scaling (Cegueira).     | **Fail-Static:** Congela Escala (Transações continuam).  |
-| **Sindri** | **Brokkr Helm Chart**  | **Média**   | Falha no Bootstrap de novos clusters. | **Cache Local:** Usa versão anterior se Registry falhar. |
+| Componente | Dependência            | Criticidade | Impacto da Falha                      | Mitigação                                                | Origem          |
+| :--------- | :--------------------- | :---------- | :------------------------------------ | :------------------------------------------------------- | :-------------- |
+| **Sindri** | **Cloud Provider API** | **Crítica** | Incapacidade de criar novos Stamps.   | **Backoff Exponencial:** Retry com Jitter.               | -               |
+| **Sindri** | **Metrics Provider**   | **Alta**    | Falha no Auto-Scaling (Cegueira).     | **Fail-Static:** Congela Escala (Transações continuam).  | `ADR-SINDRI-04` |
+| **Sindri** | **Brokkr Helm Chart**  | **Média**   | Falha no Bootstrap de novos clusters. | **Cache Local:** Usa versão anterior se Registry falhar. | -               |
 
 ---
 

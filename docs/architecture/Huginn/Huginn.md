@@ -66,11 +66,18 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 
 A arquitetura lógica é materializada nos seguintes artefatos Kubernetes:
 
-| Nome Técnico                   | Tipo                      | Responsabilidade                                                                                                                                       |
-| :----------------------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `huginn-core`                  | **Service** (StatefulSet) | Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless (mas roda em StatefulSet por causa do Sidecar/SiP). |
-| `connector-iso8583-<acquirer>` | **Service** (Deployment)  | Gateway específico para cada adquirente (ex: `connector-cielo`, `connector-rede`). Mantém túneis TCP persistentes. Gerencia "Ghost Transactions".      |
-| `yggdrasil-sidecar`            | **Sidecar** (Container)   | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).                                  |
+| Nome Técnico                   | Tipo                      | Stack              | Responsabilidade                                                                                                                                       | Origem / ADR    |
+| :----------------------------- | :------------------------ | :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------- |
+| `huginn-core`                  | **Service** (StatefulSet) | Go 1.21+ / gRPC    | Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless (mas roda em StatefulSet por causa do Sidecar/SiP). | `ADR-HUGINN-01` |
+| `connector-iso8583-<acquirer>` | **Service** (Deployment)  | Go 1.21+ / ISO8583 | Gateway específico para cada adquirente (ex: `connector-cielo`, `connector-rede`). Mantém túneis TCP persistentes. Gerencia "Ghost Transactions".      | `ADR-HUGINN-09` |
+| `yggdrasil-sidecar`            | **Sidecar** (Container)   | Go 1.21+           | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).                                  | `ADR-HUGINN-02` |
+
+### 2.2 Bibliotecas e SDKs Internos
+
+| Nome da Lib             | Linguagem | Propósito                                                                                             | Origem            |
+| :---------------------- | :-------- | :---------------------------------------------------------------------------------------------------- | :---------------- |
+| `bifrost-iso8583-lib`   | Go        | Parser/Packer de mensagens ISO 8583 otimizado e compatível com dialetos de adquirentes locais.        | `ADR-HUGINN-02`   |
+| `huginn-grpc-contracts` | Protobuf  | Definições de serviço `Authorize`, `Capture`, `Cancel` usadas pelo Muninn (via Gateway) e Conectores. | `Huginn.md` (8.1) |
 
 ---
 
@@ -473,12 +480,12 @@ Evento emitido quando uma transação fantasma é estornada automaticamente.
 
 O Huginn é um componente central, mas depende de serviços satélites para operar:
 
-| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                       |
-| :--------- | :--------------------------- | :---------- | :------------------------------------ | :-------------------------------------------------------------- |
-| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             |
-| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    |
-| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). |
-| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      |
+| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                       | Origem          |
+| :--------- | :--------------------------- | :---------- | :------------------------------------ | :-------------------------------------------------------------- | :-------------- |
+| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             | `ADR-HUGINN-02` |
+| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    | `ADR-HUGINN-09` |
+| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
+| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
 
 ### Grafo de Dependências
 

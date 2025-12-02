@@ -85,13 +85,19 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 
 O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes plataformas:
 
-| Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          |
-| :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ |
-| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. |
-| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               |
-| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               |
-| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       |
-| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               |
+| Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR          |
+| :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :-------------------- |
+| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-01` |
+| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`, `ADR-01` |
+| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               | `Muninn.md`, `ADR-01` |
+| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-01` |
+| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-01` |
+
+### 2.2 Bibliotecas e SDKs Internos
+
+| Nome da Lib             | Linguagem | Propósito                                                              | Origem          |
+| :---------------------- | :-------- | :--------------------------------------------------------------------- | :-------------- |
+| `boringssl` / `openssl` | C/C++     | Primitivas criptográficas para mTLS e validação de assinatura do mapa. | `ADR-MUNINN-04` |
 
 ---
 
@@ -696,11 +702,11 @@ message ErrorResponse {
 
 O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para operar:
 
-| Componente | Dependência         | Criticidade | Impacto da Falha                    | Mitigação                                            |
-| :--------- | :------------------ | :---------- | :---------------------------------- | :--------------------------------------------------- |
-| **Muninn** | **Heimdall**        | **Crítica** | Falha na descoberta de rotas.       | **Seed Nodes:** Fallback para DNS regional.          |
-| **Muninn** | **Svalinn**         | **Crítica** | Falha no Onboarding (Certificados). | **Cache Local:** Usa certificado antigo até expirar. |
-| **Muninn** | **Hardware Seguro** | **Crítica** | Falha na criptografia (Keystore).   | **Panic:** O App não inicia sem segurança.           |
+| Componente | Dependência         | Criticidade | Impacto da Falha                    | Mitigação                                            | Origem          |
+| :--------- | :------------------ | :---------- | :---------------------------------- | :--------------------------------------------------- | :-------------- |
+| **Muninn** | **Heimdall**        | **Crítica** | Falha na descoberta de rotas.       | **Seed Nodes:** Fallback para DNS regional.          | `ADR-MUNINN-03` |
+| **Muninn** | **Svalinn**         | **Crítica** | Falha no Onboarding (Certificados). | **Cache Local:** Usa certificado antigo até expirar. | `ADR-MUNINN-10` |
+| **Muninn** | **Hardware Seguro** | **Crítica** | Falha na criptografia (Keystore).   | **Panic:** O App não inicia sem segurança.           | -               |
 
 ### Grafo de Dependências
 

@@ -115,20 +115,27 @@ A plataforma adota uma estratégia **Polyglot mas Padronizada**. Priorizamos tec
 
 Além dos subsistemas, o Bifrost possui componentes transversais de governança:
 
-| Nome Técnico          | Tipo              | Responsabilidade                                                                                                     |
-| :-------------------- | :---------------- | :------------------------------------------------------------------------------------------------------------------- |
-| `bifrost-cli`         | **CLI Tool**      | Ferramenta de linha de comando para SREs e Operadores. Interage com Sindri, Heimdall e Svalinn para gestão de frota. |
-| `bifrost-console-bff` | **Service** (BFF) | Backend-for-Frontend que agrega APIs do Sindri, Heimdall e Svalinn para o Portal Administrativo.                     |
-| `bifrost-portal`      | **Frontend**      | Console Web unificado para gestão da plataforma (visão de Stamps, UBCs, Merchants).                                  |
-| `bifrost-global-meta` | **Database**      | Cluster YugabyteDB (Tier 2) esticado globalmente que armazena metadados de todos os sistemas.                        |
+| Nome Técnico          | Tipo              | Stack           | Responsabilidade                                                                                                     | Origem / ADR     |
+| :-------------------- | :---------------- | :-------------- | :------------------------------------------------------------------------------------------------------------------- | :--------------- |
+| `bifrost-cli`         | **CLI Tool**      | Go 1.21+        | Ferramenta de linha de comando para SREs e Operadores. Interage com Sindri, Heimdall e Svalinn para gestão de frota. | `ADR-BIFROST-13` |
+| `bifrost-console-bff` | **Service** (BFF) | Go / Node.js    | Backend-for-Frontend que agrega APIs do Sindri, Heimdall e Svalinn para o Portal Administrativo.                     | `ADR-SVALINN-09` |
+| `bifrost-portal`      | **Frontend**      | React / Next.js | Console Web unificado para gestão da plataforma (visão de Stamps, UBCs, Merchants).                                  | _Implícito_      |
+| `bifrost-global-meta` | **Database**      | YugabyteDB      | Cluster esticado globalmente (Tier 2) que armazena metadados de todos os sistemas (Topologia, Users, Policies).      | `ADR-BIFROST-04` |
 
-### 2.1 Estratégia de Computação ([ADR-BIFROST-07])
+### 2.2 Bibliotecas e SDKs Internos
+
+| Nome da Lib         | Linguagem | Propósito                                                                                    | Origem           |
+| :------------------ | :-------- | :------------------------------------------------------------------------------------------- | :--------------- |
+| `bifrost-go-common` | Go        | Lib base com logging (Zap), tracing (OTEL), metrics (Prometheus) e interceptors gRPC padrão. | `ADR-BIFROST-14` |
+| `bifrost-proto`     | Protobuf  | Repositório central de contratos `.proto` de toda a plataforma.                              | `ADR-BIFROST-13` |
+
+### 2.3 Estratégia de Computação ([ADR-BIFROST-07])
 
 Adotamos a estratégia **"Everything on Kubernetes"**, tratando o Data Center como um computador único. Isso inclui não apenas aplicações stateless, mas também cargas de trabalho stateful críticas como o YugabyteDB e filas de mensagens.
 
 Utilizamos **StatefulSets** para garantir identidade de rede estável e persistência de volumes (PVC) para componentes como o YugabyteDB e o buffer de SiP do Yggdrasil Sidecar. Isso permite que a infraestrutura se cure automaticamente (Self-Healing) mantendo a integridade dos dados.
 
-### 2.2 Configurações de Infraestrutura
+### 2.4 Configurações de Infraestrutura
 
 Definições padronizadas para garantir consistência e performance.
 
@@ -528,6 +535,28 @@ stateDiagram-v2
 ## 6. Governança e Operação
 
 A operação de uma plataforma multi-tenant exige controles rígidos para garantir que um cliente não afete a performance de outro e que o acesso seja seguro e auditável.
+
+### Visão do Control Plane
+
+```mermaid
+flowchart LR
+    Portal["bifrost-portal"]
+    BFF["bifrost-console-bff"]
+    Sindri["Sindri API"]
+    Heimdall["Heimdall API"]
+    Svalinn["Svalinn API"]
+    Stamp["Stamps (UBCs, YB, Brokkr)"]
+    Keycloak["Keycloak"]
+
+    Portal -- "OIDC" --> Keycloak
+    Portal -- "REST/GraphQL" --> BFF
+    BFF -- "gRPC/REST" --> Sindri
+    BFF -- "gRPC/REST" --> Heimdall
+    BFF -- "gRPC/REST" --> Svalinn
+    Sindri -- "Provisiona" --> Stamp
+    Heimdall -- "Mapas" --> Stamp
+    Svalinn -- "CRL/Certs" --> Stamp
+```
 
 ### 6.1 Matriz de Autenticação (Zero Trust) ([ADR-BIFROST-10])
 

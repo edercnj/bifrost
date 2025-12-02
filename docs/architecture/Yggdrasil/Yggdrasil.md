@@ -91,16 +91,23 @@ Usamos o conceito de **"Data Plane as a Sidecar"** ([ADR-YGGDRASIL-01]). A aplic
 
 ## 2. Stack Tecnológico
 
-| Componente            | Nome Técnico                  | Tecnologia                     | Função                                                                                                                            |
-| :-------------------- | :---------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**                   | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.             |
-| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**                   | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                          |
-| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | **[FUTURE]** Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. |
-| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               |
-| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 |
-| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                             |
-| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                                        |
-| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**               | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                                      |
+| Componente            | Nome Técnico                  | Stack                          | Função                                                                                                                            | Origem / ADR       |
+| :-------------------- | :---------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- | :----------------- |
+| **Sidecar Proxy**     | `yggdrasil-sidecar`           | **Go 1.22+**                   | Yggdrasil Sidecar: Proxy de acesso local (Data Plane). Baixo overhead. Cache L1 (Ristretto) + roteamento inteligente.             | `ADR-YGGDRASIL-01` |
+| **Controller**        | `yggdrasil-controller`        | **Go 1.22+**                   | API de Gestão (Backoffice) para criar Tenants/Merchants e orquestrar alocação de Shards.                                          | `ADR-YGGDRASIL-03` |
+| **Core Node**         | `yggdrasil-core-node`         | **Rust 1.75+ / libp2p v0.53+** | **[FUTURE]** Nó de consenso e topologia global ([ADR-YGGDRASIL-14], [ADR-YGGDRASIL-16]). Alta performance e segurança de memória. | `ADR-YGGDRASIL-14` |
+| **Consensus**         | N/A                           | **Proof-of-Stake (PoS)**       | **[FUTURE]** Algoritmo de consenso determinístico com finalidade rápida (~2s) ([ADR-YGGDRASIL-17]).                               | `ADR-YGGDRASIL-17` |
+| **Storage Engine**    | `yggdrasil-ledger` (Embedded) | **RocksDB v8.1+**              | **[FUTURE]** Storage local embutido no Core Node para o Ledger e State Trie ([ADR-YGGDRASIL-15]).                                 | `ADR-YGGDRASIL-15` |
+| **Distributed DB**    | `yb-tserver`                  | **YugabyteDB 2.20.x**          | Armazenamento físico de dados de negócio (Off-Chain) nos Stamps ([ADR-YGGDRASIL-02]).                                             | `ADR-YGGDRASIL-02` |
+| **Orchestration**     | `yugabyte-operator`           | **K8s Operator**               | Gestão automatizada de clusters de banco e _Self-Healing_.                                                                        | `ADR-YGGDRASIL-08` |
+| **Topology Operator** | `yggdrasil-topology-operator` | **K8s Operator**               | Reconcilia a intenção de localização de dados (Tenants) com a configuração real do Yugabyte.                                      | -                  |
+
+### 2.1 Bibliotecas e SDKs Internos
+
+| Nome da Lib           | Linguagem | Propósito                                                                  | Origem             |
+| :-------------------- | :-------- | :------------------------------------------------------------------------- | :----------------- |
+| `yggdrasil-go-client` | Go        | Stubs gRPC gerados para `EventStore` e `ContextLoader`. Usado pelo Huginn. | `ADR-YGGDRASIL-13` |
+| `yggdrasil-proto`     | Protobuf  | Repositório central de contratos `.proto` (API interna e Consenso).        | `ADR-YGGDRASIL-13` |
 
 ---
 
@@ -739,11 +746,11 @@ message GetBlockResponse {
 
 ## 9. Dependências Explícitas
 
-| Componente    | Dependência        | Criticidade | Impacto da Falha              | Mitigação                              |
-| :------------ | :----------------- | :---------- | :---------------------------- | :------------------------------------- |
-| **Yggdrasil** | **YugabyteDB**     | **Crítica** | Perda de consistência global. | **SiP Mode:** Buffer em disco local.   |
-| **Yggdrasil** | **Network L3**     | **Crítica** | Isolamento do Sidecar.        | **SiP Mode:** Operação offline.        |
-| **Yggdrasil** | **Local PV (SSD)** | **Alta**    | Falha na buffer SiP.          | **Crash:** Pod reinicia em outro Node. |
+| Componente    | Dependência        | Criticidade | Impacto da Falha              | Mitigação                              | Origem             |
+| :------------ | :----------------- | :---------- | :---------------------------- | :------------------------------------- | :----------------- |
+| **Yggdrasil** | **YugabyteDB**     | **Crítica** | Perda de consistência global. | **SiP Mode:** Buffer em disco local.   | `ADR-YGGDRASIL-02` |
+| **Yggdrasil** | **Network L3**     | **Crítica** | Isolamento do Sidecar.        | **SiP Mode:** Operação offline.        | -                  |
+| **Yggdrasil** | **Local PV (SSD)** | **Alta**    | Falha na buffer SiP.          | **Crash:** Pod reinicia em outro Node. | `ADR-YGGDRASIL-11` |
 
 ---
 

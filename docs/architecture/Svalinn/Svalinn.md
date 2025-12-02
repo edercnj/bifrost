@@ -101,13 +101,20 @@ Esta seção detalha a estrutura de confiança e os componentes que compõem o s
 
 A arquitetura é materializada nos seguintes componentes deployáveis:
 
-| Nome Técnico                   | Tipo                            | Responsabilidade                                                                                                                 |
-| :----------------------------- | :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------- |
-| `svalinn-api`                  | **Service** (Deployment)        | Interface principal para emissão (`SignIdentity`), rotação (`RotateIdentity`) e revogação. Valida Activation Codes com Keycloak. |
-| `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Gera periodicamente a CRL a partir do Vault/DB e publica em CDN/S3 para consumo pelos Sidecars.                                  |
-| `cert-manager`                 | **Operator**                    | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer.        |
-| `svalinn-cert-manager-webhook` | **Service** (K8s Webhook)       | Integração com `cert-manager` para emitir certificados de workload (Pods) automaticamente via Svalinn CA.                        |
-| `external-secrets`             | **Operator**                    | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                            |
+| Nome Técnico                   | Tipo                            | Stack           | Responsabilidade                                                                                                                 | Origem / ADR     |
+| :----------------------------- | :------------------------------ | :-------------- | :------------------------------------------------------------------------------------------------------------------------------- | :--------------- |
+| `svalinn-api`                  | **Service** (Deployment)        | Go 1.21+ / gRPC | Interface principal para emissão (`SignIdentity`), rotação (`RotateIdentity`) e revogação. Valida Activation Codes com Keycloak. | `ADR-SVALINN-09` |
+| `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Go 1.21+        | Gera periodicamente a CRL a partir do Vault/DB e publica em CDN/S3 para consumo pelos Sidecars.                                  | `ADR-SVALINN-08` |
+| `cert-manager`                 | **Operator**                    | Cert-Manager    | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer.        | -                |
+| `svalinn-cert-manager-webhook` | **Service** (K8s Webhook)       | Go              | Integração com `cert-manager` para emitir certificados de workload (Pods) automaticamente via Svalinn CA.                        | `Svalinn.md`     |
+| `external-secrets`             | **Operator**                    | ExternalSecrets | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                            | -                |
+
+### 3.2.1 Recursos Customizados (CRDs)
+
+| Nome do Operador   | CRDs Gerenciados        | Escopo | Origem     | Descrição                                                                                                                 |
+| :----------------- | :---------------------- | :----- | :--------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `cert-manager`     | `Certificate`, `Issuer` | Global | _Standard_ | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer. |
+| `external-secrets` | `ExternalSecret`        | Global | _Standard_ | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                     |
 
 > Dev/CI: publicação/consumo de CRL via Object Storage deve usar **LocalStack** como mock S3 conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Não cobre KMS nem CDN real.
 
@@ -192,8 +199,7 @@ O Svalinn é um serviço global, mas sua influência é replicada para todos os 
 
 Este é o único momento em que a autenticação humana (Activation Code) é necessária para "bootstrapar" a confiança.
 
-> [!NOTE]
-> **Pré-requisito:** O Merchant deve ter sido previamente criado no Vanir pelo backoffice, e o Keycloak deve ter gerado um `ActivationCode` válido. Para o fluxo completo de onboarding (incluindo criação de Merchant e provisionamento de célula), consulte a seção 6.2 do documento Bifrost.md.
+> [!NOTE] > **Pré-requisito:** O Merchant deve ter sido previamente criado no Vanir pelo backoffice, e o Keycloak deve ter gerado um `ActivationCode` válido. Para o fluxo completo de onboarding (incluindo criação de Merchant e provisionamento de célula), consulte a seção 6.2 do documento Bifrost.md.
 
 ```mermaid
 sequenceDiagram
@@ -232,6 +238,14 @@ sequenceDiagram
     Note over SDK: 4. Armazenamento Seguro
     SDK->>SDK: SaveToKeychain(Cert + PrivKey)
 ```
+
+### 4.2 Eventos de Auditoria (RabbitMQ)
+
+O Svalinn emite eventos para auditoria e monitoramento de segurança.
+
+| Tópico / Subject       | Tipo      | Produtores    | Consumidores                        | Origem           |
+| :--------------------- | :-------- | :------------ | :---------------------------------- | :--------------- |
+| `svalinn.audit.events` | **Event** | `svalinn-api` | `svalinn-audit-db` (via sink), SIEM | `ADR-SVALINN-08` |
 
 ### 4.2 Renovação Automática (Rotation) ([ADR-SVALINN-06])
 
@@ -360,14 +374,15 @@ Como o Yggdrasil Sidecar do Huginn possui a **Root CA Pública**, ele pode valid
 
 ### 5.3 SLIs/SLAs de Emissão e Distribuição
 
-| Indicador                         | Meta / Threshold                  | Observação                                      |
-| :-------------------------------- | :-------------------------------- | :---------------------------------------------- |
-| **Latência de Emissão (Sign)**    | P95 < 2s                          | Inclui validação Keycloak/Vanir + Vault.        |
-| **Latência de Rotação (Rotate)**  | P95 < 2s                          | Requer mTLS com cert atual.                     |
-| **Disponibilidade da CA**         | 99.9%                             | Janela 30 dias.                                 |
-| **Freshness da CRL**              | Atualização a cada 15 min         | Distribuída via Heimdall/CDN.                   |
-| **Grace-period de Rotação**       | 24h coexistência old/new          | SDK mantém keyring com ambas.                   |
-| **Erro de Assinatura**            | 0%; alerta crítico imediato       | Qualquer falha interrompe emissão.              |
+| Indicador                        | Meta / Threshold            | Observação                               |
+| :------------------------------- | :-------------------------- | :--------------------------------------- |
+| **Latência de Emissão (Sign)**   | P95 < 2s                    | Inclui validação Keycloak/Vanir + Vault. |
+| **Latência de Rotação (Rotate)** | P95 < 2s                    | Requer mTLS com cert atual.              |
+| **Disponibilidade da CA**        | 99.9%                       | Janela 30 dias.                          |
+| **Freshness da CRL**             | Atualização a cada 15 min   | Distribuída via Heimdall/CDN.            |
+| **Grace-period de Rotação**      | 24h coexistência old/new    | SDK mantém keyring com ambas.            |
+| **Erro de Assinatura**           | 0%; alerta crítico imediato | Qualquer falha interrompe emissão.       |
+
 - **Resultado:** Conexão aceita. O MerchantID é extraído do campo Subject Alternative Name (SAN) do certificado.
 
 ---
@@ -462,6 +477,13 @@ O Svalinn é a raiz da confiança. Sua monitoria foca na validade das identidade
 }
 ```
 
+### 7.4 Bibliotecas e SDKs Internos
+
+| Nome da Lib         | Linguagem | Propósito                                                       | Origem           |
+| :------------------ | :-------- | :-------------------------------------------------------------- | :--------------- |
+| `svalinn-go-client` | Go        | Client gRPC para serviços internos consumirem a API do Svalinn. | `ADR-SVALINN-09` |
+| `svalinn-proto`     | Protobuf  | Contratos `.proto` da API de Autoridade de Certificação.        | `ADR-SVALINN-09` |
+
 ---
 
 ## 8. Especificações de Interfaces (Contratos)
@@ -516,13 +538,13 @@ message RevokeResponse {
 
 ### 8.2 Matriz de APIs e SLAs
 
-| Endpoint/Serviço                 | Protocolo/Porta     | Segurança                       | Timeout/Retry                | Payload/Campos-chave                                | Códigos de Erro                                    |
-| :------------------------------- | :------------------ | :------------------------------ | :--------------------------- | :-------------------------------------------------- | :------------------------------------------------ |
-| `SignIdentity`                   | gRPC @ 443 [INFERIDO] | mTLS + `activation_code`        | 2s; 2 retries backoff        | `csr_pem`, `activation_code`, `device_fingerprint`  | INVALID_ARGUMENT, PERMISSION_DENIED, UNAVAILABLE  |
-| `RotateIdentity`                 | gRPC @ 443 [INFERIDO] | mTLS (cert atual)               | 2s; 2 retries backoff        | `csr_pem`                                           | UNAUTHENTICATED, INVALID_ARGUMENT, UNAVAILABLE    |
-| `RevokeCertificate`              | gRPC @ 443 [INFERIDO] | mTLS + RBAC                     | 2s; 1 retry                  | `serial_number`, `reason`, `operator_id`            | NOT_FOUND, PERMISSION_DENIED, UNAVAILABLE         |
-| `GET /crl.pem`                   | HTTPS @ 443         | TLS                             | 3s; cache CDN 15 min         | n/a                                                 | 200, 304, 404, 503                                |
-| `GET /keys/{kid}.pub` (KDC)      | HTTPS @ 443         | TLS + pinning                   | 3s; 1 retry                  | Path `kid`; assinatura da nova chave pela antiga    | 200, 404, 409 (assinatura inválida)               |
+| Endpoint/Serviço            | Protocolo/Porta       | Segurança                | Timeout/Retry         | Payload/Campos-chave                               | Códigos de Erro                                  |
+| :-------------------------- | :-------------------- | :----------------------- | :-------------------- | :------------------------------------------------- | :----------------------------------------------- |
+| `SignIdentity`              | gRPC @ 443 [INFERIDO] | mTLS + `activation_code` | 2s; 2 retries backoff | `csr_pem`, `activation_code`, `device_fingerprint` | INVALID_ARGUMENT, PERMISSION_DENIED, UNAVAILABLE |
+| `RotateIdentity`            | gRPC @ 443 [INFERIDO] | mTLS (cert atual)        | 2s; 2 retries backoff | `csr_pem`                                          | UNAUTHENTICATED, INVALID_ARGUMENT, UNAVAILABLE   |
+| `RevokeCertificate`         | gRPC @ 443 [INFERIDO] | mTLS + RBAC              | 2s; 1 retry           | `serial_number`, `reason`, `operator_id`           | NOT_FOUND, PERMISSION_DENIED, UNAVAILABLE        |
+| `GET /crl.pem`              | HTTPS @ 443           | TLS                      | 3s; cache CDN 15 min  | n/a                                                | 200, 304, 404, 503                               |
+| `GET /keys/{kid}.pub` (KDC) | HTTPS @ 443           | TLS + pinning            | 3s; 1 retry           | Path `kid`; assinatura da nova chave pela antiga   | 200, 404, 409 (assinatura inválida)              |
 
 ### 8.3 Política de Rotação e Rollback
 
@@ -533,13 +555,13 @@ message RevokeResponse {
 
 ## 9. Dependências Explícitas
 
-| Componente  | Dependência         | Criticidade | Impacto da Falha                                | Mitigação                                      |
-| :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- |
-| **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  |
-| **Svalinn** | **Keycloak**        | **Alta**    | Falha no Onboarding de novos devices.           | **Retry:** Lojista tenta novamente.            |
-| **Svalinn** | **Vanir**           | **Alta**    | Falha na validação de status do Merchant.       | **Retry:** Lojista tenta novamente.            |
-| **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        |
-| **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. |
+| Componente  | Dependência         | Criticidade | Impacto da Falha                                | Mitigação                                      | Origem           |
+| :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- | :--------------- |
+| **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  | `ADR-SVALINN-02` |
+| **Svalinn** | **Keycloak**        | **Alta**    | Falha no Onboarding de novos devices.           | **Retry:** Lojista tenta novamente.            | `ADR-SVALINN-05` |
+| **Svalinn** | **Vanir**           | **Alta**    | Falha na validação de status do Merchant.       | **Retry:** Lojista tenta novamente.            | -                |
+| **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        | `ADR-SVALINN-08` |
+| **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. | -                |
 
 #### Mapa de Dependências
 

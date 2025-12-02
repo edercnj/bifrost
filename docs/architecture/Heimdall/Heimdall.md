@@ -75,11 +75,18 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 O Heimdall é composto por serviços de gerenciamento centralizados e componentes de borda distribuídos:
 
-| Nome Técnico           | Tipo                     | Responsabilidade                                                                                                 |
-| :--------------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------- |
-| `heimdall-publisher`   | **Worker** (Deployment)  | Escuta eventos do Brokkr (via fila), consolida o estado das UBCs, assina o JSON e publica no S3/CDN.             |
-| `heimdall-api`         | **Service** (Deployment) | API de Gestão (Backoffice) para forçar rebuild de mapas, rotação de chaves e consulta de status.                 |
-| `heimdall-seed-server` | **Service** (Deployment) | Servidor HTTP leve (Nginx/Go) deployado em cada região para servir a topologia estática em caso de falha da CDN. |
+| Nome Técnico           | Tipo                     | Stack      | Responsabilidade                                                                                                 | Origem / ADR      |
+| :--------------------- | :----------------------- | :--------- | :--------------------------------------------------------------------------------------------------------------- | :---------------- |
+| `heimdall-publisher`   | **Worker** (Deployment)  | Go 1.21+   | Escuta eventos do Brokkr (via fila), consolida o estado das UBCs, assina o JSON e publica no S3/CDN.             | `ADR-HEIMDALL-03` |
+| `heimdall-api`         | **Service** (Deployment) | Go 1.21+   | API de Gestão (Backoffice) para forçar rebuild de mapas, rotação de chaves e consulta de status.                 | `ADR-HEIMDALL-10` |
+| `heimdall-seed-server` | **Service** (Deployment) | Nginx / Go | Servidor HTTP leve (Nginx/Go) deployado em cada região para servir a topologia estática em caso de falha da CDN. | `ADR-HEIMDALL-07` |
+
+### 2.2 Bibliotecas e SDKs Internos
+
+| Nome da Lib             | Linguagem            | Propósito                                                                                 | Origem            |
+| :---------------------- | :------------------- | :---------------------------------------------------------------------------------------- | :---------------- |
+| `heimdall-signer-lib`   | Go                   | Lib compartilhada para assinar payloads JSON (usada pelo Publisher e CLI).                | `ADR-HEIMDALL-05` |
+| `heimdall-verifier-lib` | C++ / Kotlin / Swift | Lib cliente para verificar assinaturas e validar integridade do mapa (usada pelo Muninn). | `ADR-HEIMDALL-05` |
 
 ---
 
@@ -559,13 +566,13 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 
 O Heimdall depende de serviços externos para operar, mas é desenhado para degradar graciosamente.
 
-| Componente   | Dependência                | Criticidade | Impacto da Falha                              | Mitigação                                                                         |
-| :----------- | :------------------------- | :---------- | :-------------------------------------------- | :-------------------------------------------------------------------------------- |
-| **Heimdall** | **Brokkr**                 | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   |
-| **Heimdall** | **Vanir**                  | **Alta**    | Novos merchants não recebem rota (No Route).  | **Fallback:** Roteamento para célula default.                                     |
-| **Heimdall** | **Object Storage (MinIO)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). |
-| **Heimdall** | **Vault (KMS)**            | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  |
-| **Heimdall** | **CDN Global**             | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        |
+| Componente   | Dependência                | Criticidade | Impacto da Falha                              | Mitigação                                                                         | Origem            |
+| :----------- | :------------------------- | :---------- | :-------------------------------------------- | :-------------------------------------------------------------------------------- | :---------------- |
+| **Heimdall** | **Brokkr**                 | **Alta**    | Novos mapas não são gerados (Stale Topology). | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                   | `ADR-HEIMDALL-03` |
+| **Heimdall** | **Vanir**                  | **Alta**    | Novos merchants não recebem rota (No Route).  | **Fallback:** Roteamento para célula default.                                     | `ADR-HEIMDALL-03` |
+| **Heimdall** | **Object Storage (MinIO)** | **Alta**    | Falha na persistência de novos mapas.         | **CDN Cache:** Serve conteúdo expirado se configurado (`stale-while-revalidate`). | `ADR-HEIMDALL-02` |
+| **Heimdall** | **Vault (KMS)**            | **Crítica** | Incapacidade de assinar novos mapas.          | N/A. O Publisher falha e alerta.                                                  | `ADR-HEIMDALL-09` |
+| **Heimdall** | **CDN Global**             | **Crítica** | Indisponibilidade de leitura para clientes.   | **Seed Nodes:** Fallback para DNS cluster.                                        | `ADR-HEIMDALL-02` |
 
 ### Mapa de Dependências
 

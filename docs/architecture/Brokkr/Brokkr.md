@@ -85,10 +85,17 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 
 O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
-| Nome Técnico            | Tipo                      | Responsabilidade                                                                                                                            |
-| :---------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| `brokkr-operator`       | **Operator** (Deployment) | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. |
-| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              |
+| Nome Técnico            | Tipo                      | Stack                  | Responsabilidade                                                                                                                            | Origem / ADR    |
+| :---------------------- | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
+| `brokkr-operator`       | **Operator** (Deployment) | Go 1.21+ / Kubebuilder | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. | `ADR-BROKKR-02` |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                     | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              | `ADR-BROKKR-04` |
+
+### 2.2 Recursos Customizados (CRDs)
+
+| Nome do Operador  | CRDs Gerenciados            | Escopo     | Origem          | Descrição                                                                                                                 |
+| :---------------- | :-------------------------- | :--------- | :-------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `brokkr-operator` | `UnifiedBusinessCell` (UBC) | Namespaced | `ADR-BROKKR-09` | Representa uma Célula (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
+| `brokkr-operator` | `CellAutoscaler`            | Cluster    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                       |
 
 ---
 
@@ -275,6 +282,14 @@ flowchart TD
     FreshStart --> Deploy["Deploy New Cell"]
     CellSplit --> Deploy
 ```
+
+### 4.5 Eventos de Integração (RabbitMQ)
+
+O Brokkr emite eventos de ciclo de vida para notificar sistemas globais (Sindri/Heimdall) sobre mudanças na topologia, complementando a chamada síncrona gRPC.
+
+| Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem          | Descrição                                                                 |
+| :------------------- | :-------- | :---------------- | :---------------------------------------- | :-------------- | :------------------------------------------------------------------------ |
+| `brokkr.cell.events` | **Event** | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | `ADR-BROKKR-05` | Notifica criação/remoção de células para atualização de topologia global. |
 
 ### 4.4 Diagrama de Sequência: Escala Automática
 
@@ -527,13 +542,13 @@ message RegisterTopologyResponse {
 
 O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 
-| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          |
-| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- |
-| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. |
-| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           |
-| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            |
-| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     |
-| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  |
+| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          | Origem          |
+| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- | :-------------- |
+| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. | `ADR-BROKKR-04` |
+| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           | `ADR-BROKKR-05` |
+| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            | -               |
+| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     | `ADR-BROKKR-05` |
+| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  | `ADR-BROKKR-05` |
 
 ### Mapa de Dependências
 
