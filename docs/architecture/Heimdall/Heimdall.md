@@ -1,14 +1,40 @@
+# 🦅 Heimdall — Documento de Arquitetura Revisado (Full Version)
+
+## Sumário
+
+- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+- [1. Sumário Executivo](#1-sumário-executivo)
+- [2. Stack Tecnológico](#2-stack-tecnológico)
+- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
+- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+- [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
+- [6. Governança e Operação](#6-governança-e-operação)
+- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+- [8. Especificações de Interfaces (Contratos)](#8-especificações-de-interfaces-contratos)
+- [9. Dependências Explícitas](#9-dependências-explícitas)
+- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
+
 ---
+
+## Documento Revisado
+
+A seguir está o conteúdo integral revisado, mantendo o formato original mas com estrutura reorganizada, sumário adicionado e consistência de navegação.
+
+---
+
+---
+
 id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["muninn-v2.2", "bifrost-v2.2", "brokkr-v2.2", "vanir-v2.2"]
 tech_stack:
-  ["Go 1.22", "Cloudflare CDN", "MinIO (S3 Compatible)", "ECDSA P-256"]
+["Go 1.22", "Cloudflare CDN", "MinIO (S3 Compatible)", "ECDSA P-256"]
 domain: Edge-Networking
 owners: ["Bifrost Platform Team"]
 status: Draft
+
 ---
 
 # 🦅 Heimdall
@@ -308,15 +334,15 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
 
 ### 5.2 Estratégia de Fallback em Camadas
 
-1.  **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
-    - **TTL Cache Local:** 24 horas (com revalidação em background).
-2.  **CDN Global:** Caminho feliz, otimizado para performance.
-    - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
-3.  **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
-    - **TTL DNS:** 60 segundos.
-    - **Réplicas:** Mínimo de 3 réplicas por região.
-    - **Health Check:** HTTP `/health` a cada 10s.
-4.  **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
+1. **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
+   - **TTL Cache Local:** 24 horas (com revalidação em background).
+2. **CDN Global:** Caminho feliz, otimizado para performance.
+   - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
+3. **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
+   - **TTL DNS:** 60 segundos.
+   - **Réplicas:** Mínimo de 3 réplicas por região.
+   - **Health Check:** HTTP `/health` a cada 10s.
+4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
 
 ### 5.3 SLIs/SLAs de Publicação e Cache
 
