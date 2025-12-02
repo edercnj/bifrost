@@ -13,6 +13,52 @@ status: Draft
 
 # 🔨 Brokkr
 
+## Sumário
+
+- [🔨 Brokkr](#brokkr)
+  - [Histórico de Versões](#histórico-de-versões)
+  - [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
+  - [1. Sumário Executivo](#1-sumário-executivo)
+    - [Origem do Nome](#origem-do-nome)
+    - [Pilares Estratégicos](#pilares-estratégicos)
+  - [2. Stack Tecnológico](#2-stack-tecnológico)
+    - [2.1 Componentes do Operador](#2-1-componentes-do-operador)
+    - [2.2 Recursos Customizados (CRDs)](#2-2-recursos-customizados-crds)
+  - [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
+    - [3.1 Escopo e Hierarquia ([ADR-BROKKR-01](#10-registros-de-decisão-arquitetural-adrs))](#3-1-escopo-e-hierarquia-adr-brokkr-01)
+    - [3.2 Anatomia do Operador ([ADR-BROKKR-02](#10-registros-de-decisão-arquitetural-adrs))](#3-2-anatomia-do-operador-adr-brokkr-02)
+    - [3.3 O Ciclo de Reconciliação (The Loop)](#3-3-o-ciclo-de-reconciliação-the-loop)
+    - [Diagrama: Pipeline de Mitose (Detalhado)](#diagrama-pipeline-de-mitose-detalhado)
+  - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+    - [4.1 Processo de Mitose (The Forge) ([ADR-BROKKR-04](#10-registros-de-decisão-arquitetural-adrs), [ADR-BROKKR-05](#10-registros-de-decisão-arquitetural-adrs))](#4-1-processo-de-mitose-the-forge-adr-brokkr-04-adr-brokkr-05)
+      - [Fluxo de Decisão (Mitose)](#fluxo-de-decisão-mitose)
+    - [4.2 Estratégias de Dados ([ADR-BROKKR-06](#10-registros-de-decisão-arquitetural-adrs), [ADR-BROKKR-07](#10-registros-de-decisão-arquitetural-adrs))](#4-2-estratégias-de-dados-adr-brokkr-06-adr-brokkr-07)
+      - [A. Fresh Start (Padrão)](#a-fresh-start-padrão)
+      - [B. Cell Splitting (Avançado)](#b-cell-splitting-avançado)
+    - [4.3 Fluxo de Decisão (Estratégia de Dados)](#4-3-fluxo-de-decisão-estratégia-de-dados)
+    - [4.5 Eventos de Integração (RabbitMQ)](#4-5-eventos-de-integração-rabbitmq)
+    - [4.4 Diagrama de Sequência: Escala Automática](#4-4-diagrama-de-sequência-escala-automática)
+  - [5. Resiliência e Proteção (Safety Rails) ([ADR-BROKKR-08](#10-registros-de-decisão-arquitetural-adrs))](#5-resiliência-e-proteção-safety-rails-adr-brokkr-08)
+    - [5.1 Mecanismos de Controle](#5-1-mecanismos-de-controle)
+    - [5.2 Self-Healing](#5-2-self-healing)
+  - [6. Governança e Operação](#6-governança-e-operação)
+    - [6.1 Permissões (RBAC)](#6-1-permissões-rbac)
+    - [6.2 Auditoria e Rastreabilidade](#6-2-auditoria-e-rastreabilidade)
+    - [6.3 Gestão de Configuração (GitOps)](#6-3-gestão-de-configuração-gitops)
+  - [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+    - [7.1 Métricas do Operador (Prometheus)](#7-1-métricas-do-operador-prometheus)
+    - [7.2 Logs Estruturados](#7-2-logs-estruturados)
+    - [7.3 Arquitetura de Observabilidade (HA & Scope) ([ADR-BROKKR-10](#10-registros-de-decisão-arquitetural-adrs))](#7-3-arquitetura-de-observabilidade-ha-scope-adr-brokkr-10)
+  - [8. Especificações de Interfaces (CRDs e Protocolos) ([ADR-BROKKR-09](#10-registros-de-decisão-arquitetural-adrs))](#8-especificações-de-interfaces-crds-e-protocolos-adr-brokkr-09)
+    - [8.1 CellAutoscaler (Policy)](#8-1-cellautoscaler-policy)
+    - [8.2 UnifiedBusinessCell (State)](#8-2-unifiedbusinesscell-state)
+      - [Ciclo de Vida da Célula (State Machine)](#ciclo-de-vida-da-célula-state-machine)
+    - [8.3 Interface Externa (Heimdall)](#8-3-interface-externa-heimdall)
+  - [9. Dependências Explícitas](#9-dependências-explícitas)
+    - [Mapa de Dependências](#mapa-de-dependências)
+  - [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
+
+
 **Tipo:** Especificação de Serviço (Operator)
 **Versão:** 2.2.0 (Audit-Remediation)
 **Status:** Draft
@@ -64,7 +110,7 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar células locais.
 2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Cluster) coincidir com o desejo (Manifesto).
-3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As células de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
+3.  **Segurança por Design ([ADR-BROKKR-03](#10-registros-de-decisão-arquitetural-adrs)):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As células de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
 
@@ -103,7 +149,7 @@ O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
 O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a autoridade local de infraestrutura.
 
-### 3.1 Escopo e Hierarquia ([ADR-BROKKR-01])
+### 3.1 Escopo e Hierarquia ([ADR-BROKKR-01](#10-registros-de-decisão-arquitetural-adrs))
 
 O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 
@@ -131,7 +177,7 @@ graph TD
     UBC -- "Contains" --> Huginn
 ```
 
-### 3.2 Anatomia do Operador ([ADR-BROKKR-02])
+### 3.2 Anatomia do Operador ([ADR-BROKKR-02](#10-registros-de-decisão-arquitetural-adrs))
 
 O Brokkr é composto por múltiplos loops de controle e servidores auxiliares rodando em um único Pod.
 
@@ -210,7 +256,7 @@ sequenceDiagram
 
 Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas unidades de negócio.
 
-### 4.1 Processo de Mitose (The Forge) ([ADR-BROKKR-04], [ADR-BROKKR-05])
+### 4.1 Processo de Mitose (The Forge) ([ADR-BROKKR-04](#10-registros-de-decisão-arquitetural-adrs), [ADR-BROKKR-05](#10-registros-de-decisão-arquitetural-adrs))
 
 A criação de uma célula é um processo transacional e atômico. Ou a célula é criada completamente funcional, ou é revertida. Não existem "meias-células".
 
@@ -245,7 +291,7 @@ flowchart TD
     Register --> End(("✅ Fim"))
 ```
 
-### 4.2 Estratégias de Dados ([ADR-BROKKR-06], [ADR-BROKKR-07])
+### 4.2 Estratégias de Dados ([ADR-BROKKR-06](#10-registros-de-decisão-arquitetural-adrs), [ADR-BROKKR-07](#10-registros-de-decisão-arquitetural-adrs))
 
 Ao criar uma nova célula, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
 
@@ -333,7 +379,7 @@ sequenceDiagram
 
 ---
 
-## 5. Resiliência e Proteção (Safety Rails) ([ADR-BROKKR-08])
+## 5. Resiliência e Proteção (Safety Rails) ([ADR-BROKKR-08](#10-registros-de-decisão-arquitetural-adrs))
 
 A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosas para evitar o efeito "Aprendiz de Feiticeiro" (criação infinita de recursos).
 
@@ -422,7 +468,7 @@ Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pe
 }
 ```
 
-### 7.3 Arquitetura de Observabilidade (HA & Scope) ([ADR-BROKKR-10])
+### 7.3 Arquitetura de Observabilidade (HA & Scope) ([ADR-BROKKR-10](#10-registros-de-decisão-arquitetural-adrs))
 
 Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um gargalo de escala, adotamos uma estratégia descentralizada:
 
@@ -434,7 +480,7 @@ Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um
 
 ---
 
-## 8. Especificações de Interfaces (CRDs e Protocolos) ([ADR-BROKKR-09])
+## 8. Especificações de Interfaces (CRDs e Protocolos) ([ADR-BROKKR-09](#10-registros-de-decisão-arquitetural-adrs))
 
 A interface do Brokkr são os Custom Resources e as chamadas gRPC para serviços externos.
 
@@ -587,13 +633,17 @@ As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 
 | ID                  | Título                                | Resumo da Decisão                                                                           | Impacto neste Componente                                          |
 | :------------------ | :------------------------------------ | :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
-| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Cluster).                   | Requer múltiplos operadores rodando em paralelo (um por cluster). |
-| **[ADR-BROKKR-02]** | **Pattern Kubernetes Operator**       | Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.                            | Self-Healing e integração nativa com K8s.                         |
-| **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          | Centraliza a segurança e controle de recursos.                    |
-| **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   | Dependência crítica do Prometheus.                                |
-| **[ADR-BROKKR-05]** | **Provisionamento Atômico**           | O processo de criação (The Forge) deve ser transacional.                                    | Garante que toda célula ativa é funcional.                        |
-| **[ADR-BROKKR-06]** | **Estratégia Fresh Start**            | Define que novas células nascem vazias de dados (padrão).                                   | Simplifica a escala horizontal.                                   |
-| **[ADR-BROKKR-07]** | **Cell Splitting (Advanced)**         | Permite mover Tenants logicamente para novas células sem mover dados físicos.               | Permite lidar com "Vizinhos Barulhentos".                         |
-| **[ADR-BROKKR-08]** | **Safety Rails de Auto-Scaling**      | Implementar travas rígidas: _Stamp Cap_, _Cool-down_ e _Anti-Flapping_.                     | Protege o cluster contra exaustão de recursos.                    |
-| **[ADR-BROKKR-09]** | **Contrato via CRDs**                 | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. | Interface clara para GitOps.                                      |
-| **[ADR-BROKKR-10]** | **Estratégia Fail-Static**            | Congela a escala em caso de falha do Prometheus, priorizando a estabilidade do Data Plane.  | Proteção contra ações destrutivas por cegueira de métricas.       |
+| **[ADR-BROKKR-01](#10-registros-de-decisão-arquitetural-adrs)** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Cluster).                   | Requer múltiplos operadores rodando em paralelo (um por cluster). |
+| **[ADR-BROKKR-02](#10-registros-de-decisão-arquitetural-adrs)** | **Pattern Kubernetes Operator**       | Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.                            | Self-Healing e integração nativa com K8s.                         |
+| **[ADR-BROKKR-03](#10-registros-de-decisão-arquitetural-adrs)** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          | Centraliza a segurança e controle de recursos.                    |
+| **[ADR-BROKKR-04](#10-registros-de-decisão-arquitetural-adrs)** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   | Dependência crítica do Prometheus.                                |
+| **[ADR-BROKKR-05](#10-registros-de-decisão-arquitetural-adrs)** | **Provisionamento Atômico**           | O processo de criação (The Forge) deve ser transacional.                                    | Garante que toda célula ativa é funcional.                        |
+| **[ADR-BROKKR-06](#10-registros-de-decisão-arquitetural-adrs)** | **Estratégia Fresh Start**            | Define que novas células nascem vazias de dados (padrão).                                   | Simplifica a escala horizontal.                                   |
+| **[ADR-BROKKR-07](#10-registros-de-decisão-arquitetural-adrs)** | **Cell Splitting (Advanced)**         | Permite mover Tenants logicamente para novas células sem mover dados físicos.               | Permite lidar com "Vizinhos Barulhentos".                         |
+| **[ADR-BROKKR-08](#10-registros-de-decisão-arquitetural-adrs)** | **Safety Rails de Auto-Scaling**      | Implementar travas rígidas: _Stamp Cap_, _Cool-down_ e _Anti-Flapping_.                     | Protege o cluster contra exaustão de recursos.                    |
+| **[ADR-BROKKR-09](#10-registros-de-decisão-arquitetural-adrs)** | **Contrato via CRDs**                 | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. | Interface clara para GitOps.                                      |
+| **[ADR-BROKKR-10](#10-registros-de-decisão-arquitetural-adrs)** | **Estratégia Fail-Static**            | Congela a escala em caso de falha do Prometheus, priorizando a estabilidade do Data Plane.  | Proteção contra ações destrutivas por cegueira de métricas.       |
+
+<!-- ANEXO A: Diagramas C4 -->
+<!-- ANEXO B: Fluxos e Sequence Diagrams -->
+<!-- ANEXO C: SLOs e Garantias -->
