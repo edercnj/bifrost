@@ -2,7 +2,7 @@
 id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
-version: 2.2.0 (Audit-Remediation)
+version: 2.3.0 (Stamp-MGMT CRL & Audit Storage)
 compatibility: ["muninn-v2.2", "huginn-v2.2", "bifrost-v2.2", "vanir-v2.2"]
 tech_stack:
   [
@@ -11,6 +11,7 @@ tech_stack:
     "Cert-Manager v1.12+",
     "SPIFFE/SPIRE v1.8+",
     "YugabyteDB 2.20.x (LTS)",
+    "MinIO Global (S3-compatible, Stamp‑MGMT)",
   ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
@@ -20,7 +21,7 @@ status: Draft
 # 🛡️ Svalinn
 
 **Tipo:** Global PKI Authority / Certificate Manager
-**Versão:** 2.2.0 (Audit-Remediation)
+**Versão:** 2.3.0 (Stamp-MGMT CRL & Audit Storage)
 **Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Gerenciar o ciclo de vida de identidades criptográficas (mTLS) para dispositivos (Muninn) e serviços (Huginn/Sidecars).
@@ -68,7 +69,7 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              |
 | **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. |
 | **Intermediate CA**  | **Service Layer**    | `svalinn-api`             | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       |
-| **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go (Golang) 1.22**        | Worker que gera e distribui a CRL periodicamente para a borda (CDN/Sidecars).                                     |
+| **Revogação**        | **Distributor**      | `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Go 1.22        | Gera periodicamente a CRL a partir de Vault/DB e publica em MinIO Global (Stamp‑MGMT); Heimdall/SDK consomem a CRL deste origin. CDN é apenas cache opcional. | `ADR-SVALINN-08` |
 | **Workload ID**      | **K8s Integration**  | `cert-manager`            | **K8s Operator**            | Automação de certificados para Pods internos (mTLS) integrando K8s com Vault.                                     |
 | **Storage**          | **Audit Log**        | `svalinn-audit-db`        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  |
 | **Protocolo**        | **Automation**       | N/A                       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       |
@@ -116,7 +117,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 | `cert-manager`     | `Certificate`, `Issuer` | Global | _Standard_ | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer. |
 | `external-secrets` | `ExternalSecret`        | Global | _Standard_ | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                     |
 
-> Dev/CI: publicação/consumo de CRL via Object Storage deve usar **LocalStack** como mock S3 conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Não cobre KMS nem CDN real.
+> Dev/CI: publicação/consumo de CRL via Object Storage deve usar **LocalStack** como mock S3 conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Em staging/prod, a CRL é sempre publicada em **MinIO Global** no **Stamp‑MGMT** e servida via Heimdall/Origin; a CDN real, quando configurada, é apenas uma camada de cache opcional.
 
 ### 3.2 Visão C4 (Contexto e Containers)
 
@@ -185,7 +186,7 @@ graph TB
 
 O Svalinn é um serviço global, mas sua influência é replicada para todos os Stamps.
 
-1.  **Global:** O Cluster Svalinn/Vault reside no Control Plane Global.
+1.  **Global:** O Svalinn roda no Stamp‑MGMT (Control Plane Global), em Kubernetes, utilizando apenas dependências também Kubernetes-native: Vault (PKI engine), o banco de auditoria `svalinn-audit-db` em YugabyteDB e o MinIO Global para CRL e storage de auditoria fria.
 2.  **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
 3.  **Local (Device):** O certificado final reside no hardware do usuário.
 
@@ -288,15 +289,15 @@ sequenceDiagram
 flowchart LR
     Vault["Vault (CRL Source)"]
     SvalinnDist["Svalinn CRL Distributor"]
-    Heimdall["Heimdall"]
-    CDN["CDN/Seed"]
+    Origin["Heimdall / MinIO Global (Stamp‑MGMT, Origin CRL)"]
+    CDN["CDN (Opcional)"]
     Sidecar["Yggdrasil Sidecars / SDKs"]
 
     Vault -- "Gera crl.pem" --> SvalinnDist
-    SvalinnDist -- "Publica crl.pem" --> Heimdall
-    Heimdall -- "Upload/Purge" --> CDN
-    CDN -- "Cache 15 min" --> CDN
-    Sidecar -- "Fetch CRL" --> CDN
+    SvalinnDist -- "Publica crl.pem" --> Origin
+    Origin -- "Serve /crl.pem" --> Sidecar
+    Origin -- "Upload/Purge (Opcional)" --> CDN
+    CDN -- "Cache 15 min" --> Sidecar
 ```
 
 ### 4.3 Fluxo Transacional Seguro (Zero Trust) ([ADR-SVALINN-07])
@@ -440,7 +441,9 @@ sequenceDiagram
 | Tipo de Dado          | Storage             | Retenção    | Justificativa                                         |
 | :-------------------- | :------------------ | :---------- | :---------------------------------------------------- |
 | **Audit Logs (Hot)**  | YugabyteDB          | **90 Dias** | Consulta imediata para incidentes recentes e suporte. |
-| **Audit Logs (Cold)** | Object Storage (S3) | **5 Anos**  | Compliance regulatório (PCI-DSS / Bacen).             |
+| **Audit Logs (Cold)** | MinIO Global (S3-compatible, Kubernetes/Stamp‑MGMT) | **5 Anos**  | Compliance regulatório (PCI-DSS / Bacen).             |
+
+> Em ambientes regulados, pode haver replicação assíncrona do bucket de **MinIO Global** para um serviço de Object Storage S3 gerenciado pelo provedor de nuvem, exclusivamente para fins de compliance e arquivamento externo. O funcionamento do sistema, entretanto, depende apenas do storage em MinIO Global rodando em Kubernetes no Stamp‑MGMT.
 
 ---
 
