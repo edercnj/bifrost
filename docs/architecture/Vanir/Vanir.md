@@ -2,7 +2,7 @@
 id: vanir-master-data-hub
 title: Vanir
 type: Component-Architecture
-version: 2.2.0 (Audit-Remediation)
+version: 2.3.0 (Stamp‑MGMT Global DB & Bus)
 compatibility: ["sindri-v2.2", "bifrost-v2.2"]
 tech_stack:
   [
@@ -21,6 +21,7 @@ status: Draft
 ## Histórico de Versões
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                                                      |
+| 2.3.0  | 2025-12-04 | Technical Writer (AI) | Amarração explícita do vanir-db-global e Event Bus ao Stamp‑MGMT em Kubernetes (StatefulSet/Operator). |
 | ------ | ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.                                                                                                                                                 |
 | 2.1.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22. Namespacing de ADRs.                                                                       |
@@ -84,8 +85,8 @@ O Vanir é construído priorizando **consistência e durabilidade** sobre ultra-
 | Domínio         | Componente             | Nome Técnico           | Tecnologia / Padrão   | Justificativa Arquitetural                                                                                                                                        | Origem / ADR   |
 | :-------------- | :--------------------- | :--------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
 | **Core Logic**  | **Service Layer**      | `vanir-core`           | **Go (Golang) 1.22**  | Tipagem forte e alta performance para lógica de placement complexa. Concorrência nativa via goroutines para processar múltiplas decisões de alocação em paralelo. | `ADR-VANIR-20` |
-| **Storage**     | **Global Database**    | `vanir-db-global`      | **YugabyteDB 2.20.x** | Banco distribuído compatível com PostgreSQL (YSQL). Garante consistência global, resiliência multi-região e alinhamento com o Universal Compute Plane.            | `ADR-VANIR-20` |
-| **Events**      | **Event Bus**          | `bifrost.vanir.events` | **RabbitMQ 3.13.x**   | Padrão da plataforma para mensageria assíncrona. Garante entrega confiável de Catalog Events para os Stamps via Exchanges do tipo Topic.                          | `ADR-VANIR-22` |
+| **Storage**     | **Global Database**    | `vanir-db-global`      | Cluster YugabyteDB executado via Operator como StatefulSet em Kubernetes dentro do Stamp‑MGMT (bifrost-global-meta); nenhuma dependência de banco gerenciado externo. | `ADR-VANIR-20` |
+| **Events**      | **Event Bus**          | `bifrost.vanir.events` | Cluster RabbitMQ executado em Kubernetes (StatefulSet/Operator) no Stamp‑MGMT, atuando como barramento de eventos para replicação de catálogo; não utiliza serviço gerenciado externo. | `ADR-VANIR-22` |
 | **API Interna** | **Service-to-Service** | -                      | **gRPC + Protobuf**   | Comunicação de alta performance entre Vanir e outros componentes do Control Plane (Sindri, Svalinn). Contratos fortemente tipados via IDL.                        | -              |
 | **API Externa** | **Backoffice Portal**  | -                      | **GraphQL**           | Interface flexível para portais administrativos. Permite consultas complexas e agregações sem necessidade de múltiplos endpoints REST.                            | -              |
 | **Integration** | **Legacy Sync**        | `vanir-cdc-connector`  | **CDC / Connectors**  | Ingestão de dados de sistemas legados (Mainframes, ERPs corporativos) quando necessário para migração gradual. Implementado pelo worker `vanir-cdc-connector`.    | -              |
@@ -135,7 +136,7 @@ C4Context
     Person(operator, "Operador / Backoffice", "Gerencia cadastros de Merchants e Devices")
     System_Ext(legacy, "Legacy ERP", "Sistema Corporativo com dados históricos")
 
-    System_Boundary(control_plane, "Bifrost Control Plane") {
+    System_Boundary(control_plane, "Bifrost Control Plane (Stamp‑MGMT em Kubernetes)") {
         System(vanir, "Vanir", "Master Data Hub e Motor de Placement")
         System(sindri, "Sindri", "Infrastructure Provisioner")
         System(svalinn, "Svalinn", "PKI Authority")
@@ -644,10 +645,10 @@ O grafo de dependências do Vanir é crítico para entender a ordem de inicializ
 
 | Componente | Dependência    | Criticidade | Impacto da Falha                                        | Mitigação                                                  | Origem         |
 | :--------- | :------------- | :---------- | :------------------------------------------------------ | :--------------------------------------------------------- | :------------- |
-| **Vanir**  | **YugabyteDB** | **Crítica** | Perda total de capacidade de escrita e leitura.         | Réplica síncrona + Failover automático (< 30s).            | `ADR-VANIR-20` |
+| **Vanir**  | **YugabyteDB (vanir-db-global)** | **Crítica** | Perda total de capacidade de escrita e leitura; o cluster é deployado como StatefulSet em Kubernetes no Stamp‑MGMT via YugabyteDB Operator, seguindo ADR‑BIFROST‑07 / ADR‑YGGDRASIL‑08. | `ADR-VANIR-20` |
 | **Vanir**  | **Sindri**     | **Média**   | Não consegue verificar capacidade de Stamps.            | Cache local da lista de Stamps ativos (TTL 5min).          | -              |
 | **Vanir**  | **Svalinn**    | **Alta**    | Não consegue validar identidades no onboarding.         | Operação falha com erro explícito. Sem bypass.             | -              |
-| **Vanir**  | **Event Bus**  | **Alta**    | Stamps não recebem atualizações de catálogo.            | Buffer em disco local + retry. Eventos nunca são perdidos. | `ADR-VANIR-22` |
+| **Vanir**  | **Event Bus (RabbitMQ Global)** | **Alta**    | Stamps não recebem novas mudanças de catálogo; o barramento é deployado como StatefulSet/Operator em Kubernetes no Stamp‑MGMT, seguindo ADR‑BIFROST‑07 / ADR‑YGGDRASIL‑08. | `ADR-VANIR-22` |
 | **Vanir**  | **Heimdall**   | **Baixa**   | Rotas não são atualizadas em tempo real.                | Heimdall usa cache. Impacto limitado a novos Merchants.    | -              |
 | **Vanir**  | **Legacy ERP** | **Baixa**   | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes.          | -              |
 
