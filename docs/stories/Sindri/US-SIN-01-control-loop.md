@@ -31,6 +31,14 @@ Para que **ele possa detectar quando precisamos de novos Stamps antes que a regi
 **Quando** o loop de controle roda
 **Então** nenhuma ação de provisionamento deve ser tomada
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -30,6 +30,14 @@ Para que **eu possa hospedar os Stamps com garantia de isolamento de rede e baix
 **Quando** configuro o Transit Gateway
 **Então** as VPCs devem conseguir se comunicar via IP privado (necessário para replicação do YugabyteDB)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

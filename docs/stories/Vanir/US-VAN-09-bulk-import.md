@@ -30,6 +30,14 @@ Para que **eu possa migrar a base legada para o Bifrost em janelas curtas**.
 **Então** o job NÃO deve parar
 **Mas** deve gravar o erro em um arquivo `errors.csv` para correção posterior
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

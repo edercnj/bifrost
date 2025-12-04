@@ -31,6 +31,14 @@ Para que **um pico de tráfego na Cielo não afete a performance da Rede**.
 **Então** o HPA deve criar novas réplicas automaticamente
 **E** o gRPC Load Balancing deve distribuir as novas conexões
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

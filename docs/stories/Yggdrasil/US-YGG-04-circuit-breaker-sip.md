@@ -39,6 +39,14 @@ Para que **o sistema pare de tentar conexões falhas e ative o modo de proteçã
 **Se** a requisição tiver sucesso, o circuito fecha (`CLOSED`)
 **Se** falhar, volta para `OPEN`
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -31,6 +31,14 @@ Para que **eu possa desacoplar os serviços e implementar Event Sourcing**.
 **Então** devo conseguir logar com credenciais geradas pelo Vault
 **E** o plugin `rabbitmq_prometheus` deve estar habilitado
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

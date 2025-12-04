@@ -39,6 +39,14 @@ Para que **eu possa gerenciar a base de clientes de forma centralizada e autorit
 **Então** a alteração deve ser persistida atomicamente
 **E** um evento de revogação deve ser disparado imediatamente (US-VAN-07)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

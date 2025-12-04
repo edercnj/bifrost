@@ -29,6 +29,14 @@ Para que **eu possa planejar a expansão de capacidade**.
 **Quando** o Logpush da CDN envia logs para o Object Storage
 **Então** um job deve ingerir esses logs no Loki/BigQuery para análise unificada
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

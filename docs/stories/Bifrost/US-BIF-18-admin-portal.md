@@ -29,6 +29,14 @@ Para que **eu possa visualizar a saúde da plataforma, gerenciar tenants e audit
 **Quando** clico nos detalhes
 **Então** devo ver em qual Célula ele está alocado e seu histórico de transações recentes
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

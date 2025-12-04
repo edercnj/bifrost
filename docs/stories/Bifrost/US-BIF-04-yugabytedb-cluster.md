@@ -31,6 +31,14 @@ Para que **eu tenha consistência global e resiliência a falhas de região**.
 **Então** devo conseguir criar tabelas e inserir dados
 **E** os dados devem ser replicados para os outros nós
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

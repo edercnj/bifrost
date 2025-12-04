@@ -36,6 +36,14 @@ Para que **o banco de dados não seja sobrecarregado por milhares de conexões e
 **Quando** o arquivo de configuração do Sidecar for atualizado (ConfigMap reload)
 **Então** o tamanho do pool deve ser ajustado sem reiniciar o processo (Hot Reload)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

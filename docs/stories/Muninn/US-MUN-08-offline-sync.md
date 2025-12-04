@@ -32,6 +32,14 @@ Para que **eu possa enviá-las depois e garantir que o dinheiro seja capturado**
 **Então** um worker de background deve enviar os itens pendentes
 **E** removê-los da fila apenas após receber 200 OK do backend
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

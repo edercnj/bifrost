@@ -31,6 +31,14 @@ Para que **eu possa estornar a transação automaticamente e evitar divergência
 **Então** o saldo do cliente deve ser restaurado
 **E** o incidente deve ser logado como resolvido
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

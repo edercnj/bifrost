@@ -30,6 +30,14 @@ Para que **o aplicativo não fique inoperante durante falhas regionais de intern
 **Quando** tento o próximo
 **Então** devo aplicar um atraso exponencial (2s, 4s, 8s...) antes da nova tentativa
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

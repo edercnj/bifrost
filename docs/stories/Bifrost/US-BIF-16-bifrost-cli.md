@@ -29,6 +29,14 @@ Para que **eu possa interagir com as APIs do Sindri, Heimdall e Svalinn de forma
 **Quando** executo `bifrostctl rotate-keys --merchant M-123 --force`
 **Então** o comando deve invocar a API do Svalinn para revogar o certificado atual e forçar renovação
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

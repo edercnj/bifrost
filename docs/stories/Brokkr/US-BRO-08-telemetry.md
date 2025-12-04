@@ -30,6 +30,14 @@ Para que **eu possa criar dashboards de saúde do autoscaling e alertar sobre fa
 **Quando** o erro ocorre
 **Então** o contador `brokkr_provisioning_errors_total` deve ser incrementado com label `reason` apropriada
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

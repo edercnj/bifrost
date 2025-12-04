@@ -31,6 +31,14 @@ Para que **eu possa rejeitar transações inválidas em < 5ms e evitar chamadas 
 **Então** devo rejeitar a transação imediatamente com erro `403 Forbidden`
 **E** registrar o motivo "MERCHANT_BLOCKED"
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

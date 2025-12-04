@@ -27,6 +27,14 @@ Para que **eu possa construir telas de gestão ricas sem fazer múltiplas chamad
 **Quando** eu peço a lista de Merchants filtrando por `status: ACTIVE` e paginando `first: 10`
 **Então** o retorno deve conter apenas os 10 primeiros resultados ativos e o cursor para a próxima página
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

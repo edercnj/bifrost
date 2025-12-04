@@ -29,6 +29,14 @@ Para que **eu possa corrigir problemas de corrupção ou rotas presas rapidament
 **Quando** executo `POST /publisher/purge { region: "br" }`
 **Então** o sistema deve enviar comando de Purge All (Tag Purge) para a CDN naquela região
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

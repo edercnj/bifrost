@@ -29,6 +29,14 @@ Para que **seja fisicamente impossível roubar a chave mestra, mesmo com acesso 
 **Dado** uma auditoria de compliance
 **Então** o HSM utilizado deve ser certificado FIPS 140-2 Level 3
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

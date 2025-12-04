@@ -31,6 +31,14 @@ Para que **as chaves privadas mTLS sejam armazenadas em hardware seguro (TEE/Str
 **Então** a operação criptográfica deve ocorrer dentro do TEE
 **E** exigir autenticação biométrica se configurado (`setUserAuthenticationRequired(true)`)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos
