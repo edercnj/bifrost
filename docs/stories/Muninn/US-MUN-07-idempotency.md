@@ -29,6 +29,14 @@ Para que **o backend não cobre o cliente duas vezes em caso de retentativa auto
 **Quando** o SDK faz o retry automático
 **Então** devo reenviar a **mesma** `idempotency_key` gerada anteriormente
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

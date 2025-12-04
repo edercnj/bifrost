@@ -30,6 +30,14 @@ Para que **o Portal Web tenha uma API agregada e amigável (REST/GraphQL) em vez
 **Quando** o BFF recebe o request
 **Então** ele deve converter para Protobuf e chamar os serviços backend via gRPC
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -38,6 +38,14 @@ Para que **eu possa garantir a consistência "Read-Your-Own-Writes" mesmo em um 
 **Então** o Sidecar deve buscar no YugabyteDB
 **E** popular o cache com o resultado para leituras futuras (LRU policy)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -31,6 +31,14 @@ Para que **eu tenha uma camada de cache L2 de altíssima performance para alivia
 **Então** o Dragonfly deve evictar chaves antigas baseadas em LRU (Least Recently Used)
 **E** não deve travar ou dar OOM
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

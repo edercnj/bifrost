@@ -30,6 +30,14 @@ Para que **eu possa investigar incidentes e provar compliance (PCI-DSS)**.
 **Então** ele deve ser mantido no banco "Hot" por 90 dias
 **E** arquivado para Object Storage (Cold) após esse período
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

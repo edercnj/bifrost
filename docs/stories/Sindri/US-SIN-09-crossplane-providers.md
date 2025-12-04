@@ -29,6 +29,14 @@ Para que **o Sindri possa provisionar recursos em múltiplas nuvens de forma tra
 **Quando** crio o `ProviderConfig` com as credenciais (referenciando um Secret)
 **Então** o Crossplane deve conseguir autenticar na AWS para criar VPCs
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -30,6 +30,14 @@ Para que **eu garanta compatibilidade entre serviços e gere SDKs automaticament
 **Então** o pipeline deve gerar bibliotecas Go, Node.js e Kotlin
 **E** publicá-las nos respectivos package managers (Go Proxy, NPM, Maven)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

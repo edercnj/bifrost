@@ -31,6 +31,14 @@ Para que **dispositivos POS tenham restrições diferentes de servidores backend
 **Então** deve ter `ExtendedKeyUsage: ServerAuth, ClientAuth`
 **E** validade de 90 dias
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

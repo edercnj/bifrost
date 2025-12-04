@@ -30,6 +30,14 @@ Para que **ele se torne um Stamp funcional pronto para receber Células**.
 **Quando** o Ingress Controller obtém um IP público (LoadBalancer)
 **Então** o Sindri deve registrar este novo endpoint no Heimdall Global
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

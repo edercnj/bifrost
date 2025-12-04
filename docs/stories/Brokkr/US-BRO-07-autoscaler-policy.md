@@ -31,6 +31,14 @@ Para que **eu possa versionar, auditar e replicar configurações entre ambiente
 **Então** o Webhook de validação deve rejeitar o request
 **E** retornar erro explicativo
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

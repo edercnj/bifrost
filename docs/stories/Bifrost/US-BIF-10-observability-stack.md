@@ -37,6 +37,14 @@ Para que **eu possa monitorar a saúde da plataforma e investigar incidentes**.
 **Quando** envio spans de múltiplos serviços
 **Então** o Tempo/Jaeger deve montá-los em uma única trace chain visualizável
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

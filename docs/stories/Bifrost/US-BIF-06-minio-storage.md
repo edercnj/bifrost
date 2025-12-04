@@ -30,6 +30,14 @@ Para que **eu possa armazenar os mapas de topologia e backups de banco de dados*
 **Quando** ele volta
 **Então** os dados gravados anteriormente devem estar intactos (PVC persistente)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

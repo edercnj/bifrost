@@ -30,6 +30,14 @@ Para que **as chaves privadas mTLS tenham proteção de hardware nível Apple**.
 **Quando** o handshake ocorre
 **Então** o sistema operacional deve assinar o desafio sem expor a chave privada para a memória da aplicação
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

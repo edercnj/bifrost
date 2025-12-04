@@ -29,6 +29,14 @@ Para que **eu veja a transação completa desde o Ingress até o Banco de Dados*
 **Dado** uma requisição sem trace ID
 **Então** o sidecar deve gerar um novo e logar
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

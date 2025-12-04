@@ -29,6 +29,14 @@ Para que **eu não precise reimplementar boilerplate em cada microsserviço**.
 **Quando** uso o `bifrost.NewServer()`
 **Então** ele deve vir pré-configurado com Interceptors de Prometheus, OTel Tracing e Recovery Panic
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

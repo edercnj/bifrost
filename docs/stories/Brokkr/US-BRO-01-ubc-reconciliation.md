@@ -32,6 +32,14 @@ Para que **o Brokkr garanta que a infraestrutura exista e esteja saudável (Self
 **Então** o Brokkr deve detectar a divergência na próxima reconciliação
 **E** recriar o Deployment imediatamente
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

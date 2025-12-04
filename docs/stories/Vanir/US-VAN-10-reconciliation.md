@@ -29,6 +29,14 @@ Para que **não haja "Merchant Zumbi" (existe no global mas não na célula)**.
 **Dado** o fim da execução
 **Então** devo receber um relatório no Slack com o número de correções aplicadas
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -27,6 +27,14 @@ Para que **eu possa ver o estado interno do sidecar (Circuit Breakers abertos, B
 **Dado** que faço `curl localhost:9901/config_dump`
 **Então** devo ver a configuração efetiva carregada em memória
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

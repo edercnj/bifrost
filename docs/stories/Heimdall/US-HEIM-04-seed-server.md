@@ -30,6 +30,14 @@ Para que **eu não fique inoperante durante outages globais de CDN**.
 **Quando** o servidor recebe a requisição
 **Então** ele deve priorizar rotas otimizadas para a região (se aplicável)
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

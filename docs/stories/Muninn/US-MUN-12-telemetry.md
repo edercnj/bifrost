@@ -29,6 +29,14 @@ Para que **eu tenha visibilidade da "última milha" (rede 4G/WiFi do lojista)**.
 **Dado** o envio de dados
 **Então** NENHUM dado sensível (PAN, Senha) deve ser incluído na telemetria
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

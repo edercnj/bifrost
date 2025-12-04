@@ -1,14 +1,40 @@
+# 🔨 Brokkr — Documento de Arquitetura Revisado (Full Version)
+
+## Sumário
+
+- [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
+- [1. Sumário Executivo](#1-sumário-executivo)
+- [2. Stack Tecnológico](#2-stack-tecnológico)
+- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
+- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+- [5. Resiliência e Proteção (Safety Rails)](#5-resiliência-e-proteção-safety-rails-adr-brokkr-08)
+- [6. Governança e Operação](#6-governança-e-operação)
+- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+- [8. Especificações de Interfaces (CRDs e Protocolos)](#8-especificações-de-interfaces-crds-e-protocolos-adr-brokkr-09)
+- [9. Dependências Explícitas](#9-dependências-explícitas)
+- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
+
 ---
+
+## Documento Revisado
+
+A seguir está o conteúdo integral revisado, organizado e expandido conforme o padrão do Prompt Universal.
+
+---
+
+---
+
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["heimdall-v2.2", "sindri-v2.2"]
 tech_stack:
-  ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
+["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
 status: Draft
+
 ---
 
 # 🔨 Brokkr
@@ -48,6 +74,35 @@ status: Draft
 | **Threshold**            | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                               |
 | **Blast Radius**         | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                              |
 
+### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
+
+Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades com os demais artefatos da plataforma Bifrost e consolidar responsabilidades entre os sistemas.
+
+- **Brokkr.md (este arquivo)**
+
+  - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (células/UBCs) e emite sinais de hotspot.
+  - Atualizar o fluxo **Cell Splitting** para utilizar eventos `CellReady` + `HomeAssigned` em vez de um endpoint hipotético `Update_Tenant_Topology`.
+  - Alinhar o stack do `brokkr-operator` com o padrão **Go 1.22 / Operator SDK 1.31+**.
+  - Sincronizar o campo `spec.version` do CRD `UnifiedBusinessCell` com a linha 2.2.x do plano de controle.
+
+- **Heimdall.md**
+
+  - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma célula é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
+  - Deixar explícita a correlação entre os eventos `CellUp` (Brokkr) e `HomeAssigned` (Vanir) no recálculo de mapas de topologia.
+
+- **Vanir.md**
+
+  - Documentar que decisões de rebalancing (ex.: `HomeAssigned`) podem ser disparadas por sinais de hotspot vindos do Brokkr.
+  - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/UBC.
+
+- **Bifrost.md**
+
+  - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra células (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
+  - Opcionalmente alinhar o nome lógico `RegisterCell` com o contrato baseado em evento (`CellUp`).
+
+- **Yggdrasil.md / Sindri.md / Huginn.md / Muninn.md / Svalinn.md**
+  - Nenhuma alteração estrutural obrigatória identificada. Quando relevante, referenciar que sinais de capacidade/hotspot são produzidos localmente pelo Brokkr e agregados globalmente pelo Sindri/Yggdrasil.
+
 ---
 
 ## 1. Sumário Executivo
@@ -85,10 +140,17 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 
 O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
-| Nome Técnico            | Tipo                      | Responsabilidade                                                                                                                            |
-| :---------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| `brokkr-operator`       | **Operator** (Deployment) | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. |
-| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              |
+| Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                                            | Origem / ADR    |
+| :---------------------- | :------------------------ | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
+| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. | `ADR-BROKKR-02` |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              | `ADR-BROKKR-04` |
+
+### 2.2 Recursos Customizados (CRDs)
+
+| Nome do Operador  | CRDs Gerenciados            | Escopo     | Origem          | Descrição                                                                                                                 |
+| :---------------- | :-------------------------- | :--------- | :-------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `brokkr-operator` | `UnifiedBusinessCell` (UBC) | Namespaced | `ADR-BROKKR-09` | Representa uma Célula (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
+| `brokkr-operator` | `CellAutoscaler`            | Cluster    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                       |
 
 ---
 
@@ -253,11 +315,12 @@ A nova célula nasce vazia. O Heimdall começa a rotear novos clientes ou transa
 
 Usado quando um único Tenant satura uma célula ("Vizinho Barulhento").
 
-- **Ação:** O Brokkr provisiona a `UBC-02` e altera a "Home Cell" do Tenant X para lá.
+- **Ação:** O Brokkr provisiona a `UBC-02` e sinaliza que o Tenant X é um hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
 - **Mecanismo:**
   1.  O Brokkr cria a nova célula `UBC-02`.
-  2.  Após o _Health Check_ positivo, o Brokkr invoca o endpoint `Update_Tenant_Topology` no Heimdall.
-  3.  O Heimdall atualiza o mapa global e propaga a mudança para os SDKs (Muninn) via _gossip_ ou _polling_.
+  2.  Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente, rótulos de tenants quentes (`tenant_id="X"`).
+  3.  Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> UBC-02)` para o Heimdall.
+  4.  O Heimdall recalcula o mapa global e propaga a mudança para os SDKs (Muninn) via os mecanismos padrão de distribuição de topologia.
 - **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física de dados imediata, apenas o _Compute_ é segregado. O acesso aos dados antigos continua via camada de dados distribuída, garantindo consistência imediata durante a migração.
 
 ### 4.3 Fluxo de Decisão (Estratégia de Dados)
@@ -275,6 +338,14 @@ flowchart TD
     FreshStart --> Deploy["Deploy New Cell"]
     CellSplit --> Deploy
 ```
+
+### 4.5 Eventos de Integração (RabbitMQ)
+
+O Brokkr emite eventos de ciclo de vida para notificar sistemas globais (Sindri/Heimdall) sobre mudanças na topologia, complementando a chamada síncrona gRPC.
+
+| Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem          | Descrição                                                                 |
+| :------------------- | :-------- | :---------------- | :---------------------------------------- | :-------------- | :------------------------------------------------------------------------ |
+| `brokkr.cell.events` | **Event** | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | `ADR-BROKKR-05` | Notifica criação/remoção de células para atualização de topologia global. |
 
 ### 4.4 Diagrama de Sequência: Escala Automática
 
@@ -462,7 +533,7 @@ metadata:
   name: ubc-01 # Pattern: ^ubc-[a-z0-9]+$
 spec:
   region: sa-east-1
-  version: "v2.1.0"
+  version: "v2.2.0"
   dbShard: "shard-br-01"
   state: Active # Enum: Active, Draining, Maintenance
   resources:
@@ -527,13 +598,13 @@ message RegisterTopologyResponse {
 
 O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 
-| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          |
-| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- |
-| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. |
-| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           |
-| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            |
-| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     |
-| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  |
+| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          | Origem          |
+| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- | :-------------- |
+| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. | `ADR-BROKKR-04` |
+| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           | `ADR-BROKKR-05` |
+| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            | -               |
+| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     | `ADR-BROKKR-05` |
+| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  | `ADR-BROKKR-05` |
 
 ### Mapa de Dependências
 

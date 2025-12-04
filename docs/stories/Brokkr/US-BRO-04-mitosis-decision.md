@@ -29,6 +29,14 @@ Para que **eu possa decidir quando criar novas células (Mitose) antes da satura
 **Quando** avalio as métricas
 **Então** não devo tomar nenhuma ação de escala
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -30,6 +30,14 @@ Para que **o tráfego seja redirecionado para outras regiões saudáveis**.
 **Quando** executo `sindri restore --region us-east-1`
 **Então** os Stamps devem voltar a ser considerados saudáveis gradualmente
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

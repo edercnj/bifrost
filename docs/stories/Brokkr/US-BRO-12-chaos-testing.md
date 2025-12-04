@@ -31,6 +31,14 @@ Para que **eu possa verificar se o Brokkr entra corretamente em modo Fail-Static
 **Quando** o Brokkr consegue conectar novamente
 **Então** ele deve retomar a avaliação de métricas e escalar se necessário
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

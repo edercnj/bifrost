@@ -32,6 +32,14 @@ Para que **eu possa liberar o produto para o cliente com segurança**.
 **Então** devo persistir o evento `DECLINED`
 **E** retornar `402 Payment Required` para o SDK com mensagem amigável
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

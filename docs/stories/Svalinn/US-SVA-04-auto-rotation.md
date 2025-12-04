@@ -32,6 +32,14 @@ Para que **eu continue operando sem interrupção e sem precisar de intervençã
 **Então** o Handshake TLS falhará
 **E** eu precisarei passar pelo processo de Onboarding (US-SVA-01) novamente
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

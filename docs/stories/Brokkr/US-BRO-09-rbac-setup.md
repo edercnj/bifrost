@@ -30,6 +30,14 @@ Para que **eu possa aplicar o princípio do menor privilégio, mesmo sendo um op
 **Quando** ele tenta listar Nodes (para afinidade)
 **Então** a API do K8s deve permitir a operação baseada no `ClusterRoleBinding`
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

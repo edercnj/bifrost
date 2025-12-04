@@ -30,6 +30,14 @@ Para que **a nova rota esteja disponível globalmente em segundos**.
 **Então** a URL `/topology/br/M-100.json` deve ser invalidada (Purge)
 **E** a próxima requisição do cliente deve buscar o novo arquivo na origem
 
+### Cenário: Validação de Deploy Local
+
+**Dado** que o desenvolvimento da história foi concluído
+**Quando** realizo o deploy no ambiente local
+**Então** o deploy deve ser executado com sucesso
+**E** devo testar para garantir que tudo está funcionando
+
+
 ---
 
 ## Requisitos Técnicos

@@ -1,0 +1,70 @@
+services:
+  localstack:
+    image: localstack/localstack:latest
+    environment:
+      - SERVICES=s3,sts,dynamodb
+      - DEFAULT_REGION=us-east-1
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack-data:/var/lib/localstack
+
+  minio:
+    image: minio/minio:RELEASE.2024-05-01T01-11-10Z
+    command: server /data --console-address ":9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: ["start-dev", "--http-port=8080"]
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+    ports:
+      - "8080:8080"
+    depends_on:
+      - rabbitmq
+
+  yugabytedb:
+    image: yugabytedb/yugabyte:latest
+    command: |
+      bash -c "
+        yugabyted start
+          --daemon=false
+          --ui=true
+          --listen 0.0.0.0
+          --master_flags 'ysql_enable_auth=false'
+          --tserver_flags 'ysql_enable_auth=false'
+      "
+    ports:
+      - "5433:5433" # YSQL
+      - "9042:9042" # YCQL
+      - "15433:15433" # yugabyted UI
+    volumes:
+      - yugabyte-data:/home/yugabyte/var
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "5433"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  localstack-data:
+  minio-data:
+  rabbitmq-data:
+  yugabyte-data:
