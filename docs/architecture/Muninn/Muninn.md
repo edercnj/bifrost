@@ -5,15 +5,15 @@ type: Client-SDK-Spec
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["huginn-v2.2", "heimdall-v2.2", "svalinn-v2.2"]
 tech_stack:
-  [
-    "Kotlin (Android)",
-    "Swift (iOS)",
-    "C++ (POS)",
-    "Java",
-    ".NET",
-    "Node.js",
-    "Go 1.22",
-  ]
+[
+  "Kotlin (Android)",
+  "Swift (iOS)",
+  "C++ (POS)",
+  "Java",
+  ".NET",
+  "Node.js",
+  "Go 1.22",
+]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
 status: Draft
@@ -23,17 +23,17 @@ status: Draft
 
 ## Sumário
 
-- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+- [0. Glossário Ubíquo](#0-glossário-ubíquo-domain-dictionary)
 - [1. Sumário Executivo](#1-sumário-executivo)
 - [2. Stack Tecnológico](#2-stack-tecnológico)
 - [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
 - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Bootstrapping](#5-resiliência-e-bootstrapping)
-- [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-- [8. Interface Pública e Protobuf](#8-interface-pública-e-protobuf)
-- [9. Dependências](#9-dependências)
-- [10. ADRs](#10-adrs)
+- [5. Resiliência e Bootstrapping](#5-resiliência-e-bootstrapping-adr-muninn-11)
+- [6. Governança e Operação](#6-diagramas-dinâmicos-safe-mode)
+- [7. Observabilidade e Telemetria](#7-governança-e-operação)
+- [8. Interface Pública e Contrato](#8-observabilidade-e-telemetria)
+- [9. Dependências](#9-interface-pública-contrato)
+- [10. ADRs](#10-dependências-explícitas)
 
 ---
 
@@ -119,13 +119,13 @@ Implementações fora dessa matriz são consideradas **best-effort** e podem nã
 
 O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes plataformas:
 
-| Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR          |
-| :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :-------------------- |
-| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-01` |
-| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`, `ADR-01` |
-| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               | `Muninn.md`, `ADR-01` |
-| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-01` |
-| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-01` |
+| Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR                 |
+| :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :--------------------------- |
+| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-MUNINN-01` |
 
 ### 2.2 Bibliotecas e SDKs Internos
 
@@ -141,9 +141,9 @@ O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
 
 A construção do Muninn é guiada por decisões fundamentais (ADRs) que garantem segurança e disponibilidade na borda:
 
-1.  **Thin Client ([ADR-MUNINN-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
-2.  **Client-Side Load Balancing ([ADR-MUNINN-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
-3.  **Zero Trust na Borda ([ADR-MUNINN-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+1. **Thin Client ([ADR-MUNINN-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
+2. **Client-Side Load Balancing ([ADR-MUNINN-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
+3. **Zero Trust na Borda ([ADR-MUNINN-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
 
 ### 3.1.1 Armazenamento Local (Client-Side Storage)
 
@@ -379,7 +379,7 @@ Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback s
    - `Thread.sleep(Random.next(0, 5000))`
 2. **Exponential Backoff:** Se o Seed Node falhar, as retentativas devem seguir a fórmula:
    - `Delay = min(Base * (2 ^ Attempt), MaxDelay) + Jitter`
-   * Ex: 2s -> 4s -> 8s -> 16s (Max).
+   - Ex: 2s -> 4s -> 8s -> 16s (Max).
 
 #### Fluxo de Bootstrapping com Jitter
 
@@ -471,17 +471,17 @@ sequenceDiagram
     end
 ```
 
-## 6. Governança e Operação
+## 7. Governança e Operação
 
-### 6.1 Tratamento de Dados Sensíveis (panToken) ([ADR-MUNINN-09])
+### 7.1 Tratamento de Dados Sensíveis (panToken) ([ADR-MUNINN-09])
 
 O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para abrir esse envelope e não deve tentar interpretá-lo. Isso reduz o escopo PCI-DSS da aplicação cliente.
 
-### 6.2 Idempotência ([ADR-MUNINN-08])
+### 7.2 Idempotência ([ADR-MUNINN-08])
 
 O SDK **DEVE** gerar uma `idempotency_key` (UUID v4) única para cada intenção de pagamento. Se houver um erro de rede e o SDK fizer um retry automático, a **mesma chave** deve ser enviada, garantindo que o backend processe a venda apenas uma vez (Exactly-Once Delivery).
 
-### 6.3 Política de Versionamento Semântico
+### 7.3 Política de Versionamento Semântico
 
 O Muninn segue estritamente o **Semantic Versioning (SemVer 2.0)**:
 
@@ -489,25 +489,25 @@ O Muninn segue estritamente o **Semantic Versioning (SemVer 2.0)**:
 - **Minor (v2.1.0):** Novas funcionalidades compatíveis (ex: suporte a PIX).
 - **Patch (v2.1.1):** Correções de bugs e segurança (ex: atualização de certificado raiz).
 
-### 6.4 Ciclo de Suporte
+### 7.4 Ciclo de Suporte
 
 Mantemos suporte ativo para as versões **N-2** (Current, Previous, Legacy). Versões mais antigas entram em _End-of-Life (EOL)_ e podem ser bloqueadas pelo Heimdall se apresentarem riscos de segurança.
 
-### 6.5 Processo de Deprecação
+### 7.5 Processo de Deprecação
 
 Features obsoletas seguem um ciclo de 6 meses:
 
-1.  **Announcement:** Aviso nos logs e documentação.
-2.  **Soft-Block:** Retorno de _Warning_ em ambiente de Sandbox.
-3.  **Hard-Block:** Remoção da feature em nova Major Version.
+1. **Announcement:** Aviso nos logs e documentação.
+2. **Soft-Block:** Retorno de _Warning_ em ambiente de Sandbox.
+3. **Hard-Block:** Remoção da feature em nova Major Version.
 
 ---
 
-## 7. Observabilidade e Telemetria
+## 8. Observabilidade e Telemetria
 
 O SDK opera em ambiente hostil (dispositivo do cliente). A telemetria é vital para distinguir "erro de rede" de "bug do SDK".
 
-### 7.1 Métricas do SDK (Client-Side)
+### 8.1 Métricas do SDK (Client-Side)
 
 | Métrica                           | Tipo      | Descrição                                                                         |
 | :-------------------------------- | :-------- | :-------------------------------------------------------------------------------- |
@@ -516,7 +516,7 @@ O SDK opera em ambiente hostil (dispositivo do cliente). A telemetria é vital p
 | `sdk_transaction_latency_ms`      | Histogram | Latência percebida pelo App (do `authorize()` até a resposta).                    |
 | `sdk_security_violation_count`    | Counter   | Tentativas de uso com Root/Jailbreak ou falha de assinatura.                      |
 
-### 7.2 Logs de Auditoria (Local)
+### 8.2 Logs de Auditoria (Local)
 
 O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis (PAN, CVV, Senha).
 
@@ -534,7 +534,7 @@ O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis (P
 }
 ```
 
-### 7.3 Objetivos de Nível de Serviço (SLOs)
+### 8.3 Objetivos de Nível de Serviço (SLOs)
 
 | Métrica                           | SLI  | SLO Target | Ação se Violado                                     |
 | --------------------------------- | ---- | ---------- | --------------------------------------------------- |
@@ -544,11 +544,11 @@ O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis (P
 
 ---
 
-## 8. Interface Pública (Contrato)
+## 9. Interface Pública (Contrato)
 
 A interface do SDK é simples e orientada a promessas/callbacks. Abaixo exemplos nas principais linguagens.
 
-### 8.1 TypeScript (React Native / Node)
+### 9.1 TypeScript (React Native / Node)
 
 ```typescript
 interface MuninnClient {
@@ -558,7 +558,7 @@ interface MuninnClient {
 }
 ```
 
-### 8.2 Kotlin (Android)
+### 9.2 Kotlin (Android)
 
 ```kotlin
 interface MuninnClient {
@@ -574,7 +574,7 @@ data class AuthorizeRequest(
 )
 ```
 
-### 8.3 Swift (iOS)
+### 9.3 Swift (iOS)
 
 ```swift
 protocol MuninnClient {
@@ -590,7 +590,7 @@ struct AuthorizeRequest {
 }
 ```
 
-### 8.4 Especificação do Campo panToken (E2EE Blob)
+### 9.4 Especificação do Campo panToken (E2EE Blob)
 
 O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/POS) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
 
@@ -691,7 +691,7 @@ Esta tabela lista os objetos de dados (Tags) essenciais que compõem o payload E
 | `9F5B`                             | DSDOL                                 | Lista de objetos para geração de script seguro.                                                              | **Mastercard** (M/Chip)             |
 | `DFxx`                             | Tags Proprietárias do Kernel          | Tags que começam com `DF` (ex: `DF01`, `DF8F`) são definidas pelo fabricante do Kernel (ex: PayPass Kernel). | Varia por Kernel                    |
 
-### 8.5 Schemas de Resposta (Protobuf Definitions)
+### 9.5 Schemas de Resposta (Protobuf Definitions)
 
 #### AuthorizeResponse
 
@@ -724,7 +724,7 @@ message ErrorResponse {
 }
 ```
 
-### 8.6 Códigos de Erro do SDK
+### 9.6 Códigos de Erro do SDK
 
 | Código       | Mensagem             | Ação Recomendada                                                 |
 | :----------- | :------------------- | :--------------------------------------------------------------- |
@@ -736,7 +736,7 @@ message ErrorResponse {
 
 ---
 
-## 9. Dependências Explícitas
+## 10. Dependências Explícitas
 
 O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para operar:
 
@@ -776,7 +776,7 @@ flowchart LR
 
 ---
 
-## 10. Registros de Decisão Arquitetural (ADRs)
+## 11. Registros de Decisão Arquitetural (ADRs)
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 
