@@ -105,7 +105,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis:
 | Nome Técnico                   | Tipo                            | Stack           | Responsabilidade                                                                                                                 | Origem / ADR     |
 | :----------------------------- | :------------------------------ | :-------------- | :------------------------------------------------------------------------------------------------------------------------------- | :--------------- |
 | `svalinn-api`                  | **Service** (Deployment)        | Go 1.21+ / gRPC | Interface principal para emissão (`SignIdentity`), rotação (`RotateIdentity`) e revogação. Valida Activation Codes com Keycloak. | `ADR-SVALINN-09` |
-| `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Go 1.21+        | Gera periodicamente a CRL a partir do Vault/DB e publica em CDN/S3 para consumo pelos Sidecars.                                  | `ADR-SVALINN-08` |
+| `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Go 1.21+        | Gera periodicamente a CRL a partir do Vault/DB e publica em MinIO Global (Stamp‑MGMT) como origin S3‑compatible; CDN é cache opcional.                                  | `ADR-SVALINN-08` |
 | `cert-manager`                 | **Operator**                    | Cert-Manager    | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer.        | -                |
 | `svalinn-cert-manager-webhook` | **Service** (K8s Webhook)       | Go              | Integração com `cert-manager` para emitir certificados de workload (Pods) automaticamente via Svalinn CA.                        | `Svalinn.md`     |
 | `external-secrets`             | **Operator**                    | ExternalSecrets | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                            | -                |
@@ -404,7 +404,7 @@ O que acontece se um POS for roubado?
 
 1.  **Comando:** O Lojista clica em "Bloquear Maquininha" no Portal.
 2.  **Publicação:** O Svalinn adiciona o Serial Number do certificado na CRL (Certificate Revocation List).
-3.  **Distribuição:** A CRL é empurrada para todos os Sidecars/Ingresses via **Heimdall** ou atualizada no cache do Sidecar a cada 5 minutos.
+3.  **Distribuição:** A CRL é publicada no origin global de CRL (Heimdall / MinIO Global no Stamp‑MGMT). Os Sidecars/Ingresses atualizam o cache periodicamente via `GET /crl/latest` (ordem de minutos, ex.: 5 min).
 4.  **Bloqueio:** Na próxima tentativa de conexão, o Sidecar consulta a CRL local, vê o serial bloqueado e rejeita o Handshake TLS.
 
 #### Fluxo de Revogação
@@ -423,16 +423,27 @@ sequenceDiagram
     Merchant->>Portal: Clica "Bloquear POS"
     Portal->>Svalinn: RevokeCertificate(Serial)
 
-    Note over Svalinn, Heimdall: 2. Publicação da CRL
+    Note over Svalinn, Heimdall: 2. Publicação da CRL (origin)
     Svalinn->>Svalinn: Add to CRL
-    Svalinn->>Heimdall: Publish CRL Update
-    Heimdall->>Sidecar: Push New CRL
+    Svalinn->>Heimdall: Publish CRL (/crl.pem)
 
-    Note over POS, Sidecar: 3. Tentativa de Uso
+    Note over Sidecar, Heimdall: 3. Atualização de cache via fetch
+    Sidecar->>Heimdall: GET /crl/latest
+    Heimdall-->>Sidecar: 200 OK (CRL vN)
+
+    Note over POS, Sidecar: 4. Tentativa de Uso
     POS->>Sidecar: Connect (mTLS Handshake)
     Sidecar->>Sidecar: Check CRL (Serial Blocked)
     Sidecar--xPOS: Connection Rejected (TLS Alert)
 ```
+
+> [!NOTE]
+> A implementação pode usar polling periódico, revalidação em handshake TLS ou mecanismo de notificação assíncrona, mas o contrato do ponto de vista do cliente é sempre um fetch HTTP (`GET /crl/latest`).
+
+#### Garantias de propagação e falha parcial
+
+- **Tempo de propagação:** a partir do momento em que o certificado entra na CRL, o tempo esperado até que todos os Sidecars/Ingresses passem a rejeitar o terminal comprometido é da ordem de minutos, alinhado ao intervalo de atualização da CRL (15 min) e ao período de polling (`GET /crl/latest`).
+- **Seed Nodes e falha parcial:** mesmo em cenários de falha parcial de rede ou de Stamps, os Seed Nodes do Heimdall no Stamp‑MGMT continuam expondo o origin de CRL. Os Sidecars mantêm em cache a última CRL válida e podem operar em modo fail-safe (por exemplo, endurecendo políticas de aceitação quando não conseguem revalidar por um período configurado), garantindo que um terminal comprometido não consiga contornar a revogação apenas devido a uma falha regional.
 
 > **Nota:** Logs de emissão de certificados são gravados com garantia de persistência multi-regional. É matematicamente impossível um atacante comprometer uma região e apagar os rastros da emissão de um certificado malicioso.
 
