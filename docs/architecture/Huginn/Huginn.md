@@ -27,7 +27,7 @@ type: Component-Architecture
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
 tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
-domain: Payments-C√<br/><br/><br/><br/>ore
+domain: Payments-Core
 owners: ["Bifrost Platform Team"]
 status: Draft
 ---
@@ -184,6 +184,9 @@ C4Component
 ```
 
 ### 4.2 Autorização de Pagamento (Happy Path) ([ADR-HUGINN-05])
+
+> [!NOTE]
+> Este fluxo é a materialização, no domínio de pagamentos, do **Data Routing Path** descrito em [Bifrost §4.1](../Bifrost/Bifrost.md#4-1-o-caminho-do-dado-data-routing-path).
 
 > [!NOTE] > **Sobre o Cache L1:** O cache L1 no Yggdrasil Sidecar é populado via estratégia _Lazy Loading_ com TTL de 15 minutos. Em caso de _Cache Miss_, o Sidecar busca no banco global (YugabyteDB) e popula o cache. Se o banco estiver indisponível, entra em ação o mecanismo de SiP.
 
@@ -499,6 +502,14 @@ Evento emitido quando uma transação fantasma é estornada automaticamente.
 ---
 
 ## 9. Dependências Explícitas
+
+### 9.1 Compatibilidade de Versão (Baseline 2.2)
+
+Huginn 2.2.0 opera sobre o baseline de plataforma **Bifrost 2.2**: é compatível com o `yggdrasil-v2.2` (Topology Store e Sidecar), com o `muninn-v2.2` (Smart SDK) e com o modelo de dados e de roteamento descritos no Bifrost 2.2+. Enquanto esses componentes preservarem os mesmos contratos gRPC de pagamento (`Authorize`, `Capture`, `Cancel`) e o formato lógico do Journal de pagamentos, as evoluções são tratadas como **backwards‑compatible** para o Huginn. Quebras de compatibilidade exigem sempre uma nova linha coordenada (por exemplo, `huginn-v3.x / yggdrasil-v3.x / muninn-v3.x`) e um plano de migração progressiva de Pods e SDKs.
+
+### 9.2 Dependência Estrutural de Yggdrasil
+
+Huginn depende do **Yggdrasil Sidecar** (localhost) para qualquer acesso a dados transacionais ou de configuração. Toda decisão de qual shard ou Stamp acessar é resolvida pelo Sidecar com base na **Topology API** do Yggdrasil (ver seção 7.1 do documento do Yggdrasil), incluindo cache L1, cache L2 e modo **SiP**. O Huginn nunca fala diretamente com o banco de dados nem com o Topology Store global; ele assume que, se o Sidecar respondeu com sucesso, a operação de dados foi roteada e persistida de acordo com a topologia vigente.
 
 O Huginn é um componente central, mas depende de serviços satélites para operar:
 
