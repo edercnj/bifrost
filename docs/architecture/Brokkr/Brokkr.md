@@ -70,6 +70,33 @@ status: Draft
 | **Threshold**            | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                               |
 | **Blast Radius**         | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                              |
 
+
+### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
+
+Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades com os demais artefatos da plataforma Bifrost e consolidar responsabilidades entre os sistemas.
+
+- **Brokkr.md (este arquivo)**
+  - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (células/UBCs) e emite sinais de hotspot.
+  - Atualizar o fluxo **Cell Splitting** para utilizar eventos `CellReady` + `HomeAssigned` em vez de um endpoint hipotético `Update_Tenant_Topology`.
+  - Alinhar o stack do `brokkr-operator` com o padrão **Go 1.22 / Operator SDK 1.31+**.
+  - Sincronizar o campo `spec.version` do CRD `UnifiedBusinessCell` com a linha 2.2.x do plano de controle.
+
+- **Heimdall.md**
+  - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma célula é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
+  - Deixar explícita a correlação entre os eventos `CellUp` (Brokkr) e `HomeAssigned` (Vanir) no recálculo de mapas de topologia.
+
+- **Vanir.md**
+  - Documentar que decisões de rebalancing (ex.: `HomeAssigned`) podem ser disparadas por sinais de hotspot vindos do Brokkr.
+  - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/UBC.
+
+- **Bifrost.md**
+  - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra células (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
+  - Opcionalmente alinhar o nome lógico `RegisterCell` com o contrato baseado em evento (`CellUp`).
+
+- **Yggdrasil.md / Sindri.md / Huginn.md / Muninn.md / Svalinn.md**
+  - Nenhuma alteração estrutural obrigatória identificada. Quando relevante, referenciar que sinais de capacidade/hotspot são produzidos localmente pelo Brokkr e agregados globalmente pelo Sindri/Yggdrasil.
+
+
 ---
 
 ## 1. Sumário Executivo
@@ -109,7 +136,7 @@ O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
 | Nome Técnico            | Tipo                      | Stack                  | Responsabilidade                                                                                                                            | Origem / ADR    |
 | :---------------------- | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
-| `brokkr-operator`       | **Operator** (Deployment) | Go 1.21+ / Kubebuilder | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. | `ADR-BROKKR-02` |
+| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. | `ADR-BROKKR-02` |
 | `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                     | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              | `ADR-BROKKR-04` |
 
 ### 2.2 Recursos Customizados (CRDs)
@@ -282,11 +309,12 @@ A nova célula nasce vazia. O Heimdall começa a rotear novos clientes ou transa
 
 Usado quando um único Tenant satura uma célula ("Vizinho Barulhento").
 
-- **Ação:** O Brokkr provisiona a `UBC-02` e altera a "Home Cell" do Tenant X para lá.
+- **Ação:** O Brokkr provisiona a `UBC-02` e sinaliza que o Tenant X é um hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
 - **Mecanismo:**
   1.  O Brokkr cria a nova célula `UBC-02`.
-  2.  Após o _Health Check_ positivo, o Brokkr invoca o endpoint `Update_Tenant_Topology` no Heimdall.
-  3.  O Heimdall atualiza o mapa global e propaga a mudança para os SDKs (Muninn) via _gossip_ ou _polling_.
+  2.  Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente, rótulos de tenants quentes (`tenant_id="X"`).
+  3.  Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> UBC-02)` para o Heimdall.
+  4.  O Heimdall recalcula o mapa global e propaga a mudança para os SDKs (Muninn) via os mecanismos padrão de distribuição de topologia.
 - **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física de dados imediata, apenas o _Compute_ é segregado. O acesso aos dados antigos continua via camada de dados distribuída, garantindo consistência imediata durante a migração.
 
 ### 4.3 Fluxo de Decisão (Estratégia de Dados)
@@ -499,7 +527,7 @@ metadata:
   name: ubc-01 # Pattern: ^ubc-[a-z0-9]+$
 spec:
   region: sa-east-1
-  version: "v2.1.0"
+  version: "v2.2.0"
   dbShard: "shard-br-01"
   state: Active # Enum: Active, Draining, Maintenance
   resources:

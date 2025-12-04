@@ -332,6 +332,18 @@ flowchart TD
     UseCache --> Ready
 ```
 
+### 4.3 Distribuição de CRLs (Integração com Svalinn)
+
+As **CRLs (Certificate Revocation Lists)** são geradas periodicamente pelo **Svalinn** e publicadas no **MinIO Global** do Stamp‑MGMT, usando o mesmo padrão de origin HTTP que o `topology-bucket`. O Heimdall não interpreta o conteúdo da CRL, mas atua como **canal de distribuição**:
+
+- o `svalinn-crl-distributor` grava os arquivos de CRL em um prefixo dedicado dentro do bucket (`crl/region/*.pem`), versionado por `issued_at`;
+- o **Heimdall Origin** expõe esses objetos via HTTP(S) sob caminhos bem conhecidos, e a CDN (quando configurada) apenas os cacheia, assim como faz com os mapas de topologia;
+- **Yggdrasil Sidecars** e gateways na borda podem buscar a CRL no boot, em intervalos configuráveis e durante _handshakes_ críticos (por exemplo, ao validar sessões mTLS de longa duração).
+
+> [!NOTE]
+> Do ponto de vista de contrato, a CRL é um artefato estático adicional publicado no mesmo domínio e plano de versionamento dos mapas (`topology-bucket`). A decisão de bloquear ou não um certificado permanece no domínio do **Svalinn** e dos consumidores (Sidecars/SDKs), não do Heimdall.
+
+
 ---
 
 ## 5. Resiliência e Continuidade
@@ -355,6 +367,7 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
    - **TTL DNS:** 60 segundos.
    - **Réplicas:** Mínimo de 3 réplicas por região.
    - **Health Check:** HTTP `/health` a cada 10s.
+   - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
 4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
 
 ### 5.3 SLIs/SLAs de Publicação e Cache
@@ -602,6 +615,12 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 ---
 
 ## 9. Dependências Explícitas
+
+### 9.1 Compatibilidade de Versão (Baseline 2.2)
+
+Heimdall 2.3.0 é compatível com SDKs Muninn 2.2+ e com o contrato de Control Plane Bifrost 2.2+. Evoluções posteriores do Bifrost, Brokkr e Vanir são tratadas como **backwards‑compatible** enquanto mantiverem o mesmo formato lógico do `topology-bucket` (layout dos mapas e semântica dos campos). Quebras de compatibilidade nesse formato devem sempre resultar em uma nova linha de compatibilidade (por exemplo, `heimdall-v3.x / muninn-v3.x`) e em migração coordenada de SDKs.
+
+
 
 O Heimdall depende de serviços externos para operar, mas é desenhado para degradar graciosamente.
 
