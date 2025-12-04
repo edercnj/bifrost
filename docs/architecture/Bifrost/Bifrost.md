@@ -2,7 +2,7 @@
 id: bifrost-platform
 title: Bifrost
 type: Solution-Architecture
-version: 2.2.0 (Audit-Remediation)
+version: 2.4.0 (Stamp-MGMT Canonical Model)
 compatibility:
   [
     "huginn-v2.2",
@@ -88,6 +88,7 @@ status: Draft
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                |
 | ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2.4.0  | 2025-12-03 | Technical Writer (AI) | Introdução do conceito de Stamp‑MGMT (Control Plane Global) e alinhamento do modelo canônico de componentes globais, computação e deployment com o ADR-BIFROST-07. |
 | 2.3.0  | 2025-11-28 | Technical Writer (AI) | Migração de Redis para Dragonfly (Cache L2). Atualização de diagramas e inclusão de ADR-BIFROST-21.                                                                      |
 | 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir. Namespacing de ADRs. |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf.                    |
@@ -105,6 +106,7 @@ status: Draft
 | **Brokkr**            | O "Ferreiro". Operador Local (por Cluster) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                                                                                                                                                                                      |
 | **Vanir**             | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices).                                                                                                                                                                                     |
 | **Stamp**             | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura no Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter múltiplos Stamps. |
+| **Stamp‑MGMT**        | Stamp especial dedicado ao Control Plane Global, seguindo o mesmo modelo físico de um Stamp (1 Cluster Kubernetes + 1 Cluster de Dados + 1 VPC), mas onde residem os componentes stateful globais da plataforma (Yugabyte Global, MinIO Global, Vault, RabbitMQ Global e observabilidade). Todos os serviços globais da plataforma residem aqui. |
 | **Survival Unit**     | Conceito arquitetural onde cada Célula é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                               |
 | **Yggdrasil Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache, mTLS, localização de dados e bufferização (SiP).                                                                                                                                                                                     |
 | **Geo-Partitioning**  | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: Dados BR no Brasil) para conformidade e baixa latência.                                                                                                                                                                      |
@@ -169,7 +171,13 @@ Além dos subsistemas, o Bifrost possui componentes transversais de governança:
 | `bifrost-cli`         | **CLI Tool**      | Go 1.21+        | Ferramenta de linha de comando para SREs e Operadores. Interage com Sindri, Heimdall e Svalinn para gestão de frota. | `ADR-BIFROST-13` |
 | `bifrost-console-bff` | **Service** (BFF) | Go / Node.js    | Backend-for-Frontend que agrega APIs do Sindri, Heimdall e Svalinn para o Portal Administrativo.                     | `ADR-SVALINN-09` |
 | `bifrost-portal`      | **Frontend**      | React / Next.js | Console Web unificado para gestão da plataforma (visão de Stamps, UBCs, Merchants).                                  | _Implícito_      |
-| `bifrost-global-meta` | **Database**      | YugabyteDB      | Cluster esticado globalmente (Tier 2) que armazena metadados de todos os sistemas (Topologia, Users, Policies).      | `ADR-BIFROST-04` |
+| `bifrost-global-meta` | **Database**      | YugabyteDB      | Cluster YugabyteDB executado em Kubernetes via Operator no Stamp‑MGMT; nenhuma dependência de DB gerenciado fora do cluster. Armazena metadados de todos os sistemas (Topologia, Users, Policies). | `ADR-BIFROST-04` |
+
+
+> **Política de localização dos componentes globais:**
+>
+> - `bifrost-cli`, `bifrost-console-bff` e `bifrost-portal` consomem exclusivamente endpoints `*.mgmt.bifrost.internal` expostos via Ingress no Stamp‑MGMT.
+> - `bifrost-global-meta` é acessado apenas a partir de workloads executando no Stamp‑MGMT, via serviços internos do cluster Kubernetes.
 
 ### 2.2 Bibliotecas e SDKs Internos
 
@@ -183,6 +191,9 @@ Além dos subsistemas, o Bifrost possui componentes transversais de governança:
 Adotamos a estratégia **"Everything on Kubernetes"**, tratando o Data Center como um computador único. Isso inclui não apenas aplicações stateless, mas também cargas de trabalho stateful críticas como o YugabyteDB e filas de mensagens.
 
 Utilizamos **StatefulSets** para garantir identidade de rede estável e persistência de volumes (PVC) para componentes como o YugabyteDB e o buffer de SiP do Yggdrasil Sidecar. Isso permite que a infraestrutura se cure automaticamente (Self-Healing) mantendo a integridade dos dados.
+
+Os serviços globais do Plano de Controle também seguem essa regra: Yugabyte Global (`bifrost-global-meta`), RabbitMQ Global, Vault, MinIO e a stack de observabilidade (Thanos/Loki/Jaeger) são sempre deployados como workloads de Kubernetes (Operators + StatefulSets) dentro do Stamp‑MGMT. Dessa forma, o [ADR-BIFROST-07] se materializa no Stamp‑MGMT como um plano de computação único e auto-contido, sem dependências de serviços gerenciados externos para o Control Plane Global.
+
 
 ### 2.4 Configurações de Infraestrutura
 
@@ -310,7 +321,7 @@ A robustez do Bifrost advém de sua topologia "Bonecas Russas". Em vez de um clu
     - **Componentes:** Muninn SDK, CDN (Heimdall), WAF Global.
 2.  **Nível 2: Plano de Controle Global (The Brain):**
     - **Propósito:** Governança e Inteligência. Detém a "Fonte da Verdade" sobre a topologia. Otimizado para Consistência (CP).
-    - **Componentes:** Sindri, Yggdrasil Controller, Svalinn, Vanir.
+    - **Componentes:** Sindri, Yggdrasil Controller, Svalinn, Vanir, executando no Stamp‑MGMT.
 3.  **Nível 3: Regional Infrastructure Stamps (The Factory):**
     - **Propósito:** Força Bruta e Persistência. Onde a transação ocorre. Limitamos o _Blast Radius_ dividindo a região em múltiplos **Stamps** isolados.
     - **Componentes:** Clusters Kubernetes, YugabyteDB Shards, Brokkr, Células (UBCs).
@@ -346,6 +357,49 @@ graph TB
 ### 3.3.1 Origem do Nome — Stamp
 
 O termo _Stamp_ vem do conceito de "carimbo geográfico". Um Stamp representa um selo físico padronizado (Cluster Kubernetes + Cluster de Dados + VPC) que é colocado no mapa de infraestrutura para indicar presença regional. A metáfora reforça que cada Stamp é uma unidade isolada, replicável e com blast radius controlado, usada para expansão e rotação de capacidade nas regiões. É o “carimbo” que define onde parte do Bifrost existe fisicamente.
+
+
+### 3.3.2 Topologia do Stamp‑MGMT (Control Plane Global)
+
+O **Stamp‑MGMT** é um Stamp dedicado exclusivamente ao Plano de Controle Global. Ele não processa diretamente o tráfego transacional de merchants; em vez disso, concentra os serviços que governam e descrevem a malha de Stamps regionais.
+
+- **Camada de Experiência:** `bifrost-portal` (frontend) e `bifrost-console-bff` (BFF), expostos via DNS interno `*.mgmt.bifrost.internal`.
+- **Serviços de Governança:** Sindri, Vanir, Heimdall e Svalinn, responsáveis respectivamente por provisionamento de Stamps, master data & placement, publicação de topologia e identidade/mTLS.
+- **Plano de Dados Global:** YugabyteDB Global (`bifrost-global-meta`), RabbitMQ Global, Vault, MinIO Global e a stack de observabilidade (Thanos/Loki/Jaeger).
+
+```mermaid
+C4Container
+    title Topologia do Stamp-MGMT (Control Plane Global)
+
+    Person(portal_user, "Operador Humano", "SRE / Plataforma")
+
+    System_Boundary(mgmt_stamp, "Stamp-MGMT") {
+        Container(portal, "bifrost-portal", "React / Next.js", "Console Web")
+        Container(bff, "bifrost-console-bff", "Go / Node.js", "BFF do Portal")
+        Container(sindri, "Sindri", "Go", "Provisionador Global de Stamps")
+        Container(vanir, "Vanir", "Go + YugabyteDB", "Master Data & Placement")
+        Container(heimdall, "Heimdall", "Go", "Topology Publisher")
+        Container(svalinn, "Svalinn", "PKI / Go", "Autoridade Certificadora")
+        ContainerDb(meta, "bifrost-global-meta (YugabyteDB Global)", "YSQL", "Topology Store Global (Yggdrasil)")
+        ContainerQueue(rabbit_global, "RabbitMQ Global", "AMQP", "Event Bus Global")
+        ContainerDb(vault, "Vault", "KV / Transit", "Segredos e chaves")
+        ContainerDb(minio, "MinIO Global", "S3-compatible", "Objetos globais (mapas, backups, artefatos)")
+    }
+
+    Rel(portal_user, portal, "Acessa", "HTTPS / OIDC")
+    Rel(portal, bff, "REST/GraphQL", "HTTP")
+    Rel(bff, sindri, "Gerencia Stamps", "gRPC")
+    Rel(bff, vanir, "Consulta/atualiza Master Data", "gRPC")
+    Rel(bff, heimdall, "Consulta Topologia", "gRPC/HTTPS")
+    Rel(bff, svalinn, "Gestão de identidades/certificados", "gRPC")
+    Rel(vanir, meta, "Persiste metadados globais", "YSQL")
+    Rel(heimdall, minio, "Publica topology maps", "S3 API")
+    Rel(sindri, rabbit_global, "Emite eventos globais", "AMQP")
+    Rel(svalinn, vault, "Armazena segredos/keys", "Vault API")
+```
+
+Nessa topologia, o Yggdrasil utiliza o `bifrost-global-meta` como **Topology Store Global**, lendo metadados de topologia a partir do Yugabyte Global no Stamp‑MGMT para orquestrar o acesso aos Stamps regionais. Os serviços de dados locais continuam a operar em cada Stamp regional, mas toda a visão global do grafo de topologia fica ancorada no Stamp‑MGMT.
+
 
 ### 3.4 Topologia de Deployment (Kubernetes)
 
@@ -766,6 +820,17 @@ A atualização da plataforma segue o princípio de que "o sistema nunca para".
 - **Rolling Updates:** Utilizamos a estratégia nativa do Kubernetes com `maxUnavailable: 1` e `maxSurge: 25%`. Isso garante que sempre haja capacidade mínima para servir tráfego durante o deploy.
 - **Pod Disruption Budgets (PDB):** Protegemos cargas de trabalho críticas (como o Huginn) contra despejos voluntários (ex: drain de nó para upgrade de cluster), garantindo que nunca menos de 80% das réplicas estejam disponíveis.
 - **Schema Versioning:** Migrações de banco de dados são desacopladas do deploy de código. O banco deve ser sempre retrocompatível (Backward Compatible). Alterações destrutivas (DROP COLUMN) exigem um ciclo de 3 passos: (1) Código suporta ambas as versões, (2) Migração de dados, (3) Remoção do suporte à versão antiga.
+
+
+#### 6.3.1 Exemplo: rollout do `bifrost-control-plane` (Stamp‑MGMT)
+
+O conjunto de serviços do Plano de Controle Global é empacotado em um chart Helm independente chamado `bifrost-control-plane`, responsável pelo rollout coordenado no Stamp‑MGMT. Esse chart segue exatamente o mesmo padrão adotado para workloads críticas como o Huginn:
+
+1. O chart `bifrost-control-plane` agrupa Sindri, Vanir, Heimdall, Svalinn, `bifrost-console-bff`, `bifrost-portal` e os Operators dos componentes stateful globais (YugabyteDB, RabbitMQ, MinIO, Vault e stack de observabilidade) executando no Stamp‑MGMT.
+2. Cada `Deployment` definido no chart utiliza `strategy.type: RollingUpdate` com `maxUnavailable: 1` e `maxSurge: 25%`, além de possuir `PodDisruptionBudgets` dedicados (por exemplo, `minAvailable: 2`) para evitar perda de quorum durante upgrades e operações de manutenção.
+3. O pipeline de CI/CD aplica o upgrade via `helm upgrade --install bifrost-control-plane ...`, respeitando o versionamento de schema dos bancos globais (migrações Yugabyte/MinIO) e garantindo compatibilidade retroativa com a versão anterior do código.
+4. A janela de rollout é monitorada por SLIs específicos do Control Plane (latência do Heimdall, taxa de erro 5xx de Sindri/Vanir, disponibilidade do `bifrost-portal`). Qualquer degradação além dos limiares pré-definidos interrompe o rollout e aciona um `helm rollback`, mantendo o compromisso de zero-downtime também para o Plano de Controle.
+
 
 ---
 
