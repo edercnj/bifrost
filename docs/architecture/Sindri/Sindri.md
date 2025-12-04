@@ -25,10 +25,13 @@ status: Draft
 # 🔥 Sindri
 
 **Tipo:** Global Infrastructure Provisioner / Multi-Cluster Orchestrator
-**Versão:** 2.2.0 (Audit-Remediation)
+**Versão:** 2.3.0 (Stamp‑MGMT State Store)
 **Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
+**Compatibilidade:** `["vanir-v2.2", "bifrost-v2.2", "heimdall-v2.2"]`
+
+Esses rótulos referenciam o contrato de **Stamp/Topology v2.2+**, compatível com **Bifrost 2.4** e **Heimdall 2.3** enquanto os formatos de **CRDs** e dos eventos **CellUp/Stamp** não forem quebrados.
 
 ---
 
@@ -81,7 +84,7 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 | **Lifecycle**     | **K8s Clusters**        | `cluster-api` (CAPI) | **Cluster API v1.7+**                             | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.                                                                                                                                                                                  |
 | **Control Loop**  | **Controller**          | `sindri-controller`  | **Go (Golang) 1.22**                              | Loop de controle global que monitora capacidade e orquestra pipelines de criação de Stamp.                                                                                                                                                                                    |
 | **Management**    | **API / CLI**           | `sindri-api`         | **Go (Golang) 1.22**                              | API de Gestão para SREs aplicarem políticas e forçarem rotação de Stamps.                                                                                                                                                                                                     |
-| **State**         | **State Store**         | `sindri-state-store` | **Kubernetes (YugabyteDB Global / MinIO Global)** | Armazena o estado do Terraform/Crossplane e logs de execução como workloads Kubernetes no Stamp‑MGMT. Opção 1: schema dedicado no YugabyteDB Global (sem dependência de S3 gerenciado). Opção 2: MinIO Global (StatefulSet + PV) como backend S3‑compatible. Crítico para DR. |
+| **State**         | **State Store**         | `sindri-state-store` | **Kubernetes (YugabyteDB Global / MinIO Global)** | Camada de armazenamento de estado (Terraform/Crossplane, logs de execução) no Stamp‑MGMT; utiliza YugabyteDB Global e/ou MinIO Global conforme `ADR-SINDRI-08`. |
 | **Observability** | **Metrics Aggregation** | `thanos-querier`     | **Thanos v0.35+**                                 | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.                                                                                                                                                                                    |
 
 > Dev/CI: quando for necessário simular backends S3/Dynamo para Terraform/Crossplane, deve-se usar **LocalStack** (mock AWS) conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Em staging/prod, o Sindri utiliza sempre o `sindri-state-store` no Stamp‑MGMT (Yugabyte/MinIO), sem dependência de S3 gerenciado.
@@ -303,6 +306,28 @@ O Sindri emite eventos para notificar outros sistemas globais sobre mudanças na
 | `sindri.stamp.lifecycle` | **Event** | `sindri-controller` | `heimdall-publisher`, Audit | `ADR-SINDRI-05` | Notifica quando um Stamp está `READY` ou `DRAINING`. |
 
 ---
+
+### 4.3 Integração com Vanir / Heimdall / Muninn (Placement → Stamp/Cell)
+
+Este fluxo conecta o Sindri ao plano lógico de placement (Vanir) e ao plano de descoberta/roteamento (Heimdall/Muninn), explicitando como a decisão de capacidade resulta em novos Stamps/Cells expostos para consumo.
+
+```mermaid
+sequenceDiagram
+    participant Vanir as "Vanir (Placement)"
+    participant Sindri as "Sindri"
+    participant Brokkr as "Brokkr"
+    participant Heimdall as "Heimdall"
+    participant Muninn as "Muninn"
+
+    Vanir->>Sindri: CheckStampCapacity(request)
+    Sindri->>Sindri: Avalia capacidade no sindri-state-store
+    Sindri->>Brokkr: Create Stamp/Cell(order)
+    Brokkr-->>Sindri: Resultado do provisionamento
+    Sindri-->>Heimdall: Atualização de mapa / topologia
+    Heimdall-->>Muninn: Publish Map / rotas
+    Muninn-->>Vanir: Fetch / resolução de destino
+```
+
 
 ## 5. Resiliência e Manutenção
 
