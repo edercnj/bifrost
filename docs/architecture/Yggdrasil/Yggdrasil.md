@@ -26,6 +26,9 @@ status: Draft
 **Responsabilidade:** Manter a visão única da topologia de dados (Stamps, Shards, Tabelas) e expô-la de forma segura
 para os Sidecars e serviços do Bifrost.
 
+> [!NOTE]
+> Yggdrasil 2.2.0 já incorpora o modelo de Stamp‑MGMT (ADR‑BIFROST‑07); a numeração 2.2.x se refere ao contrato da Topology API, que permanece estável entre Bifrost 2.2 e 2.4.
+
 ---
 
 ## Histórico de Versões
@@ -146,6 +149,8 @@ C4Context
 
 ### 4.1 Resolução de Topologia pelo Sidecar
 
+Este fluxo corresponde ao passo "3. Consulta Topologia" descrito em **Bifrost §4.1 (Data Routing Path)**.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -172,6 +177,8 @@ sequenceDiagram
 ```
 
 ### 4.2 Atualização de Topologia (Novo Stamp)
+
+Este fluxo corresponde ao passo "3. Consulta Topologia" descrito em **Bifrost §4.1 (Data Routing Path)**.
 
 ```mermaid
 sequenceDiagram
@@ -285,5 +292,5 @@ Metadados de implantação do Yggdrasil Topology Store.
 | **Tech Stack**       | Go 1.22, YugabyteDB 2.20.x, **YugabyteDB Operator**, Kubernetes 1.29+, **Local PV**           |
 | **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — cluster único de Topology Store Global em Kubernetes |
 | **Data Residency**   | Metadados de topologia podem ser replicados para leitura em outras regiões, mas a escrita é sempre feita no Stamp‑MGMT. |
-| **Backup Strategy**  | Snapshots incrementais em MinIO Global, com replicação opcional para Object Storage externo (S3) para compliance. |
+| **Backup Strategy**  | Snapshots incrementais em MinIO Global, com replicação opcional para Object Storage externo (S3) para compliance. A replicação de snapshots para S3 externo (quando utilizada) não é dependência de runtime; é mecanismo de DR/compliance, alinhado à política global de Bifrost sobre dependências externas. |
 
