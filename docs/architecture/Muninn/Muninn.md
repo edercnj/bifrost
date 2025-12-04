@@ -1,25 +1,3 @@
-# 🪽 Muninn — Documento de Arquitetura Revisado (Full Version)
-
-## Sumário
-- [0. Glossário Ubíquo](#0-glossário-ubíquo)
-- [1. Sumário Executivo](#1-sumário-executivo)
-- [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Bootstrapping](#5-resiliência-e-bootstrapping)
-- [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-- [8. Interface Pública e Protobuf](#8-interface-pública-e-protobuf)
-- [9. Dependências](#9-dependências)
-- [10. ADRs](#10-adrs)
-
----
-
-## Documento Revisado
-A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost.
-
----
-
 ---
 id: muninn-smart-sdk
 title: Muninn
@@ -35,11 +13,34 @@ tech_stack:
     ".NET",
     "Node.js",
     "Go 1.22",
-    ¬,
   ]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
 status: Draft
+---
+
+# 🪽 Muninn — Documento de Arquitetura Revisado (Full Version)
+
+## Sumário
+
+- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+- [1. Sumário Executivo](#1-sumário-executivo)
+- [2. Stack Tecnológico](#2-stack-tecnológico)
+- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
+- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+- [5. Resiliência e Bootstrapping](#5-resiliência-e-bootstrapping)
+- [6. Governança e Operação](#6-governança-e-operação)
+- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+- [8. Interface Pública e Protobuf](#8-interface-pública-e-protobuf)
+- [9. Dependências](#9-dependências)
+- [10. ADRs](#10-adrs)
+
+---
+
+## Documento Revisado
+
+A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost.
+
 ---
 
 ## Histórico de Versões
@@ -55,6 +56,7 @@ status: Draft
 **Versão:** 2.2.0 (Audit-Remediation)
 **Plataformas:** Mobile (Android/iOS), POS (Linux/Proprietário) e Backend.
 **Status:** Draft
+**Papel:** Smart SDK (cliente), com roteamento client-side, failover, idempotência e telemetria.
 
 ---
 
@@ -102,6 +104,16 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 |                 | **Identidade**           | **mTLS (TLS 1.3 / X.509)**                | Autenticação mútua obrigatória. A chave privada (ECDSA P-256) nunca sai do Secure Enclave. [INFERIDO - Padrão de Mercado] |
 | **Rede**        | **Protocolo**            | **HTTP/2 (RFC 7540) + Protobuf (proto3)** | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                             |
 | **Resiliência** | **Fallback**             | **DNS Seed List**                         | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
+
+### Contratos de Compatibilidade (Muninn 2.2.0)
+
+Muninn 2.2.0 é testado e suportado com a seguinte matriz de componentes da plataforma:
+
+- **Heimdall 2.3.0** (origin/CDN)
+- **Svalinn 2.3.0** (cert/CRL)
+- **Bifrost 2.4.0** (contrato 2.2+)
+
+Implementações fora dessa matriz são consideradas **best-effort** e podem não receber suporte pleno em produção.
 
 ### 2.1 Artefatos Distribuídos
 
@@ -228,7 +240,8 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 3. **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
 4. **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
 
-> [!NOTE] > Durante failover, a Spare Cell persiste no seu próprio Journal “fresh”. O Home Stamp não é acessado enquanto indisponível; a reconciliação ocorre depois via CDC/compensação.
+> [!NOTE]
+> Durante failover, a Spare Cell persiste no seu próprio Journal “fresh”. O Home Stamp não é acessado enquanto indisponível; a reconciliação ocorre depois via CDC/compensação.
 
 #### Schema do Mapa de Topologia (`M123.json`)
 
@@ -266,6 +279,9 @@ Exemplo anotado do arquivo JSON baixado do Heimdall:
 ### 4.2 Fluxo de Inicialização e Segurança ([ADR-MUNINN-10])
 
 Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o endereço e a Identidade do Svalinn para abrir a porta.
+
+> [!NOTE]
+> Este fluxo corresponde à Fase 2 e Fase 3 de Bifrost §6.2 (Onboarding de Tenant), do ponto de vista do cliente.
 
 ```mermaid
 sequenceDiagram
@@ -778,4 +794,3 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 | **[ADR-MUNINN-10]** | **Zero Trust (mTLS)**      | Autenticação mútua obrigatória com certificados de dispositivo.        | Garante identidade forte do dispositivo na borda.                               |
 | **[ADR-MUNINN-11]** | **Offline First Parcial**  | Store & Forward para confirmações/cancelamentos; Autorização online.   | Garante consistência eventual sem assumir risco de crédito offline.             |
 | **[ADR-MUNINN-12]** | **Auto-Rotation**          | SDK gerencia renovação automática de seu próprio certificado.          | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |
-
