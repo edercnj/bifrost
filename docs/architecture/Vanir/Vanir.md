@@ -23,7 +23,7 @@ status: Draft
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                                                      |
 | 2.3.0  | 2025-12-04 | Technical Writer (AI) | Amarração explícita do vanir-db-global e Event Bus ao Stamp‑MGMT em Kubernetes (StatefulSet/Operator). |
 | ------ | ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.                                                                                                                                                 |
+| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2 (Audit-Remediation).                                                                                                                              |
 | 2.1.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22. Namespacing de ADRs.                                                                       |
 | 2.0.0  | 2025-11-28 | Technical Writer (AI) | Refatoração completa para o Golden Template. Reorganização estrutural das seções. Enriquecimento de conteúdo técnico. Adição de Nota Mitológica. Sanitização de diagramas Mermaid. Mapeamento de ADRs 20 e 21. |
 | 1.1.0  | 2025-11-27 | Bifrost Architect     | Refinamento para modelo de Placement Hub e Event-Driven Replication para Catalog Services.                                                                                                                     |
@@ -32,7 +32,7 @@ status: Draft
 # 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.2.0 (Audit-Remediation)
+**Versão:** 2.3.0 (Placement Engine & Global Master Data)
 **Status:** Draft
 **Service Map:** [Vanir_Service_Map.md](./Vanir_Service_Map.md)
 **Impact Report:** [Vanir_Impact_Report.md](./Vanir_Impact_Report.md)
@@ -282,6 +282,11 @@ sequenceDiagram
 - A verificação de capacidade com o Sindri previne alocação em Stamps sobrecarregados.
 - O evento `MerchantCreated` inclui o `epoch` atual do catálogo, permitindo que consumidores detectem se perderam eventos.
 
+**Notas de referência cruzada:**
+
+- Fluxo 4.1 corresponde à Fase 1 do onboarding descrito em Bifrost §6.2.
+- Eventos `HomeAssigned` são processados pelo Heimdall conforme §4.1 do documento Heimdall.
+
 ### 4.2 Expansão para Nova Região (Multi-Stamp Scope)
 
 Quando um Merchant precisa operar em múltiplos Stamps.
@@ -360,6 +365,11 @@ sequenceDiagram
 - A suspensão é propagada em paralelo para minimizar a janela de tempo em que transações fraudulentas poderiam ser processadas.
 - A revogação de certificados no Svalinn garante que mesmo se um Stamp não receber o evento imediatamente, os terminais do Merchant não conseguirão se autenticar.
 
+**Notas de referência cruzada:**
+
+- Fluxo 4.3 corresponde à Fase 1 do onboarding descrito em Bifrost §6.2 para o aspecto de suspensão global de Merchants.
+- Eventos `HomeAssigned` são processados pelo Heimdall conforme §4.1 do documento Heimdall, garantindo que rotas inconsistentes sejam eliminadas após suspensões e reintegrações.
+
 ### 4.4 Ciclo de Vida de Merchant (State Machine)
 
 ```mermaid
@@ -372,7 +382,7 @@ stateDiagram-v2
     Active --> Suspended : SuspendMerchant
     Active --> Active : UpdateMerchant
 
-    Suspended --> Active : ReinstateM merchant
+    Suspended --> Active : ReinstateMerchant
     Suspended --> Terminated : TerminateMerchant
 
     Terminated --> Purged : RetentionExpired
@@ -380,6 +390,11 @@ stateDiagram-v2
 
     Rejected --> [*]
 ```
+
+**Notas de referência cruzada:**
+
+- Fluxo 4.4 corresponde à Fase 1 do onboarding descrito em Bifrost §6.2, detalhando o ciclo de vida completo do Merchant.
+- Eventos `HomeAssigned` são processados pelo Heimdall conforme §4.1 do documento Heimdall, refletindo transições de estado que envolvem mudança de Home ou de escopo de atuação.
 
 ### 4.5 Fluxo Write-Through Replication (Master Data)
 
@@ -418,6 +433,12 @@ sequenceDiagram
     Vanir->>Heimdall: HomeAssigned(Merchant -> Stamp B)
     Heimdall-->>Clients: Topology vN (nova Home)
 ```
+
+**Notas sobre Re-homing e revogação:**
+
+- Todo re-homing implica atualização de topologia no Heimdall (`HomeAssigned` com a nova `home_stamp`).
+- Certificados e credenciais relevantes são revogados e/ou rotacionados pelo Svalinn para refletir o novo escopo e a nova Home.
+- O escopo do Merchant nos Stamps é atualizado, e este fluxo é considerado o caminho canônico para mudança de `home_stamp` entre Stamps/estados.
 
 ---
 

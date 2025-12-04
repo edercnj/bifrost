@@ -1,36 +1,40 @@
 # 🔨 Brokkr — Documento de Arquitetura Revisado (Full Version)
 
 ## Sumário
-- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+
+- [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
 - [1. Sumário Executivo](#1-sumário-executivo)
 - [2. Stack Tecnológico](#2-stack-tecnológico)
 - [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
 - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Proteção](#5-resiliência-e-proteção)
+- [5. Resiliência e Proteção (Safety Rails)](#5-resiliência-e-proteção-safety-rails-adr-brokkr-08)
 - [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade](#7-observabilidade)
-- [8. Interfaces e CRDs](#8-interfaces-e-crds)
-- [9. Dependências](#9-dependências)
-- [10. ADRs](#10-adrs)
+- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
+- [8. Especificações de Interfaces (CRDs e Protocolos)](#8-especificações-de-interfaces-crds-e-protocolos-adr-brokkr-09)
+- [9. Dependências Explícitas](#9-dependências-explícitas)
+- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
 
 ---
 
 ## Documento Revisado
+
 A seguir está o conteúdo integral revisado, organizado e expandido conforme o padrão do Prompt Universal.
 
 ---
 
 ---
+
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
 version: 2.2.0 (Audit-Remediation)
 compatibility: ["heimdall-v2.2", "sindri-v2.2"]
 tech_stack:
-  ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
+["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
 status: Draft
+
 ---
 
 # 🔨 Brokkr
@@ -70,32 +74,34 @@ status: Draft
 | **Threshold**            | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                               |
 | **Blast Radius**         | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                              |
 
-
 ### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
 
 Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades com os demais artefatos da plataforma Bifrost e consolidar responsabilidades entre os sistemas.
 
 - **Brokkr.md (este arquivo)**
+
   - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (células/UBCs) e emite sinais de hotspot.
   - Atualizar o fluxo **Cell Splitting** para utilizar eventos `CellReady` + `HomeAssigned` em vez de um endpoint hipotético `Update_Tenant_Topology`.
   - Alinhar o stack do `brokkr-operator` com o padrão **Go 1.22 / Operator SDK 1.31+**.
   - Sincronizar o campo `spec.version` do CRD `UnifiedBusinessCell` com a linha 2.2.x do plano de controle.
 
 - **Heimdall.md**
+
   - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma célula é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
   - Deixar explícita a correlação entre os eventos `CellUp` (Brokkr) e `HomeAssigned` (Vanir) no recálculo de mapas de topologia.
 
 - **Vanir.md**
+
   - Documentar que decisões de rebalancing (ex.: `HomeAssigned`) podem ser disparadas por sinais de hotspot vindos do Brokkr.
   - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/UBC.
 
 - **Bifrost.md**
+
   - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra células (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
   - Opcionalmente alinhar o nome lógico `RegisterCell` com o contrato baseado em evento (`CellUp`).
 
 - **Yggdrasil.md / Sindri.md / Huginn.md / Muninn.md / Svalinn.md**
   - Nenhuma alteração estrutural obrigatória identificada. Quando relevante, referenciar que sinais de capacidade/hotspot são produzidos localmente pelo Brokkr e agregados globalmente pelo Sindri/Yggdrasil.
-
 
 ---
 
@@ -134,10 +140,10 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 
 O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
-| Nome Técnico            | Tipo                      | Stack                  | Responsabilidade                                                                                                                            | Origem / ADR    |
-| :---------------------- | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
+| Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                                            | Origem / ADR    |
+| :---------------------- | :------------------------ | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
 | `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. | `ADR-BROKKR-02` |
-| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                     | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              | `ADR-BROKKR-04` |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              | `ADR-BROKKR-04` |
 
 ### 2.2 Recursos Customizados (CRDs)
 
@@ -647,4 +653,3 @@ As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 | **[ADR-BROKKR-08]** | **Safety Rails de Auto-Scaling**      | Implementar travas rígidas: _Stamp Cap_, _Cool-down_ e _Anti-Flapping_.                     | Protege o cluster contra exaustão de recursos.                    |
 | **[ADR-BROKKR-09]** | **Contrato via CRDs**                 | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. | Interface clara para GitOps.                                      |
 | **[ADR-BROKKR-10]** | **Estratégia Fail-Static**            | Congela a escala em caso de falha do Prometheus, priorizando a estabilidade do Data Plane.  | Proteção contra ações destrutivas por cegueira de métricas.       |
-
