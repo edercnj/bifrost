@@ -30,13 +30,18 @@ Para que **engenheiros possam acessar servidores e clusters K8s sem chaves SSH p
 **Quando** me autentico no Teleport
 **Então** ele deve gerar um `kubeconfig` temporário com minhas permissões RBAC mapeadas
 
+### Cenário: Observabilidade
+
+**Dado** que o Teleport está gerenciando sessões
+**Então** audit logs de todas as sessões SSH/K8s devem ser persistidos
+**E** métricas de conexões ativas devem ser visíveis
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

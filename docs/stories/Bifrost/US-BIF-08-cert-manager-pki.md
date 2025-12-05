@@ -31,13 +31,18 @@ Para que **eu possa garantir mTLS em toda a malha sem intervenção manual**.
 **Então** o Cert-Manager deve renová-lo automaticamente
 **E** atualizar o Secret correspondente
 
+### Cenário: Observabilidade
+
+**Dado** que o Cert-Manager está rodando
+**Então** métricas de expiração de certificados devem gerar alertas
+**E** logs de emissão e renovação devem ser registrados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

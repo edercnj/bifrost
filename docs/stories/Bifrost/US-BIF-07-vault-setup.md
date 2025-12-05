@@ -30,13 +30,18 @@ Para que **as aplicações não tenham credenciais hardcoded e eu possa rotacion
 **Quando** ele sobe
 **Então** deve se desbloquear automaticamente (Auto Unseal) usando KMS da Cloud (AWS KMS / GCP KMS)
 
+### Cenário: Observabilidade
+
+**Dado** que o Vault está servindo requisições
+**Então** métricas de latência de seal/unseal e login devem ser coletadas
+**E** audit logs de acesso a segredos devem ser enviados para o SIEM/Loki
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

@@ -39,13 +39,18 @@ Para que **apenas a aplicação legítima no mesmo Pod possa acessar os dados do
 **Quando** o agente SPIRE renova o certificado no disco/memória
 **Então** o Sidecar deve recarregar o novo certificado automaticamente sem derrubar conexões ativas
 
+### Cenário: Observabilidade
+
+**Dado** que uma conexão mTLS é tentada
+**Então** logs de auditoria devem registrar o SPIFFE ID do cliente e o resultado
+**E** métricas de "mtls_handshake_errors" devem ser monitoradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

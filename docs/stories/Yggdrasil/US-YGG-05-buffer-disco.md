@@ -39,13 +39,18 @@ Para que **eu não perca faturamento devido a falhas técnicas do Bifrost**.
 **Então** o novo Pod deve remontar o mesmo volume PVC
 **E** identificar que existem arquivos de buffer pendentes para processamento
 
+### Cenário: Observabilidade
+
+**Dado** que o buffer em disco é utilizado
+**Então** métricas de "sip_buffer_usage_bytes" devem ser coletadas
+**E** logs devem registrar quando o buffer atinge limites críticos
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

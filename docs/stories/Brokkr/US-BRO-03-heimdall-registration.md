@@ -31,13 +31,18 @@ Para que **ela comece a receber tráfego de clientes**.
 **Então** devo retentar com backoff exponencial
 **E** manter a célula em estado `Provisioning` até conseguir o registro
 
+### Cenário: Observabilidade
+
+**Dado** que o registro é tentado
+**Então** métricas de latência da chamada gRPC ao Heimdall devem ser coletadas
+**E** falhas de registro devem gerar alertas críticos
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

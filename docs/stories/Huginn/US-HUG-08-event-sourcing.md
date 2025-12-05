@@ -30,13 +30,18 @@ Para que **eu possa reconstruir o histórico exato de qualquer transação finan
 **Quando** consulto o status atual
 **Então** o sistema deve agregar os eventos e retornar o estado final "CAPTURED"
 
+### Cenário: Observabilidade
+
+**Dado** que eventos são persistidos
+**Então** métricas de lag de escrita no journal devem ser coletadas
+**E** logs de auditoria devem garantir a imutabilidade
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

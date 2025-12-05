@@ -38,13 +38,18 @@ Para que **eu possa me autenticar na rede Bifrost sem usar senhas estáticas**.
 **Quando** chama `SignIdentity`
 **Então** o Svalinn deve rejeitar com erro `INVALID_ARGUMENT` (Policy Violation)
 
+### Cenário: Observabilidade
+
+**Dado** que uma emissão é solicitada
+**Então** logs devem registrar o sucesso da operação e o Serial Number
+**E** métricas de "certificates_issued" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

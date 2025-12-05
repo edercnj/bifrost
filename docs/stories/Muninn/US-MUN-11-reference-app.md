@@ -29,13 +29,18 @@ Para que **eu entenda como integrar o SDK corretamente no meu PDV**.
 **Dado** que leio o código fonte
 **Então** devo ver exemplos claros de tratamento de erros, retries e armazenamento de credenciais
 
+### Cenário: Observabilidade
+
+**Dado** que o app de exemplo roda
+**Então** ele deve demonstrar como coletar e enviar logs para o backend
+**E** exibir métricas de performance na tela de debug
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

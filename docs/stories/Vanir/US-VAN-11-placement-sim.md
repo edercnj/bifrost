@@ -29,13 +29,18 @@ Para que **eu não sobrecarregue um Stamp acidentalmente**.
 **Quando** aprovo
 **Então** a regra deve ser aplicada e a migração real iniciada
 
+### Cenário: Observabilidade
+
+**Dado** que a simulação roda
+**Então** logs devem registrar os parâmetros e o resultado da simulação
+**E** métricas de tempo de execução da simulação devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

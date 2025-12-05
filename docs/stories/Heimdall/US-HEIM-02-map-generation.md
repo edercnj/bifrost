@@ -31,13 +31,18 @@ Para que **o SDK possa consumir rotas seguras e validadas**.
 **Então** o Vault deve retornar a assinatura ECDSA P-256
 **E** o Publisher deve anexar a assinatura e o `kid` (Key ID) ao JSON final
 
+### Cenário: Observabilidade
+
+**Dado** que o mapa é gerado
+**Então** o tempo de geração e assinatura deve ser medido
+**E** erros de assinatura (Vault) devem gerar alertas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

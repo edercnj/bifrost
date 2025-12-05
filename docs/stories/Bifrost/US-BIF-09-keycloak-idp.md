@@ -30,13 +30,18 @@ Para que **eu possa gerenciar usuários, roles e autenticação OIDC para o port
 **Quando** volta
 **Então** os usuários e realms criados devem persistir (banco de dados externo Postgres ou Yugabyte)
 
+### Cenário: Observabilidade
+
+**Dado** que o Keycloak está autenticando usuários
+**Então** métricas de login (sucesso/falha) devem ser contabilizadas
+**E** eventos de segurança (Login Error, Brute Force) devem gerar logs estruturados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

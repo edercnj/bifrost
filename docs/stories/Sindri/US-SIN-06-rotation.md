@@ -31,13 +31,18 @@ Para que **eu possa manter a infraestrutura segura e suportada**.
 **Então** o tráfego deve ser redirecionado gradualmente para o V2 (via DNS ou GSLB)
 **E** o V1 deve entrar em modo de Drenagem (US-SIN-08)
 
+### Cenário: Observabilidade
+
+**Dado** que a rotação ocorre
+**Então** métricas de progresso da rotação (Blue/Green) devem ser visíveis
+**E** logs devem registrar cada etapa do switchover
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

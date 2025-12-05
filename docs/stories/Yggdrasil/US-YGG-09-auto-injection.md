@@ -29,13 +29,18 @@ Para que **eu não precise editar manualmente o YAML de Deployment**.
 **Quando** crio pods lá
 **Então** o webhook deve ignorar, mesmo se anotado (Safety Rail)
 
+### Cenário: Observabilidade
+
+**Dado** que a injeção ocorre
+**Então** logs do webhook devem registrar o pod e namespace
+**E** métricas de "sidecars_injected" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

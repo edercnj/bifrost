@@ -30,13 +30,18 @@ Para que **a nova rota esteja disponível globalmente em segundos**.
 **Então** a URL `/topology/br/M-100.json` deve ser invalidada (Purge)
 **E** a próxima requisição do cliente deve buscar o novo arquivo na origem
 
+### Cenário: Observabilidade
+
+**Dado** que o mapa é publicado
+**Então** métricas de sucesso de upload para S3 e Purge CDN devem ser coletadas
+**E** logs devem registrar a versão publicada
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

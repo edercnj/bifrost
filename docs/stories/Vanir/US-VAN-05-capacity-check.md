@@ -31,13 +31,18 @@ Para que **eu evite sobrecarregar clusters que já estão no limite**.
 **Então** o Sindri retorna `Available: False`
 **E** o Vanir deve tentar o próximo Stamp da lista de prioridade (Failover de Placement)
 
+### Cenário: Observabilidade
+
+**Dado** que a capacidade é verificada
+**Então** logs devem registrar a resposta do Sindri (ou Cache)
+**E** métricas de "capacity_check_failures" devem ser monitoradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

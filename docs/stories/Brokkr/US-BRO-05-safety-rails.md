@@ -31,13 +31,18 @@ Para que **o operador não consuma todos os recursos do cluster ou oscile (flapp
 **Quando** recebo novo alerta de carga
 **Então** devo ignorar o alerta e aguardar o fim do cooldown
 
+### Cenário: Observabilidade
+
+**Dado** que um safety rail é ativado
+**Então** um alerta crítico deve ser disparado
+**E** logs devem registrar a tentativa de violação
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

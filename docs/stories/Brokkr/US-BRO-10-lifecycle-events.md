@@ -30,13 +30,18 @@ Para que **eu possa atualizar o inventário global de capacidade**.
 **Quando** o namespace é deletado
 **Então** ele deve publicar `{ "event": "CELL_DELETED", ... }`
 
+### Cenário: Observabilidade
+
+**Dado** que um evento é publicado
+**Então** métricas de sucesso de publicação devem ser incrementadas
+**E** logs devem conter o ID do evento para rastreabilidade
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

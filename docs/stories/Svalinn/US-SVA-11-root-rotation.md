@@ -31,13 +31,18 @@ Para que **eu possa restabelecer a confiança na plataforma**.
 **Então** os SDKs devem baixar a nova chave pública e adicioná-la à sua Trust Store (Pinning)
 **E** começar a aceitar certificados da nova cadeia
 
+### Cenário: Observabilidade
+
+**Dado** que a rotação de Root ocorre
+**Então** um evento crítico de segurança deve ser emitido
+**E** logs de auditoria devem registrar a cerimônia
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

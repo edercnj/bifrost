@@ -32,13 +32,18 @@ Para que **eu saiba quais servidores (UBCs) estão disponíveis sem risco de red
 **Então** a validação deve falhar
 **E** o SDK deve descartar o mapa e tentar o fallback (Seed Nodes) ou entrar em Panic Mode
 
+### Cenário: Observabilidade
+
+**Dado** que o mapa é baixado
+**Então** métricas de sucesso/falha de validação de assinatura devem ser enviadas (via Telemetry)
+**E** logs locais devem registrar a versão do mapa
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

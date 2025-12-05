@@ -38,13 +38,18 @@ Para que **eu possa garantir a consistência "Read-Your-Own-Writes" mesmo em um 
 **Então** o Sidecar deve buscar no YugabyteDB
 **E** popular o cache com o resultado para leituras futuras (LRU policy)
 
+### Cenário: Observabilidade
+
+**Dado** que o cache é acessado
+**Então** métricas de "cache_hit_ratio" devem ser coletadas
+**E** logs devem registrar invalidações de cache
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

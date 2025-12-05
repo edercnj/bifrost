@@ -29,13 +29,18 @@ Para que **ele não seja morto por OOM (Out of Memory) durante picos de SiP**.
 **Quando** configuro o PVC
 **Então** ele deve ter tamanho suficiente (ex: 10GB) e IOPS garantido para aguentar a escrita sequencial
 
+### Cenário: Observabilidade
+
+**Dado** que o sidecar inicia
+**Então** logs de configuração (limit/request) devem ser emitidos
+**E** métricas de uso de recursos (CPU/Memória) do sidecar devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

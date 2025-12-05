@@ -29,13 +29,18 @@ Para que **eu não precise reimplementar boilerplate em cada microsserviço**.
 **Quando** uso o `bifrost.NewServer()`
 **Então** ele deve vir pré-configurado com Interceptors de Prometheus, OTel Tracing e Recovery Panic
 
+### Cenário: Observabilidade
+
+**Dado** que utilizo a lib
+**Então** logs devem ter trace_id injetado automaticamente
+**E** métricas de runtime (Go) devem ser expostas por padrão
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

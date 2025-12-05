@@ -31,13 +31,18 @@ Para que **eu possa verificar se o Brokkr entra corretamente em modo Fail-Static
 **Quando** o Brokkr consegue conectar novamente
 **Então** ele deve retomar a avaliação de métricas e escalar se necessário
 
+### Cenário: Observabilidade
+
+**Dado** que o teste de caos é executado
+**Então** logs do teste devem evidenciar a injeção da falha e a recuperação
+**E** métricas de "chaos_events" devem ser geradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

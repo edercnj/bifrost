@@ -30,13 +30,18 @@ Para que **eu possa investigar incidentes de roteamento no passado**.
 **Quando** eles completam 1 ano
 **Então** devem ser movidos para Cold Storage para economizar custos
 
+### Cenário: Observabilidade
+
+**Dado** que o arquivamento é executado
+**Então** logs devem confirmar o sucesso da cópia
+**E** métricas de objetos arquivados devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

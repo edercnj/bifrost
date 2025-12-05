@@ -30,13 +30,18 @@ Para que **eu impeça configurações inválidas (ex: threshold negativo) de que
 **Quando** aplico via kubectl
 **Então** o Webhook deve interceptar e retornar erro 400 "Invalid Configuration"
 
+### Cenário: Observabilidade
+
+**Dado** que o webhook intercepta um request
+**Então** logs de auditoria devem registrar a decisão (Allow/Deny)
+**E** métricas de latência de validação devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

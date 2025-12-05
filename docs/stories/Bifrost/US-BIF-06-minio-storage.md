@@ -30,13 +30,18 @@ Para que **eu possa armazenar os mapas de topologia e backups de banco de dados*
 **Quando** ele volta
 **Então** os dados gravados anteriormente devem estar intactos (PVC persistente)
 
+### Cenário: Observabilidade
+
+**Dado** que o MinIO está ativo
+**Então** métricas de uso de disco e tráfego S3 devem ser monitoradas
+**E** logs de acesso aos buckets devem ser auditáveis
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

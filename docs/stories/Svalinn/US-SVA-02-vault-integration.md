@@ -31,13 +31,18 @@ Para que **as chaves privadas da CA Intermediária permaneçam protegidas e audi
 **Então** deve retornar erro `UNAVAILABLE` para o cliente
 **E** logar um alerta crítico de infraestrutura
 
+### Cenário: Observabilidade
+
+**Dado** que o Svalinn comunica com o Vault
+**Então** métricas de latência e erro do Vault devem ser monitoradas
+**E** logs de auditoria devem registrar a delegação de assinatura
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

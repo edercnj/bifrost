@@ -30,13 +30,18 @@ Para que **eu possa desbloquear parceiros que não conseguem usar a automação*
 **Quando** consulto o histórico
 **Então** devo ver meu usuário associado àquela emissão
 
+### Cenário: Observabilidade
+
+**Dado** que o dashboard é acessado
+**Então** logs de acesso e ações de aprovação devem ser gerados
+**E** métricas de tempo de resposta da UI devem ser monitoradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

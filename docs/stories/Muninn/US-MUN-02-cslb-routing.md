@@ -30,13 +30,18 @@ Para que **eu maximize a taxa de sucesso e reduza a latência**.
 **Então** devo selecionar a primeira `spare_cell` da lista ("UBC-02")
 **E** adicionar o header `x-failover-origin: UBC-01` na requisição
 
+### Cenário: Observabilidade
+
+**Dado** que o CSLB escolhe uma rota
+**Então** métricas de "route_selected" (Home/Spare) devem ser coletadas
+**E** logs devem registrar quando um failover ocorre
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

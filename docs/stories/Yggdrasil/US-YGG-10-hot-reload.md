@@ -29,13 +29,18 @@ Para que **eu possa reagir a incidentes sem causar downtime**.
 **Então** elas devem usar os novos timeouts
 **Mas** conexões antigas em voo devem terminar graciosamente
 
+### Cenário: Observabilidade
+
+**Dado** que a configuração muda
+**Então** logs devem confirmar o reload
+**E** métricas de "config_reload_success" devem ser atualizadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

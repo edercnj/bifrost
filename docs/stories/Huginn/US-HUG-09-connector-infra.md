@@ -31,13 +31,18 @@ Para que **um pico de tráfego na Cielo não afete a performance da Rede**.
 **Então** o HPA deve criar novas réplicas automaticamente
 **E** o gRPC Load Balancing deve distribuir as novas conexões
 
+### Cenário: Observabilidade
+
+**Dado** que conectores escalam
+**Então** métricas de CPU/Memória por adquirente devem ser visíveis
+**E** logs de restart de pods devem ser correlacionados com erros de transação
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

@@ -30,13 +30,18 @@ Para que **o tráfego seja redirecionado para outras regiões saudáveis**.
 **Quando** executo `sindri restore --region us-east-1`
 **Então** os Stamps devem voltar a ser considerados saudáveis gradualmente
 
+### Cenário: Observabilidade
+
+**Dado** que a evacuação é acionada
+**Então** um alerta crítico deve ser disparado
+**E** logs de auditoria devem registrar quem autorizou a evacuação
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

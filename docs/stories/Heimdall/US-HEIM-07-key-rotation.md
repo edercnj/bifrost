@@ -31,13 +31,18 @@ Para que **eu possa responder a incidentes de segurança em horas, não semanas*
 **Então** ele deve baixar a chave pública `v2` do KDC
 **E** validar que ela foi assinada por `v1` antes de aceitá-la
 
+### Cenário: Observabilidade
+
+**Dado** que a rotação de chaves ocorre
+**Então** logs devem registrar a criação da prova de confiança (Chain of Trust)
+**E** métricas devem indicar a propagação da nova chave
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

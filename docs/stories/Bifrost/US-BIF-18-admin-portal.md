@@ -29,13 +29,18 @@ Para que **eu possa visualizar a saúde da plataforma, gerenciar tenants e audit
 **Quando** clico nos detalhes
 **Então** devo ver em qual Célula ele está alocado e seu histórico de transações recentes
 
+### Cenário: Observabilidade
+
+**Dado** que o usuário navega no portal
+**Então** erros de JavaScript devem ser capturados (Sentry/Log)
+**E** métricas de performance (Core Web Vitals) devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

@@ -31,13 +31,18 @@ Para que **os consumidores possam detectar se estão desatualizados e solicitar 
 **Então** o Stamp sabe que perdeu (ou ainda não processou) os eventos 101-104
 **E** pode disparar um alerta ou solicitar Full Sync
 
+### Cenário: Observabilidade
+
+**Dado** que o Epoch é incrementado
+**Então** logs devem registrar a nova versão
+**E** métricas de "current_epoch" devem ser expostas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

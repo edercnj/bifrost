@@ -30,13 +30,18 @@ Para que **eu não tome decisões destrutivas baseadas em dados vazios**.
 **Quando** executo o loop de decisão
 **Então** devo manter o número atual de células inalterado (não criar, não destruir)
 
+### Cenário: Observabilidade
+
+**Dado** que o modo Fail-Static é ativado
+**Então** o status do operador deve refletir "Degraded"
+**E** métricas de "fail_static_events" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

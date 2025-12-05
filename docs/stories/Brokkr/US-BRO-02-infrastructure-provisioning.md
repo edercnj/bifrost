@@ -33,13 +33,18 @@ Para que **a célula nasça totalmente funcional e isolada**.
 **E** marcar o CRD com status `Failed` e motivo detalhado
 **E** limpar quaisquer recursos parciais criados (Namespace)
 
+### Cenário: Observabilidade
+
+**Dado** que o provisionamento ocorre
+**Então** o tempo total de criação dos recursos deve ser medido
+**E** logs do Terraform/Crossplane devem ser capturados e correlacionados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

@@ -30,13 +30,18 @@ Para que **eu possa escalar a capacidade física da plataforma horizontalmente**
 **Quando** verifico os addons
 **Então** CNI (VPC CNI), CSI (EBS/Storage) e CoreDNS devem estar operacionais
 
+### Cenário: Observabilidade
+
+**Dado** que o cluster foi criado
+**Então** métricas do Control Plane devem estar acessíveis
+**E** logs de auditoria do Kubernetes devem ser persistidos
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

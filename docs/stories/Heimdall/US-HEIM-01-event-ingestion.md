@@ -31,13 +31,18 @@ Para que **eu possa manter o estado da topologia atualizado em tempo real**.
 **Então** o Heimdall deve atualizar o registro do Merchant para apontar para "UBC-99"
 **E** disparar o processo de regeneração do mapa (US-HEIM-02)
 
+### Cenário: Observabilidade
+
+**Dado** que eventos são ingeridos
+**Então** métricas de throughput (eventos/seg) devem ser coletadas
+**E** logs de eventos descartados ou malformados devem ser gerados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

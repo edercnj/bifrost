@@ -31,13 +31,18 @@ Para que **meus dados trafeguem com confidencialidade e integridade garantidas**
 **Então** devo abortar a conexão imediatamente
 **E** reportar violação de segurança
 
+### Cenário: Observabilidade
+
+**Dado** que a conexão mTLS é estabelecida
+**Então** métricas de tempo de handshake devem ser coletadas
+**E** logs de erro TLS (ex: certificado inválido) devem ser reportados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 
