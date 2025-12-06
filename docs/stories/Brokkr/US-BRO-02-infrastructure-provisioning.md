@@ -10,8 +10,8 @@
 ## Descrição
 
 Como **Brokkr Operator**,
-Eu quero **criar todos os recursos necessários para uma célula de forma atômica**,
-Para que **a célula nasça totalmente funcional e isolada**.
+Eu quero **criar todos os recursos necessários para uma Cell de forma atômica**,
+Para que **a Cell nasça totalmente funcional e isolada**.
 
 ---
 
@@ -19,10 +19,10 @@ Para que **a célula nasça totalmente funcional e isolada**.
 
 ### Cenário 1: Pipeline de Criação (The Forge)
 
-**Dado** que preciso criar a "ubc-02"
+**Dado** que preciso criar a "cell-02"
 **Quando** executo o pipeline de provisionamento
-**Então** devo criar um Namespace dedicado `bifrost-ubc-02`
-**E** criar um usuário e schema no YugabyteDB (`ubc_02_user`)
+**Então** devo criar um Namespace dedicado `bifrost-cell-02`
+**E** criar um usuário e schema no YugabyteDB (`cell_02_user`)
 **E** deployar os workloads (Huginn, Sidecar, Services)
 
 ### Cenário 2: Falha e Rollback

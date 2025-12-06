@@ -11,7 +11,7 @@ Com base na documentação, as seguintes funcionalidades foram identificadas par
 
 ### 1.1. Core Orchestration (The Forge)
 
-- **[FUNC-01]** Loop de Reconciliação de UBCs (Create/Update/Heal).
+- **[FUNC-01]** Loop de Reconciliação de Cells (Create/Update/Heal).
 - **[FUNC-02]** Provisionamento Atômico de Recursos (Namespace, DB, Deploy).
 - **[FUNC-03]** Integração com Heimdall (Registro de Topologia).
 
@@ -34,9 +34,9 @@ Com base na documentação, as seguintes funcionalidades foram identificadas par
 
 ### Epic 1: Core Provisioning (The Forge)
 
-_Foco: O operador deve ser capaz de criar e manter uma Célula (UBC) funcional._
+_Foco: O operador deve ser capaz de criar e manter uma Cell funcional._
 
-- **US-BRO-01:** Reconciliação de CRD UBC
+- **US-BRO-01:** Reconciliação de CRD Cell
 - **US-BRO-02:** Provisionamento de Infraestrutura (Namespace/DB)
 - **US-BRO-03:** Registro de Topologia no Heimdall
 
@@ -59,8 +59,8 @@ _Foco: O operador deve ser auditável e configurável via GitOps._
 
 ## 3. Roadmap Incremental
 
-1.  **Sprint 1:** Epic 1 (Core) - O Brokkr cria células a partir de CRDs.
-2.  **Sprint 2:** Epic 2 (Scaling) - O Brokkr escala células baseado em carga.
+1.  **Sprint 1:** Epic 1 (Core) - O Brokkr cria Cells a partir de CRDs.
+2.  **Sprint 2:** Epic 2 (Scaling) - O Brokkr escala Cells baseado em carga.
 3.  **Sprint 3:** Epic 3 (Ops) - O Brokkr é observável e seguro.
 
 ---
@@ -69,7 +69,7 @@ _Foco: O operador deve ser auditável e configurável via GitOps._
 
 | ID            | Título                | Epic        | Arquivo                                                        |
 | :------------ | :-------------------- | :---------- | :------------------------------------------------------------- |
-| **US-BRO-01** | Reconciliação UBC     | Core        | `docs/stories/Brokkr/US-BRO-01-ubc-reconciliation.md`          |
+| **US-BRO-01** | Reconciliação Cell    | Core        | `docs/stories/Brokkr/US-BRO-01-cell-reconciliation.md`         |
 | **US-BRO-02** | Provisionamento Infra | Core        | `docs/stories/Brokkr/US-BRO-02-infrastructure-provisioning.md` |
 | **US-BRO-03** | Registro Heimdall     | Core        | `docs/stories/Brokkr/US-BRO-03-heimdall-registration.md`       |
 | **US-BRO-04** | Decisão de Mitose     | Scaling     | `docs/stories/Brokkr/US-BRO-04-mitosis-decision.md`            |

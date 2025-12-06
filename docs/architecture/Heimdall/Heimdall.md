@@ -50,16 +50,16 @@ status: Draft
 | Termo               | Definição                                                                                                                                          |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Heimdall**        | O "Vigia". Serviço de descoberta responsável por manter e distribuir o mapa da topologia de rede para os clientes.                                 |
-| **Topology Map**    | Artefato JSON assinado contendo a lista de Células (UBCs) ativas e seus endereços, personalizado por Merchant.                                     |
+| **Topology Map**    | Artefato JSON assinado contendo a lista de Cells ativas e seus endereços, personalizado por Merchant.                                              |
 | **Publisher**       | Worker do Control Plane que escuta eventos de infraestrutura (do Brokkr) e de placement (do Vanir) para gerar/assinar os mapas estáticos.          |
 | **Seed Node**       | Endereço DNS de "último recurso" (ex: `seed-br.bifrost.io`) que aponta para um cluster de emergência, usado para bootstrapping quando a CDN falha. |
 | **Keyring**         | Conjunto de chaves públicas embarcadas no SDK ou obtidas dinamicamente, usadas para validar a assinatura dos mapas.                                |
-| **Sticky Strategy** | Política de roteamento que fixa um cliente a uma Célula específica para maximizar a eficiência do cache L1/L2.                                     |
+| **Sticky Strategy** | Política de roteamento que fixa um cliente a uma Cell específica para maximizar a eficiência do cache L1/L2.                                       |
 | **Sinkhole**        | Técnica de mitigação de ataques onde o tráfego malicioso é desviado via DNS para um "buraco negro" ou cluster de análise.                          |
-| **UBC**             | **Unified Business Cell**. A unidade atômica de escala do Bifrost, contendo toda a infraestrutura necessária para um Tenant.                       |
-| **Merchant**        | O cliente final (Lojista/Tenant) que utiliza a plataforma. Cada Merchant possui um ID único e é roteado para uma Célula específica.                |
+| **Cell**            | **Unified Business Cell**. A unidade atômica de escala do Bifrost, contendo toda a infraestrutura necessária para um Tenant.                       |
+| **Merchant**        | O cliente final (Lojista/Tenant) que utiliza a plataforma. Cada Merchant possui um ID único e é roteado para uma Cell específica.                  |
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
-| **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Células. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.           |
+| **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Cells. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.             |
 | **Vanir**           | Master Data & Placement Hub. Define qual é o "Home Stamp" de cada Merchant.                                                                        |
 | **Control Plane**   | Cluster de gerenciamento centralizado onde rodam os componentes globais (Sindri, Heimdall Publisher) e não processa transações de negócio.         |
 
@@ -67,16 +67,16 @@ status: Draft
 
 ## 1. Sumário Executivo
 
-O **Heimdall** é o componente que materializa a visão de "Inteligência na Borda" do Bifrost. Na mitologia nórdica, Heimdall é o guardião que tudo vê, vigiando a ponte Bifrost contra invasores. Analogamente, este serviço possui a **onisciência da infraestrutura**: ele sabe exatamente onde cada Célula (UBC) está, se está saudável e qual é a melhor rota para alcançá-la.
+O **Heimdall** é o componente que materializa a visão de "Inteligência na Borda" do Bifrost. Na mitologia nórdica, Heimdall é o guardião que tudo vê, vigiando a ponte Bifrost contra invasores. Analogamente, este serviço possui a **onisciência da infraestrutura**: ele sabe exatamente onde cada Cell está, se está saudável e qual é a melhor rota para alcançá-la.
 
 Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha (SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing ([ADR-HEIMDALL-01])**. Ele entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado criptograficamente.
 
 A arquitetura é **Híbrida e Assimétrica**:
 
-1. **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON distribuídos via CDN Global, garantindo latência de milissegundos e custo próximo a zero para bilhões de requisições.
-2. **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr** e decisões de placement do **Vanir**.
+1.  **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON distribuídos via CDN Global, garantindo latência de milissegundos e custo próximo a zero para bilhões de requisições.
+2.  **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr** e decisões de placement do **Vanir**.
 
-Esta abordagem remove o "Middleman" da transação crítica, permitindo que o App do cliente conecte diretamente na Célula de processamento, reduzindo hops de rede e aumentando a disponibilidade global.
+Esta abordagem remove o "Middleman" da transação crítica, permitindo que o App do cliente conecte diretamente na Cell de processamento, reduzindo hops de rede e aumentando a disponibilidade global.
 
 ---
 
@@ -101,11 +101,11 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 O Heimdall é composto por serviços de gerenciamento centralizados e componentes de borda distribuídos:
 
-| Nome Técnico           | Tipo                     | Stack      | Responsabilidade                                                                                                                                                                  | Origem / ADR      |
-| :--------------------- | :----------------------- | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------- |
-| `heimdall-publisher`   | **Worker** (Deployment)  | Go 1.21+   | Escuta eventos do Brokkr (via fila), consolida o estado das UBCs, assina o JSON e publica em MinIO Global (origin no Stamp‑MGMT); quando configurada, também aciona purge da CDN. | `ADR-HEIMDALL-03` |
-| `heimdall-api`         | **Service** (Deployment) | Go 1.21+   | API de Gestão (Backoffice) para forçar rebuild de mapas, rotação de chaves e consulta de status.                                                                                  | `ADR-HEIMDALL-10` |
-| `heimdall-seed-server` | **Service** (Deployment) | Nginx / Go | Servidor HTTP leve (Nginx/Go) deployado em cada região para servir a topologia estática em caso de falha da CDN ou como origin direto em ambientes sem CDN.                       | `ADR-HEIMDALL-07` |
+| Nome Técnico           | Tipo                     | Stack      | Responsabilidade                                                                                                                                                                   | Origem / ADR      |
+| :--------------------- | :----------------------- | :--------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------- |
+| `heimdall-publisher`   | **Worker** (Deployment)  | Go 1.21+   | Escuta eventos do Brokkr (via fila), consolida o estado das Cells, assina o JSON e publica em MinIO Global (origin no Stamp‑MGMT); quando configurada, também aciona purge da CDN. | `ADR-HEIMDALL-03` |
+| `heimdall-api`         | **Service** (Deployment) | Go 1.21+   | API de Gestão (Backoffice) para forçar rebuild de mapas, rotação de chaves e consulta de status.                                                                                   | `ADR-HEIMDALL-10` |
+| `heimdall-seed-server` | **Service** (Deployment) | Nginx / Go | Servidor HTTP leve (Nginx/Go) deployado em cada região para servir a topologia estática em caso de falha da CDN ou como origin direto em ambientes sem CDN.                        | `ADR-HEIMDALL-07` |
 
 ### 2.2 Bibliotecas e SDKs Internos
 
@@ -122,13 +122,13 @@ O Heimdall é composto por serviços de gerenciamento centralizados e componente
 
 A construção do Heimdall é guiada por três decisões fundamentais (ADRs) que moldam sua estrutura:
 
-1. **Integridade sobre Confidencialidade ([ADR-HEIMDALL-02]):** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
-2. **Disponibilidade sobre Consistência ([ADR-HEIMDALL-09]):** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
-3. **Segregação de Blast Radius ([ADR-HEIMDALL-07]):** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
+1.  **Integridade sobre Confidencialidade ([ADR-HEIMDALL-02]):** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
+2.  **Disponibilidade sobre Consistência ([ADR-HEIMDALL-09]):** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
+3.  **Segregação de Blast Radius ([ADR-HEIMDALL-07]):** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
 
 ### 3.2 Diagrama de Contexto (C4 Nível 1)
 
-O Heimdall atua como o desacoplador entre a volatilidade da infraestrutura (Células nascendo e morrendo) e a estabilidade necessária ao Cliente.
+O Heimdall atua como o desacoplador entre a volatilidade da infraestrutura (Cells nascendo e morrendo) e a estabilidade necessária ao Cliente.
 
 ```mermaid
 C4Context
@@ -249,13 +249,13 @@ sequenceDiagram
     participant CDN as ☁️ CDN (Opcional)
 
     par Eventos de Entrada
-        Brokkr->>Pub: Event(CellUp, ID="UBC-99")
-        Vanir->>Pub: Event(HomeAssigned, Merchant="M1", Cell="UBC-99")
+        Brokkr->>Pub: Event(CellUp, ID="Cell-99")
+        Vanir->>Pub: Event(HomeAssigned, Merchant="M1", Cell="Cell-99")
     end
 
     Note over Pub: 1. Recálculo
     Pub->>Pub: Carrega Topologia Atual
-    Pub->>Pub: Atualiza Rota M1 -> UBC-99
+    Pub->>Pub: Atualiza Rota M1 -> Cell-99
     Pub->>Pub: Gera JSON v57
 
     Note over Pub: 2. Segurança (ADR-HEIMDALL-02)
@@ -271,7 +271,8 @@ sequenceDiagram
     end
 ```
 
-> [!NOTE] > Este fluxo é etapa obrigatória do onboarding de tenant: Brokkr envia `CellUp` e Vanir envia `HomeAssigned` para que o Publisher reconstrua e publique o mapa antes do tenant operar.
+> [!NOTE]
+> Este fluxo é etapa obrigatória do onboarding de tenant: Brokkr envia `CellUp` e Vanir envia `HomeAssigned` para que o Publisher reconstrua e publique o mapa antes do tenant operar.
 
 #### Detalhe da Assinatura Digital
 
@@ -358,16 +359,16 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
 
 ### 5.2 Estratégia de Fallback em Camadas
 
-1. **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
-   - **TTL Cache Local:** 24 horas (com revalidação em background).
-2. **CDN Global:** Caminho feliz, otimizado para performance.
-   - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
-3. **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
-   - **TTL DNS:** 60 segundos.
-   - **Réplicas:** Mínimo de 3 réplicas por região.
-   - **Health Check:** HTTP `/health` a cada 10s.
-   - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
-4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Célula conhecida se ela conhece outras (P2P).
+1.  **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
+    - **TTL Cache Local:** 24 horas (com revalidação em background).
+2.  **CDN Global:** Caminho feliz, otimizado para performance.
+    - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
+3.  **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
+    - **TTL DNS:** 60 segundos.
+    - **Réplicas:** Mínimo de 3 réplicas por região.
+    - **Health Check:** HTTP `/health` a cada 10s.
+    - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
+4.  **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Cell conhecida se ela conhece outras (P2P).
 
 ### 5.3 SLIs/SLAs de Publicação e Cache
 
@@ -540,15 +541,15 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
     "strategy": "sticky_primary"
   },
   "home_cell": {
-    "id": "UBC-01",
+    "id": "Cell-01",
     "region": "us-east-1",
-    "endpoint": "https://ubc01.bifrost.api",
+    "endpoint": "https://cell01.bifrost.api",
     "weight": 100
   },
   "spare_cells": [
     {
-      "id": "UBC-02",
-      "endpoint": "https://ubc02.bifrost.api",
+      "id": "Cell-02",
+      "endpoint": "https://cell02.bifrost.api",
       "role": "failover"
     }
   ],
@@ -624,7 +625,7 @@ O Heimdall depende de serviços externos para operar, mas é desenhado para degr
 | Componente   | Dependência                                | Criticidade | Impacto da Falha                                                                                    | Mitigação                                                                                                         | Origem            |
 | :----------- | :----------------------------------------- | :---------- | :-------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- | :---------------- |
 | **Heimdall** | **Brokkr**                                 | **Alta**    | Novos mapas não são gerados (Stale Topology).                                                       | **Degradação Graciosa:** Clientes usam mapa antigo (TTL longo).                                                   | `ADR-HEIMDALL-03` |
-| **Heimdall** | **Vanir**                                  | **Alta**    | Novos merchants não recebem rota (No Route).                                                        | **Fallback:** Roteamento para célula default.                                                                     | `ADR-HEIMDALL-03` |
+| **Heimdall** | **Vanir**                                  | **Alta**    | Novos merchants não recebem rota (No Route).                                                        | **Fallback:** Roteamento para cell default.                                                                       | `ADR-HEIMDALL-03` |
 | **Heimdall** | **MinIO Global (Stamp‑MGMT, K8s)**         | **Crítica** | Falha na persistência e na origem HTTP canônica dos mapas de topologia.                             | Sem MinIO Global não há publicação de novas topologias; operação fica restrita ao cache já distribuído (CDN/SDK). | `ADR-HEIMDALL-02` |
 | **Heimdall** | **Vault (KMS)**                            | **Crítica** | Incapacidade de assinar novos mapas.                                                                | N/A. O Publisher falha e alerta.                                                                                  | `ADR-HEIMDALL-09` |
 | **Heimdall** | **CDN Global (Cloudflare ou equivalente)** | **Baixa**   | Impacto apenas em latência/custo de leitura; mapas continuam disponíveis via origin (Ingress/Seed). | **Fallback nativo:** SDK consulta diretamente o Heimdall Origin/Seed Nodes.                                       | `ADR-HEIMDALL-02` |
@@ -670,7 +671,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 | ID                    | Título                         | Resumo da Decisão                                                                 | Impacto neste Componente                                   |
 | :-------------------- | :----------------------------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------- |
 | **[ADR-HEIMDALL-01]** | **Client-Side Load Balancing** | Heimdall atua como Discovery, delegando o roteamento ao Muninn SDK (CSLB).        | Elimina SPOF de Load Balancers centrais.                   |
-| **[ADR-HEIMDALL-02]** | **Arquitetura Híbrida**        | Combina CDN (Static First) para escala e P2P/UBCs para fallback.                  | Garante disponibilidade mesmo sem CDN.                     |
+| **[ADR-HEIMDALL-02]** | **Arquitetura Híbrida**        | Combina CDN (Static First) para escala e P2P/Cells para fallback.                 | Garante disponibilidade mesmo sem CDN.                     |
 | **[ADR-HEIMDALL-03]** | **Automated Publishing**       | Publisher reage a eventos do Brokkr/Vanir para gerar mapas automaticamente.       | Mantém topologia sempre atualizada sem intervenção humana. |
 | **[ADR-HEIMDALL-04]** | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
 | **[ADR-HEIMDALL-05]** | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |

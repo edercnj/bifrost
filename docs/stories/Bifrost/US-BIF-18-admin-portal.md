@@ -27,7 +27,7 @@ Para que **eu possa visualizar a saúde da plataforma, gerenciar tenants e audit
 
 **Dado** que busco por um Merchant ID
 **Quando** clico nos detalhes
-**Então** devo ver em qual Célula ele está alocado e seu histórico de transações recentes
+**Então** devo ver em qual Cell ele está alocado e seu histórico de transações recentes
 
 ### Cenário: Observabilidade
 

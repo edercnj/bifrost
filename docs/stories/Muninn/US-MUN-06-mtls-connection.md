@@ -20,7 +20,7 @@ Para que **meus dados trafeguem com confidencialidade e integridade garantidas**
 ### Cenário 1: Handshake mTLS
 
 **Dado** que tenho um certificado válido
-**Quando** conecto ao endpoint da Célula (`https://ubc-01.bifrost.io`)
+**Quando** conecto ao endpoint da Cell (`https://cell-01.bifrost.io`)
 **Então** devo apresentar meu certificado cliente durante o handshake TLS
 **E** validar o certificado do servidor (Pinning)
 

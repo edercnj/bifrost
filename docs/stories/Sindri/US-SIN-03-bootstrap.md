@@ -11,7 +11,7 @@
 
 Como **Sindri Controller**,
 Eu quero **instalar as aplicações base (Brokkr, Ingress, Prometheus) no novo cluster**,
-Para que **ele se torne um Stamp funcional pronto para receber Células**.
+Para que **ele se torne um Stamp funcional pronto para receber Cells**.
 
 ---
 

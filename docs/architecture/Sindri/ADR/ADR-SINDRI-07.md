@@ -3,7 +3,7 @@ id: ADR-SINDRI-07
 title: Governança de Custos com Budget Cap e T-Shirt Sizing de Stamps
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
@@ -12,7 +12,7 @@ Auto-scaling de infraestrutura física pode gerar custos imprevisíveis se não 
 
 - Número máximo de Stamps por região.
 - Tamanhos padrão de cluster e banco.
-- Relação entre custo e capacidade (UBCs por Stamp).
+- Relação entre custo e capacidade (Cells por Stamp).
 
 O Sindri descreve políticas de limite (Budget Cap) e um catálogo de tamanhos pré-definidos (T-Shirt sizing) para Stamps.
 
@@ -21,6 +21,7 @@ O Sindri descreve políticas de limite (Budget Cap) e um catálogo de tamanhos p
 Definir políticas de governança e sizing para o Sindri:
 
 - **Budget Cap / Limites:**
+
   - `minStamps` e `maxStamps` por região (ex.: sempre pelo menos 2 para HA, no máximo 10 para controlar custos).
   - Integração futura com APIs de Billing para validar orçamento antes de criar novos Stamps.
 
@@ -28,7 +29,7 @@ Definir políticas de governança e sizing para o Sindri:
   - Catálogo de templates de Stamp (S, M, L) com:
     - Número de nós K8s (tipo e tamanho).
     - Número e tamanho de nós YugabyteDB.
-    - Capacidade alvo aproximada em UBCs por Stamp.
+    - Capacidade alvo aproximada em Cells por Stamp.
   - Sindri usa `stampTemplate` (ex.: `stamp-size-m`) como blueprint para criação de novos Stamps.
 
 ## Consequências

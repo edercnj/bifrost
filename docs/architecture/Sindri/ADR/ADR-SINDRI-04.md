@@ -3,12 +3,12 @@ id: ADR-SINDRI-04
 title: Loop de Auto-Scaling Global baseado em Regional Capacity e Thresholds
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
 
-A demanda de capacidade varia com o tempo (novos merchants, mais UBCs, sazonalidade). Escalar manualmente é propenso a erro e ineficiente. É necessário um mecanismo automatizado que:
+A demanda de capacidade varia com o tempo (novos merchants, mais Cells, sazonalidade). Escalar manualmente é propenso a erro e ineficiente. É necessário um mecanismo automatizado que:
 
 - Observe a ocupação agregada da região.
 - Tome decisões antecipadas de forja de novos Stamps.

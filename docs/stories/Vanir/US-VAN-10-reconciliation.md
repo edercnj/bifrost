@@ -10,8 +10,8 @@
 ## Descrição
 
 Como **SRE**,
-Eu quero **garantir que o Vanir (Global) e as Células (Local) estejam sincronizados**,
-Para que **não haja "Merchant Zumbi" (existe no global mas não na célula)**.
+Eu quero **garantir que o Vanir (Global) e as Cells (Local) estejam sincronizados**,
+Para que **não haja "Merchant Zumbi" (existe no global mas não na Cell)**.
 
 ---
 
@@ -53,7 +53,7 @@ Para que **não haja "Merchant Zumbi" (existe no global mas não na célula)**.
 
 ## Dependências
 
-- Acesso de leitura aos bancos das Células (ou API de checagem).
+- Acesso de leitura aos bancos das Cells (ou API de checagem).
 
 ## Referências
 

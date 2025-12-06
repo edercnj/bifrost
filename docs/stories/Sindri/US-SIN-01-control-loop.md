@@ -19,8 +19,8 @@ Para que **ele possa detectar quando precisamos de novos Stamps antes que a regi
 
 ### Cenário 1: Detecção de Saturação
 
-**Dado** que a região "BR-South" tem capacidade total de 100 UBCs
-**E** o uso atual é de 85 UBCs (85%)
+**Dado** que a região "BR-South" tem capacidade total de 100 Cells
+**E** o uso atual é de 85 Cells (85%)
 **E** o `scaleUpThreshold` está configurado em 80%
 **Quando** o loop de controle roda
 **Então** o Sindri deve disparar o pipeline de criação de um novo Stamp

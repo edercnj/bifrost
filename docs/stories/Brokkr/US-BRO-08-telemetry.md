@@ -22,7 +22,7 @@ Para que **eu possa criar dashboards de saúde do autoscaling e alertar sobre fa
 **Dado** que o Brokkr está rodando
 **Quando** faço um GET em `/metrics`
 **Então** devo receber métricas no formato Prometheus
-**Incluindo** `brokkr_active_ubcs` e `brokkr_provisioning_errors_total`
+**Incluindo** `brokkr_active_cells` e `brokkr_provisioning_errors_total`
 
 ### Cenário 2: Monitoramento de Erros
 
@@ -36,7 +36,6 @@ Para que **eu possa criar dashboards de saúde do autoscaling e alertar sobre fa
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

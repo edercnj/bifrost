@@ -112,11 +112,11 @@ status: Draft
 | **Yggdrasil**         | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global. Inclui o **Topology Store Global** no Stamp‑MGMT e os **Yggdrasil Sidecars** regionais.                                                                                                      |
 | **Heimdall**          | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. Publica arquivos JSON em MinIO Global (Stamp‑MGMT), opcionalmente cacheados via CDN.                                                                                                                 |
 | **Sindri**            | O "Arquiteto". Operador Global que provisiona **Infrastructure Stamps** (Clusters Kubernetes + DB + VPC) quando a capacidade regional se esgota.                                                                                                                                                              |
-| **Brokkr**            | O "Ferreiro". Operador Local (por Stamp) que gerencia o ciclo de vida lógico das Células (UBCs) dentro de um Stamp.                                                                                                                                                                                           |
+| **Brokkr**            | O "Ferreiro". Operador Local (por Stamp) que gerencia o ciclo de vida lógico das Células (Cells) dentro de um Stamp.                                                                                                                                                                                          |
 | **Vanir**             | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices) e regras de alocação (Home Stamp).                                                                                                                                                      |
 | **Stamp**             | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados YugabyteDB e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura do Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter N Stamps. |
 | **Stamp‑MGMT**        | Stamp especial dedicado ao **Control Plane Global**, seguindo o mesmo modelo físico de um Stamp (Kubernetes + Yugabyte + VPC), mas onde residem os componentes globais stateful: Vanir, Yggdrasil Topology Store, Sindri, Heimdall Origin, Svalinn, MinIO Global, RabbitMQ Global e observabilidade.          |
-| **Survival Unit**     | Conceito arquitetural onde cada Célula (UBC) é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                            |
+| **Survival Unit**     | Conceito arquitetural onde cada Cell é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                                    |
 | **Yggdrasil Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache L1, mTLS com DB, localização de dados (topologia) e bufferização (SiP).                                                                                                                                                                  |
 | **Geo-Partitioning**  | Estratégia de fixar dados fisicamente em regiões geográficas específicas (ex: dados BR no Brasil) para conformidade e baixa latência.                                                                                                                                                                         |
 | **Locality-Aware**    | Capacidade do sistema de reconhecer a origem da chamada e roteá-la para a infraestrutura física mais próxima dos dados.                                                                                                                                                                                       |
@@ -154,10 +154,10 @@ A solução entrega infraestrutura lógica dedicada (Single‑Tenant Logic) sobr
    Adotamos o paradigma _Bring Compute to Data_. O processamento ocorre fisicamente na região de domicílio do Merchant (Home Stamp), garantindo latência sub‑200ms e conformidade nativa com leis de residência de dados (LGPD/GDPR).
 
 3. **Sobrevivência Autônoma (Survival Units)**  
-   Cada Célula (UBC) é desenhada para processar vendas localmente (Offline/SiP) mesmo desconectada do backbone global, maximizando disponibilidade (AP) em cenários de partição de rede.
+   Cada Cell é desenhada para processar vendas localmente (Offline/SiP) mesmo desconectada do backbone global, maximizando disponibilidade (AP) em cenários de partição de rede.
 
 4. **Infraestrutura Orgânica**  
-   O sistema escala via mitose em dois níveis: Células (UBCs, geridas pelo **Brokkr**) e Stamps (Clusters físicos, forjados pelo **Sindri**). A decisão de criar novos Stamps considera métricas agregadas via Thanos/Prometheus no Stamp‑MGMT.
+   O sistema escala via mitose em dois níveis: Cells (geridas pelo **Brokkr**) e Stamps (Clusters físicos, forjados pelo **Sindri**). A decisão de criar novos Stamps considera métricas agregadas via Thanos/Prometheus no Stamp‑MGMT.
 
 ---
 
@@ -179,7 +179,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 |                   | **Cache L2**                | Dragonfly v1.x (multi‑threaded)                   | Proteção de DB e camada de projeção de leitura, substituindo Redis.                                               |
 |                   | **Event Bus**               | RabbitMQ 3.13.x                                   | Mensageria assíncrona para eventos de domínio, replicação de catálogo e integração entre planos.                  |
 | **Infra & Ops**   | **Automation Global**       | Sindri + Crossplane + CAPI                        | Provisionamento de Stamps multi‑cloud a partir do Stamp‑MGMT.                                                     |
-|                   | **Automation Local**        | Brokkr (Operator)                                 | Gestão de Células (UBCs) dentro de cada Stamp.                                                                    |
+|                   | **Automation Local**        | Brokkr (Operator)                                 | Gestão de Cells dentro de cada Stamp.                                                                             |
 | **Security**      | **PKI & mTLS**              | Svalinn + Vault + cert‑manager + SPIFFE/SPIRE     | Identidade criptográfica para dispositivos (Muninn) e workloads (Huginn/Sidecars).                                |
 |                   | **Auth Humana**             | Keycloak                                          | Gestão de operadores, backoffice e Portal via OIDC.                                                               |
 |                   | **Object Storage**          | MinIO (Stamp‑MGMT)                                | Armazenamento S3‑compatível para Topology Maps, CRLs, artefatos do Sindri e backups.                              |
@@ -193,7 +193,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 | :-------------------- | :---------------- | :-------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bifrost-cli`         | CLI               | Go              | Ferramenta de linha de comando para SREs/Plataforma. Orquestra Sindri, Heimdall, Svalinn e Yggdrasil a partir do Stamp‑MGMT.                        |
 | `bifrost-console-bff` | Service (BFF)     | Go / Node.js    | Backend do Portal Bifrost. Agrega APIs de Sindri, Vanir, Heimdall, Svalinn e Yggdrasil.                                                             |
-| `bifrost-portal`      | Frontend          | React / Next.js | Console Web unificado para visão de Stamps, UBCs, Merchants, capacidade regional, segurança e saúde global.                                         |
+| `bifrost-portal`      | Frontend          | React / Next.js | Console Web unificado para visão de Stamps, Cells, Merchants, capacidade regional, segurança e saúde global.                                        |
 | `bifrost-global-meta` | Database Lógico   | YugabyteDB      | Conjunto de schemas globais executados no Stamp‑MGMT: Vanir, Yggdrasil Topology Store, Sindri leases, Svalinn Audit, Heimdall metadata.             |
 | `sindri-state-store`  | State Store Infra | Yugabyte/MinIO  | Backend de estado do Sindri (Terraform/Crossplane) rodando como workloads Kubernetes no Stamp‑MGMT; sem dependência de S3 gerenciado pelo provedor. |
 
@@ -307,7 +307,7 @@ C4Container
     Person(sdk, "Muninn SDK", "Cliente com CSLB")
 
     System_Boundary(stamp, "Infrastructure Stamp (Região)") {
-        Container(gateway, "Ingress / UBC Gateway", "Envoy/gRPC", "Termina mTLS e encaminha para Huginn")
+        Container(gateway, "Ingress / Cell Gateway", "Envoy/gRPC", "Termina mTLS e encaminha para Huginn")
         Container(huginn, "Huginn", "Go/gRPC", "Orquestração de pagamentos; stateless")
         Container(sidecar, "Yggdrasil Sidecar", "Go/gRPC", "Data Plane local; cache L1; SiP buffer")
         ContainerDb(dragonfly, "Dragonfly", "In‑Memory/On‑Disk", "Cache L2 e projeções")
@@ -395,7 +395,7 @@ Stamps podem ser criados, drenados e destruídos **atomicamente** pelo Sindri, p
 ### 3.4 Topologia de Deployment (Kubernetes)
 
 - Cada Stamp possui um namespace administrativo (`bifrost-system`) com Brokkr, Ingress, Sidecars base, observabilidade local e agentes de segurança (SPIRE).
-- Cada UBC (Célula) é materializada como um **namespace lógico** (`ubc-<tenant>-<n>`) contendo:
+- Cada Cell é materializada como um **namespace lógico** (`cell-<tenant>-<n>`) contendo:
   - StatefulSet `huginn-core`,
   - container sidecar `yggdrasil-sidecar`,
   - ConfigMaps/Secrets isolados,
@@ -416,7 +416,7 @@ sequenceDiagram
     autonumber
     participant SDK as 📱 Muninn SDK
     participant Heimdall as 🔭 Heimdall (CDN/Origin)
-    participant Gateway as 🚪 UBC Gateway (Ingress)
+    participant Gateway as 🚪 Cell Gateway (Ingress)
     participant Huginn as 🐦 Huginn
     participant Sidecar as 🧭 Yggdrasil Sidecar
     participant YB as 🐘 YugabyteDB (Regional)
@@ -428,7 +428,7 @@ sequenceDiagram
     SDK->>SDK: Valida assinatura (ES256 / Svalinn)
 
     Note over SDK, Gateway: 2. Roteamento Client-Side
-    SDK->>Gateway: POST /authorize (mTLS, destino = Home Cell UBC-01)
+    SDK->>Gateway: POST /authorize (mTLS, destino = Home Cell 01)
 
     Gateway->>Huginn: gRPC Authorize()
     Huginn->>Sidecar: GetContext(merchant_id, device_id)
@@ -462,8 +462,8 @@ Fluxo completo consolida Vanir, Sindri, Brokkr, Heimdall e Svalinn:
 2. **Placement (Vanir → Sindri/Brokkr)**  
    Vanir decide Home Stamp com base em regras e consulta capacidade via Sindri.
 
-3. **Provisionamento de Célula (Brokkr)**  
-   Brokkr cria uma nova UBC ou reutiliza uma existente, aplicando o _UBC Template_.
+3. **Provisionamento de Cell (Brokkr)**  
+   Brokkr cria uma nova Cell ou reutiliza uma existente, aplicando o _Cell Template_.
 
 4. **Publicação de Topologia (Brokkr/Vanir → Heimdall)**  
    Eventos `CellUp` e `HomeAssigned` alimentam o Heimdall Publisher, que escreve mapas JSON no MinIO Global.
@@ -488,10 +488,10 @@ Leituras de portais e relatórios são servidas via projeções otimizadas:
 
 ### 5.1 Survival Units (Unidades de Sobrevivência)
 
-Cada UBC é desenhada para operar isoladamente:
+Cada Cell é desenhada para operar isoladamente:
 
 - **Dependências mínimas:** Huginn + Yggdrasil Sidecar + DB regional + cache local.
-- **Isolamento de falhas:** problemas em um Stamp não propagam para outros; problemas em uma UBC não derrubam o Stamp.
+- **Isolamento de falhas:** problemas em um Stamp não propagam para outros; problemas em uma Cell não derrubam o Stamp.
 
 ### 5.2 Stand-in Processing (SiP)
 
@@ -504,7 +504,7 @@ Quando o Sidecar detecta falha do YugabyteDB regional ou latência excessiva:
 ### 5.3 Redução de Blast Radius
 
 - **No nível de Stamp:** uso de múltiplos Stamps por região, com limites claros de capacidade.
-- **No nível de UBC:** tenants ruidosos podem ser deslocados para novas células via Brokkr (Cell Splitting), sem afetar vizinhos.
+- **No nível de Cell:** tenants ruidosos podem ser deslocados para novas Cells via Brokkr (Cell Splitting), sem afetar vizinhos.
 
 ### 5.4 Circuit Breakers e Fallbacks
 
@@ -576,7 +576,7 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 
 ### 6.3 Estratégia de Deployment Zero-Downtime
 
-- **Huginn / Sidecars:** deployment canário + feature flags + shift gradual via Heimdall (alterando pesos de UBCs).
+- **Huginn / Sidecars:** deployment canário + feature flags + shift gradual via Heimdall (alterando pesos de Cells).
 - **Heimdall Maps:** versionamento de mapas (`version`, `ttl_seconds`) e rollbacks via Publisher.
 - **Vanir / Svalinn / Yggdrasil:** upgrades coordenados no Stamp‑MGMT com janelas de manutenção planejadas, mas sem impacto transacional direto (via cache e SiP).
 
@@ -596,7 +596,7 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 
 ### 7.3 Métricas Douradas (RED Method)
 
-- **Rate:** TPS por UBC, por Stamp, por região.
+- **Rate:** TPS por Cell, por Stamp, por região.
 - **Errors:** taxa de erros 4xx/5xx por rota e por adquirente.
 - **Duration:** histogramas de latência p50/p95/p99.
 

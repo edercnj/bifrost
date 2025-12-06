@@ -11,7 +11,7 @@
 
 Como **Muninn SDK**,
 Eu quero **baixar o mapa de topologia mais recente do Heimdall e validar sua autenticidade**,
-Para que **eu saiba quais servidores (UBCs) estão disponíveis sem risco de redirecionamento malicioso**.
+Para que **eu saiba quais servidores (Cells) estão disponíveis sem risco de redirecionamento malicioso**.
 
 ---
 

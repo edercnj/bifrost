@@ -19,9 +19,9 @@ Para que **o SDK possa consumir rotas seguras e validadas**.
 
 ### Cenário 1: Geração de Payload
 
-**Dado** que o Merchant "M-100" está na Home "UBC-99"
+**Dado** que o Merchant "M-100" está na Home "Cell-99"
 **Quando** o Publisher gera o mapa
-**Então** o JSON deve conter `home_cell: UBC-99` e uma lista de `spare_cells`
+**Então** o JSON deve conter `home_cell: Cell-99` e uma lista de `spare_cells`
 **E** incluir metadados como `version` e `ttl`
 
 ### Cenário 2: Assinatura Digital

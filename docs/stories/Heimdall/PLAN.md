@@ -35,7 +35,7 @@ Com base na documentação, as seguintes funcionalidades foram identificadas par
 
 _Foco: O sistema deve gerar mapas válidos a partir de eventos._
 
-- **US-HEIM-01:** Ingestão de Eventos de Célula e Placement
+- **US-HEIM-01:** Ingestão de Eventos de Cell e Placement
 - **US-HEIM-02:** Geração e Assinatura de Mapa (JSON)
 - **US-HEIM-03:** Publicação em CDN e S3
 

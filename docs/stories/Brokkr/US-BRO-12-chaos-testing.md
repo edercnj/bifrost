@@ -23,7 +23,7 @@ Para que **eu possa verificar se o Brokkr entra corretamente em modo Fail-Static
 **Quando** eu derrubo o pod do Prometheus (Scale 0)
 **E** gero carga artificial para disparar scale-up
 **Então** o Brokkr deve logar erro de conexão
-**E** NÃO deve criar novas células (congelamento)
+**E** NÃO deve criar novas Cells (congelamento)
 
 ### Cenário 2: Recuperação
 

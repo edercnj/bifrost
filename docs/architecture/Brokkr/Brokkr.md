@@ -57,22 +57,22 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                    | Definição                                                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Brokkr**               | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Células (UBCs) dentro de um Stamp.                            |
-| **Mitose**               | Processo automatizado de criação de uma nova Célula (UBC) a partir de um modelo base, disparado por métricas de saturação.            |
-| **Reconciliation Loop**  | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência.            |
-| **UBC Template**         | O "DNA" da célula. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
-| **The Forge**            | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova célula.                   |
-| **Stamp Cap**            | Limite físico de células que um cluster pode comportar. Uma trava de segurança para impedir _over-provisioning_.                      |
-| **Fresh Start**          | Estratégia de dados onde novas células nascem vazias para absorver crescimento orgânico.                                              |
-| **Sindri**               | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Células.                           |
-| **Heimdall**             | O "Vigia". Serviço de descoberta que mantém o mapa global de topologia e roteamento.                                                  |
-| **Huginn**               | O "Cérebro". Unidade computacional (Compute Shard) onde roda a lógica de negócio.                                                     |
-| **Infrastructure Stamp** | Unidade física de isolamento (Cluster K8s + Dados) gerenciada por um Brokkr.                                                          |
-| **Cool-down Period**     | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                           |
-| **Threshold**            | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                               |
-| **Blast Radius**         | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                              |
+| Termo                    | Definição                                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Brokkr**               | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Cells dentro de um Stamp.                                   |
+| **Mitose**               | Processo automatizado de criação de uma nova Cell a partir de um modelo base, disparado por métricas de saturação.                  |
+| **Reconciliation Loop**  | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência.          |
+| **Cell Template**        | O "DNA" da cell. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
+| **The Forge**            | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova cell.                   |
+| **Stamp Cap**            | Limite físico de cells que um cluster pode comportar. Uma trava de segurança para impedir _over-provisioning_.                      |
+| **Fresh Start**          | Estratégia de dados onde novas cells nascem vazias para absorver crescimento orgânico.                                              |
+| **Sindri**               | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Cells.                           |
+| **Heimdall**             | O "Vigia". Serviço de descoberta que mantém o mapa global de topologia e roteamento.                                                |
+| **Huginn**               | O "Cérebro". Unidade computacional (Compute Shard) onde roda a lógica de negócio.                                                   |
+| **Infrastructure Stamp** | Unidade física de isolamento (Cluster K8s + Dados) gerenciada por um Brokkr.                                                        |
+| **Cool-down Period**     | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                         |
+| **Threshold**            | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                             |
+| **Blast Radius**         | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                            |
 
 ### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
 
@@ -80,24 +80,24 @@ Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades c
 
 - **Brokkr.md (este arquivo)**
 
-  - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (células/UBCs) e emite sinais de hotspot.
+  - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (cells) e emite sinais de hotspot.
   - Atualizar o fluxo **Cell Splitting** para utilizar eventos `CellReady` + `HomeAssigned` em vez de um endpoint hipotético `Update_Tenant_Topology`.
   - Alinhar o stack do `brokkr-operator` com o padrão **Go 1.22 / Operator SDK 1.31+**.
-  - Sincronizar o campo `spec.version` do CRD `UnifiedBusinessCell` com a linha 2.2.x do plano de controle.
+  - Sincronizar o campo `spec.version` do CRD `Cell` com a linha 2.2.x do plano de controle.
 
 - **Heimdall.md**
 
-  - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma célula é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
+  - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma cell é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
   - Deixar explícita a correlação entre os eventos `CellUp` (Brokkr) e `HomeAssigned` (Vanir) no recálculo de mapas de topologia.
 
 - **Vanir.md**
 
   - Documentar que decisões de rebalancing (ex.: `HomeAssigned`) podem ser disparadas por sinais de hotspot vindos do Brokkr.
-  - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/UBC.
+  - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/Cell.
 
 - **Bifrost.md**
 
-  - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra células (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
+  - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra cells (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
   - Opcionalmente alinhar o nome lógico `RegisterCell` com o contrato baseado em evento (`CellUp`).
 
 - **Yggdrasil.md / Sindri.md / Huginn.md / Muninn.md / Svalinn.md**
@@ -107,19 +107,19 @@ Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades c
 
 ## 1. Sumário Executivo
 
-O **Brokkr** é o componente de orquestração local da plataforma Bifrost. Ele opera como um "zelador autônomo" dentro de cada **Infrastructure Stamp**, garantindo que a capacidade de processamento (Células/UBCs) acompanhe a demanda transacional sem intervenção humana direta.
+O **Brokkr** é o componente de orquestração local da plataforma Bifrost. Ele opera como um "zelador autônomo" dentro de cada **Infrastructure Stamp**, garantindo que a capacidade de processamento (Cells) acompanhe a demanda transacional sem intervenção humana direta.
 
 Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam réplicas de pods, o Brokkr gerencia unidades lógicas completas. Ele não escala microsserviços; ele escala arquiteturas inteiras.
 
 ### Origem do Nome
 
-> Na mitologia nórdica, **Brokkr** é o ferreiro anão que, junto com seu irmão Sindri, forjou o martelo Mjölnir e o anel Draupnir. Assim como o ferreiro lendário criava artefatos perfeitos e poderosos para os deuses, este componente "forja" as Células de Negócio (UBCs) com precisão, garantindo que cada nova unidade seja uma cópia perfeita e funcional da infraestrutura necessária para suportar o peso das transações.
+> Na mitologia nórdica, **Brokkr** é o ferreiro anão que, junto com seu irmão Sindri, forjou o martelo Mjölnir e o anel Draupnir. Assim como o ferreiro lendário criava artefatos perfeitos e poderosos para os deuses, este componente "forja" as Cells (Unidades de Negócio) com precisão, garantindo que cada nova unidade seja uma cópia perfeita e funcional da infraestrutura necessária para suportar o peso das transações.
 
 ### Pilares Estratégicos
 
-1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar células locais.
+1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
 2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Cluster) coincidir com o desejo (Manifesto).
-3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As células de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
+3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
 

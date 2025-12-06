@@ -3,7 +3,7 @@ id: ADR-BIFROST-08
 title: Multi-Cloud com Infrastructure Stamps e Auto-Scaling em Dois Níveis
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -24,7 +24,8 @@ Adotar uma topologia **multi‑cloud** baseada em **Infrastructure Stamps**:
   - 1 Cluster Kubernetes.
   - 1 Cluster YugabyteDB dedicado.
 - O **Sindri** gerencia o auto‑scaling de infraestrutura em nível de Stamp.
-- O **Brokkr** gerencia o auto‑scaling lógico em nível de UBC dentro de cada Stamp. fileciteturn3file0L55-L73
+- O **Brokkr** gerencia o auto‑scaling lógico em nível de Cell dentro de cada Stamp.
+  fileciteturn3file0L55-L73
 
 ## Consequências
 
@@ -32,7 +33,7 @@ Adotar uma topologia **multi‑cloud** baseada em **Infrastructure Stamps**:
 
 - _Blast radius_ limitado: falha em um Stamp não derruba a região inteira.
 - Multi‑cloud real: Stamps podem existir em AWS, Azure, GCP, etc.
-- Modelo claro de capacidade: slots de UBC por Stamp, Stamps por região.
+- Modelo claro de capacidade: slots de Cell por Stamp, Stamps por região.
 
 ### Negativas
 

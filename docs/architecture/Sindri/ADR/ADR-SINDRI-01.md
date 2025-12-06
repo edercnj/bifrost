@@ -3,7 +3,7 @@ id: ADR-SINDRI-01
 title: Sindri como Global Infrastructure Provisioner e Orquestrador de Stamps
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
@@ -29,7 +29,7 @@ Definir o **Sindri** como:
   - Orquestrar criação/remoção de clusters K8s, redes e bancos.
 - Trabalhar em conjunto com o **Brokkr**:
   - Sindri: “cria o mundo” (Stamps).
-  - Brokkr: gerencia o interior de cada mundo (UBCs/Células).
+  - Brokkr: gerencia o interior de cada mundo (Cells).
 
 ## Consequências
 

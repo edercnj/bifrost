@@ -3,7 +3,7 @@ id: ADR-BIFROST-13
 title: Abordagem Contract-First com gRPC/Protobuf para Pagamentos e Discovery
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -20,7 +20,8 @@ Adotar uma abordagem **Contract‑First** com **gRPC/Protobuf** para as principa
   - Métodos Authorize, Confirm, Cancel, Reverse.
   - Mensagens com campos explicitamente tipados (tenant_id, merchant_id, device_id, amount etc.). fileciteturn3file0L330-L372
 - **CellDiscovery (SDK → Control Plane/Heimdall):**
-  - ResolveCell retornando URL base do Huginn e identificação da célula. fileciteturn3file0L372-L401
+  - ResolveCell retornando URL base do Huginn e identificação da Cell.
+    fileciteturn3file0L372-L401
 
 ## Consequências
 

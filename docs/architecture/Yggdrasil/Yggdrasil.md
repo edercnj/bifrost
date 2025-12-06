@@ -33,26 +33,27 @@ para os Sidecars e serviços do Bifrost.
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor                 | Descrição                                                                                               |
-| ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------- |
-| 2.2.0  | 2025-11-28 | Bifrost Architect     | Refatoração para Golden Template. Desacoplamento entre Topology Store Global e Sidecars regionais.     |
-| 2.1.0  | 2025-11-27 | Bifrost Architect     | Introdução do conceito de Epoch de Catálogo e registro de Placement Rules no banco global.             |
-| 1.0.0  | 2025-11-20 | Bifrost Architect     | Versão inicial com xCluster entre Stamps regionais e Sidecar local acoplado ao Huginn.                 |
+| Versão | Data       | Autor             | Descrição                                                                                          |
+| ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| 2.2.0  | 2025-11-28 | Bifrost Architect | Refatoração para Golden Template. Desacoplamento entre Topology Store Global e Sidecars regionais. |
+| 2.1.0  | 2025-11-27 | Bifrost Architect | Introdução do conceito de Epoch de Catálogo e registro de Placement Rules no banco global.         |
+| 1.0.0  | 2025-11-20 | Bifrost Architect | Versão inicial com xCluster entre Stamps regionais e Sidecar local acoplado ao Huginn.             |
 
 ---
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                    | Definição                                                                                                                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Yggdrasil**            | A "Árvore da Vida". Componente que mantém a topologia global de dados (Stamps, Shards, Tabelas) e coordena o roteamento inteligente entre Compute (Huginn) e Storage (YugabyteDB).                  |
-| **Topology Store Global**| Cluster lógico de banco de dados que armazena metadados de topologia (placement de tenants, shards, réplicas e xCluster).                                                                            |
-| **Yggdrasil Sidecar**    | Agente de dados que roda ao lado do Huginn em cada Célula (UBC). Faz cache local, SiP e resolve qual shard/stamp acessar com base na topologia obtida do Topology Store Global.                      |
-| **Stamp‑MGMT**           | Stamp especial de gestão (Control Plane Global) onde residem os serviços globais do Bifrost, incluindo `bifrost-global-meta`, Yggdrasil Topology Store, Vanir, Sindri, Heimdall e Svalinn.           |
-| **Epoch de Catálogo**    | Versão monotonicamente crescente da topologia (ex: v1023). Usada para detectar drift entre Stamps e o Topology Store Global.                                                                          |
-| **Shard**                | Partição lógica do banco de dados (`yb-tablet`) associada a um conjunto de tenants ou regiões.                                                                                                        |
-| **xCluster**             | Modo de replicação assíncrona do YugabyteDB entre clusters distintos (ex: Stamp BR-South → Stamp BR-Southeast) utilizado para replicar projeções ou dados de leitura.                                |
-| **Topology Lease**       | Registro leve no Topology Store que garante que apenas um controlador (por região) executa operações destrutivas/impactantes na topologia ao mesmo tempo.                                            |
+| Termo                     | Definição                                                                                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Yggdrasil**             | A "Árvore da Vida". Componente que mantém a topologia global de dados (Stamps, Shards, Tabelas) e coordena o roteamento inteligente entre Compute (Huginn) e Storage (YugabyteDB).         |
+| **Topology Store Global** | Cluster lógico de banco de dados que armazena metadados de topologia (placement de tenants, shards, réplicas e xCluster).                                                                  |
+| **Yggdrasil Sidecar**     | Agente de dados que roda ao lado do Huginn em cada Célula (Cell). Faz cache local, SiP e resolve qual shard/stamp acessar com base na topologia obtida do Topology Store Global.           |
+| **Stamp‑MGMT**            | Stamp especial de gestão (Control Plane Global) onde residem os serviços globais do Bifrost, incluindo `bifrost-global-meta`, Yggdrasil Topology Store, Vanir, Sindri, Heimdall e Svalinn. |
+| **Epoch de Catálogo**     | Versão monotonicamente crescente da topologia (ex: v1023). Usada para detectar drift entre Stamps e o Topology Store Global.                                                               |
+| **Shard**                 | Partição lógica do banco de dados (`yb-tablet`) associada a um conjunto de tenants ou regiões.                                                                                             |
+| **Cell DB**               | O banco de dados YugabyteDB ou Redis _dentro_ de uma célula, contendo apenas dados daquela célula.                                                                                         |
+| **xCluster**              | Modo de replicação assíncrona do YugabyteDB entre clusters distintos (ex: Stamp BR-South → Stamp BR-Southeast) utilizado para replicar projeções ou dados de leitura.                      |
+| **Topology Lease**        | Registro leve no Topology Store que garante que apenas um controlador (por região) executa operações destrutivas/impactantes na topologia ao mesmo tempo.                                  |
 
 ---
 
@@ -63,8 +64,8 @@ vive fisicamente e oferece essa visão de forma consistente para todos os compon
 Heimdall e Sidecars). Sem o Yggdrasil, o sistema perde a capacidade de responder de forma determinística às
 perguntas:
 
-- **"Onde este Tenant mora?"** (Home Stamp / Shard)  
-- **"Quais réplicas podem responder leitura?"**  
+- **"Onde este Tenant mora?"** (Home Stamp / Shard)
+- **"Quais réplicas podem responder leitura?"**
 - **"Qual cluster é dono deste conjunto de tabelas?"**
 
 ### 1.1 ADR‑YGGDRASIL‑02 — Topology Store Global no Stamp‑MGMT
@@ -72,11 +73,11 @@ perguntas:
 [ADR‑YGGDRASIL‑02] estabelece que o **Topology Store Global do Yggdrasil vive exclusivamente no Stamp‑MGMT**, como
 parte da stack do **Bifrost Global Meta**:
 
-- O cluster global é um **YugabyteDB executado via Operator em Kubernetes**, usando **StatefulSets + Local PV**.  
+- O cluster global é um **YugabyteDB executado via Operator em Kubernetes**, usando **StatefulSets + Local PV**.
 - Ele roda **dentro do Stamp‑MGMT**, ao lado de outros componentes globais como `bifrost-global-meta`, Vanir,
-  Sindri, Heimdall e Svalinn.  
+  Sindri, Heimdall e Svalinn.
 - **Não há dependência de bancos gerenciados externos** (RDS, Cosmos, etc.): toda a topologia reside em
-  Kubernetes, respeitando a estratégia "Everything on Kubernetes" descrita em [ADR‑BIFROST‑07].  
+  Kubernetes, respeitando a estratégia "Everything on Kubernetes" descrita em [ADR‑BIFROST‑07].
 - Os Stamps regionais conectam-se ao Topology Store Global via mTLS, consumindo snapshots/streams de metadados
   e registrando seu próprio estado (heartbeats, lag de replicação, capacidade).
 
@@ -89,15 +90,15 @@ exposto de forma segura e cacheada para todos os Data Planes.
 
 O Yggdrasil combina uma camada de controle global (Topology Store + Controllers) com uma malha de Sidecars locais.
 
-| Domínio           | Componente                | Nome Técnico              | Tecnologia / Padrão                                        | Justificativa Arquitetural                                                                                  |
-| :---------------- | :------------------------ | :------------------------ | :--------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
-| **Core Logic**    | Topology Controller       | `yggdrasil-controller`    | Go 1.22 + gRPC                                             | Mantém o catálogo de Stamps/Shards, valida Epochs e publica mudanças de topologia.                         |
-| **Storage**       | Topology Store Global     | `yggdrasil-meta-db`       | YugabyteDB 2.20.x via **YugabyteDB Operator**              | Metadados críticos de topologia em cluster distribuído, com replicação síncrona entre AZs no Stamp‑MGMT.   |
-| **Sidecar**       | Data Plane Agent          | `yggdrasil-sidecar`       | Go 1.22 + gRPC                                             | Resolve roteamento local de queries, SiP, caching e governança de queries.                                 |
-| **Replication**   | Cross‑Stamp Replication   | `yugabytedb xCluster`     | xCluster / CDC                                             | Replica projeções e metadados selecionados entre Stamps regionais.                                         |
-| **Orchestration** | DB Orchestration          | `yugabyte-operator`       | Kubernetes Operator + StatefulSets + Local PV              | Garante automação de operações de banco (scale, failover, upgrade) dentro do Stamp‑MGMT.                   |
-| **API**           | Topology API              | `yggdrasil-topology-api`  | gRPC / REST                                                | Exposição de consultas de topologia para Vanir, Heimdall e Sindri.                                         |
-| **Observability** | Metrics / Traces / Logs   | `yggdrasil-otel-exporter` | Prometheus, OTEL, Loki                                     | Métricas de lag, erros de roteamento e consistência de Epochs; correlação com transações do Huginn.        |
+| Domínio           | Componente              | Nome Técnico              | Tecnologia / Padrão                           | Justificativa Arquitetural                                                                               |
+| :---------------- | :---------------------- | :------------------------ | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
+| **Core Logic**    | Topology Controller     | `yggdrasil-controller`    | Go 1.22 + gRPC                                | Mantém o catálogo de Stamps/Shards, valida Epochs e publica mudanças de topologia.                       |
+| **Storage**       | Topology Store Global   | `yggdrasil-meta-db`       | YugabyteDB 2.20.x via **YugabyteDB Operator** | Metadados críticos de topologia em cluster distribuído, com replicação síncrona entre AZs no Stamp‑MGMT. |
+| **Sidecar**       | Data Plane Agent        | `yggdrasil-sidecar`       | Go 1.22 + gRPC                                | Resolve roteamento local de queries, SiP, caching e governança de queries.                               |
+| **Replication**   | Cross‑Stamp Replication | `yugabytedb xCluster`     | xCluster / CDC                                | Replica projeções e metadados selecionados entre Stamps regionais.                                       |
+| **Orchestration** | DB Orchestration        | `yugabyte-operator`       | Kubernetes Operator + StatefulSets + Local PV | Garante automação de operações de banco (scale, failover, upgrade) dentro do Stamp‑MGMT.                 |
+| **API**           | Topology API            | `yggdrasil-topology-api`  | gRPC / REST                                   | Exposição de consultas de topologia para Vanir, Heimdall e Sindri.                                       |
+| **Observability** | Metrics / Traces / Logs | `yggdrasil-otel-exporter` | Prometheus, OTEL, Loki                        | Métricas de lag, erros de roteamento e consistência de Epochs; correlação com transações do Huginn.      |
 
 > [!NOTE]  
 > Em linha com [ADR‑BIFROST‑07], **tanto o Topology Store Global quanto os controladores rodam exclusivamente em
@@ -109,14 +110,14 @@ O Yggdrasil combina uma camada de controle global (Topology Store + Controllers)
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
-   da transação é sempre local ao Stamp onde os dados residem.  
-2. **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
-   os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.  
-3. **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
-   evitar divergência entre ambientes de nuvem.  
-4. **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
-   explícito e recusam operar quando detectam drift significativo.
+1.  **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
+    da transação é sempre local ao Stamp onde os dados residem.
+2.  **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
+    os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
+3.  **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
+    evitar divergência entre ambientes de nuvem.
+4.  **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
+    explícito e recusam operar quando detectam drift significativo.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -129,17 +130,17 @@ C4Context
     System_Ext(db_global, "YugabyteDB Shards Regionais", "Dados transacionais por Stamp")
 
     System_Boundary(cp, "Stamp‑MGMT (Control Plane Global)") {
-        System(ygg_store, "Yggdrasil Topology Store", "Catálogo Global de Stamps, Shards e Tabelas")
+        Component(store, "Topology Store", "YugabyteDB Global", "Mapeia Merchant -> Cell")
         System(vanir, "Vanir", "Master Data / Placement Rules")
         System(sindri, "Sindri", "Infra Provisioner (Stamps)")
         System(heimdall, "Heimdall", "Discovery Maps")
     }
 
-    Rel(sre, ygg_store, "Consulta/Aplica mudanças de topologia", "CLI/gRPC")
-    Rel(vanir, ygg_store, "Registra Placement Rules", "gRPC")
-    Rel(sindri, ygg_store, "Registra novos Stamps e clusters", "gRPC")
-    Rel(heimdall, ygg_store, "Lê mapa de Stamps/Home para construir Topology Maps", "gRPC")
-    Rel(bifrost_core, ygg_store, "Consome metadados via Sidecar", "mTLS/gRPC")
+    Rel(sre, store, "Consulta/Aplica mudanças de topologia", "CLI/gRPC")
+    Rel(vanir, store, "Registra Placement Rules", "gRPC")
+    Rel(sindri, store, "Registra novos Stamps e clusters", "gRPC")
+    Rel(heimdall, store, "Lê mapa de Stamps/Home para construir Topology Maps", "gRPC")
+    Rel(bifrost_core, store, "Consome metadados via Sidecar", "mTLS/gRPC")
     Rel(bifrost_core, db_global, "Read/Write de dados quentes", "YSQL (via Sidecar)")
 ```
 
@@ -168,7 +169,7 @@ sequenceDiagram
     else Cache Miss / Epoch desatualizado
         Sidecar->>YggStore: GetShardForTenant(tenant_id) [mTLS]
         YggStore-->>Sidecar: shard_id, conn_info, topology_epoch
-        Sidecar->>Sidecar: Atualiza cache local (TTL + epoch)
+        Sidecar->>Sidecar: ResolveCell(MerchantID)
         Sidecar->>YB: Execução na nova shard
         YB-->>Sidecar: Resultado
     end
@@ -201,8 +202,8 @@ sequenceDiagram
 
 ## 5. Resiliência e Continuidade
 
-- **RPO Topologia:** 0 (o Topology Store é replicado síncronamente entre AZs dentro do Stamp‑MGMT).  
-- **RTO Topologia:** < 15 minutos (recriação de nós via Operator e rejoin automático ao cluster).  
+- **RPO Topologia:** 0 (o Topology Store é replicado síncronamente entre AZs dentro do Stamp‑MGMT).
+- **RTO Topologia:** < 15 minutos (recriação de nós via Operator e rejoin automático ao cluster).
 - **xCluster:** Replicação assíncrona (`xCluster`) é usada apenas para dados derivados (projeções), nunca para o
   catálogo de topologia em si.
 
@@ -213,9 +214,9 @@ Yggdrasil ajusta o roteamento de leitura quando aplicável.
 
 ## 6. Governança e Operação
 
-- **Ownership:** Time de Platform Engineering é dono do Topology Store Global.  
+- **Ownership:** Time de Platform Engineering é dono do Topology Store Global.
 - **Change Management:** qualquer alteração de Placement Rules ou criação de Stamps deve passar por change request
-  auditável, gerando novos `topology_epoch`.  
+  auditável, gerando novos `topology_epoch`.
 - **Acesso:** somente serviços do Stamp‑MGMT podem escrever no Topology Store (Sindri, Vanir, Heimdall); Sidecars
   possuem acesso apenas de leitura.
 
@@ -263,23 +264,23 @@ message GetStampForTenantResponse {
 
 ## 8. Dependências Explícitas
 
-| Componente          | Dependência                    | Criticidade | Impacto da Falha                                                           | Mitigação                                                       |
-| :------------------ | :----------------------------- | :---------- | :------------------------------------------------------------------------- | :-------------------------------------------------------------- |
-| **Yggdrasil Store** | **Kubernetes (Stamp‑MGMT)**    | **Crítica** | Sem cluster K8s, não há orquestração do Yugabyte Operator nem APIs.       | Clusters dedicados de gestão com HA e upgrades blue/green.      |
-| **Yggdrasil Store** | **YugabyteDB Operator**        | **Alta**    | Sem operator, operações de manutenção/scale tornam-se manuais e arriscadas.| Versionamento controlado, canary, integração com ADR‑BIFROST‑07. |
-| **Yggdrasil Store** | **Local PV / Storage Class**   | **Alta**    | Perda de volumes críticos de metadados de topologia.                       | Storage replicado em 3 AZs, backups frequentes em MinIO Global. |
-| **Yggdrasil Store** | **Network (mTLS com Stamps)**  | **Média**   | Sidecars não conseguem atualizar topologia; operam com epoch antigo.      | Cache local + política de expiração segura; alertas de drift.   |
+| Componente          | Dependência                   | Criticidade | Impacto da Falha                                                            | Mitigação                                                        |
+| :------------------ | :---------------------------- | :---------- | :-------------------------------------------------------------------------- | :--------------------------------------------------------------- |
+| **Yggdrasil Store** | **Kubernetes (Stamp‑MGMT)**   | **Crítica** | Sem cluster K8s, não há orquestração do Yugabyte Operator nem APIs.         | Clusters dedicados de gestão com HA e upgrades blue/green.       |
+| **Yggdrasil Store** | **YugabyteDB Operator**       | **Alta**    | Sem operator, operações de manutenção/scale tornam-se manuais e arriscadas. | Versionamento controlado, canary, integração com ADR‑BIFROST‑07. |
+| **Yggdrasil Store** | **Local PV / Storage Class**  | **Alta**    | Perda de volumes críticos de metadados de topologia.                        | Storage replicado em 3 AZs, backups frequentes em MinIO Global.  |
+| **Yggdrasil Store** | **Network (mTLS com Stamps)** | **Média**   | Sidecars não conseguem atualizar topologia; operam com epoch antigo.        | Cache local + política de expiração segura; alertas de drift.    |
 
 ---
 
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
-| ID                  | Título                                     | Decisão Resumida                                                                                         |
-| ------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| **ADR‑YGGDRASIL‑01**| Data Mesh com Sidecar                      | Acesso a dados sempre mediado pelo Sidecar, nunca diretamente do código de domínio ao banco.           |
-| **ADR‑YGGDRASIL‑02**| Topology Store Global no Stamp‑MGMT        | O catálogo global de topologia vive em um cluster YugabyteDB operado dentro do Stamp‑MGMT em Kubernetes.|
-| **ADR‑YGGDRASIL‑03**| Epoch‑Based Topology Change                | Toda mudança de topologia incrementa um `topology_epoch`, usado por consumidores para garantir consistência.|
-| **ADR‑YGGDRASIL‑08**| Operacionalização via Yugabyte Operator    | O Topology Store Global e replicações xCluster são sempre geridos via Operator + StatefulSets.          |
+| ID                   | Título                                  | Decisão Resumida                                                                                             |
+| -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **ADR‑YGGDRASIL‑01** | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar, nunca diretamente do código de domínio ao banco.                 |
+| **ADR‑YGGDRASIL‑02** | Topology Store Global no Stamp‑MGMT     | O catálogo global de topologia vive em um cluster YugabyteDB operado dentro do Stamp‑MGMT em Kubernetes.     |
+| **ADR‑YGGDRASIL‑03** | Epoch‑Based Topology Change             | Toda mudança de topologia incrementa um `topology_epoch`, usado por consumidores para garantir consistência. |
+| **ADR‑YGGDRASIL‑08** | Operacionalização via Yugabyte Operator | O Topology Store Global e replicações xCluster são sempre geridos via Operator + StatefulSets.               |
 
 ---
 
@@ -287,10 +288,9 @@ message GetStampForTenantResponse {
 
 Metadados de implantação do Yggdrasil Topology Store.
 
-| Campo                | Valor                                                                                          |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| **Tech Stack**       | Go 1.22, YugabyteDB 2.20.x, **YugabyteDB Operator**, Kubernetes 1.29+, **Local PV**           |
-| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — cluster único de Topology Store Global em Kubernetes |
-| **Data Residency**   | Metadados de topologia podem ser replicados para leitura em outras regiões, mas a escrita é sempre feita no Stamp‑MGMT. |
-| **Backup Strategy**  | Snapshots incrementais em MinIO Global, com replicação opcional para Object Storage externo (S3) para compliance. A replicação de snapshots para S3 externo (quando utilizada) não é dependência de runtime; é mecanismo de DR/compliance, alinhado à política global de Bifrost sobre dependências externas. |
-
+| Campo                   | Valor                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tech Stack**          | Go 1.22, YugabyteDB 2.20.x, **YugabyteDB Operator**, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                           |
+| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — cluster único de Topology Store Global em Kubernetes                                                                                                                                                                                                                  |
+| **Data Residency**      | Metadados de topologia podem ser replicados para leitura em outras regiões, mas a escrita é sempre feita no Stamp‑MGMT.                                                                                                                                                                                       |
+| **Backup Strategy**     | Snapshots incrementais em MinIO Global, com replicação opcional para Object Storage externo (S3) para compliance. A replicação de snapshots para S3 externo (quando utilizada) não é dependência de runtime; é mecanismo de DR/compliance, alinhado à política global de Bifrost sobre dependências externas. |

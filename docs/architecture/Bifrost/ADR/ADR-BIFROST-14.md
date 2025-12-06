@@ -3,12 +3,12 @@ id: ADR-BIFROST-14
 title: Stack de Observabilidade com OpenTelemetry e Prometheus
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
 
-Uma plataforma global de pagamentos com múltiplas células, Stamps e clouds precisa de observabilidade padronizada, independente de fornecedor, para:
+Uma plataforma global de pagamentos com múltiplas Cells, Stamps e clouds precisa de observabilidade padronizada, independente de fornecedor, para:
 
 - Medir latência ponta‑a‑ponta.
 - Correlacionar eventos entre componentes (SDK, Huginn, Sidecar, banco, conectores).

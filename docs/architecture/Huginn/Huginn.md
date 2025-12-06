@@ -1,6 +1,7 @@
 # 🐦 Huginn — Documento de Arquitetura Revisado (Full Version)
 
 ## Sumário
+
 - [0. Glossário Ubíquo](#0-glossário-ubíquo)
 - [1. Sumário Executivo](#1-sumário-executivo)
 - [2. Stack Tecnológico](#2-stack-tecnológico)
@@ -16,11 +17,13 @@
 ---
 
 ## Documento Revisado
+
 A seguir está o conteúdo integral reorganizado, com TOC e estrutura corrigida conforme o padrão Bifrost.
 
 ---
 
 ---
+
 id: huginn-orchestrator
 title: Huginn
 type: Component-Architecture
@@ -30,6 +33,7 @@ tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
 status: Draft
+
 ---
 
 # 🐦 Huginn
@@ -47,6 +51,7 @@ status: Draft
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Huginn**            | O "Pensamento". Orquestrador de pagamentos stateless responsável pela lógica de domínio e regras de negócio.                                                     |
 | **Yggdrasil Sidecar** | Proxy de dados local (Yggdrasil) que resolve cache, persistência e comunicação com o banco de dados.                                                             |
+| **Cell**              | **Unidade de Falha**. Se uma Cell cair, apenas os merchants daquela cell são afetados.                                                                           |
 | **Blind Reversal**    | Técnica de estornar uma transação baseada na prova criptográfica do cliente, sem consultar o banco de dados (que pode estar offline).                            |
 | **Ghost Transaction** | Transação que deu timeout lógico (cliente foi embora), mas foi aprovada tardiamente pela adquirente. Exige estorno automático.                                   |
 | **Context Deadline**  | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP.                                                               |
@@ -130,12 +135,18 @@ flowchart LR
         Ygg["🧭 Yggdrasil"]
         Conn["🔌 Connectors"]
         Buffer["💾 Disk Buffer"]
+        Cell["📦 Cell"]
+        Brokkr["🛠️ Brokkr Operator"]
+        YB_Cluster["🐘 YugabyteDB Cluster"]
     end
 
     ADR01 -- "Impõe" --> Huginn
     ADR02 -- "Define" --> Ygg
     ADR06 -- "Monitora" --> Conn
     ADR08 -- "Ativa" --> Buffer
+    Brokkr -- "Cria" --> Cell
+    Cell -- "Contém" --> Huginn
+    Cell -- "Conecta" --> YB_Cluster
     ADR09 -- "Isola" --> Conn
 ```
 
@@ -319,7 +330,10 @@ sequenceDiagram
 
 ### 5.1 Modo Offline (Stand-in Processing - SiP) ([ADR-HUGINN-08])
 
-O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportamento do Huginn. Se o banco global cair, o Sidecar passa a gravar no disco local (PVC).
+O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportamento do Huginn.
+
+1. Cada **Cell** possui um ou mais pods do Huginn.
+   Se o banco global cair, o Sidecar passa a gravar no disco local (PVC).
 
 #### Máquina de Estados SiP
 
@@ -520,6 +534,8 @@ O Huginn é um componente central, mas depende de serviços satélites para oper
 | **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
 | **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
 
+O particionamento de carga (sharding) é feito via **Células de Negócio (Cells)**, não por chaves de banco tradicionais.
+
 ### Grafo de Dependências
 
 ```mermaid
@@ -616,4 +632,3 @@ func StartDrainWorker() {
     }
 }
 ```
-

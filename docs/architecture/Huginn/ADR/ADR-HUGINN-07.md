@@ -3,14 +3,14 @@ id: ADR-HUGINN-07
 title: Estratégia de Blind Reversal para Failover entre Células (UBCs)
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
 
 Em caso de falha catastrófica de uma UBC (ex.: queda total da UBC-01), o Muninn SDK pode redirecionar requisições subsequentes para uma UBC de contingência (UBC-02).
 
-Porém, a UBC-02 **não tem acesso imediato** ao histórico completo da UBC-01 (dados locais, journal, cache). Se o usuário tentar cancelar um pagamento recém feito na UBC-01, a UBC-02 não possui o contexto da transação original. fileciteturn6file0
+Porém, a UBC-02 **não tem acesso imediato** ao histórico completo da UBC-01 (dados locais, journal, cache). Se o usuário tentar cancelar um pagamento recém feito na UBC-01, a UBC-02 não possui o contexto da transação original.
 
 ## Decisão
 

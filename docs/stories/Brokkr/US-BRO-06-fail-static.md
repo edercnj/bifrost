@@ -28,7 +28,7 @@ Para que **eu não tome decisões destrutivas baseadas em dados vazios**.
 
 **Dado** que estou em modo Fail-Static
 **Quando** executo o loop de decisão
-**Então** devo manter o número atual de células inalterado (não criar, não destruir)
+**Então** devo manter o número atual de Cells inalterado (não criar, não destruir)
 
 ### Cenário: Observabilidade
 

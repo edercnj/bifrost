@@ -93,16 +93,16 @@ _Os serviços globais que dão vida e segurança à plataforma._
     - `US-VAN-01` (Lifecycle), `US-VAN-04` (Placement Engine), `US-VAN-09` (Bulk Import).
     - _Dependência:_ DB (Bifrost), Heimdall (para API de Topologia).
 
-### 🌿 Phase 3: Local Infrastructure (Células & Sidecars)
+### 🌿 Phase 3: Local Infrastructure (Cells & Sidecars)
 
 _A infraestrutura que roda dentro de cada Stamp._
 
 6.  **Brokkr (Cell Operator)**
-    - `US-BRO-01` (UBC Reconciliation), `US-BRO-03` (Heimdall Reg), `US-BRO-09` (RBAC).
+    - `US-BRO-01` (Cell Reconciliation), `US-BRO-03` (Heimdall Reg), `US-BRO-09` (RBAC).
     - _Dependência:_ K8s Stamp (Bifrost), Heimdall (para registro), Sindri (para deploy do operador).
 7.  **Yggdrasil (Service Mesh Sidecar)**
     - `US-YGG-01` (Proxy), `US-YGG-04` (Circuit Breaker), `US-YGG-09` (Injection).
-    - _Dependência:_ Brokkr (para injeção nas células).
+    - _Dependência:_ Brokkr (para injeção nas Cells).
 
 ### 💳 Phase 4: Business & Edge (Pagamentos & Clientes)
 
@@ -110,7 +110,7 @@ _O valor de negócio real._
 
 8.  **Huginn (Payment Core)**
     - `US-HUG-01` (Context), `US-HUG-04` (Connector), `US-HUG-07` (SiP).
-    - _Dependência:_ Brokkr (para rodar na célula), Yggdrasil (para comunicação), Svalinn (para Auth).
+    - _Dependência:_ Brokkr (para rodar na Cell), Yggdrasil (para comunicação), Svalinn (para Auth).
 9.  **Muninn (Client SDK)**
     - `US-MUN-01` (Discovery), `US-MUN-06` (mTLS), `US-MUN-09` (Android Keystore).
     - _Dependência:_ Heimdall (para baixar mapa), Svalinn (para certificados), Huginn (para transacionar).
@@ -125,6 +125,6 @@ Para ter a **primeira transação (Hello World)** rodando, o caminho mínimo é:
 2.  `US-BIF-02` (K8s)
 3.  `US-SVA-01` (PKI Básica)
 4.  `US-HEIM-02` (Mapa Estático)
-5.  `US-BRO-01` (Célula Simples)
+5.  `US-BRO-01` (Cell Simples)
 6.  `US-HUG-01` (Processamento Básico)
 7.  `US-MUN-01` (SDK Básico)

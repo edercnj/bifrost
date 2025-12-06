@@ -1,13 +1,13 @@
 # Bifrost
 
-**Bifrost** é uma plataforma global de **Payments-as-Infrastructure**, multicloud e desenhada para resiliência extrema via **Arquitetura Celular**. Cada célula (UBC) é isolada e escalável, com computação levada para a borda e dados permanecendo no domicílio de origem.
+**Bifrost** é uma plataforma global de **Payments-as-Infrastructure**, multicloud e desenhada para resiliência extrema via **Arquitetura Celular**. Cada Cell é isolada e escalável, com computação levada para a borda e dados permanecendo no domicílio de origem.
 
 ## Visão Rápida da Plataforma
 
 - **Edge-first:** roteamento no cliente (**Muninn SDK**) guiado por mapas assinados do **Heimdall**; elimina balanceadores centrais e reduz latência do primeiro salto.
 - **Locality-aware:** computação vai até onde o dado mora; aderência nativa a residência de dados (GDPR/LGPD) e latência sub-200ms.
 - **Sobrevivência autônoma:** modo Stand-in Processing (SiP) e event sourcing garantem operação offline/particionada.
-- **Infra orgânica:** **Sindri** forja novos clusters (Stamps) e **Brokkr** clona/gerencia células lógicas dentro de cada Stamp.
+- **Infra orgânica:** **Sindri** forja novos clusters (Stamps) e **Brokkr** clona/gerencia Cells lógicas dentro de cada Stamp.
 
 ## Componentes (Nine Worlds em `src/`)
 
@@ -22,19 +22,19 @@ As pastas já existem como placeholders para o código das nove frentes; a imple
 | `src/Heimdall`  | Discovery   | Publica mapas de topologia assinados e distribuídos via CDN.            |
 | `src/Svalinn`   | Segurança   | PKI global (mTLS universal, rotação e perfis de certificados).          |
 | `src/Sindri`    | Grand Forge | Provisiona Stamps multicloud quando a capacidade regional esgota.       |
-| `src/Brokkr`    | Local Forge | Operator local que cria/gerencia Células (UBCs) dentro de cada Stamp.   |
+| `src/Brokkr`    | Local Forge | Operator local que cria/gerencia Cells dentro de cada Stamp.            |
 | `src/Vanir`     | Master Data | Fonte única de verdade para Merchants, Devices e regras de placement.   |
 
 > Pipelines em `.github/workflows/ci-*.yml` monitoram cada pasta acima (push/PR em `main` e `develop`) e hoje apenas listam arquivos como smoke check inicial.
 
 ## Layout do Repositório
 
-- `docs/`: biblioteca principal (arquitetura, cyber, melhorias, histórias e templates).  
-- `docs/environments/`: visão geral de ambientes e guia de desenvolvimento local.  
-- `agents/`: personas e playbooks de comandos para agentes/automatizações.  
-- `prompts/`: modelos de prompts prontos para novos fluxos de IA.  
-- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`: instruções operacionais para agentes.  
-- `.github/workflows/`: CI stub para cada componente.  
+- `docs/`: biblioteca principal (arquitetura, cyber, melhorias, histórias e templates).
+- `docs/environments/`: visão geral de ambientes e guia de desenvolvimento local.
+- `agents/`: personas e playbooks de comandos para agentes/automatizações.
+- `prompts/`: modelos de prompts prontos para novos fluxos de IA.
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`: instruções operacionais para agentes.
+- `.github/workflows/`: CI stub para cada componente.
 - `src/`: placeholders dos serviços (ver tabela acima).
 
 ## Estado do Código (scaffold)

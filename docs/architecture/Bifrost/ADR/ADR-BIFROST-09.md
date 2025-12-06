@@ -3,7 +3,7 @@ id: ADR-BIFROST-09
 title: Edge-First com Client-Side Load Balancing (Muninn + Heimdall)
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -16,16 +16,17 @@ Adotar um modelo **Edge‑First** baseado em **Client‑Side Load Balancing (CSL
 
 - O **Muninn SDK** recebe um mapa de topologia assinado (via Heimdall/CDN).
 - O próprio SDK decide:
-  - Qual célula (UBC) utilizar como Home.
-  - Quais células usar como failover.
-- Não há dependência de um load balancer central de aplicação para rotear requisições a UBCs. fileciteturn3file0L31-L53
+  - Qual Cell utilizar como Home.
+  - Quais Cells usar como failover.
+- Não há dependência de um load balancer central de aplicação para rotear requisições a Cells.
+  fileciteturn3file0L31-L53
 
 ## Consequências
 
 ### Positivas
 
 - Redução de latência por evitar hops desnecessários em camadas centrais.
-- Melhora da resiliência: se parte da infraestrutura central falhar, dispositivos ainda conseguem rotear para células saudáveis.
+- Melhora da resiliência: se parte da infraestrutura central falhar, dispositivos ainda conseguem rotear para Cells saudáveis.
 - Habilita estratégias avançadas no SDK (Sticky Sessions lógicas, degradação controlada, etc.).
 
 ### Negativas
