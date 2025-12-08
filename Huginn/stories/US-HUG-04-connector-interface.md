@@ -21,7 +21,7 @@ Para que **eu seja agnóstico às especificidades do protocolo ISO8583 de cada p
 
 **Dado** que o Merchant está configurado para usar "CIELO"
 **Quando** preciso autorizar uma transação
-**Então** devo invocar o serviço gRPC `connector-cielo.bifrost.svc.cluster.local`
+**Então** devo invocar o serviço gRPC `huginn-connector-cielo.bifrost.svc.cluster.local`
 **E** mapear os campos da requisição para o Protobuf `AuthorizeRequest`
 
 ### Cenário 2: Tratamento de Erros de Transporte
