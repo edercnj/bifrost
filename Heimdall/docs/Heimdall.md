@@ -61,7 +61,7 @@ status: Draft
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
 | **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Cells. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.             |
 | **Vanir**           | Master Data & Placement Hub. Define qual é o "Home Stamp" de cada Merchant.                                                                        |
-| **Control Plane**   | Cluster de gerenciamento centralizado onde rodam os componentes globais (Sindri, Heimdall Publisher) e não processa transações de negócio.         |
+| **Control Plane**   | Cluster de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.       |
 
 ---
 
@@ -86,7 +86,7 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 
 | Domínio          | Componente                     | Tecnologia / Padrão                                         | Justificativa Arquitetural                                                                                                                             |
 | :--------------- | :----------------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Core**         | **Heimdall Publisher**         | **Go (Golang) 1.22**                                        | Alta concorrência para processar eventos de milhares de Cells e regenerar JSONs rapidamente.                                                           |
+| **Core**         | **`heimdall-publisher`**       | **Go (Golang) 1.22**                                        | Alta concorrência para processar eventos de milhares de Cells e regenerar JSONs rapidamente.                                                           |
 | **Distribution** | **Origin Layer (Obrigatório)** | **MinIO Global (S3 Compatible) em Kubernetes (Stamp‑MGMT)** | Armazenamento durável (`topology-bucket`) e origin HTTP canônico dos arquivos, exposto via Ingress no Stamp‑MGMT. Heimdall funciona mesmo sem CDN.     |
 |                  | **Edge Cache (Opcional)**      | **Cloudflare CDN (API v4) ou equivalente**                  | Camada de cache na borda para reduzir latência e custo de leitura. Se ausente ou indisponível, o SDK consulta diretamente o Heimdall Origin/Seed Node. |
 |                  | **Metadata DB**                | **YugabyteDB (Global)**                                     | Armazena metadados de chaves (`heimdall-meta-db`) e histórico de publicações.                                                                          |
@@ -107,7 +107,39 @@ O Heimdall é composto por serviços de gerenciamento centralizados e componente
 | `heimdall-api`         | **Service** (Deployment) | Go 1.21+   | API de Gestão (Backoffice) para forçar rebuild de mapas, rotação de chaves e consulta de status.                                                                                   | `ADR-HEIMDALL-10` |
 | `heimdall-seed-server` | **Service** (Deployment) | Nginx / Go | Servidor HTTP leve (Nginx/Go) deployado em cada região para servir a topologia estática em caso de falha da CDN ou como origin direto em ambientes sem CDN.                        | `ADR-HEIMDALL-07` |
 
-### 2.2 Bibliotecas e SDKs Internos
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro do ecossistema Heimdall:
+
+#### 1. Heimdall Publisher (The Architect)
+
+- **Nome Técnico:** `heimdall-publisher`
+- **Papel:** Orquestrador de Topologia.
+- **Responsabilidade:** Escuta eventos de infraestrutura (do Brokkr) e regras de negócio (do Vanir). Regera os mapas estáticos, assina criptograficamente e publica no Origin.
+- **Por que existe:** Transforma o estado dinâmico e caótico da infraestrutura em arquivos estáticos e seguros para consumo em massa.
+
+#### 2. Heimdall Origin (The Source)
+
+- **Nome Técnico:** `heimdall-origin`
+- **Papel:** Fonte da Verdade HTTP.
+- **Responsabilidade:** Cluster MinIO + Ingress no Stamp‑MGMT. Armazena os mapas JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
+- **Por que existe:** Garante que haja um local centralizado e durável para buscar a topologia, independente de caches de borda.
+
+#### 3. Heimdall API (The Manager)
+
+- **Nome Técnico:** `heimdall-api`
+- **Papel:** Plano de Controle (Backoffice).
+- **Responsabilidade:** Permite intervenção humana e automação de CI/CD. Força rebuild de mapas, invalidação de cache (Purge) e rotação de chaves.
+- **Por que existe:** Para governança e operação de emergência, permitindo correções manuais na topologia.
+
+#### 4. Heimdall Seed Server (The Survival Kit)
+
+- **Nome Técnico:** `heimdall-seed-server`
+- **Papel:** Infraestrutura de Último Recurso.
+- **Responsabilidade:** Servidor HTTP minimalista deployado globalmente via GeoDNS. Serve uma cópia da topologia quando a CDN falha.
+- **Por que existe:** Resolve o problema do "Ovo e a Galinha" (Bootstrapping) e garante resiliência catastrófica.
+
+### 2.3 Bibliotecas e SDKs Internos
 
 | Nome da Lib             | Linguagem            | Propósito                                                                                 | Origem            |
 | :---------------------- | :------------------- | :---------------------------------------------------------------------------------------- | :---------------- |
@@ -139,8 +171,8 @@ C4Context
     System_Boundary(heimdall_boundary, "Heimdall Discovery") {
         System(origin, "Heimdall Origin (Ingress + MinIO Global)", "Origem HTTP em Kubernetes no Stamp‑MGMT")
         System(cdn, "Global CDN (Opcional)", "Camada de cache na borda para mapas estáticos")
-        System(publisher, "Heimdall Publisher", "Gerador de Topologia")
-        System(seeds, "Seed Nodes", "DNS Fallback Cluster / Origin de Emergência")
+        System(publisher, "heimdall-publisher", "Gerador de Topologia")
+        System(seeds, "heimdall-seed-server", "DNS Fallback Cluster / Origin de Emergência")
     }
 
     System_Ext(brokkr, "Brokkr Operator", "Orquestrador de Infra")
@@ -149,7 +181,7 @@ C4Context
     System_Ext(minio, "MinIO Global (Stamp‑MGMT)", "Object Storage em Kubernetes (Origin)")
 
     Rel(shopper, cdn, "1a. Busca Mapa via CDN (se configurada)", "HTTPS/GET")
-    Rel(shopper, origin, "1b. Sem CDN: GET direto no Heimdall Origin", "HTTPS/GET")
+    Rel(shopper, origin, "1b. Sem CDN: GET direto no heimdall-origin", "HTTPS/GET")
     Rel(shopper, seeds, "2. Fallback", "HTTPS/GET")
 
     Rel(brokkr, publisher, "Notifica Infra (CellUp)", "gRPC/Event")
@@ -188,7 +220,7 @@ graph LR
     subgraph Control_Plane ["🧠 Control Plane"]
         Brokkr[🔨 Brokkr] -- "Event: Cell Created" --> Queue[RabbitMQ]
         Vanir[🔮 Vanir] -- "Event: Home Assigned" --> Queue
-        Queue --> Publisher[🦅 Heimdall Publisher]
+        Queue --> Publisher[🦅 heimdall-publisher]
         Publisher -- "Sign(Hash)" --> KMS[🔑 Vault Regional]
     end
 
@@ -198,7 +230,7 @@ graph LR
 
     subgraph Edge_Layer ["🌍 Edge Layer"]
         SDK[📱 Muninn SDK]
-        Origin["Heimdall Origin (Ingress K8s)"]
+        Origin["heimdall-origin (Ingress K8s)"]
         CDN[☁️ Cloudflare (Opcional)]
         Seed["Seed Node (Fallback)"]
     end
@@ -220,7 +252,7 @@ graph LR
 flowchart LR
     Brokkr["Brokkr (CellUp)"]
     Vanir["Vanir (HomeAssigned)"]
-    Pub["Heimdall Publisher"]
+    Pub["heimdall-publisher"]
     Vault["Vault (Signer)"]
     MinIO["MinIO (Origin)"]
     CDN["CDN/Seed"]
