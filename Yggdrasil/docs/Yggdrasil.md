@@ -104,6 +104,38 @@ O Yggdrasil combina uma camada de controle global (Topology Store + Controllers)
 > Em linha com [ADR‑BIFROST‑07], **tanto o Topology Store Global quanto os controladores rodam exclusivamente em
 > Kubernetes**. Não há dependências obrigatórias de serviços gerenciados fora do Stamp‑MGMT.
 
+### 2.1 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro da orquestração de topologia:
+
+#### 1. Yggdrasil Controller (The Brain)
+
+- **Nome Técnico:** `yggdrasil-controller`
+- **Papel:** Orquestrador de Topologia.
+- **Responsabilidade:** Mantém o catálogo de Stamps, Shards e Tenants. Valida a criação de novos Stamps via Sindri e publica mudanças de topologia (Epochs).
+- **Por que existe:** Centraliza a lógica de escrita e validação da topologia global, garantindo que não existam conflitos de alocação.
+
+#### 2. Yggdrasil Sidecar (The Agent)
+
+- **Nome Técnico:** `yggdrasil-sidecar`
+- **Papel:** Agente de Data Plane.
+- **Responsabilidade:** Roda junto ao Huginn em cada Cell. Resolve o roteamento (qual Shard acessar) com base na topologia cacheada, realiza SiP (Stand-in Processing) e gerencia conexões.
+- **Por que existe:** Abstrai a complexidade da topologia distribuída da aplicação (Huginn), permitindo que o core seja agnóstico à infraestrutura.
+
+#### 3. Yggdrasil Topology Store (The Vault)
+
+- **Nome Técnico:** `yggdrasil-meta-db`
+- **Papel:** Persistência Global de Metadados (YugabyteDB).
+- **Responsabilidade:** Armazena a verdade absoluta sobre a topologia do Bifrost (quem é dono de qual dado).
+- **Por que existe:** Fornece uma fonte única de verdade durável e altamente disponível para metadados críticos.
+
+#### 4. Yggdrasil Topology API (The Gateway)
+
+- **Nome Técnico:** `yggdrasil-topology-api`
+- **Papel:** Interface de Leitura.
+- **Responsabilidade:** Expõe endpoints gRPC para que serviços globais (Heimdall, Vanir, Sindri) consultem a topologia atual.
+- **Por que existe:** Desacopla os consumidores do banco de dados (Store), permitindo evolução do schema sem quebrar contratos.
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
