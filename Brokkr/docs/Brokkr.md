@@ -57,22 +57,22 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                    | Definição                                                                                                                           |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Brokkr**               | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Cells dentro de um Stamp.                                   |
-| **Mitose**               | Processo automatizado de criação de uma nova Cell a partir de um modelo base, disparado por métricas de saturação.                  |
-| **Reconciliation Loop**  | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência.          |
-| **Cell Template**        | O "DNA" da cell. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
-| **The Forge**            | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova cell.                   |
-| **Stamp Cap**            | Limite físico de cells que um cluster pode comportar. Uma trava de segurança para impedir _over-provisioning_.                      |
-| **Fresh Start**          | Estratégia de dados onde novas cells nascem vazias para absorver crescimento orgânico.                                              |
-| **Sindri**               | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Cells.                           |
-| **Heimdall**             | O "Vigia". Serviço de descoberta que mantém o mapa global de topologia e roteamento.                                                |
-| **Huginn**               | O "Cérebro". Unidade computacional (Compute Shard) onde roda a lógica de negócio.                                                   |
-| **Infrastructure Stamp** | Unidade física de isolamento (Cluster K8s + Dados) gerenciada por um Brokkr.                                                        |
-| **Cool-down Period**     | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                         |
-| **Threshold**            | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                             |
-| **Blast Radius**         | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                            |
+| Termo                          | Definição                                                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Brokkr**                     | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Cells dentro de um Stamp.                                   |
+| **Mitose**                     | Processo automatizado de criação de uma nova Cell a partir de um modelo base, disparado por métricas de saturação.                  |
+| **Reconciliation Loop**        | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência.          |
+| **Cell Template**              | O "DNA" da cell. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
+| **The Forge** (`brokkr-forge`) | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova cell.                   |
+| **Stamp Cap**                  | Limite físico de cells que um cluster pode comportar. Uma trava de segurança para impedir _over-provisioning_.                      |
+| **Fresh Start**                | Estratégia de dados onde novas cells nascem vazias para absorver crescimento orgânico.                                              |
+| **Sindri**                     | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Cells.                           |
+| **Heimdall**                   | O "Vigia". Serviço de descoberta que mantém o mapa global de topologia e roteamento.                                                |
+| **Huginn**                     | O "Cérebro". Unidade computacional (Compute Shard) onde roda a lógica de negócio.                                                   |
+| **Infrastructure Stamp**       | Unidade física de isolamento (Cluster K8s + Dados) gerenciada por um Brokkr.                                                        |
+| **Cool-down Period**           | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                         |
+| **Threshold**                  | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                             |
+| **Blast Radius**               | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                            |
 
 ### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
 
@@ -145,7 +145,39 @@ O Brokkr é materializado nos seguintes artefatos Kubernetes:
 | `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `Cell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas Cells.     | `ADR-BROKKR-02` |
 | `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus. | `ADR-BROKKR-04` |
 
-### 2.2 Recursos Customizados (CRDs)
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro do ecossistema Brokkr:
+
+#### 1. Brokkr Operator (The Controller)
+
+- **Nome Técnico:** `brokkr-operator`
+- **Papel:** O Gerente do Ciclo de Vida.
+- **Responsabilidade:** Loop principal de reconciliação. Monitora os CRDs (`Cell`, `CellAutoscaler`) e orquestra os demais sub-componentes. Garante que o estado desejado (Manifesto) seja aplicado ao cluster.
+- **Por que existe:** Para implementar o padrão _Kubernetes Operator_ e automatizar operações complexas que seriam manuais.
+
+#### 2. Brokkr Reconciler (The Brain)
+
+- **Nome Técnico:** `brokkr-reconciler` (Componente Lógico Interno)
+- **Papel:** Cérebro Decisório.
+- **Responsabilidade:** Executa a lógica de decisão. Compara métricas (TPS/CPU) com políticas (Thresholds), verifica _Safety Rails_ (Cooldown, Stamp Cap) e decide se uma ação de Mitose é necessária.
+- **Por que existe:** Isola a lógica de "decisão" da lógica de "execução" e "observação".
+
+#### 3. Brokkr Forge (The Builder)
+
+- **Nome Técnico:** `brokkr-forge` (Pacote Interno)
+- **Papel:** Motor de Provisionamento (Mitose).
+- **Responsabilidade:** Executa as ações "físicas" de criação. Cria Namespaces, usuários no YugabyteDB, Segredos e Deployments. Realiza o provisionamento atômico das Cells.
+- **Por que existe:** Abstrai a complexidade de infraestrutura. Funciona como um "Terraform interno" especializado em criar Cells padronizadas.
+
+#### 4. Brokkr Metrics Server (The Signal)
+
+- **Nome Técnico:** `brokkr-metrics-server`
+- **Papel:** Expositor de Telemetria.
+- **Responsabilidade:** Coleta métricas internas do operador (erros de provisionamento, tempo de mitose, saturação) e as expõe para o Prometheus em `/metrics`.
+- **Por que existe:** Garante observabilidade sobre o próprio _Control Plane_ local, permitindo alertas sobre a saúde da automação.
+
+### 2.3 Recursos Customizados (CRDs)
 
 | Nome do Operador  | CRDs Gerenciados | Escopo     | Origem          | Descrição                                                                                                               |
 | :---------------- | :--------------- | :--------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------- |
@@ -198,9 +230,9 @@ graph TB
         style Pod fill:#e1f5fe,stroke:#01579b, color:#01579b
 
         Manager["⚙️ Controller Manager"]
-        Reconciler["🔄 Reconciler Loop"]
+        Reconciler["🔄 Brokkr Reconciler"]
         Webhook["🛡️ Webhook Server<br/>(Validating)"]
-        Metrics["📊 Metrics Server<br/>(8080)"]
+        Metrics["📊 Brokkr Metrics Server<br/>(8080)"]
 
         Manager --> Reconciler
         Manager --> Webhook
@@ -267,7 +299,7 @@ sequenceDiagram
 
 Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas Cells.
 
-### 4.1 Processo de Mitose (The Forge) ([ADR-BROKKR-04], [ADR-BROKKR-05])
+### 4.1 Processo de Mitose - `brokkr-forge` (The Forge) ([ADR-BROKKR-04], [ADR-BROKKR-05])
 
 A criação de uma Cell é um processo transacional e atômico. Ou a Cell é criada completamente funcional, ou é revertida. Não existem "meias-cells".
 
@@ -293,7 +325,7 @@ flowchart TD
     CheckCool -- "Não" --> CheckWindow{"Janela Estável (60s)?"}
 
     CheckWindow -- "Não (Flapping)" --> Ignore["🚫 Ignorar"]
-    CheckWindow -- "Sim" --> Forge["🔨 The Forge (Provisioning)"]
+    CheckWindow -- "Sim" --> Forge["🔨 brokkr-forge (The Forge)"]
 
     Forge --> CreateNS["Cria Namespace"]
     CreateNS --> CreateDB["Cria DB Schema"]
@@ -368,7 +400,7 @@ sequenceDiagram
     Note over Brokkr: Safety Checks (Cooldown & Stamp Cap) passed.
 
     rect rgb(240, 248, 255)
-        Note over Brokkr: Fase: The Forge (Provisioning)
+        Note over Brokkr: Fase: brokkr-forge (Provisioning)
         Brokkr->>K8s: Create Namespace(UBC-02)
         Brokkr->>YB: Create User/Schema (ubc_02_admin)
         YB-->>Brokkr: OK
@@ -452,12 +484,12 @@ O Brokkr não apenas consome métricas, mas também é uma fonte rica de telemet
 
 O operador expõe métricas no endpoint `/metrics` (porta 8080) seguindo as práticas do Prometheus Operator.
 
-| Métrica                             | Tipo      | Descrição                                          | Labels                                 |
-| :---------------------------------- | :-------- | :------------------------------------------------- | :------------------------------------- |
-| `brokkr_reconcile_duration_seconds` | Histogram | Tempo gasto no loop de reconciliação.              | `controller`, `result` (success/error) |
-| `brokkr_provisioning_errors_total`  | Counter   | Total de falhas na criação de células (The Forge). | `reason` (quota/db_error/k8s_error)    |
-| `brokkr_active_ubcs`                | Gauge     | Número atual de células ativas no Stamp.           | `state` (active/draining)              |
-| `brokkr_stamp_saturation_ratio`     | Gauge     | % de ocupação do Stamp em relação ao Cap.          | `none`                                 |
+| Métrica                             | Tipo      | Descrição                                               | Labels                                 |
+| :---------------------------------- | :-------- | :------------------------------------------------------ | :------------------------------------- |
+| `brokkr_reconcile_duration_seconds` | Histogram | Tempo gasto no loop de reconciliação.                   | `controller`, `result` (success/error) |
+| `brokkr_provisioning_errors_total`  | Counter   | Total de falhas na criação de células (`brokkr-forge`). | `reason` (quota/db_error/k8s_error)    |
+| `brokkr_active_ubcs`                | Gauge     | Número atual de células ativas no Stamp.                | `state` (active/draining)              |
+| `brokkr_stamp_saturation_ratio`     | Gauge     | % de ocupação do Stamp em relação ao Cap.               | `none`                                 |
 
 ### 7.2 Logs Estruturados
 
