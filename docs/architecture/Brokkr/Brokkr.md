@@ -131,26 +131,26 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 | :--------------- | :------------------ | :------------------------------- | :---------------------------------------------------------------------------------------- |
 | **Runtime**      | **Linguagem**       | **Go (Golang) 1.22**             | Padrão da indústria para ferramentas Kubernetes. Tipagem forte e performance nativa.      |
 | **Framework**    | **Operator SDK**    | **1.31+** [INFERIDO]             | Abstração robusta para gerenciamento de _Reconciliation Loops_ e geração de CRDs.         |
-| **Packaging**    | **Helm**            | **3.12+** [INFERIDO]             | Gerenciamento de releases e templates de charts para os workloads das células.            |
+| **Packaging**    | **Helm**            | **3.12+** [INFERIDO]             | Gerenciamento de releases e templates de charts para os workloads das Cells.              |
 | **Integração**   | **K8s Client**      | **0.28+** [INFERIDO]             | Interação direta e performática com a API do Kubernetes para manipulação de recursos.     |
 | **Métricas**     | **Observabilidade** | Prometheus Server (via Operator) | Consumo de métricas para decisão de escala (Mitose) e exposição de métricas operacionais. |
-| **Database Ops** | **Driver**          | YugabyteDB Go Driver             | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de células. |
+| **Database Ops** | **Driver**          | YugabyteDB Go Driver             | Necessário para provisionamento de usuários e schemas (DDL) durante a criação de Cells.   |
 
 ### 2.1 Componentes do Operador
 
 O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
-| Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                                            | Origem / ADR    |
-| :---------------------- | :------------------------ | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
-| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `UnifiedBusinessCell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas células. | `ADR-BROKKR-02` |
-| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus.              | `ADR-BROKKR-04` |
+| Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                               | Origem / ADR    |
+| :---------------------- | :------------------------ | :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :-------------- |
+| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `Cell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas Cells.     | `ADR-BROKKR-02` |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus. | `ADR-BROKKR-04` |
 
 ### 2.2 Recursos Customizados (CRDs)
 
-| Nome do Operador  | CRDs Gerenciados            | Escopo     | Origem          | Descrição                                                                                                                 |
-| :---------------- | :-------------------------- | :--------- | :-------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| `brokkr-operator` | `UnifiedBusinessCell` (UBC) | Namespaced | `ADR-BROKKR-09` | Representa uma Célula (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
-| `brokkr-operator` | `CellAutoscaler`            | Cluster    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                       |
+| Nome do Operador  | CRDs Gerenciados | Escopo     | Origem          | Descrição                                                                                                               |
+| :---------------- | :--------------- | :--------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------- |
+| `brokkr-operator` | `Cell`           | Namespaced | `ADR-BROKKR-09` | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
+| `brokkr-operator` | `CellAutoscaler` | Cluster    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
 
 ---
 
@@ -176,7 +176,9 @@ graph TD
         Brokkr["🔨 Brokkr <br/>Local Operator"]
 
         subgraph Cell_Layer ["Business Cells"]
-            UBC["📦 UBC <br/>Unified Business Cell"]
+            Cell["📦 Cell <br/>Unified Business Cell"]
+            Brokkr -- "Manages" --> Cell
+            Cell -- "Contains" --> Huginn
             Huginn["🐦 Huginn <br/>App Workload"]
         end
     end
@@ -252,31 +254,31 @@ sequenceDiagram
 
     Prom-->>Brokkr: Alert TPS/CPU > threshold
     Brokkr->>Brokkr: Check quota/cooldown
-    Brokkr->>K8s: Create UBC CR
+    Brokkr->>K8s: Create Cell CR
     Brokkr->>YB: Create schema/user
     Brokkr->>K8s: Deploy Huginn+Yggdrasil Sidecar
     K8s-->>Brokkr: Ready
-    Brokkr-->>Heimdall: CellUp(UBC)
+    Brokkr-->>Heimdall: CellUp(Cell)
 ```
 
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas unidades de negócio.
+Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas Cells.
 
 ### 4.1 Processo de Mitose (The Forge) ([ADR-BROKKR-04], [ADR-BROKKR-05])
 
-A criação de uma célula é um processo transacional e atômico. Ou a célula é criada completamente funcional, ou é revertida. Não existem "meias-células".
+A criação de uma Cell é um processo transacional e atômico. Ou a Cell é criada completamente funcional, ou é revertida. Não existem "meias-cells".
 
-1.  **Detecção:** O Brokkr detecta que a `UBC-01` excedeu o _Threshold_ definido no CRD (ex: 300 TPS por 30s).
+1.  **Detecção:** O Brokkr detecta que a `Cell-01` excedeu o _Threshold_ definido no CRD (ex: 300 TPS por 30s).
 2.  **Validação:** Verifica _Safety Rails_ (Existe quota no Stamp? Estamos em Cool-down?).
 3.  **Execução (Atomic Rollout):**
-    - **Identidade:** Criação do Namespace `bifrost-ubc-02`.
+    - **Identidade:** Criação do Namespace `bifrost-cell-02`.
     - **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados. Credenciais salvas em Secret.
     - **Compute:** Deploy dos StatefulSets (Huginn + `yggdrasil-sidecar`).
     - **Rede:** Criação de Services e Ingress.
-4.  **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o Heimdall para registrar a nova célula na topologia global.
+4.  **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o Heimdall para registrar a nova Cell na topologia global.
 
 #### Fluxo de Decisão (Mitose)
 
@@ -302,24 +304,24 @@ flowchart TD
 
 ### 4.2 Estratégias de Dados ([ADR-BROKKR-06], [ADR-BROKKR-07])
 
-Ao criar uma nova célula, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
+Ao criar uma nova Cell, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
 
 #### A. Fresh Start (Padrão)
 
-A nova célula nasce vazia. O Heimdall começa a rotear novos clientes ou transações "sem estado" para esta nova unidade.
+A nova Cell nasce vazia. O Heimdall começa a rotear novos clientes ou transações "sem estado" para esta nova unidade.
 
 - **Caso de Uso:** Crescimento orgânico, Black Friday.
 - **Vantagem:** Zero risco de migração de dados.
 
 #### B. Cell Splitting (Avançado)
 
-Usado quando um único Tenant satura uma célula ("Vizinho Barulhento").
+Usado quando um único Tenant satura uma Cell ("Vizinho Barulhento").
 
-- **Ação:** O Brokkr provisiona a `UBC-02` e sinaliza que o Tenant X é um hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
+- **Ação:** O Brokkr provisiona a `Cell-02` e sinaliza que o Tenant X é um hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
 - **Mecanismo:**
-  1.  O Brokkr cria a nova célula `UBC-02`.
+  1.  O Brokkr cria a nova Cell `Cell-02`.
   2.  Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente, rótulos de tenants quentes (`tenant_id="X"`).
-  3.  Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> UBC-02)` para o Heimdall.
+  3.  Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> Cell-02)` para o Heimdall.
   4.  O Heimdall recalcula o mapa global e propaga a mudança para os SDKs (Muninn) via os mecanismos padrão de distribuição de topologia.
 - **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física de dados imediata, apenas o _Compute_ é segregado. O acesso aos dados antigos continua via camada de dados distribuída, garantindo consistência imediata durante a migração.
 

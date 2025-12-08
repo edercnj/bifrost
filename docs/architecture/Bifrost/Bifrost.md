@@ -572,7 +572,7 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 
 - **Identidade Lógica:** Vanir mantém a verdade sobre Merchant, Store, Terminal, Products e Activation Policies.
 - **Alocação Física:** Placement Rules determinam Home Stamp; Scope pode ser expandido para múltiplos Stamps.
-- **Isolamento:** cada UBC processa um subconjunto controlado de tenants, evitando vizinhos ruidosos.
+- **Isolamento:** cada Cell processa um subconjunto controlado de tenants, evitando vizinhos ruidosos.
 
 ### 6.3 Estratégia de Deployment Zero-Downtime
 
@@ -664,7 +664,7 @@ _Tabela resumida (não exaustiva):_
   - **Svalinn** (identidade),
   - **Vanir** (Master Data),
   - **Yggdrasil** (topologia de dados),
-  - **Sindri/Brokkr** (capacidade e células),
+  - **Sindri/Brokkr** (capacidade e Cells),
   - **MinIO** (artefatos, mapas, CRL),
   - **YugabyteDB + Dragonfly + RabbitMQ** (dados, cache, eventos).
 

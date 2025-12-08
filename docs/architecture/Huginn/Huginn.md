@@ -57,7 +57,7 @@ status: Draft
 | **Context Deadline**  | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP.                                                               |
 | **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                                                   |
 | **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível.                       |
-| **UBC-01 / UBC-02**   | **Unified Business Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                |
+| **Cell-01 / Cell-02** | **Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                                 |
 | **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS e tokens de identidade.                                                                    |
 | **Keycloak**          | Identity Provider (IdP) federado usado para autenticação de operadores e serviços externos.                                                                      |
 | **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.                          |
@@ -282,13 +282,13 @@ sequenceDiagram
 
 ### 4.3 Failover e Transações Órfãs (Blind Reversal) ([ADR-HUGINN-07])
 
-**Problema:** Se a UBC-01 morre totalmente (crash) durante uma transação, o SDK migra para a UBC-02 pedindo cancelamento. A UBC-02 não tem acesso aos dados da UBC-01 (Offline).
+**Problema:** Se a Cell-01 morre totalmente (crash) durante uma transação, o SDK migra para a Cell-02 pedindo cancelamento. A Cell-02 não tem acesso aos dados da Cell-01 (Offline).
 
 **Solução (Blind Reversal):**
 
-1.  **Trust:** A UBC-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
+1.  **Trust:** A Cell-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
 2.  **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas", sem consultar o banco.
-3.  **Converge:** O evento de estorno é gravado. Quando a UBC-01 voltar, o saldo final será corrigido pela consistência eventual (Compra + Estorno = 0).
+3.  **Converge:** O evento de estorno é gravado. Quando a Cell-01 voltar, o saldo final será corrigido pela consistência eventual (Compra + Estorno = 0).
 
 ### Sequência de Blind Reversal
 
@@ -296,31 +296,31 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant SDK as "📱 SDK"
-    participant UBC1 as "🔥 UBC-01 (Primary)"
-    participant UBC2 as "🚑 UBC-02 (Failover)"
+    participant Cell1 as "🔥 Cell-01 (Primary)"
+    participant Cell2 as "🚑 Cell-02 (Failover)"
     participant Conn as "🔌 Connector"
     participant Acq as "🏛️ Adquirente"
 
-    Note over SDK, UBC1: 1. Tentativa Inicial
-    SDK->>UBC1: POST /authorize
-    UBC1--xSDK: 500 Internal Server Error (Crash)
+    Note over SDK, Cell1: 1. Tentativa Inicial
+    SDK->>Cell1: POST /authorize
+    Cell1--xSDK: 500 Internal Server Error (Crash)
 
-    Note over SDK, UBC2: 2. Failover Automático
-    SDK->>UBC2: POST /reverse (Blind Token) + Header(x-failover-origin: UBC-01)
+    Note over SDK, Cell2: 2. Failover Automático
+    SDK->>Cell2: POST /reverse (Blind Token) + Header(x-failover-origin: Cell-01)
 
-    Note over UBC2: 3. Validação de Confiança (ADR-HUGINN-07)
-    UBC2->>UBC2: VerifySignature(Token)
+    Note over Cell2: 3. Validação de Confiança (ADR-HUGINN-07)
+    Cell2->>Cell2: VerifySignature(Token)
 
     alt Assinatura Válida
-        UBC2->>Conn: Send Reversal (Blind)
+        Cell2->>Conn: Send Reversal (Blind)
         Conn->>Acq: 0400 Reversal Msg
         Acq-->>Conn: 0410 Reversal Accepted
-        Conn-->>UBC2: Reversal OK
-        UBC2-->>SDK: 200 OK (Estornado)
+        Conn-->>Cell2: Reversal OK
+        Cell2-->>SDK: 200 OK (Estornado)
 
-        Note right of UBC2: 4. Convergência Eventual<br/>Evento gravado para reconciliação futura.
+        Note right of Cell2: 4. Convergência Eventual<br/>Evento gravado para reconciliação futura.
     else Assinatura Inválida
-        UBC2--xSDK: 403 Forbidden
+        Cell2--xSDK: 403 Forbidden
     end
 ```
 
