@@ -18,27 +18,24 @@ Aplicável a APIs, workers e sidecars implantados via Helm Charts.
 
 ## 2. Estrutura de Pastas
 
+O Chart deve residir dentro da pasta de infraestrutura do componente:
+
 ```text
-deploy/helm/bifrost-<service>/
-  Chart.yaml
-  values.yaml
-  values-dev.yaml
-  values-staging.yaml
-  values-prod.yaml
-  templates/
-    _helpers.tpl
-    serviceaccount.yaml
-    role.yaml
-    rolebinding.yaml
-    deployment.yaml
-    service.yaml
-    ingress.yaml
-    hpa.yaml
-    pdb.yaml
-    configmap.yaml
-    secret.yaml
-    networkpolicy.yaml
-    servicemonitor.yaml
+(Raiz do Componente, ex: Huginn/)
+└── infra/
+   └── helm/
+       └── bifrost-<service>/       # Ex: bifrost-huginn
+           ├── Chart.yaml
+           ├── values.yaml          # Values padrao (DEV)
+           ├── values-prod.yaml     # Overrides de Producao
+           └── templates/
+              ├── _helpers.tpl
+              ├── deployment.yaml
+              ├── service.yaml
+              ├── ingress.yaml
+              ├── hpa.yaml
+              ├── serviceaccount.yaml
+              └── ...
 ```
 
 ---
@@ -49,15 +46,15 @@ deploy/helm/bifrost-<service>/
 
 ```yaml
 labels:
-  app.kubernetes.io/name: {{ include "bifrost.name" . }}
-  app.kubernetes.io/instance: {{ .Release.Name }}
+  app.kubernetes.io/name: { { include "bifrost.name" . } }
+  app.kubernetes.io/instance: { { .Release.Name } }
   app.kubernetes.io/part-of: bifrost
   app.kubernetes.io/managed-by: Helm
 
-  bifrost.io/bounded-context: {{ .Values.bifrost.boundedContext }}
-  bifrost.io/service: {{ .Values.bifrost.serviceName }}
-  bifrost.io/stamp: {{ .Values.bifrost.stamp }}
-  bifrost.io/tenant-mode: {{ .Values.bifrost.tenantMode }}
+  bifrost.io/bounded-context: { { .Values.bifrost.boundedContext } }
+  bifrost.io/service: { { .Values.bifrost.serviceName } }
+  bifrost.io/stamp: { { .Values.bifrost.stamp } }
+  bifrost.io/tenant-mode: { { .Values.bifrost.tenantMode } }
 ```
 
 ### Observabilidade

@@ -41,77 +41,50 @@ Este template cobre:
 
 ### 3.1 Visão geral
 
-Padrão recomendado:
+O Bifrost adota uma estrutura **Híbrida/Distribuída**:
+
+- **Infraestrutura Compartilhada (Global/Platform):** Fica na raiz do monorepo em `infra/`.
+- **Infraestrutura do Serviço:** Fica dentro da pasta do próprio componente/domínio (ex: `Huginn/infra/`).
 
 ```text
-infra/
-  terraform/
-    global/                 # Infra única por conta/org (DNS raiz, buckets de state, IAM base, etc.)
-      main.tf
-      providers.tf
-      variables.tf
-      outputs.tf
-      backend.tf
-
-    platform/               # Plataforma compartilhada (k8s, DB, RabbitMQ, cache, observabilidade, auth, PKI)
-      main.tf
-      providers.tf
-      variables.tf
-      outputs.tf
-      backend.tf
-      network.tf
-      k8s.tf
-      data-plane.tf
-      messaging.tf
-      observability.tf
-      security.tf
-
-    services/               # Stacks por serviço/cell/stamp
-      huginn/
-        main.tf
-        providers.tf
-        variables.tf
-        outputs.tf
-        backend.tf
-        namespaces.tf
-        messaging.tf
-        quotas.tf
-      yggdrasil/
-        ...
-
-    modules/                # Módulos reutilizáveis
-      network/
-      k8s-cluster/
-      rabbitmq/
-      yugabyte/
-      cache-dragonfly/
-      auth-keycloak/
-      pki-svalinn/
-      observability/
-      object-storage/
-      bifrost-service/
-
-    envs/                   # Orquestradores por ambiente (opcional)
-      dev/
-        main.tf             # Opcional: chama global/platform/services dev
-      staging/
-        main.tf
-      prod/
-        main.tf
+(Raiz do Monorepo)
+├── infra/                          # Infraestrutura Compartilhada
+│   ├── terraform/
+│   │   ├── global/                 # DNS raiz, IAM base, Buckets State, ECR Registry
+│   │   ├── platform/               # K8s Clusters, YugabyteDB, RabbitMQ, Observability Stack
+│   │   └── modules/                # Módulos reutilizáveis (source of truth)
+│   │       ├── network/
+│   │       ├── k8s-cluster/
+│   │       ├── yugabyte/
+│   │       └── bifrost-service/
+│   └── helm/                       # Charts genéricos ou de plataforma (ex: ingress-nginx)
+│
+├── Huginn/                         # Componente / Serviço
+│   ├── src/                        # Código Fonte (Ver golden-template-go.md)
+│   ├── docs/                       # Documentação
+│   └── infra/                      # Infraestrutura Deste Componente
+│       ├── terraform/
+│       │   ├── main.tf             # Chama modulo `bifrost-service`
+│       │   ├── backend.tf          # State isolado deste serviço
+│       │   └── providers.tf        # Providers injetados ou configurados
+│       └── helm/                   # Chart específico do Huginn (Ver golden-template-k8s.md)
+│
+├── Yggdrasil/                      # Outro Componente...
+│   └── infra/
+│       └── terraform/
+│
+└── ...
 ```
 
 ### 3.2 Regras de organização
 
-- **`modules/`** contém apenas módulos reutilizáveis, sem `backend` nem providers customizados dentro dos módulos.
-- **`global/`, `platform/` e `services/*`** são stacks de aplicação:
-  - Podem ter seu próprio `backend.tf`.
-  - Devem ter:
-    - `main.tf` (orquestração),
-    - `providers.tf`,
-    - `variables.tf`,
-    - `outputs.tf`.
-  - Podem ter arquivos adicionais (`network.tf`, `messaging.tf`, etc.) para dividir domínios.
-- **`envs/`** é opcional e serve como “composite root” por ambiente, chamando os stacks necessários daquele ambiente.
+- **`infra/terraform/modules/`**: Contém a biblioteca de módulos oficiais.
+  - O serviço (`Huginn/infra/terraform`) deve chamar esses módulos, nunca recriar infra do zero.
+- **`infra/terraform/{global,platform}`**: Gerenciado pelo time de Platform/SRE.
+  - Define a "base" onde os serviços vão rodar.
+- **`{Component}/infra/terraform`**: Gerenciado pelo time do serviço (com review de SRE).
+  - Define recursos exclusivos do serviço: filas específicas, databases lógicos, users, secrets, configs.
+  - **NÃO** deve criar VPCs, Clusters K8s ou Instâncias de Banco Fim-a-Fim (deve usar recursos compartilhados da Platform).
 
 ---
 

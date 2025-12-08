@@ -28,74 +28,62 @@ Focado em: **DDD + Hexagonal + CQRS + OTel + REST/gRPC + SQLC + pgx + Docker + K
 
 ---
 
-## 2. Estrutura de Diretórios
+### 2. Estrutura de Diretórios
 
-Estrutura mínima para qualquer serviço Go Bifrost:
+Estrutura padrão dentro do diretório do componente (ex: `Huginn/src/`):
 
 ```text
-src/
-  backend/
-    bifrost-<bounded-context>-<service>/
-      cmd/
-        api/
-          main.go          # HTTP/gRPC server wiring
-        worker/
-          main.go          # consumers, jobs, schedulers
-      internal/
-        domain/
-          <aggregate>/
-            model.go       # entidades, value objects
-            events.go      # eventos de domínio
-            repository.go  # interfaces de repositório
-            service.go     # domain services (opcional)
-        app/
-          command/
-            <usecase>_command.go
-          query/
-            <usecase>_query.go
-        adapter/
-          http/
-            <resource>_handler.go
-            health_handler.go
-          grpc/
-            <resource>_service.go
-          db/
-            <aggregate>_repo_pg.go
-            sqlc/                   # código gerado pelo sqlc
-          messaging/
-            <topic>_consumer.go
-          cache/
-            <aggregate>_cache.go
-        platform/
-          config/
-            config.go
-          logging/
-            otel_logger.go
-          metrics/
-            metrics.go
-          tracing/
-            tracing.go
-      api/
-        proto/
-          <service>.proto
-        openapi/
-          <service>.yaml
-      build/
-        Dockerfile
-        k8s/
-          deployment.yaml
-          service.yaml
-          hpa.yaml
-          pdb.yaml
-          networkpolicy.yaml
-      go.mod
-      go.sum
+(Raiz do Componente, ex: Huginn/)
+├── infra/                   # (Ver golden-template-terraform.md)
+└── src/
+    ├── cmd/
+    │   ├── api/
+    │   │   └── main.go      # HTTP/gRPC server wiring
+    │   └── worker/
+    │       └── main.go      # consumers, jobs, schedulers
+    │
+    ├── internal/            # Código privado do serviço
+    │   ├── domain/
+    │   │   └── <aggregate>/
+    │   │       ├── model.go       # entidades, value objects
+    │   │       ├── events.go      # eventos de domínio
+    │   │       ├── repository.go  # interfaces de repositório
+    │   │       └── service.go     # domain services (opcional)
+    │   │
+    │   ├── app/
+    │   │   ├── command/
+    │   │   └── query/
+    │   │
+    │   ├── adapter/
+    │   │   ├── http/
+    │   │   ├── grpc/
+    │   │   ├── db/
+    │   │   │   └── sqlc/
+    │   │   ├── messaging/
+    │   │   └── cache/
+    │   │
+    │   └── platform/
+    │       ├── config/
+    │       ├── logging/
+    │       ├── metrics/
+    │       └── tracing/
+    │
+    ├── api/
+    │   ├── proto/
+    │   └── openapi/
+    │
+    ├── pkg/                 # Código público/compartilhável (use com moderação)
+    ├── build/
+    │   └── Dockerfile
+    ├── go.mod
+    └── go.sum
 ```
 
 Regras:
 
-- `cmd/*` só faz wiring (construção de dependências e start de servidores/consumers).
-- Código reutilizável entre serviços deve ir em `pkg/` ou repositórios separados, nunca em `internal` de outro serviço.
+- `cmd/*`: Entrypoints. Só faz wiring (construção de dependências e start de servidores).
+- `internal/*`: Código que NÃO pode ser importado por outros projetos. Garante encapsulamento.
+- `pkg/*`: Código que pode ser importado por outros projetos (ex: client SDKs, types compartilhados). Use com moderação; prefira libs separadas se o reuso for alto.
 
 ---
 
