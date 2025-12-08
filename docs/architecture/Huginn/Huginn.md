@@ -534,7 +534,8 @@ O Huginn é um componente central, mas depende de serviços satélites para oper
 | **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
 | **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
 
-O particionamento de carga (sharding) é feito via **Células de Negócio (Cells)**, não por chaves de banco tradicionais.
+O particionamento de carga (sharding) é feito via **Business Cells**, não por chaves de
+banco tradicionais.
 
 ### Grafo de Dependências
 

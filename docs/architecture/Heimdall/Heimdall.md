@@ -56,7 +56,7 @@ status: Draft
 | **Keyring**         | Conjunto de chaves públicas embarcadas no SDK ou obtidas dinamicamente, usadas para validar a assinatura dos mapas.                                |
 | **Sticky Strategy** | Política de roteamento que fixa um cliente a uma Cell específica para maximizar a eficiência do cache L1/L2.                                       |
 | **Sinkhole**        | Técnica de mitigação de ataques onde o tráfego malicioso é desviado via DNS para um "buraco negro" ou cluster de análise.                          |
-| **Cell**            | **Unified Business Cell**. A unidade atômica de escala do Bifrost, contendo toda a infraestrutura necessária para um Tenant.                       |
+| **Cell**            | **Business Cell**. A unidade atômica de escala do Bifrost, contendo toda a infraestrutura necessária para um Tenant.                               |
 | **Merchant**        | O cliente final (Lojista/Tenant) que utiliza a plataforma. Cada Merchant possui um ID único e é roteado para uma Cell específica.                  |
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
 | **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Cells. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.             |

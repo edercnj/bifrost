@@ -31,7 +31,7 @@ The platform is composed of nine distinct systems, named after Norse mythology:
 
 ## 3. Domain Glossary
 
-- **Cell (Unified Business Cell):** The atomic unit of scale. Contains everything needed to process a transaction (Compute + Data + Network).
+- **Cell (Business Cell):** The atomic unit of scale. Contains everything needed to process a transaction (Compute + Data + Network).
 - **Stamp (Infrastructure Stamp):** A physical unit (K8s Cluster) that hosts multiple Cells. Managed by Sindri.
 - **Mitosis:** The process of replicating Cells to scale horizontally. Managed by Brokkr.
 - **SiP (Stand-in Processing):** Offline contingency mode where transactions are buffered locally.

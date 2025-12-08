@@ -1,9 +1,9 @@
 ---
 id: ADR-HEIMDALL-02
-title: Arquitetura Híbrida CDN Static First com Fallback P2P em UBCs
+title: Arquitetura Híbrida CDN Static First com Fallback P2P em Cells
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -21,12 +21,14 @@ Era necessário definir a topologia física de distribuição do Cell Map, equil
 Adotar uma **Arquitetura Híbrida (CDN + Fallback P2P)**:
 
 - **Camada Primária (CDN Static First):**
+
   - O Cell Map é um arquivo JSON estático armazenado em Object Storage (S3/Azure Blob) e distribuído por CDN global (Cloudflare/CloudFront).
   - Essa camada atende ~99,9% do tráfego de leitura.
 
-- **Camada de Fallback (Peer-to-Peer via UBCs):**
-  - Cada UBC expõe um endpoint `/topology` capaz de servir o mesmo mapa assinado.
-  - Em falhas massivas da CDN, o SDK pode consultar diretamente uma UBC para obter topologia. fileciteturn5file0L37-L63
+- **Camada de Fallback (Peer-to-Peer via Cells):**
+  - Cada Cell expõe um endpoint `/topology` capaz de servir o mesmo mapa assinado.
+  - Em falhas massivas da CDN, o SDK pode consultar diretamente uma Cell para obter topologia.
+    fileciteturn5file0L37-L63
 
 > Ambientes dev/CI: usar **LocalStack** como origem S3 compatível para armazenar o Cell Map (mock AWS), conforme [ADR-BIFROST-23](../../Bifrost/ADR/ADR-BIFROST-23.md). CDN pode ser mock/noop.
 
@@ -34,14 +36,14 @@ Adotar uma **Arquitetura Híbrida (CDN + Fallback P2P)**:
 
 ### Positivas
 
-- Altíssima disponibilidade: mesmo com falhas em CDN/Storage, a malha de UBCs consegue servir topologia.
+- Altíssima disponibilidade: mesmo com falhas em CDN/Storage, a malha de Cells consegue servir topologia.
 - Baixo custo e latência na operação normal (CDN cache global de objetos estáticos).
 - Reduz carga no Control Plane e no próprio Heimdall, que atua como Publisher, não como servidor de leitura.
 
 ### Negativas
 
-- Implementação mais complexa: é preciso garantir consistência entre o mapa servido pela CDN e o mapa servido pelas UBCs.
-- Fallback P2P aumenta a superfície de operação (as UBCs passam a servir também discovery).
+- Implementação mais complexa: é preciso garantir consistência entre o mapa servido pela CDN e o mapa servido pelas Cells.
+- Fallback P2P aumenta a superfície de operação (as Cells passam a servir também discovery).
 
 ## Alternativas Consideradas
 

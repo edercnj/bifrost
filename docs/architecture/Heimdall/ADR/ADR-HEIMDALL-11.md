@@ -7,7 +7,7 @@
 
 ## Contexto
 
-Em um ambiente distribuído com múltiplas Células (UBCs), o roteamento de transações pode seguir diversas estratégias (Round-Robin, Random, Least Connections).
+Em um ambiente distribuído com múltiplas Cells, o roteamento de transações pode seguir diversas estratégias (Round-Robin, Random, Least Connections).
 No entanto, o Bifrost utiliza caches locais (L1 no Sidecar, L2 no Redis) e bancos de dados distribuídos que se beneficiam de **localidade de dados**.
 Enviar o mesmo Merchant para Células diferentes a cada transação ("Ping-Pong") causaria:
 
@@ -18,7 +18,7 @@ Enviar o mesmo Merchant para Células diferentes a cada transação ("Ping-Pong"
 
 Adotar uma estratégia de **Roteamento Sticky** baseada no conceito de **Home Cell**:
 
-1.  **Home Cell:** Cada Merchant é atribuído a uma Célula preferencial ("Home"). O Heimdall publica essa atribuição no Cell Map.
+1.  **Home Cell:** Cada Merchant é atribuído a uma Cell preferencial ("Home"). O Heimdall publica essa atribuição no Cell Map.
 2.  **Sticky Behavior:** O Muninn SDK **DEVE** sempre priorizar a Home Cell para todas as transações, a menos que ela esteja indisponível.
 3.  **Failover Determinístico:** Em caso de falha da Home Cell, o SDK deve tentar as "Spare Cells" listadas no mapa, em ordem.
 4.  **Rebalanceamento:** O Vanir pode alterar a Home Cell de um Merchant (ex: para balancear carga). O SDK deve acatar a mudança assim que receber o novo mapa (respeitando TTL).

@@ -3,7 +3,7 @@ id: ADR-HUGINN-08
 title: Stand-in Processing (SiP) Gerenciado pelo Sidecar com Buffer em Disco e Draining Controlado
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -11,7 +11,7 @@ deciders: [ "Bifrost Platform Team" ]
 O Bifrost precisa continuar processando transações mesmo em:
 
 - Falhas temporárias do banco distribuído.
-- Degradação de rede entre UBC e data plane global. fileciteturn6file0
+- Degradação de rede entre Cell e data plane global. fileciteturn6file0
 
 Se o Huginn simplesmente falhar nesses cenários, a disponibilidade de pagamentos cai, o que é inaceitável para ambientes de varejo.
 
@@ -20,11 +20,13 @@ Se o Huginn simplesmente falhar nesses cenários, a disponibilidade de pagamento
 Adotar o modo **Stand-in Processing (SiP)**, gerenciado pelo Sidecar Yggdrasil, com:
 
 - **Máquina de Estados SiP:**
+
   - `HEALTHY`: operação normal.
   - `DEGRADED`: após um limiar de erros de banco, abre-se o Circuit Breaker; novas transações são gravações no buffer local (PVC) e retornam 202.
   - `DRAINING`: quando a conectividade retorna, um worker lê do buffer e insere gradualmente no banco.
 
 - **Buffer em disco (PVC):**
+
   - Conteúdo criptografado.
   - Estrutura de fila para reprocessamento posterior.
 

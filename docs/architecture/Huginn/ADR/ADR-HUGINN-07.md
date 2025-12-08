@@ -27,18 +27,18 @@ O fluxo é acionado automaticamente pela lógica de failover do Muninn quando id
 ### Positivas
 
 - Permite que cancelamentos e reversais funcionem mesmo durante falhas severas de uma célula.
-- Garante que o cliente não fique preso a uma célula específica para reverter uma operação.
+- Garante que o cliente não fique preso a uma Cell específica para reverter uma operação.
 - Mantém a integridade econômica (saldo final consistente após reconciliação).
 
 ### Negativas
 
-- A UBC-02 não tem visão imediata de todos os detalhes da transação, o que limita mensagens detalhadas para o usuário.
+- A Cell-02 não tem visão imediata de todos os detalhes da transação, o que limita mensagens detalhadas para o usuário.
 - Depende fortemente da robustez da prova criptográfica enviada pelo cliente.
 
 ## Alternativas Consideradas
 
-- **Exigir que cancelamentos ocorram sempre na mesma UBC:** reduziria flexibilidade e seria impraticável em situações de falha total.
-- **Replicar todo Journal entre UBCs em tempo real:** custoso e desnecessário para a maioria dos fluxos, além de conflitar com a estratégia de dados do Yggdrasil.
+- **Exigir que cancelamentos ocorram sempre na mesma Cell:** reduziria flexibilidade e seria impraticável em situações de falha total.
+- **Replicar todo Journal entre Cells em tempo real:** custoso e desnecessário para a maioria dos fluxos, além de conflitar com a estratégia de dados do Yggdrasil.
 
 ## Referências
 

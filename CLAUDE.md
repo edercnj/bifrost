@@ -135,7 +135,7 @@ Stamp = VPC + EKS Cluster (1.29+) + YugabyteDB Instance + Monitoring Stack
 
 ### Cell-Based Scaling (Brokkr Operator)
 
-- **Cell (Unified Business Cell)**: Atomic unit of scale (K8s namespace + set of deployments)
+- **Cell (Business Cell)**: Atomic unit of scale (K8s namespace + set of deployments)
 - **Autonomous Scaling**: Brokkr Operator monitors load, triggers "mitosis" (cell creation) when thresholds breach
 - **Reconciliation Loop**: Kubernetes Operator pattern ensuring desired state vs. actual state
 
