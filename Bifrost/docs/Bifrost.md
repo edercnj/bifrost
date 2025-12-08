@@ -256,7 +256,7 @@ flowchart TD
     classDef storage fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#000
     classDef note fill:#fff9c4,stroke:#fbc02d,color:#000
 
-    subgraph Write_Side ["Write Side (Latency Critical)"]
+    subgraph Write_Side ["Write Side"]
         direction TB
         style Write_Side fill:#ffebee,stroke:#d32f2f,color:#000
         Huginn[🐦 Huginn Orchestrator]:::compute -->|1. Gera Evento| YSidecar[🧭 Yggdrasil Sidecar]:::compute
@@ -268,7 +268,7 @@ flowchart TD
         style Read_Side fill:#e3f2fd,stroke:#1976d2,color:#000
         Journal -.->|CDC / Stream| Projector[🎥 Projector Service]:::compute
         Projector -->|Upsert State| ReadDB[(🔴 Dragonfly L2 Cache<br/>+ Projeções)]:::storage
-        YSidecar -->|Cache L1| L1_Cache[🧠 RAM (Sidecar)]
+        YSidecar -->|Cache L1| L1_Cache[🧠 RAM Sidecar]
     end
 
     NoteNode["Read-Your-Own-Writes:<br/>Sidecar atualiza L1 imediatamente após o append."]:::note
@@ -287,6 +287,7 @@ C4Context
     Person(merchant, "Lojista / Merchant", "Cliente da plataforma")
 
     System_Boundary(bifrost_boundary, "Bifrost Payment Platform") {
+
         System(bifrost, "Bifrost Core", "Huginn + Yggdrasil Sidecars + Vanir + Sindri + Svalinn + Heimdall.")
     }
 
