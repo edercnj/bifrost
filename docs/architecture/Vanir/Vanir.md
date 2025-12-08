@@ -34,8 +34,6 @@ status: Draft
 **Tipo:** Documento de Arquitetura de Componente (CAD)
 **Versão:** 2.3.0 (Placement Engine & Global Master Data)
 **Status:** Draft
-**Service Map:** [Vanir_Service_Map.md](./Vanir_Service_Map.md)
-**Impact Report:** [Vanir_Impact_Report.md](./Vanir_Impact_Report.md)
 
 ---
 
