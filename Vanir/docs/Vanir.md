@@ -178,7 +178,7 @@ C4Context
         System(sindri, "Sindri", "Infrastructure Provisioner")
         System(svalinn, "Svalinn", "PKI Authority")
         System(heimdall, "Heimdall", "Global Discovery Service")
-        System(ygg_core, "Yggdrasil Core", "Topology Guardian")
+        System(ygg_core, "Yggdrasil Controller", "Topology Guardian")
     }
 
     System_Boundary(data_plane, "Bifrost Data Plane - Regional Stamps") {

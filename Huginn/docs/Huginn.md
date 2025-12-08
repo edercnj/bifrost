@@ -660,6 +660,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Huginn.
 | **[ADR-HUGINN-08]** | **Stand-in Processing (SiP)**   | Ativar buffer local e processamento assíncrono quando o banco cai.              | Define o comportamento de contingência offline e recuperação.                |
 | **[ADR-HUGINN-09]** | **Bulkhead de Conectores**      | Isolar conectores instáveis em processos/pods separados.                        | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583.      |
 | **[ADR-HUGINN-10]** | **Idempotência Estrita**        | Exigir chave única de requisição para garantir exactly-once processing.         | Protege contra duplicidade de cobrança em retries.                           |
+| **[ADR-HUGINN-11]** | **Ingress Gateway Pattern**     | Utilizar um Gateway dedicado para terminação TLS e validação de protocolo.      | Define a existência do `huginn-gateway` antes do Core.                       |
 
 ---
 
