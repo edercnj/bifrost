@@ -239,8 +239,19 @@ sequenceDiagram
 - **xCluster:** Replicação assíncrona (`xCluster`) é usada apenas para dados derivados (projeções), nunca para o
   catálogo de topologia em si.
 
-Falhas em Stamps regionais **não afetam** o Topology Store Global; o Sindri marca o Stamp como `DEGRADED` e o
-Yggdrasil ajusta o roteamento de leitura quando aplicável.
+### 5.1 Sidecar Self-Protection (Backpressure) ([ADR-YGGDRASIL-09])
+
+Para garantir que o Sidecar não degrade o Pod inteiro (afetando o Huginn) em momentos de estresse, implementamos mecanismos robustos de Load Shedding:
+
+1.  **Memory Circuit Breaker:**
+
+    - O Sidecar monitora seu consumo de Heap em tempo real.
+    - Se `Usage > 85%` (Hard Limit), rejeita novas conexões gRPC com `503 Busy`.
+    - Isso força o client (Huginn) a fazer _Fail Fast_ em vez de aguardar um Timeout ou causar OOM.
+
+2.  **Disk I/O Throttling (SiP Protection):**
+    - Durante o SiP (modo offline), o Sidecar limita a taxa de escrita no disco (PVC) se a latência de I/O subir.
+    - Prioriza a estabilidade do nó sobre a aceitação de novas transações.
 
 ---
 
@@ -308,11 +319,12 @@ message GetStampForTenantResponse {
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
 | ID                   | Título                                  | Decisão Resumida                                                                                             |
-| -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| :------------------- | :-------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
 | **ADR‑YGGDRASIL‑01** | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar, nunca diretamente do código de domínio ao banco.                 |
 | **ADR‑YGGDRASIL‑02** | Topology Store Global no Stamp‑MGMT     | O catálogo global de topologia vive em um cluster YugabyteDB operado dentro do Stamp‑MGMT em Kubernetes.     |
 | **ADR‑YGGDRASIL‑03** | Epoch‑Based Topology Change             | Toda mudança de topologia incrementa um `topology_epoch`, usado por consumidores para garantir consistência. |
 | **ADR‑YGGDRASIL‑08** | Operacionalização via Yugabyte Operator | O Topology Store Global e replicações xCluster são sempre geridos via Operator + StatefulSets.               |
+| **ADR‑YGGDRASIL‑09** | Sidecar Load Shedding                   | Implementar proteção ativa de recursos (Backpressure) no Sidecar para evitar OOM e degradação do Pod.        |
 
 ---
 

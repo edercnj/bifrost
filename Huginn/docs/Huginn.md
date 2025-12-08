@@ -420,12 +420,20 @@ stateDiagram-v2
 | **DEGRADED** | `probe_success`     | Fecha Circuit Breaker. Entra em DRAINING.             |
 | **DRAINING** | Background Worker   | Lê do PVC -> Insere no Banco (Rate Limited).          |
 
-### 5.2 Limites e Quotas do Sistema
+### 5.2 Tratamento de Backpressure ([ADR-YGGDRASIL-09])
+
+O Huginn deve estar preparado para receber sinais de rejeição do Sidecar (`503 Service Unavailable` ou `ResourceExhausted`):
+
+- **Comportamento:** Fail Fast. O Huginn não deve fazer retries infinitos em erros de recurso local.
+- **Resposta ao Cliente:** Retorna `429 Too Many Requests` ou `503 Service Unavailable`.
+- **Fallback:** Em caso de exaustão de memória local, não há fallback seguro; a prioridade é salvar o Pod.
+
+### 5.3 Limites e Quotas do Sistema
 
 Para garantir a estabilidade e previsibilidade, o Huginn opera sob limites estritos:
 
 | Variável               | Valor Recomendado | Descrição                                                        |
-| ---------------------- | ----------------- | ---------------------------------------------------------------- |
+| :--------------------- | :---------------- | :--------------------------------------------------------------- |
 | `CONTEXT_DEADLINE`     | **15 segundos**   | Tempo máximo absoluto para uma transação antes do timeout.       |
 | `DRAIN_RATE_LIMIT_RPS` | **10 req/s**      | Protege o banco contra sobrecarga súbita na volta do SiP.        |
 | `DRAIN_BATCH_SIZE`     | **50 registros**  | Controla o consumo de RAM do Sidecar durante a drenagem.         |
