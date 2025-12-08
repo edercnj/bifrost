@@ -100,6 +100,38 @@ Duas estratégias são suportadas:
 
 Em ambos os cenários, a alta disponibilidade é garantida via **replicação xCluster** (no caso de Yugabyte) ou **espelhamento entre instâncias de Stamp‑MGMT** (no caso de MinIO), alinhando a estratégia de DR descrita na Seção 5.2.
 
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro da orquestração global:
+
+#### 1. Sindri Controller (The Architect)
+
+- **Nome Técnico:** `sindri-controller`
+- **Papel:** Loop de Controle Global.
+- **Responsabilidade:** Monitora a ocupação regional (throughput/latência reportada pelos Brokkrs), decide quando escalar (Start Provisioning) e orquestra o pipeline de infraestrutura (Terraform/Crossplane).
+- **Por que existe:** Centraliza a inteligência de "Elasticidade Infinita", garantindo que sempre haja hardware pronto antes que a demanda sature a região.
+
+#### 2. Sindri API (The Interface)
+
+- **Nome Técnico:** `sindri-api`
+- **Papel:** Porta de Entrada de Gestão.
+- **Responsabilidade:** Recebe comandos dos SREs e da CLI de Governança para aplicar políticas (`InfrastructurePolicy`) ou forçar rotações (`ForceRotation`).
+- **Por que existe:** Permite intervenção humana segura e auditada no piloto automático da infraestrutura.
+
+#### 3. Sindri State Store (The Blueprint)
+
+- **Nome Técnico:** `sindri-state-store`
+- **Papel:** Persistência de Estado de Infraestrutura.
+- **Responsabilidade:** Armazena o "terraform.tfstate" ou manifestos Crossplane de forma segura e travada dentro do Stamp-MGMT (usando Yugabyte Global ou MinIO Global).
+- **Por que existe:** Remove a dependência de S3 externo e garante que o estado da infraestrutura sobreviva a falhas regionais (replicado via xCluster).
+
+#### 4. Sindri Lease Table (The Scepter)
+
+- **Nome Técnico:** `sindri-lease-table`
+- **Papel:** Árbitro de Liderança (Consenso).
+- **Responsabilidade:** Tabela global no YugabyteDB usada para eleição de líder (Distributed Lock) entre as instâncias regionais do Controller.
+- **Por que existe:** Evita "Split-Brain" (duas regiões tentando criar o mesmo cluster simultaneamente) em uma arquitetura Active-Active.
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
