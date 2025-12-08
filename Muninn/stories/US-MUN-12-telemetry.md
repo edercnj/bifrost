@@ -3,7 +3,7 @@
 **ID:** US-MUN-12
 **TYPE:** Feature
 **Epic:** Platform Specifics & DevExp
-**Componente:** `muninn-core`
+**Componente:** `muninn-runtime`
 
 ---
 
@@ -35,7 +35,6 @@ Para que **eu tenha visibilidade da "última milha" (rede 4G/WiFi do lojista)**.
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

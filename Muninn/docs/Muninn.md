@@ -65,7 +65,7 @@ A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost
 | Termo               | Definição                                                                                                                        |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | **Muninn**          | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).         |
-| **Smart SDK**       | Cliente oficial que executa lógica de roteamento e segurança na borda, removendo complexidade do backend.                        |
+| **Smart SDK**       | Cliente oficial que executa lógica de `muninn-router` e `muninn-security` na borda, removendo complexidade do backend.           |
 | **CSLB**            | _Client‑Side Load Balancing_. O cliente decide para qual servidor (UBC) enviar a requisição, eliminando Load Balancers centrais. |
 | **Heimdall**        | O "Vigia". Serviço que fornece o Mapa de Topologia assinado digitalmente para o SDK.                                             |
 | **Seed Node**       | Endereço DNS Regional (ex: `seed-br.bifrost.io`) que resolve via GeoDNS para múltiplos Load Balancers de emergência.             |
@@ -98,13 +98,13 @@ O SDK foi desenhado sob o princípio de **"Thin Client, Fat Backend"**: ele é l
 
 O Muninn é agnóstico de plataforma, mas possui implementações nativas para garantir performance e acesso a hardware seguro.
 
-| Domínio         | Componente               | Tecnologia / Padrão                       | Justificativa Arquitetural                                                                                                |
-| :-------------- | :----------------------- | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| **Core**        | **Lógica de Roteamento** | **Shared C++ Core / Kotlin / Swift**      | Lógica unificada de CSLB e tratamento de mapas para garantir comportamento idêntico em todas as plataformas.              |
-| **Segurança**   | **Criptografia**         | **E2EE (AES-256-GCM / DUKPT)**            | O dado do cartão nasce criptografado no hardware e só é aberto no HSM do Adquirente. [INFERIDO - Padrão de Mercado]       |
-|                 | **Identidade**           | **mTLS (TLS 1.3 / X.509)**                | Autenticação mútua obrigatória. A chave privada (ECDSA P-256) nunca sai do Secure Enclave. [INFERIDO - Padrão de Mercado] |
-| **Rede**        | **Protocolo**            | **HTTP/2 (RFC 7540) + Protobuf (proto3)** | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                             |
-| **Resiliência** | **Fallback**             | **DNS Seed List**                         | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
+| Domínio         | Componente          | Tecnologia / Padrão                       | Justificativa Arquitetural                                                                                                |
+| :-------------- | :------------------ | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| **Core**        | **`muninn-router`** | **Shared C++ Core / Kotlin / Swift**      | Lógica unificada de CSLB e tratamento de mapas para garantir comportamento idêntico em todas as plataformas.              |
+| **Segurança**   | **Criptografia**    | **E2EE (AES-256-GCM / DUKPT)**            | O dado do cartão nasce criptografado no hardware e só é aberto no HSM do Adquirente. [INFERIDO - Padrão de Mercado]       |
+|                 | **Identidade**      | **mTLS (TLS 1.3 / X.509)**                | Autenticação mútua obrigatória. A chave privada (ECDSA P-256) nunca sai do Secure Enclave. [INFERIDO - Padrão de Mercado] |
+| **Rede**        | **Protocolo**       | **HTTP/2 (RFC 7540) + Protobuf (proto3)** | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                             |
+| **Resiliência** | **Fallback**        | **DNS Seed List**                         | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
 
 ### Contratos de Compatibilidade (Muninn 2.2.0)
 
@@ -128,7 +128,39 @@ O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
 | `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-MUNINN-01` |
 
-### 2.2 Bibliotecas e SDKs Internos
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em quatro módulos lógicos principais:
+
+#### 1. Muninn Runtime (The Agent)
+
+- **Nome Técnico:** `muninn-runtime`
+- **Papel:** Interface Pública e Ciclo de Vida.
+- **Responsabilidade:** Ponto único de contato para o App (`MuninnClient`). Gerencia a inicialização, o thread pool e o estado global do SDK.
+- **Por que existe:** Abstrai a complexidade interna, oferecendo uma API simples e Thread-Safe para o desenvolvedor do App.
+
+#### 2. Muninn Router (The Navigator)
+
+- **Nome Técnico:** `muninn-router`
+- **Papel:** Motor de decisão CSLB (Client-Side Load Balancing).
+- **Responsabilidade:** Mantém o mapa de topologia em memória, seleciona a melhor Cell (Home vs Spares) e aplica estratégias de Retry e Jitter.
+- **Por que existe:** Elimina a necessidade de Load Balancers centrais, reduzindo latência e custo.
+
+#### 3. Muninn Security (The Guard)
+
+- **Nome Técnico:** `muninn-security`
+- **Papel:** Gestor de Identidade e Criptografia.
+- **Responsabilidade:** Gerencia o par de chaves (Secure Enclave), realiza o handshake mTLS com o Yggdrasil Sidecar e valida as assinaturas digitais do Heimdall.
+- **Por que existe:** Garante que o dispositivo seja autenticado e que ninguém adultere as rotas (Zero trust na borda).
+
+#### 4. Muninn Journal (The Safe)
+
+- **Nome Técnico:** `muninn-journal`
+- **Papel:** Persistência e Idempotência.
+- **Responsabilidade:** Garante que cada transação tenha um ID único (`idempotency_key`) e, em cenários avançados, armazena transações para envio posterior (Store & Forward).
+- **Por que existe:** Previne cobranças duplicadas em redes instáveis e permite operação parcial offline.
+
+### 2.3 Bibliotecas e SDKs Internos
 
 | Nome da Lib             | Linguagem | Propósito                                                              | Origem          |
 | :---------------------- | :-------- | :--------------------------------------------------------------------- | :-------------- |
@@ -146,7 +178,7 @@ A construção do Muninn é guiada por decisões fundamentais (ADRs) que garante
 2.  **Client-Side Load Balancing ([ADR-MUNINN-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
 3.  **Zero Trust na Borda ([ADR-MUNINN-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
 
-### 3.1.1 Armazenamento Local (Client-Side Storage)
+### 3.1.1 Armazenamento Local (`muninn-journal`)
 
 O SDK utiliza armazenamento local seguro para garantir performance de boot e resiliência:
 
