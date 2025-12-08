@@ -88,7 +88,35 @@ A arquitetura lógica é materializada nos seguintes artefatos Kubernetes:
 | `huginn-connector-stone` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Stone.                                                                                                  | `ADR-HUGINN-09` |
 | `yggdrasil-sidecar`      | **Sidecar** (Container)   | Go 1.22           | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).           | `ADR-HUGINN-02` |
 
-### 2.2 Bibliotecas e SDKs Internos
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro do ecossistema Huginn:
+
+#### 1. Huginn Gateway (Ingress & Protection)
+
+- **Papel:** Porteiro e Tradutor.
+- **Responsabilidade:** Recebe o tráfego bruto ("Borda") dos terminais via mTLS. Realiza a terminação TLS, validação de segurança inicial e saneamento de protocolo (convertendo JSON/ISO para o gRPC interno limpo).
+- **Por que existe:** Protege o Core de tráfego sujo, ataques DDOS e complexidade de rede externa.
+
+#### 2. Huginn Core (The Brain)
+
+- **Papel:** Orquestrador Stateless.
+- **Responsabilidade:** É a unidade de computação pura. Executa regras de negócio, cálculos de taxas e roteamento inteligente (decide para qual adquirente enviar). Gerencia o ciclo de vida da transação (Timeouts, Reversals).
+- **Por que existe:** Centraliza a lógica de decisão de forma agnóstica a bancos de dados ou protocolos de adquirentes, permitindo evolução rápida do negócio.
+
+#### 3. Yggdrasil Sidecar (The Memory)
+
+- **Papel:** Plano de Dados Local (Persistence Layer).
+- **Responsabilidade:** Fornece "memória" ao Huginn. Gerencia Cache L1 (RAM), comunicação com o YugabyteDB, e o mecanismo de sobrevivência offline (SiP).
+- **Por que existe:** Garante Zero-Latency (trazendo o dado para o localhost) e permite que o Huginn seja totalmente stateless.
+
+#### 4. Huginn Connectors (The Arms)
+
+- **Papel:** Adaptadores e Isolamento (Egress).
+- **Responsabilidade:** Traduzem o gRPC interno para os protocolos legados das adquirentes (ISO8583/TCP). Mantêm os sockets persistentes e gerenciam a instabilidade externa.
+- **Por que existe:** Atuam como **Bulkheads**. Se a Cielo cair, apenas o `huginn-connector-cielo` é afetado, preservando o Core e os outros conectores.
+
+### 2.3 Bibliotecas e SDKs Internos
 
 | Nome da Lib             | Linguagem | Propósito                                                                                             | Origem            |
 | :---------------------- | :-------- | :---------------------------------------------------------------------------------------------------- | :---------------- |
