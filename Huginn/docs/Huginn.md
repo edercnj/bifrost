@@ -193,16 +193,27 @@ A transação percorre o caminho do Terminal até a Adquirente, passando pelo Ga
 
 ```mermaid
 flowchart LR
-    SDK[📱 Terminal/SDK] -->|mTLS/HTTP2| Gateway[🚪 Huginn Gateway]
-    Gateway -->|gRPC| Huginn[🐦 Huginn Core]
+    SDK[📱 Terminal/SDK] -->|mTLS/HTTP2| Gateway
 
-    subgraph "Data Plane (Yggdrasil)"
-        Huginn -.->|gRPC Local| Sidecar[Yggdrasil Sidecar]
+    subgraph "Ingress Layer (Transport)"
+        Gateway[🚪 Huginn Gateway]
     end
 
-    Huginn -->|gRPC| ConnCielo[🔌 Huginn Connector Cielo]
-    Huginn -->|gRPC| ConnRede[🔌 Huginn Connector Rede]
-    Huginn -->|gRPC| ConnStone[🔌 Huginn Connector Stone]
+    Gateway -->|gRPC| Huginn
+
+    subgraph "Core Layer (Business Logic & State)"
+        Huginn[🐦 Huginn Core] -.->|gRPC Local| Sidecar[🧭 Yggdrasil Sidecar]
+    end
+
+    Huginn -->|gRPC| ConnCielo
+    Huginn -->|gRPC| ConnRede
+    Huginn -->|gRPC| ConnStone
+
+    subgraph "Egress Layer (Integration & Bulkheads)"
+        ConnCielo[🔌 Huginn Connector Cielo]
+        ConnRede[🔌 Huginn Connector Rede]
+        ConnStone[🔌 Huginn Connector Stone]
+    end
 
     ConnCielo -->|ISO8583/TCP| AcqCielo[🏛️ Cielo]
     ConnRede -->|ISO8583/TCP| AcqRede[🏛️ Rede]
