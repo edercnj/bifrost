@@ -3,7 +3,7 @@
 **ID:** US-VAN-11
 **TYPE:** Feature
 **Epic:** Data Operations & Compliance
-**Componente:** `vanir-api`
+**Componente:** `vanir-core`
 
 ---
 

@@ -89,7 +89,46 @@ O Vanir é construído priorizando **consistência e durabilidade** sobre ultra-
 | **API Externa** | **Backoffice Portal**  | -                      | **GraphQL**                                                                                                                                                                            | Interface flexível para portais administrativos. Permite consultas complexas e agregações sem necessidade de múltiplos endpoints REST.                            | -              |
 | **Integration** | **Legacy Sync**        | `vanir-cdc-connector`  | **CDC / Connectors**                                                                                                                                                                   | Ingestão de dados de sistemas legados (Mainframes, ERPs corporativos) quando necessário para migração gradual. Implementado pelo worker `vanir-cdc-connector`.    | -              |
 
-### 2.2 Bibliotecas e SDKs Internos
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro da orquestração global:
+
+#### 1. Vanir Core (The Brain)
+
+- **Nome Técnico:** `vanir-core`
+- **Papel:** Inteligência Central e API.
+- **Responsabilidade:** Expõe as APIs (gRPC/GraphQL) de gestão de cadastro e executa o motor de Placement Rules. É a fonte de verdade lógica que decide onde cada Merchant deve viver.
+- **Por que existe:** Centraliza a complexidade de regras de negócio e validações de integridade referencial antes de persistir no banco.
+
+#### 2. Vanir Worker (The Factory)
+
+- **Nome Técnico:** `vanir-worker`
+- **Papel:** Processamento Assíncrono.
+- **Responsabilidade:** Executa tarefas pesadas em background, como Importação em Massa (Bulk Import), Reconciliação de Catálogo e relatórios analíticos.
+- **Por que existe:** Retira carga pesada do caminho crítico da API (`vanir-core`), garantindo que a gestão interativa continue responsiva mesmo durante cargas de lote.
+
+#### 3. Vanir State Store (The Vault)
+
+- **Nome Técnico:** `vanir-state-store`
+- **Papel:** Persistência Global (YugabyteDB).
+- **Responsabilidade:** Armazena o Master Data com garantia ACID e consistência forte (SERIALIZABLE).
+- **Por que existe:** Garante que nunca existam duas versões da verdade sobre um cadastro, eliminando anomalias de dados distribuídos.
+
+#### 4. Vanir Event Bus (The Nervous System)
+
+- **Nome Técnico:** `vanir-event-bus`
+- **Papel:** Barramento de Propagação (RabbitMQ Global).
+- **Responsabilidade:** Distribui os eventos de mudança (`MerchantCreated`, `MerchantSuspended`) para todos os Stamps interessados.
+- **Por que existe:** Desacopla o Vanir dos Stamps, permitindo que a replicação ocorra de forma assíncrona e resiliente (Eventual Consistency).
+
+#### 5. Vanir CDC Connector (The Bridge)
+
+- **Nome Técnico:** `vanir-cdc-connector`
+- **Papel:** Ingestão de Legado.
+- **Responsabilidade:** Conecta-se a bancos de dados legados (Oracle/SQL Server) para capturar mudanças e replicá-las para o Vanir durante a fase de migração.
+- **Por que existe:** Permite convivência pacífica com sistemas antigos sem exigir "Big Bang" migration.
+
+### 2.3 Bibliotecas e SDKs Internos
 
 _Não aplicável. Consumidores usam gRPC stubs gerados ou Muninn SDK._
 
