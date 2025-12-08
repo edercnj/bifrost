@@ -87,6 +87,38 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | **Intermediate CA TTL** | **5 Anos**      | Rotação planejada a cada 2-3 anos.                                                  |
 | **Device Cert TTL**     | **90 Dias**     | Curta duração para forçar rotação automática e minimizar janela de comprometimento. |
 
+### 2.2 Detalhamento dos Componentes
+
+Para clarificar as responsabilidades dentro da orquestração global:
+
+#### 1. Svalinn API (The Gatekeeper)
+
+- **Nome Técnico:** `svalinn-api`
+- **Papel:** Interface de Emissão e Validação.
+- **Responsabilidade:** Recebe requisições gRPC de dispositivos (CSRs) e validadores (OCSP-like). Autentica códigos de ativação (via Keycloak) e autoriza a assinatura no Vault.
+- **Por que existe:** Isola o motor de PKI (Vault) do mundo externo, aplicando políticas de negócio (rate limit, validação de fraude) antes de permitir acesso às chaves.
+
+#### 2. Svalinn PKI Engine (The Vault)
+
+- **Nome Técnico:** `svalinn-pki-engine`
+- **Papel:** Motor Criptográfico (HashiCorp Vault).
+- **Responsabilidade:** Gera e armazena as chaves privadas da CA Intermediária, assina CSRs e mantém o "root of trust" online segredo (via Shamir).
+- **Por que existe:** Evita "roll your own crypto". Centraliza a gestão de segredos em hardware/software auditado.
+
+#### 3. Svalinn CRL Distributor (The Town Crier)
+
+- **Nome Técnico:** `svalinn-crl-distributor`
+- **Papel:** Publicador de Listas de Revogação.
+- **Responsabilidade:** Worker que periodicamente compila a lista de certificados revogados a partir do banco de dados e publica arquivos estáticos (`crl.pem`) no Heimdall Origin (MinIO Global).
+- **Por que existe:** Garante que a informação de revogação chegue à borda (Sidecars) de forma assíncrona e resiliente, sem sobrecarregar a API principal.
+
+#### 4. Svalinn Audit DB (The Ledger)
+
+- **Nome Técnico:** `svalinn-audit-db`
+- **Papel:** Registro Imutável de Emissões.
+- **Responsabilidade:** Armazena metadados de todos os certificados emitidos (Serial, Subject, Data) em YugabyteDB para fins de auditoria e compliance (PCI-DSS).
+- **Por que existe:** Permite rastreabilidade total (quem emitiu o que e quando) mesmo se o logs efêmeros do Kubernetes forem perdidos.
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
@@ -95,9 +127,9 @@ Esta seção detalha a estrutura de confiança e os componentes que compõem o s
 
 ### 3.1 Drivers Arquiteturais
 
-1.  **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
-2.  **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
-3.  **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
+1. **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
+2. **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
+3. **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
 
 ### 3.2 Componentes e Serviços
 
@@ -190,9 +222,9 @@ graph TB
 
 O Svalinn é um serviço global, mas sua influência é replicada para todos os Stamps.
 
-1.  **Global:** O Svalinn roda no Stamp‑MGMT (Control Plane Global), em Kubernetes, utilizando apenas dependências também Kubernetes-native: Vault (PKI engine), o banco de auditoria `svalinn-audit-db` em YugabyteDB e o MinIO Global para CRL e storage de auditoria fria.
-2.  **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
-3.  **Local (Device):** O certificado final reside no hardware do usuário.
+1. **Global:** O Svalinn roda no Stamp‑MGMT (Control Plane Global), em Kubernetes, utilizando apenas dependências também Kubernetes-native: Vault (PKI engine), o banco de auditoria `svalinn-audit-db` em YugabyteDB e o MinIO Global para CRL e storage de auditoria fria.
+2. **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
+3. **Local (Device):** O certificado final reside no hardware do usuário.
 
 > **Nota sobre Heimdall:** O Svalinn utiliza o **Heimdall** (Global Discovery) para distribuir as Listas de Revogação (CRLs) para todos os pontos da rede, garantindo que a informação de segurança chegue à borda rapidamente.
 
@@ -342,9 +374,9 @@ sequenceDiagram
 
 Para evitar que a Chave Raiz fique exposta online, adotamos o modelo de **Offline Root CA**.
 
-1.  **Bifrost Root CA (Offline):** Gerada em um computador desconectado da internet (Air-gapped) usando OpenSSL. A chave privada fica em um cofre físico (USB Drive criptografado).
-2.  **Svalinn Intermediate CA (Vault):** O Vault gera um CSR. O Operador leva o CSR para o computador offline, assina com a Root CA e traz o certificado assinado de volta para o Vault.
-3.  **Resultado:** O Vault tem poder para emitir certificados de dispositivos, mas se for comprometido, basta revogar a Intermediária, sem perder a Raiz.
+1. **Bifrost Root CA (Offline):** Gerada em um computador desconectado da internet (Air-gapped) usando OpenSSL. A chave privada fica em um cofre físico (USB Drive criptografado).
+2. **Svalinn Intermediate CA (Vault):** O Vault gera um CSR. O Operador leva o CSR para o computador offline, assina com a Root CA e traz o certificado assinado de volta para o Vault.
+3. **Resultado:** O Vault tem poder para emitir certificados de dispositivos, mas se for comprometido, basta revogar a Intermediária, sem perder a Raiz.
 
 #### Diagrama de Hierarquia de Confiança
 
@@ -406,10 +438,10 @@ Como o Yggdrasil Sidecar do Huginn possui a **Root CA Pública**, ele pode valid
 
 O que acontece se um POS for roubado?
 
-1.  **Comando:** O Lojista clica em "Bloquear Maquininha" no Portal.
-2.  **Publicação:** O Svalinn adiciona o Serial Number do certificado na CRL (Certificate Revocation List).
-3.  **Distribuição:** A CRL é publicada no origin global de CRL (Heimdall / MinIO Global no Stamp‑MGMT). Os Sidecars/Ingresses atualizam o cache periodicamente via `GET /crl/latest` (ordem de minutos, ex.: 5 min).
-4.  **Bloqueio:** Na próxima tentativa de conexão, o Sidecar consulta a CRL local, vê o serial bloqueado e rejeita o Handshake TLS.
+1. **Comando:** O Lojista clica em "Bloquear Maquininha" no Portal.
+2. **Publicação:** O Svalinn adiciona o Serial Number do certificado na CRL (Certificate Revocation List).
+3. **Distribuição:** A CRL é publicada no origin global de CRL (Heimdall / MinIO Global no Stamp‑MGMT). Os Sidecars/Ingresses atualizam o cache periodicamente via `GET /crl/latest` (ordem de minutos, ex.: 5 min).
+4. **Bloqueio:** Na próxima tentativa de conexão, o Sidecar consulta a CRL local, vê o serial bloqueado e rejeita o Handshake TLS.
 
 #### Fluxo de Revogação
 
@@ -581,7 +613,7 @@ message RevokeResponse {
 | **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        | `ADR-SVALINN-08` |
 | **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. | -                |
 
-#### Mapa de Dependências
+### 9.1 Mapa de Dependências
 
 ```mermaid
 graph LR

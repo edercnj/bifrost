@@ -3,7 +3,7 @@
 **ID:** US-SVA-11
 **TYPE:** Feature
 **Epic:** Advanced Security & Operations
-**Componente:** `svalinn-core`
+**Componente:** `svalinn-pki-engine`
 
 ---
 
