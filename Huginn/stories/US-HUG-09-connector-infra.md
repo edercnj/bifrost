@@ -21,7 +21,7 @@ Para que **um pico de tráfego na Cielo não afete a performance da Rede**.
 
 **Dado** que tenho conectores para Cielo e Rede
 **Quando** faço o deploy
-**Então** eles devem rodar em Deployments separados (`connector-cielo`, `connector-rede`)
+**Então** eles devem rodar em Deployments separados (`huginn-connector-cielo`, `huginn-connector-rede`)
 **E** ter Resource Quotas independentes
 
 ### Cenário 2: HPA (Horizontal Pod Autoscaler)

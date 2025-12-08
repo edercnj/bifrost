@@ -1,4 +1,21 @@
-# 🐦 Huginn — Documento de Arquitetura Revisado (Full Version)
+---
+id: huginn-orchestrator
+title: Huginn
+type: Component-Architecture
+version: 2.2.0 (Audit-Remediation)
+compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
+tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
+domain: Payments-Core
+owners: ["Bifrost Platform Team"]
+status: Draft
+---
+
+# 🐦 Huginn
+
+**Tipo:** Documento de Arquitetura de Componente (CAD)
+**Versão:** 2.2.0 (Audit-Remediation)
+**Dependência:** Yggdrasil Sidecar (Localhost)
+**Status:** Draft
 
 ## Sumário
 
@@ -13,35 +30,6 @@
 - [8. Interfaces, Contratos e Protobuf](#8-especificações-de-interfaces-contratos)
 - [9. Dependências](#9-dependências-explícitas)
 - [10. ADRs](#10-registros-de-decisão-arquitetural-adrs)
-
----
-
-## Documento Revisado
-
-A seguir está o conteúdo integral reorganizado, com TOC e estrutura corrigida conforme o padrão Bifrost.
-
----
-
-id: huginn-orchestrator
-title: Huginn
-type: Component-Architecture
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
-tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
-domain: Payments-Core
-owners: ["Bifrost Platform Team"]
-status: Draft
-
----
-
-# 🐦 Huginn
-
-**Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.2.0 (Audit-Remediation)
-**Dependência:** Yggdrasil Sidecar (Localhost)
-**Status:** Draft
-
----
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
@@ -91,14 +79,14 @@ O Huginn é construído sobre tecnologias que priorizam performance, concorrênc
 
 A arquitetura lógica é materializada nos seguintes artefatos Kubernetes:
 
-| Nome Técnico                  | Tipo                      | Stack             | Responsabilidade                                                                                                                | Origem / ADR    |
-| :---------------------------- | :------------------------ | :---------------- | :------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
-| `bifrost-transaction-gateway` | **Service** (Deployment)  | Go 1.22 / gRPC    | **Ingress Gateway**. Terminação mTLS com terminais, validação de segurança e conversão de protocolo (ISO/JSON -> gRPC interno). | `ADR-HUGINN-11` |
-| `huginn-core`                 | **Service** (StatefulSet) | Go 1.22 / gRPC    | **Core Orchestrator**. Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless.      | `ADR-HUGINN-01` |
-| `connector-cielo`             | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Cielo. Mantém túnel TCP persistente e isolamento de falha.                                              | `ADR-HUGINN-09` |
-| `connector-rede`              | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Rede.                                                                                                   | `ADR-HUGINN-09` |
-| `connector-stone`             | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Stone.                                                                                                  | `ADR-HUGINN-09` |
-| `yggdrasil-sidecar`           | **Sidecar** (Container)   | Go 1.22           | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).           | `ADR-HUGINN-02` |
+| Nome Técnico             | Tipo                      | Stack             | Responsabilidade                                                                                                                | Origem / ADR    |
+| :----------------------- | :------------------------ | :---------------- | :------------------------------------------------------------------------------------------------------------------------------ | :-------------- |
+| `huginn-gateway`         | **Service** (Deployment)  | Go 1.22 / gRPC    | **Ingress Gateway**. Terminação mTLS com terminais, validação de segurança e conversão de protocolo (ISO/JSON -> gRPC interno). | `ADR-HUGINN-11` |
+| `huginn-core`            | **Service** (StatefulSet) | Go 1.22 / gRPC    | **Core Orchestrator**. Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless.      | `ADR-HUGINN-01` |
+| `huginn-connector-cielo` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Cielo. Mantém túnel TCP persistente e isolamento de falha.                                              | `ADR-HUGINN-09` |
+| `huginn-connector-rede`  | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Rede.                                                                                                   | `ADR-HUGINN-09` |
+| `huginn-connector-stone` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Stone.                                                                                                  | `ADR-HUGINN-09` |
+| `yggdrasil-sidecar`      | **Sidecar** (Container)   | Go 1.22           | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).           | `ADR-HUGINN-02` |
 
 ### 2.2 Bibliotecas e SDKs Internos
 
@@ -123,7 +111,7 @@ A construção do Huginn é guiada por decisões fundamentais (ADRs) que garante
 
 ```mermaid
 flowchart LR
-    subgraph ADRs ["Decisões Arquiteturais (ADRs)"]
+    subgraph ADRs ["Decisões Arquiteturais"]
         ADR01["ADR-HUGINN-01: <br/>Statelessness"]
         ADR02["ADR-HUGINN-02: <br/>Sidecar Pattern"]
         ADR06["ADR-HUGINN-06: <br/>Ghost Transactions"]
@@ -172,7 +160,7 @@ Detalhe interno do Pod do Huginn demonstrando o padrão Sidecar e o isolamento d
 ```mermaid
 C4Component
     title Huginn Pod Internals (Sidecar Pattern)
-    Container(gateway, "Transaction Gateway", "Service", "Recebe mTLS do Terminal")
+    Container(gateway, "Huginn Gateway", "Service", "Recebe mTLS do Terminal")
 
     Container_Boundary(pod, "Kubernetes Pod: Huginn-Payment-Orchestrator") {
 
@@ -187,8 +175,8 @@ C4Component
         ComponentDb(local_buffer, "sip-buffer-pvc", "Persistent Volume", "Fila criptografada para modo offline (SiP).")
     }
 
-    Container(connector_cielo, "connector-cielo", "Service Separado", "Mantém túnel TCP com Cielo.")
-    Container(connector_rede, "connector-rede", "Service Separado", "Mantém túnel TCP com Rede.")
+    Container(connector_cielo, "huginn-connector-cielo", "Service Separado", "Mantém túnel TCP com Cielo.")
+    Container(connector_rede, "huginn-connector-rede", "Service Separado", "Mantém túnel TCP com Rede.")
 
     Rel(gateway, app_logic, "1. Authorize", "gRPC / mTLS")
     Rel(app_logic, api_adapter, "2. Get Context / 4. Save", "gRPC (localhost)")
@@ -205,16 +193,16 @@ A transação percorre o caminho do Terminal até a Adquirente, passando pelo Ga
 
 ```mermaid
 flowchart LR
-    SDK[📱 Terminal/SDK] -->|mTLS/HTTP2| Gateway[🚪 Transactional Gateway]
+    SDK[📱 Terminal/SDK] -->|mTLS/HTTP2| Gateway[🚪 Huginn Gateway]
     Gateway -->|gRPC| Huginn[🐦 Huginn Core]
 
     subgraph "Data Plane (Yggdrasil)"
-        Huginn -.->|gRPC Local| Sidecar[Compass Yggdrasil]
+        Huginn -.->|gRPC Local| Sidecar[Yggdrasil Sidecar]
     end
 
-    Huginn -->|gRPC| ConnCielo[🔌 Connector Cielo]
-    Huginn -->|gRPC| ConnRede[🔌 Connector Rede]
-    Huginn -->|gRPC| ConnStone[🔌 Connector Stone]
+    Huginn -->|gRPC| ConnCielo[🔌 Huginn Connector Cielo]
+    Huginn -->|gRPC| ConnRede[🔌 Huginn Connector Rede]
+    Huginn -->|gRPC| ConnStone[🔌 Huginn Connector Stone]
 
     ConnCielo -->|ISO8583/TCP| AcqCielo[🏛️ Cielo]
     ConnRede -->|ISO8583/TCP| AcqRede[🏛️ Rede]
@@ -467,7 +455,7 @@ enum PaymentMethod {
 
 service PaymentService {
   // Processa uma autorização síncrona.
-  // Chamado EXCLUSIVAMENTE pelo 'bifrost-transaction-gateway'.
+  // Chamado EXCLUSIVAMENTE pelo 'huginn-gateway'.
   rpc Authorize (AuthorizeRequest) returns (AuthorizeResponse);
 }
 
@@ -577,11 +565,11 @@ banco tradicionais.
 
 O Huginn depende da disponibilidade dos serviços externos das adquirentes.
 
-| Adquirente | Conector          | Protocolo     | Criticidade | Nota                     |
-| :--------- | :---------------- | :------------ | :---------- | :----------------------- |
-| **Cielo**  | `connector-cielo` | ISO8583 (TCP) | Alta        | Requer certificação 3.0. |
-| **Rede**   | `connector-rede`  | ISO8583 (TCP) | Alta        | Requer túnel VPN/MPLS.   |
-| **Stone**  | `connector-stone` | ISO8583 (TCP) | Alta        | Conexão TLS direta.      |
+| Adquirente | Conector                 | Protocolo     | Criticidade | Nota                     |
+| :--------- | :----------------------- | :------------ | :---------- | :----------------------- |
+| **Cielo**  | `huginn-connector-cielo` | ISO8583 (TCP) | Alta        | Requer certificação 3.0. |
+| **Rede**   | `huginn-connector-rede`  | ISO8583 (TCP) | Alta        | Requer túnel VPN/MPLS.   |
+| **Stone**  | `huginn-connector-stone` | ISO8583 (TCP) | Alta        | Conexão TLS direta.      |
 
 ### Grafo de Dependências
 
