@@ -43,21 +43,22 @@ Este template cobre:
 
 O Bifrost adota uma estrutura **Híbrida/Distribuída**:
 
-- **Infraestrutura Compartilhada (Global/Platform):** Fica na raiz do monorepo em `infra/`.
+- **Infraestrutura Compartilhada (Global/Platform):** Fica na raiz do Bifrost em `Bifrost/infra/`.
 - **Infraestrutura do Serviço:** Fica dentro da pasta do próprio componente/domínio (ex: `Huginn/infra/`).
 
 ```text
-(Raiz do Monorepo)
-├── infra/                          # Infraestrutura Compartilhada
-│   ├── terraform/
-│   │   ├── global/                 # DNS raiz, IAM base, Buckets State, ECR Registry
-│   │   ├── platform/               # K8s Clusters, YugabyteDB, RabbitMQ, Observability Stack
-│   │   └── modules/                # Módulos reutilizáveis (source of truth)
-│   │       ├── network/
-│   │       ├── k8s-cluster/
-│   │       ├── yugabyte/
-│   │       └── bifrost-service/
-│   └── helm/                       # Charts genéricos ou de plataforma (ex: ingress-nginx)
+(Raiz do Bifrost)
+├── Bifrost/                        # Componente Core / Shared Resources
+│   └── infra/                      # Infraestrutura Compartilhada
+│       ├── terraform/
+│       │   ├── global/                 # DNS raiz, IAM base, Buckets State, ECR Registry
+│       │   ├── platform/               # K8s Clusters, YugabyteDB, RabbitMQ, Observability Stack
+│       │   └── modules/                # Módulos reutilizáveis (source of truth)
+│       │       ├── network/
+│       │       ├── k8s-cluster/
+│       │       ├── yugabyte/
+│       │       └── bifrost-service/
+│       └── helm/                       # Charts genéricos ou de plataforma (ex: ingress-nginx)
 │
 ├── Huginn/                         # Componente / Serviço
 │   ├── src/                        # Código Fonte (Ver golden-template-go.md)
@@ -80,7 +81,7 @@ O Bifrost adota uma estrutura **Híbrida/Distribuída**:
 
 - **`infra/terraform/modules/`**: Contém a biblioteca de módulos oficiais.
   - O serviço (`Huginn/infra/terraform`) deve chamar esses módulos, nunca recriar infra do zero.
-- **`infra/terraform/{global,platform}`**: Gerenciado pelo time de Platform/SRE.
+- **`Bifrost/infra/terraform/{global,platform}`**: Gerenciado pelo time de Platform/SRE.
   - Define a "base" onde os serviços vão rodar.
 - **`{Component}/infra/terraform`**: Gerenciado pelo time do serviço (com review de SRE).
   - Define recursos exclusivos do serviço: filas específicas, databases lógicos, users, secrets, configs.

@@ -33,7 +33,7 @@ Arquivo: `golden-template-terraform.md`
 
 Responsável por:
 
-- Estrutura de diretórios de IaC (`infra/terraform/global`, `platform`, `services`, `modules`, `envs`);
+- Estrutura de diretórios de IaC (`Bifrost/infra/terraform/global`, `platform`, `modules` e `{Component}/infra/terraform`);
 - Remote state, versionamento de providers, tagging, segurança;
 - Módulos padrão:
   - `network/`, `k8s-cluster/`, `rabbitmq/`, `yugabyte/`, `cache-dragonfly/`,
@@ -46,7 +46,7 @@ Arquivo: `golden-template-k8s.md`
 
 Responsável por:
 
-- Estrutura de charts Helm (`deploy/helm/bifrost-<service>/...`);
+- Estrutura de charts Helm (`{Component}/infra/helm/bifrost-<service>/...`);
 - Padrões de segurança (Pod Security Standards restricted);
 - NetworkPolicy default-deny;
 - HPA, PDB, Resources/QoS;
@@ -255,7 +255,7 @@ A stack de logs é orquestrada pela stack de observability (Terraform + Helm), m
 
 ### 6.1 Camada Terraform (Infra/Platform)
 
-1. Terraform (`infra/terraform/platform/`) usa:
+1. Terraform (`Bifrost/infra/terraform/platform/`) usa:
    - `modules/network` → cria rede;
    - `modules/k8s-cluster` → cria cluster;
    - `modules/observability` → instala stack de observability (Prometheus, Grafana, etc.).
@@ -267,7 +267,7 @@ A stack de logs é orquestrada pela stack de observability (Terraform + Helm), m
 
 ### 6.2 Camada Terraform (Services)
 
-Para cada serviço (`infra/terraform/services/<service>/`):
+Para cada serviço (`{Component}/infra/terraform/`):
 
 1. Cria namespaces, quotas, secrets base via módulo `bifrost-service`;
 2. Pode instalar o chart Helm do serviço via provider `helm` (ou isso é feito por pipeline separado, mas a configuração vem do IaC);
