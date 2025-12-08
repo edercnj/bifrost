@@ -10,8 +10,8 @@
 ## Descrição
 
 Como **SRE**,
-Eu quero **garantir que o Vanir (Global) e as Células (Local) estejam sincronizados**,
-Para que **não haja "Merchant Zumbi" (existe no global mas não na célula)**.
+Eu quero **garantir que o Vanir (Global) e as Cells (Local) estejam sincronizados**,
+Para que **não haja "Merchant Zumbi" (existe no global mas não na Cell)**.
 
 ---
 
@@ -29,13 +29,18 @@ Para que **não haja "Merchant Zumbi" (existe no global mas não na célula)**.
 **Dado** o fim da execução
 **Então** devo receber um relatório no Slack com o número de correções aplicadas
 
+### Cenário: Observabilidade
+
+**Dado** que a reconciliação roda
+**Então** logs devem registrar o número de divergências corrigidas
+**E** métricas de "reconciliation_divergences" devem ser enviadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 
@@ -48,7 +53,7 @@ Para que **não haja "Merchant Zumbi" (existe no global mas não na célula)**.
 
 ## Dependências
 
-- Acesso de leitura aos bancos das Células (ou API de checagem).
+- Acesso de leitura aos bancos das Cells (ou API de checagem).
 
 ## Referências
 

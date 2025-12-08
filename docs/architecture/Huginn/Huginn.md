@@ -1,26 +1,29 @@
 # 🐦 Huginn — Documento de Arquitetura Revisado (Full Version)
 
 ## Sumário
-- [0. Glossário Ubíquo](#0-glossário-ubíquo)
+
+- [0. Glossário Ubíquo](#0-glossário-ubíquo-domain-dictionary)
 - [1. Sumário Executivo](#1-sumário-executivo)
 - [2. Stack Tecnológico](#2-stack-tecnológico)
 - [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
 - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
 - [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
 - [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade](#7-observabilidade)
-- [8. Interfaces, Contratos e Protobuf](#8-interfaces-contratos-e-protobuf)
-- [9. Dependências](#9-dependências)
-- [10. ADRs](#10-adrs)
+- [7. Observabilidade](#7-observabilidade-e-telemetria)
+- [8. Interfaces, Contratos e Protobuf](#8-especificações-de-interfaces-contratos)
+- [9. Dependências](#9-dependências-explícitas)
+- [10. ADRs](#10-registros-de-decisão-arquitetural-adrs)
 
 ---
 
 ## Documento Revisado
+
 A seguir está o conteúdo integral reorganizado, com TOC e estrutura corrigida conforme o padrão Bifrost.
 
 ---
 
 ---
+
 id: huginn-orchestrator
 title: Huginn
 type: Component-Architecture
@@ -30,6 +33,7 @@ tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
 status: Draft
+
 ---
 
 # 🐦 Huginn
@@ -47,12 +51,13 @@ status: Draft
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Huginn**            | O "Pensamento". Orquestrador de pagamentos stateless responsável pela lógica de domínio e regras de negócio.                                                     |
 | **Yggdrasil Sidecar** | Proxy de dados local (Yggdrasil) que resolve cache, persistência e comunicação com o banco de dados.                                                             |
+| **Cell**              | **Unidade de Falha**. Se uma Cell cair, apenas os merchants daquela cell são afetados.                                                                           |
 | **Blind Reversal**    | Técnica de estornar uma transação baseada na prova criptográfica do cliente, sem consultar o banco de dados (que pode estar offline).                            |
 | **Ghost Transaction** | Transação que deu timeout lógico (cliente foi embora), mas foi aprovada tardiamente pela adquirente. Exige estorno automático.                                   |
 | **Context Deadline**  | Tempo limite de negócio (ex: 15s) para o Huginn desistir da transação, independente do socket TCP.                                                               |
 | **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                                                   |
 | **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível.                       |
-| **UBC-01 / UBC-02**   | **Unified Business Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                |
+| **Cell-01 / Cell-02** | **Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                                 |
 | **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS e tokens de identidade.                                                                    |
 | **Keycloak**          | Identity Provider (IdP) federado usado para autenticação de operadores e serviços externos.                                                                      |
 | **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.                          |
@@ -130,12 +135,18 @@ flowchart LR
         Ygg["🧭 Yggdrasil"]
         Conn["🔌 Connectors"]
         Buffer["💾 Disk Buffer"]
+        Cell["📦 Cell"]
+        Brokkr["🛠️ Brokkr Operator"]
+        YB_Cluster["🐘 YugabyteDB Cluster"]
     end
 
     ADR01 -- "Impõe" --> Huginn
     ADR02 -- "Define" --> Ygg
     ADR06 -- "Monitora" --> Conn
     ADR08 -- "Ativa" --> Buffer
+    Brokkr -- "Cria" --> Cell
+    Cell -- "Contém" --> Huginn
+    Cell -- "Conecta" --> YB_Cluster
     ADR09 -- "Isola" --> Conn
 ```
 
@@ -271,13 +282,13 @@ sequenceDiagram
 
 ### 4.3 Failover e Transações Órfãs (Blind Reversal) ([ADR-HUGINN-07])
 
-**Problema:** Se a UBC-01 morre totalmente (crash) durante uma transação, o SDK migra para a UBC-02 pedindo cancelamento. A UBC-02 não tem acesso aos dados da UBC-01 (Offline).
+**Problema:** Se a Cell-01 morre totalmente (crash) durante uma transação, o SDK migra para a Cell-02 pedindo cancelamento. A Cell-02 não tem acesso aos dados da Cell-01 (Offline).
 
 **Solução (Blind Reversal):**
 
-1.  **Trust:** A UBC-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
+1.  **Trust:** A Cell-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
 2.  **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas", sem consultar o banco.
-3.  **Converge:** O evento de estorno é gravado. Quando a UBC-01 voltar, o saldo final será corrigido pela consistência eventual (Compra + Estorno = 0).
+3.  **Converge:** O evento de estorno é gravado. Quando a Cell-01 voltar, o saldo final será corrigido pela consistência eventual (Compra + Estorno = 0).
 
 ### Sequência de Blind Reversal
 
@@ -285,31 +296,31 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant SDK as "📱 SDK"
-    participant UBC1 as "🔥 UBC-01 (Primary)"
-    participant UBC2 as "🚑 UBC-02 (Failover)"
+    participant Cell1 as "🔥 Cell-01 (Primary)"
+    participant Cell2 as "🚑 Cell-02 (Failover)"
     participant Conn as "🔌 Connector"
     participant Acq as "🏛️ Adquirente"
 
-    Note over SDK, UBC1: 1. Tentativa Inicial
-    SDK->>UBC1: POST /authorize
-    UBC1--xSDK: 500 Internal Server Error (Crash)
+    Note over SDK, Cell1: 1. Tentativa Inicial
+    SDK->>Cell1: POST /authorize
+    Cell1--xSDK: 500 Internal Server Error (Crash)
 
-    Note over SDK, UBC2: 2. Failover Automático
-    SDK->>UBC2: POST /reverse (Blind Token) + Header(x-failover-origin: UBC-01)
+    Note over SDK, Cell2: 2. Failover Automático
+    SDK->>Cell2: POST /reverse (Blind Token) + Header(x-failover-origin: Cell-01)
 
-    Note over UBC2: 3. Validação de Confiança (ADR-HUGINN-07)
-    UBC2->>UBC2: VerifySignature(Token)
+    Note over Cell2: 3. Validação de Confiança (ADR-HUGINN-07)
+    Cell2->>Cell2: VerifySignature(Token)
 
     alt Assinatura Válida
-        UBC2->>Conn: Send Reversal (Blind)
+        Cell2->>Conn: Send Reversal (Blind)
         Conn->>Acq: 0400 Reversal Msg
         Acq-->>Conn: 0410 Reversal Accepted
-        Conn-->>UBC2: Reversal OK
-        UBC2-->>SDK: 200 OK (Estornado)
+        Conn-->>Cell2: Reversal OK
+        Cell2-->>SDK: 200 OK (Estornado)
 
-        Note right of UBC2: 4. Convergência Eventual<br/>Evento gravado para reconciliação futura.
+        Note right of Cell2: 4. Convergência Eventual<br/>Evento gravado para reconciliação futura.
     else Assinatura Inválida
-        UBC2--xSDK: 403 Forbidden
+        Cell2--xSDK: 403 Forbidden
     end
 ```
 
@@ -319,7 +330,10 @@ sequenceDiagram
 
 ### 5.1 Modo Offline (Stand-in Processing - SiP) ([ADR-HUGINN-08])
 
-O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportamento do Huginn. Se o banco global cair, o Sidecar passa a gravar no disco local (PVC).
+O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportamento do Huginn.
+
+1. Cada **Cell** possui um ou mais pods do Huginn.
+   Se o banco global cair, o Sidecar passa a gravar no disco local (PVC).
 
 #### Máquina de Estados SiP
 
@@ -520,6 +534,9 @@ O Huginn é um componente central, mas depende de serviços satélites para oper
 | **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
 | **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
 
+O particionamento de carga (sharding) é feito via **Business Cells**, não por chaves de
+banco tradicionais.
+
 ### Grafo de Dependências
 
 ```mermaid
@@ -616,4 +633,3 @@ func StartDrainWorker() {
     }
 }
 ```
-

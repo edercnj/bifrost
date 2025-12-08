@@ -3,15 +3,15 @@ id: ADR-HEIMDALL-07
 title: Uso de Seed Nodes com DNS Rotativo para Bootstrapping e Mitigação de Ataques
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
 
 Existe um problema clássico de “ovo e galinha”:
 
-- O SDK precisa de um endpoint de UBC para fallback.
-- Mas para saber qual UBC usar, ele precisa primeiro de um mapa de topologia (Heimdall).
+- O SDK precisa de um endpoint de Cell para fallback.
+- Mas para saber qual Cell usar, ele precisa primeiro de um mapa de topologia (Heimdall).
 
 Além disso, em caso de ataques DDoS ou problemas de infraestrutura, é importante conseguir redirecionar rapidamente o tráfego de discovery sem atualizar binários dos clientes. fileciteturn5file0L214-L258
 

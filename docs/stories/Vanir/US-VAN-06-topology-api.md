@@ -28,13 +28,18 @@ Para que **eu possa gerar os arquivos de topologia assinados para os SDKs**.
 **Quando** o Heimdall pede `GetTopology(stamp_filter="Stamp-A")`
 **Então** o retorno deve conter apenas os Merchants alocados naquele Stamp
 
+### Cenário: Observabilidade
+
+**Dado** que a topologia é consultada
+**Então** logs devem registrar o filtro usado e o tamanho da resposta
+**E** métricas de "topology_requests" devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

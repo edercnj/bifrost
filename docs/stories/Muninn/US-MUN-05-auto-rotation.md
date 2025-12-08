@@ -30,13 +30,18 @@ Para que **o lojista não tenha interrupção no serviço**.
 **Então** ele deve substituir o antigo no Keystore de forma atômica
 **E** passar a usar o novo para novas conexões
 
+### Cenário: Observabilidade
+
+**Dado** que a rotação automática é tentada
+**Então** logs devem registrar o sucesso ou falha da operação
+**E** métricas de "days_to_expire" devem ser enviadas periodicamente
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

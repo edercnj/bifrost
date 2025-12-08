@@ -3,7 +3,7 @@ id: ADR-SINDRI-02
 title: Modelo Infrastructure Stamp como Unidade Atômica de Capacidade Regional
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
@@ -32,7 +32,7 @@ Adotar o **Infrastructure Stamp** como unidade atômica de capacidade:
 ### Positivas
 
 - Padroniza a topologia de infraestrutura, facilitando automação, observabilidade e segurança.
-- Simplifica o cálculo de capacidade regional (cada Stamp tem capacidade conhecida, ex.: 50 UBCs).
+- Simplifica o cálculo de capacidade regional (cada Stamp tem capacidade conhecida, ex.: 50 Cells).
 - Facilita _Stamp Rotation_ e _Blue/Green_ de clusters inteiros.
 
 ### Negativas

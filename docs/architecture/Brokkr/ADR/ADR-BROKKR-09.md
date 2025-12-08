@@ -1,9 +1,9 @@
 ---
 id: ADR-BROKKR-09
-title: Uso de CRDs CellAutoscaler e UnifiedBusinessCell como Contrato Declarativo do Brokkr
+title: Uso de CRDs CellAutoscaler e Cell como Contrato Declarativo do Brokkr
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
@@ -11,7 +11,7 @@ deciders: [ "Platform Engineering Team" ]
 O comportamento do Brokkr precisa ser configurável entre regiões e ambientes, incluindo:
 
 - Políticas de escala (thresholds, maxCells, janelas de estabilização).
-- Estado e versão de cada UBC (ativa, drenando, manutenção, tamanho). fileciteturn4file0L203-L236
+- Estado e versão de cada Cell (ativa, drenando, manutenção, tamanho). fileciteturn4file0L203-L236
 
 Era necessário escolher entre:
 
@@ -25,8 +25,8 @@ Modelar o contrato de configuração do Brokkr via **CRDs dedicados**:
 - `CellAutoscaler`:
   - Define _metrics_ (TPS, CPU, etc.), thresholds, políticas de scale-up e `maxCellsPerStamp`.
   - Modela o comportamento de auto-scaling por região. fileciteturn4file0L203-L236
-- `UnifiedBusinessCell`:
-  - Define o estado desejado de cada célula (região, versão, dbShard, state, size).
+- `Cell`:
+  - Define o estado desejado de cada Cell (região, versão, dbShard, state, size).
   - Serve de base para self-healing (se recursos sumirem, o Brokkr recria). fileciteturn4file0L236-L260
 
 ## Consequências
@@ -34,7 +34,7 @@ Modelar o contrato de configuração do Brokkr via **CRDs dedicados**:
 ### Positivas
 
 - Configuração e estado ficam 100% dentro da API do Kubernetes, integrando-se naturalmente com kubectl, GitOps, RBAC, etc.
-- Facilita auditoria e versionamento das políticas de escala e do ciclo de vida das células.
+- Facilita auditoria e versionamento das políticas de escala e do ciclo de vida das Cells.
 - Permite que ferramentas externas também observem/alterem o estado via CRDs (ex.: pipelines, scripts de manutenção).
 
 ### Negativas

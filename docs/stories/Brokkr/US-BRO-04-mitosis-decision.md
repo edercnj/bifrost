@@ -10,8 +10,8 @@
 ## Descrição
 
 Como **Brokkr Operator**,
-Eu quero **monitorar a carga das células existentes (TPS, CPU)**,
-Para que **eu possa decidir quando criar novas células (Mitose) antes da saturação**.
+Eu quero **monitorar a carga das Cells existentes (TPS, CPU)**,
+Para que **eu possa decidir quando criar novas Cells (Mitose) antes da saturação**.
 
 ---
 
@@ -20,8 +20,8 @@ Para que **eu possa decidir quando criar novas células (Mitose) antes da satura
 ### Cenário 1: Detecção de Saturação
 
 **Dado** que a política define threshold de 300 TPS
-**Quando** consulto o Prometheus e vejo que a "ubc-01" está com 350 TPS
-**Então** devo disparar o gatilho de Mitose para criar a "ubc-02"
+**Quando** consulto o Prometheus e vejo que a "cell-01" está com 350 TPS
+**Então** devo disparar o gatilho de Mitose para criar a "cell-02"
 
 ### Cenário 2: Carga Normal
 
@@ -29,13 +29,18 @@ Para que **eu possa decidir quando criar novas células (Mitose) antes da satura
 **Quando** avalio as métricas
 **Então** não devo tomar nenhuma ação de escala
 
+### Cenário: Observabilidade
+
+**Dado** que a decisão de escala é avaliada
+**Então** logs devem registrar os valores de métrica que motivaram a decisão
+**E** métricas de "decisões de mitose" devem ser expostas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 
@@ -49,7 +54,7 @@ Para que **eu possa decidir quando criar novas células (Mitose) antes da satura
 
 ## Dependências
 
-- Prometheus Server com métricas das UBCs.
+- Prometheus Server com métricas das Cells.
 
 ## Referências
 

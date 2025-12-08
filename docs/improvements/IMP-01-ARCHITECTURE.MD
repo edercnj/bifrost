@@ -23,7 +23,7 @@ A plataforma adere estritamente aos princípios do _Cloud Native Computing Found
 - **Imutabilidade e Statelessness:** O componente central de computação (**Huginn**) é puramente stateless, delegando todo o estado para o **Yggdrasil Sidecar**. Isso permite o uso de _Spot Instances_ e _Auto-Scaling_ agressivo sem risco de perda de dados em voo.
 - **Operator Pattern:** A gestão de infraestrutura não é feita por scripts imperativos (Terraform apply manual), mas por reconciliação contínua.
   - **Sindri (Global):** Atua como um "Cluster API" de alto nível, abstraindo a criação de clusters físicos.
-  - **Brokkr (Local):** Gerencia a "mitose" das células (UBCs) dentro de um Stamp.
+  - **Brokkr (Local):** Gerencia a "mitose" das Cells dentro de um Stamp.
   - **Trade-off:** A criação de CRDs proprietários (`Kind: Cell`, `Kind: Stamp`) aumenta a curva de aprendizado para novos SREs, que precisam entender não apenas K8s, mas o "Dialeto Bifrost".
 - **Sidecar Data Plane:** A injeção do **Yggdrasil** como sidecar no Pod do Huginn é uma decisão arquitetural brilhante para desacoplar a lógica de negócio da complexidade de dados.
   - **Benefício:** O Huginn fala `gRPC localhost`, ignorando se o banco é Yugabyte, Postgres ou um arquivo em disco (SiP).

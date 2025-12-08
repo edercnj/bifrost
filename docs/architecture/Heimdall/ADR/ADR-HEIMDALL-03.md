@@ -8,7 +8,7 @@ deciders: ["Bifrost Platform Team"]
 
 ## Contexto
 
-O mapa de topologia é altamente dinâmico: novas UBCs nascem e morrem conforme o **Brokkr** executa mitose e auto-healing. Manter esse mapa manualmente (arquivo JSON editado por SREs) seria:
+O mapa de topologia é altamente dinâmico: novas Cells nascem e morrem conforme o **Brokkr** executa mitose e auto-healing. Manter esse mapa manualmente (arquivo JSON editado por SREs) seria:
 
 - Propenso a erros humanos.
 - Lento para refletir mudanças.
@@ -18,8 +18,8 @@ O mapa de topologia é altamente dinâmico: novas UBCs nascem e morrem conforme 
 
 Criar o **Heimdall Publisher**, um worker do Control Plane que:
 
-- **Reage a eventos do Brokkr** (ex.: UBC criada, removida, marcada como Drain).
-- Consolida o estado de todas as UBCs de múltiplos Stamps.
+- **Reage a eventos do Brokkr** (ex.: Cell criada, removida, marcada como Drain).
+- Consolida o estado de todas as Cells de múltiplos Stamps.
 - Gera um **JSON unificado de topologia** (por merchant/região).
 - Assina o JSON com chave privada via **HashiCorp Vault**.
 - Publica o arquivo em Object Storage e dispara purge na CDN. fileciteturn5file0L63-L96
@@ -34,7 +34,7 @@ Além disso, o Publisher pode usar **Follower Reads** no cluster global do Yugab
 
 - Topologia sempre atualizada, sem intervenção humana direta em arquivos.
 - Tempo de propagação global previsível (tempo de publish + invalidação CDN).
-- Reduz risco de inconsistência entre estado real das UBCs e mapa consumido pelos SDKs.
+- Reduz risco de inconsistência entre estado real das Cells e mapa consumido pelos SDKs.
 
 ### Negativas
 

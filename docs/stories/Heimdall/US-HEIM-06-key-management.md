@@ -29,13 +29,18 @@ Para que **o vazamento de uma chave não comprometa a segurança global (Blast R
 **Quando** o Publisher gera mapas para "EU"
 **Então** ele deve continuar funcionando normalmente com a chave `signing-key-eu`
 
+### Cenário: Observabilidade
+
+**Dado** que chaves são gerenciadas
+**Então** logs de auditoria devem registrar o uso de chaves por região
+**E** alertas devem ser disparados se uma chave regional falhar
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

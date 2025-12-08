@@ -31,13 +31,18 @@ Para que **a infraestrutura física (VPC, Cluster K8s) seja criada na nuvem de f
 **Então** o Sindri deve reportar o erro nas métricas (`sindri_cloud_api_errors_total`)
 **E** tentar novamente com backoff exponencial
 
+### Cenário: Observabilidade
+
+**Dado** que o provisionamento inicia
+**Então** métricas de duração de cada etapa (VPC, K8s, Nodes) devem ser coletadas
+**E** logs de erro da API do Cloud Provider devem ser capturados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

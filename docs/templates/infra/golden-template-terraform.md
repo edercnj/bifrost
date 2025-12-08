@@ -2,7 +2,7 @@
 
 Padrão oficial de organização, segurança e boas práticas de Terraform para a plataforma Bifrost.
 
-Aplica-se a todos os repositórios/projetos que provisionem infraestrutura da plataforma (global, plataforma, serviços, stamps/células, etc.).
+Aplica-se a todos os repositórios/projetos que provisionem infraestrutura da plataforma (global, plataforma, serviços, stamps/cells, etc.).
 
 ---
 
@@ -66,7 +66,7 @@ infra/
       observability.tf
       security.tf
 
-    services/               # Stacks por serviço/célula/stamp
+    services/               # Stacks por serviço/cell/stamp
       huginn/
         main.tf
         providers.tf
@@ -368,7 +368,7 @@ variable "service_name" {
 
 variable "stamp" {
   type        = string
-  description = "Identificador de stamp/célula/unidade lógica (quando aplicável)."
+  description = "Identificador de stamp/cell/unidade lógica (quando aplicável)."
   default     = ""
 }
 

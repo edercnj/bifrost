@@ -1,4 +1,5 @@
-# Plano de Provisionamento Multi‑Cloud do Bifrost  
+# Plano de Provisionamento Multi‑Cloud do Bifrost
+
 ## (Everything in Kubernetes + Terraform‑First)
 
 Este documento define o **plano de provisionamento** do ecossistema Bifrost em **AWS, GCP e Azure**, seguindo a máxima:
@@ -29,48 +30,52 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
 
 ### 2.1 Control Plane Global (Cluster de Gestão)
 
-> 1+ clusters K8s que hospedam o *cérebro* da plataforma.
+> 1+ clusters K8s que hospedam o _cérebro_ da plataforma.
 
 **Infra / Segurança:**
 
-- **HashiCorp Vault (HA)**  
-  - Engine PKI para emissão de certificados internos.  
+- **HashiCorp Vault (HA)**
+
+  - Engine PKI para emissão de certificados internos.
   - Armazenamento de segredos globais (DB, tokens, integrações).
 
-- **Svalinn (PKI Global / Cert Authority)**  
-  - API + distribuidores de CRL.  
+- **Svalinn (PKI Global / Cert Authority)**
+
+  - API + distribuidores de CRL.
   - Integração com Vault e com clusters dos Stamps para mTLS/rotina de certificados.
 
-- **Keycloak**  
-  - Realms de backoffice, operadores e serviços internos.  
+- **Keycloak**
+  - Realms de backoffice, operadores e serviços internos.
   - Integração com Vanir e com Svalinn (fluxo de ActivationCode, por exemplo).
 
 **Orquestração Multi‑Stamp (Control Plane):**
 
-- **Sindri**  
-  - Controlador global (CRDs de Stamp).  
-  - Orquestra criação de clusters por Stamp via Crossplane / Cluster API.  
+- **Sindri**
+
+  - Controlador global (CRDs de Stamp).
+  - Orquestra criação de clusters por Stamp via Crossplane / Cluster API.
   - Integra com Terraform como “single source of infra” (estado versionado).
 
-- **Thanos / Prometheus Global**  
-  - Prometheus central + Thanos Querier/Store/Compactor.  
+- **Thanos / Prometheus Global**
+  - Prometheus central + Thanos Querier/Store/Compactor.
   - Consolida métricas de todos os Stamps.
 
 **Master Data / Descoberta Global:**
 
-- **Vanir**  
-  - Hub de Master Data global (merchants, devices, tenants, etc.).  
-  - Banco baseado em Yugabyte (cluster global próprio ou cluster de gestão).  
+- **Vanir**
+
+  - Hub de Master Data global (merchants, devices, tenants, etc.).
+  - Banco baseado em Yugabyte (cluster global próprio ou cluster de gestão).
   - CDC/distribuição de catálogos para Stamps.
 
-- **Heimdall (Global Publisher)**  
-  - Responsável por gerar e publicar **Topology Maps** para Muninn/SDKs.  
+- **Heimdall (Global Publisher)**
+  - Responsável por gerar e publicar **Topology Maps** para Muninn/SDKs.
   - Publica mapas em armazenamento (S3/GCS/Azure Blob) e/ou CDN.
 
 **Observabilidade Global:**
 
-- **Stack Observabilidade do Control Plane**  
-  - Prometheus (global), Loki, Tempo, OpenTelemetry Collector.  
+- **Stack Observabilidade do Control Plane**
+  - Prometheus (global), Loki, Tempo, OpenTelemetry Collector.
   - Grafana com painéis globais (Sindri, Vanir, Svalinn, etc.).
 - Possível GitOps (ArgoCD/Flux) para gerenciar manifestos do control plane.
 
@@ -82,58 +87,65 @@ Cada Stamp é um cluster K8s completo (EKS/GKE/AKS ou K8s self‑managed) com:
 
 **Infra do Cluster:**
 
-- Ingress Controller (NGINX / Kong / Traefik).  
-- CNI (Calico/Cilium ou do provedor).  
-- cert-manager integrado com Svalinn/Vault.  
+- Ingress Controller (NGINX / Kong / Traefik).
+- CNI (Calico/Cilium ou do provedor).
+- cert-manager integrado com Svalinn/Vault.
 - SPIRE / SPIFFE para identidade de workload (opcional, mas desejável).
 
 **Plano de Dados (Data Plane local):**
 
-- **YugabyteDB**  
-  - Operator + Cluster (StatefulSets) por Stamp.  
+- **YugabyteDB**
+
+  - Operator + Cluster (StatefulSets) por Stamp.
   - Schemas: journal, projeções, caches locais, metadata do Stamp.
 
-- **Dragonfly (L2 Cache / Redis‑compatible)**  
+- **Dragonfly (L2 Cache / Redis‑compatible)**
+
   - Cache para projeções frequentes e dados compartilhados.
 
-- **RabbitMQ**  
+- **RabbitMQ**
+
   - Barramento de eventos interno: replication, projeções, integrações assíncronas.
 
-- **MinIO**  
+- **MinIO**
   - Buckets locais para anexos, logs, backups, buffers, etc.
 
 **Plano de Domínio (Serviços Bifrost):**
 
-- **Huginn**  
+- **Huginn**
+
   - Orquestrador de transações de pagamento.
 
-- **Yggdrasil Sidecar**  
-  - Sidecar acoplado ao Huginn, com acesso local ao cluster Yugabyte.  
+- **Yggdrasil Sidecar**
+
+  - Sidecar acoplado ao Huginn, com acesso local ao cluster Yugabyte.
   - Responsável por operações de dados sensíveis.
 
-- **Conectores (adquirentes, ISO8583, gRPC, REST)**  
-  - Serviços específicos por parceiro/integradora.  
+- **Conectores (adquirentes, ISO8583, gRPC, REST)**
+
+  - Serviços específicos por parceiro/integradora.
   - Sempre como serviços separados (Bulkheads), nunca dentro do Huginn.
 
 - Serviços auxiliares de projeção, APIs administrativas locais, etc.
 
 **Orquestração de Capacidade / Tenancy:**
 
-- **Brokkr**  
-  - Operator que gerencia UBCs (Células/unidades de negócio).  
-  - CRDs de UBC, The Forge (criação de namespace + deploy das células).
+- **Brokkr**
+
+  - Operator que gerencia Cells (unidades de negócio).
+  - CRDs de Cell, The Forge (criação de namespace + deploy das cells).
 
 - Autoscales (HPA, KEDA, métricas customizadas).
 
 **Segurança Local no Stamp:**
 
-- Sidecars de mTLS e validação de CRL (consumindo Svalinn).  
+- Sidecars de mTLS e validação de CRL (consumindo Svalinn).
 - Integração de secrets com Vault (Vault Agent Injector / CSI Provider).
 
 **Observabilidade Local:**
 
-- Prometheus local (scraping de serviços do Stamp).  
-- OTEL Collector (envio para Thanos/Tempo global).  
+- Prometheus local (scraping de serviços do Stamp).
+- OTEL Collector (envio para Thanos/Tempo global).
 - Logs para Loki (local ou global) / Cloud provider (eventualmente).
 
 ---
@@ -146,27 +158,30 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 **Rede / Cluster (por Stamp):**
 
-- `aws_vpc`  
-- Subnets públicas/privadas (multi‑AZ se necessário).  
-- Internet Gateway, NAT Gateways, route tables.  
+- `aws_vpc`
+- Subnets públicas/privadas (multi‑AZ se necessário).
+- Internet Gateway, NAT Gateways, route tables.
 - Security Groups, NACLs.
 
 - **EKS Cluster**:
-  - Control plane gerenciado.  
+
+  - Control plane gerenciado.
   - Node Groups (EC2) ou Fargate profiles para nodes.
 
 - Load Balancers:
-  - ALB (Ingress HTTP/HTTPS).  
+  - ALB (Ingress HTTP/HTTPS).
   - NLB para tráfego TCP específico (se necessário).
 
 **Storage / Estado:**
 
 - Buckets S3 para:
-  - State do Terraform (por ambiente/região).  
-  - Backups de Yugabyte, MinIO, arquivos grandes.  
+
+  - State do Terraform (por ambiente/região).
+  - Backups de Yugabyte, MinIO, arquivos grandes.
   - Topology Maps do Heimdall (se optar por S3).
 
 - EBS (implícito, via StorageClass) para PVCs de:
+
   - Yugabyte, RabbitMQ, MinIO, etc.
 
 - DynamoDB para lock de Terraform (remote state backs).
@@ -174,17 +189,19 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 **DNS / IAM / KMS:**
 
 - Route 53 Hosted Zones:
-  - Domínio global (ex: `bifrost.io`)  
+
+  - Domínio global (ex: `bifrost.io`)
   - Subdomínios por região/Stamp.
 
 - IAM:
-  - Roles para nodes EKS (IRSA).  
-  - Roles para Crossplane/Sindri se eles criarem infra diretamente.  
+
+  - Roles para nodes EKS (IRSA).
+  - Roles para Crossplane/Sindri se eles criarem infra diretamente.
   - Policies finas para acesso a S3/Dynamo/KMS.
 
 - KMS:
-  - Criptografia de volumes (EBS).  
-  - Criptografia de buckets S3.  
+  - Criptografia de volumes (EBS).
+  - Criptografia de buckets S3.
   - Eventual integração com Vault (ex.: envelope encryption, transit).
 
 ---
@@ -193,19 +210,20 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 **Rede / Cluster (por Stamp):**
 
-- VPC + Subnets regionais.  
-- Firewall rules (ingress/egress).  
-- **GKE Cluster** (regional/zonal).  
+- VPC + Subnets regionais.
+- Firewall rules (ingress/egress).
+- **GKE Cluster** (regional/zonal).
 - Node Pools por perfil de workload.
 
 - Load Balancers:
-  - HTTP(S) LB para ingress.  
+  - HTTP(S) LB para ingress.
   - Opcional TCP/UDP LB se necessário.
 
 **Storage / Estado:**
 
 - Buckets GCS para:
-  - State Terraform (`gcs` backend).  
+
+  - State Terraform (`gcs` backend).
   - Backups MinIO/Yugabyte, assets de integração, Topology Maps.
 
 - Persistent Disks (PD) para PVCs de:
@@ -216,8 +234,9 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 - Cloud DNS zones (caso use GCP como DNS autoritativo de algum domínio/região).
 
 - Service Accounts:
-  - Nodes GKE.  
-  - Crossplane/Sindri.  
+
+  - Nodes GKE.
+  - Crossplane/Sindri.
   - Acesso a GCS, KMS etc.
 
 - KMS keys para:
@@ -229,10 +248,10 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 **Rede / Cluster (por Stamp):**
 
-- Resource Groups (global e por Stamp).  
-- Virtual Network + Subnets.  
-- Network Security Groups (NSGs).  
-- **AKS Cluster**.  
+- Resource Groups (global e por Stamp).
+- Virtual Network + Subnets.
+- Network Security Groups (NSGs).
+- **AKS Cluster**.
 - Node pools (System/User) configurados.
 
 - Azure Load Balancer / Application Gateway (para ingress/HTTP).
@@ -240,7 +259,8 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 **Storage / Estado:**
 
 - Storage Accounts:
-  - Containers para state do Terraform (`azurerm` backend).  
+
+  - Containers para state do Terraform (`azurerm` backend).
   - Containers para backups, assets, Topology Maps, etc.
 
 - Managed Disks para:
@@ -251,8 +271,8 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 - Azure DNS Zones se necessário.
 
 - Managed Identities:
-  - Para nodes do AKS.  
-  - Para Crossplane/Sindri.  
+  - Para nodes do AKS.
+  - Para Crossplane/Sindri.
   - Para acesso a Storage Accounts/KMS.
 
 ---
@@ -261,19 +281,19 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 Estratégia:
 
-- **Backends** separados por ambiente e região.  
-- **States independentes** para Control Plane e para cada Stamp.  
+- **Backends** separados por ambiente e região.
+- **States independentes** para Control Plane e para cada Stamp.
 - **Modules reutilizáveis** para clouds distintas.
 
 Camadas:
 
-1. `global-backend`  
+1. `global-backend`
    - Cria storage para state (S3/Dynamo, GCS, Azure Storage).
-2. `control-plane`  
-   - Cria cluster K8s de gestão, DNS global, etc.  
-3. `stamp/<cloud>/<regiao>`  
-   - Cria infra de cada Stamp (VPC + cluster + storage + DNS local).  
-4. `modules/*`  
+2. `control-plane`
+   - Cria cluster K8s de gestão, DNS global, etc.
+3. `stamp/<cloud>/<regiao>`
+   - Cria infra de cada Stamp (VPC + cluster + storage + DNS local).
+4. `modules/*`
    - Building blocks (network, k8s, storage, addons, apps).
 
 ---
@@ -657,12 +677,12 @@ resource "helm_release" "brokkr" {
 
 ## 8. Próximos Passos
 
-- Refinar **módulos** (variáveis, outputs, naming convention).  
-- Adicionar **módulo de control-plane** com Vault, Keycloak, Sindri, Svalinn, Vanir, Heimdall Publisher e observabilidade global.  
-- Criar **valores de exemplo** (`*.tfvars`) por ambiente (dev/staging/prod) e por cloud.  
+- Refinar **módulos** (variáveis, outputs, naming convention).
+- Adicionar **módulo de control-plane** com Vault, Keycloak, Sindri, Svalinn, Vanir, Heimdall Publisher e observabilidade global.
+- Criar **valores de exemplo** (`*.tfvars`) por ambiente (dev/staging/prod) e por cloud.
 - Integrar estes módulos nos **pipelines de CI/CD**, para que a IA possa planejar/rodar:
-  - `terraform plan` / `apply`  
-  - Deploy de charts Bifrost  
+  - `terraform plan` / `apply`
+  - Deploy de charts Bifrost
   - Testes de sanidade do Stamp (health check completo).
 
-Este `.md` serve como blueprint do que provisionar, onde provisionar e como organizar o código Terraform para que humanos e IA falem a mesma língua.  
+Este `.md` serve como blueprint do que provisionar, onde provisionar e como organizar o código Terraform para que humanos e IA falem a mesma língua.

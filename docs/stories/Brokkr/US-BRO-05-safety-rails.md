@@ -19,17 +19,23 @@ Para que **o operador não consuma todos os recursos do cluster ou oscile (flapp
 
 ### Cenário 1: Respeito ao Stamp Cap
 
-**Dado** que o limite do Stamp é 50 células e já existem 50
+**Dado** que o limite do Stamp é 50 Cells e já existem 50
 **Quando** o gatilho de Mitose é acionado
-**Então** devo bloquear a criação da 51ª célula
+**Então** devo bloquear a criação da 51ª Cell
 **E** emitir um alerta crítico "Stamp Full"
 
 ### Cenário 2: Cooldown Period
 
-**Dado** que acabei de criar uma célula há 2 minutos
+**Dado** que acabei de criar uma Cell há 2 minutos
 **E** o cooldown configurado é de 10 minutos
 **Quando** recebo novo alerta de carga
 **Então** devo ignorar o alerta e aguardar o fim do cooldown
+
+### Cenário: Observabilidade
+
+**Dado** que um safety rail é ativado
+**Então** um alerta crítico deve ser disparado
+**E** logs devem registrar a tentativa de violação
 
 ### Cenário: Validação de Deploy Local
 
@@ -37,7 +43,6 @@ Para que **o operador não consuma todos os recursos do cluster ou oscile (flapp
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

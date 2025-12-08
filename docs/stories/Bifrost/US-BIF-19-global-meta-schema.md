@@ -29,13 +29,18 @@ Para que **eu possa armazenar informações críticas como Usuários, Tenants, P
 **Quando** defino o Tablespace
 **Então** devo configurar `placement_policy` para replicar dados entre 3 regiões (ex: US, EU, BR) para alta disponibilidade
 
+### Cenário: Observabilidade
+
+**Dado** que ocorrem mudanças no schema
+**Então** logs de migração devem ser persistidos
+**E** métricas de tamanho das tabelas devem ser monitoradas pelo banco
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

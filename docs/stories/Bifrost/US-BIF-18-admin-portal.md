@@ -27,7 +27,13 @@ Para que **eu possa visualizar a saúde da plataforma, gerenciar tenants e audit
 
 **Dado** que busco por um Merchant ID
 **Quando** clico nos detalhes
-**Então** devo ver em qual Célula ele está alocado e seu histórico de transações recentes
+**Então** devo ver em qual Cell ele está alocado e seu histórico de transações recentes
+
+### Cenário: Observabilidade
+
+**Dado** que o usuário navega no portal
+**Então** erros de JavaScript devem ser capturados (Sentry/Log)
+**E** métricas de performance (Core Web Vitals) devem ser coletadas
 
 ### Cenário: Validação de Deploy Local
 
@@ -35,7 +41,6 @@ Para que **eu possa visualizar a saúde da plataforma, gerenciar tenants e audit
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

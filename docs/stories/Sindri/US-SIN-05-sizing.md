@@ -29,13 +29,18 @@ Para que **eu possa prever e controlar os custos de infraestrutura**.
 **Quando** o próximo Stamp for criado (por escala ou rotação)
 **Então** ele deve usar a nova configuração (50 Workers)
 
+### Cenário: Observabilidade
+
+**Dado** que um template é aplicado
+**Então** logs devem registrar a configuração de recursos escolhida
+**E** métricas de "stamp_size" devem ser expostas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

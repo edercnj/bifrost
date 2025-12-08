@@ -29,13 +29,18 @@ Para que **os mapas de topologia sejam cacheados agressivamente na borda, mas at
 **Quando** ele faz upload para o Object Storage (MinIO)
 **Então** ele deve chamar a API da CDN (ex: Cloudflare) para purgar a URL específica `/topology/M-123.json`
 
+### Cenário: Observabilidade
+
+**Dado** que a configuração da CDN é aplicada
+**Então** logs do Terraform devem confirmar a aplicação das regras
+**E** métricas de Cache Hit Ratio na CDN devem ser monitoradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

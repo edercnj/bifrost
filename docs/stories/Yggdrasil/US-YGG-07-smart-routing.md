@@ -32,13 +32,18 @@ Para que **a latência de rede seja reduzida ao eliminar saltos internos (hops) 
 **Então** ele deve forçar uma atualização do mapa de partições
 **E** redirecionar a query para o novo Leader
 
+### Cenário: Observabilidade
+
+**Dado** que o smart routing é usado
+**Então** métricas de "topology_updates" devem ser monitoradas
+**E** logs devem registrar mudanças de liderança de tablet detectadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

@@ -31,13 +31,18 @@ Para que **eu possa expor serviços para a internet e garantir mTLS entre servi�
 **Então** a comunicação deve ser automaticamente criptografada (mTLS)
 **E** a identidade do chamador deve ser validada
 
+### Cenário: Observabilidade
+
+**Dado** que o Ingress Controller está rodando
+**Então** métricas de requisições (RPS, Latência, Erros) devem ser exportadas para o Prometheus
+**E** Access Logs devem ser gerados para todas as requisições
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

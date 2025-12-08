@@ -10,7 +10,7 @@
 ## Descrição
 
 Como **Huginn Orchestrator (Failover)**,
-Eu quero **aceitar pedidos de estorno de uma Célula vizinha morta**,
+Eu quero **aceitar pedidos de estorno de uma Cell vizinha morta**,
 Para que **o cliente não fique com o dinheiro preso se a infraestrutura principal falhar**.
 
 ---
@@ -19,7 +19,7 @@ Para que **o cliente não fique com o dinheiro preso se a infraestrutura princip
 
 ### Cenário 1: Validação de Token
 
-**Dado** que recebo um request de estorno com header `x-failover-origin: UBC-01`
+**Dado** que recebo um request de estorno com header `x-failover-origin: Cell-01`
 **Quando** verifico a assinatura criptográfica do Token original do SDK
 **Então** devo aceitar a transação como legítima (Trust)
 **E** processar o estorno mesmo sem ter o registro original no meu banco
@@ -31,13 +31,18 @@ Para que **o cliente não fique com o dinheiro preso se a infraestrutura princip
 **Então** devo usar os dados contidos no próprio token (PAN, Valor, NSU) para montar a mensagem ISO
 **E** retornar sucesso ao cliente
 
+### Cenário: Observabilidade
+
+**Dado** que um estorno cego é executado
+**Então** logs devem registrar a origem do failover (Cell morta)
+**E** métricas de "blind_reversals" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

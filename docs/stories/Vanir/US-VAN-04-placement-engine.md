@@ -30,13 +30,18 @@ Para que **eu possa otimizar a latência e cumprir requisitos de residência de 
 **Então** o sistema deve sugerir ou executar automaticamente a migração para "Stamp-US-East"
 **E** disparar o processo de replicação para o novo Stamp
 
+### Cenário: Observabilidade
+
+**Dado** que o placement é calculado
+**Então** logs devem registrar a regra aplicada e o Stamp escolhido
+**E** métricas de "placement_decisions" devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

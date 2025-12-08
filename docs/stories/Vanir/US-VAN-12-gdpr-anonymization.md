@@ -29,13 +29,18 @@ Para que **a empresa esteja em conformidade com a LGPD/GDPR**.
 **Dado** a anonimização no Vanir
 **Então** o evento deve ser propagado para Huginn e Heimdall para limpar caches e logs
 
+### Cenário: Observabilidade
+
+**Dado** que a anonimização é executada
+**Então** logs de auditoria devem confirmar a exclusão lógica
+**E** métricas de "gdpr_requests_processed" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

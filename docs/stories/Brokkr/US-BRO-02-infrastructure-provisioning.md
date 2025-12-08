@@ -10,8 +10,8 @@
 ## Descrição
 
 Como **Brokkr Operator**,
-Eu quero **criar todos os recursos necessários para uma célula de forma atômica**,
-Para que **a célula nasça totalmente funcional e isolada**.
+Eu quero **criar todos os recursos necessários para uma Cell de forma atômica**,
+Para que **a Cell nasça totalmente funcional e isolada**.
 
 ---
 
@@ -19,10 +19,10 @@ Para que **a célula nasça totalmente funcional e isolada**.
 
 ### Cenário 1: Pipeline de Criação (The Forge)
 
-**Dado** que preciso criar a "ubc-02"
+**Dado** que preciso criar a "cell-02"
 **Quando** executo o pipeline de provisionamento
-**Então** devo criar um Namespace dedicado `bifrost-ubc-02`
-**E** criar um usuário e schema no YugabyteDB (`ubc_02_user`)
+**Então** devo criar um Namespace dedicado `bifrost-cell-02`
+**E** criar um usuário e schema no YugabyteDB (`cell_02_user`)
 **E** deployar os workloads (Huginn, Sidecar, Services)
 
 ### Cenário 2: Falha e Rollback
@@ -33,13 +33,18 @@ Para que **a célula nasça totalmente funcional e isolada**.
 **E** marcar o CRD com status `Failed` e motivo detalhado
 **E** limpar quaisquer recursos parciais criados (Namespace)
 
+### Cenário: Observabilidade
+
+**Dado** que o provisionamento ocorre
+**Então** o tempo total de criação dos recursos deve ser medido
+**E** logs do Terraform/Crossplane devem ser capturados e correlacionados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

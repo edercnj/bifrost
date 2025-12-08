@@ -19,7 +19,7 @@ Com base na documentação, as seguintes funcionalidades foram identificadas par
 ### 1.2. Resilience & Reliability
 
 - **[FUNC-05]** Gestão de Ghost Transactions (Late Reversal).
-- **[FUNC-06]** Blind Reversal (Failover entre Células).
+- **[FUNC-06]** Blind Reversal (Failover entre Cells).
 - **[FUNC-07]** Stand-in Processing (SiP) - Comportamento em modo degradado.
 
 ### 1.3. Observability & Compliance
@@ -59,7 +59,7 @@ _Foco: O sistema deve sobreviver a falhas._
 
 1.  **Sprint 1:** Epic 1 (Core) - O Huginn aceita e valida requisições.
 2.  **Sprint 2:** Epic 2 (Integration) - O Huginn fala com a Cielo/Rede e trata timeouts.
-3.  **Sprint 3:** Epic 3 (Resilience) - O Huginn sobrevive a falhas de DB e Célula.
+3.  **Sprint 3:** Epic 3 (Resilience) - O Huginn sobrevive a falhas de DB e Cell.
 
 ---
 

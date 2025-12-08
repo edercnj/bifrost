@@ -29,13 +29,18 @@ Para que **eu possa aprovar ou rejeitar a solicitação baseado no budget**.
 **Quando** tento criar um Stamp de $2k
 **Então** o Sindri deve alertar sobre o estouro de orçamento (Soft Limit)
 
+### Cenário: Observabilidade
+
+**Dado** que uma estimativa de custo é gerada
+**Então** logs devem registrar o valor estimado e o budget disponível
+**E** métricas de "cost_forecast" devem ser atualizadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

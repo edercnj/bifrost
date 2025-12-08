@@ -29,13 +29,18 @@ Para que **eu possa reprocessá-los manualmente sem perder dados**.
 **Quando** corrijo o bug e ativo o plugin Shovel do RabbitMQ
 **Então** as mensagens devem voltar para a fila principal e serem processadas com sucesso
 
+### Cenário: Observabilidade
+
+**Dado** que mensagens vão para DLQ
+**Então** métricas de volume de DLQ devem disparar alertas
+**E** logs devem conter o motivo do descarte
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

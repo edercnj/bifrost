@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **Locality-aware geo-partitioning** with sub-200ms authorization latencies
 - **Multi-region, multi-stamp design** where each Stamp is an isolated VPC + EKS cluster + YugabyteDB instance
-- **Cell-based scaling** via Kubernetes Operators (Brokkr) for autonomous business unit (UBC) scaling
+- **Cell-based scaling** via Kubernetes Operators (Brokkr) for autonomous business unit (Cell) scaling
 - **Domain-driven design** with mythologically-named services (Huginn, Muninn, Sindri, Brokkr, Yggdrasil, Svalinn, Heimdall)
 - **Comprehensive observability** (OTEL, Prometheus, Thanos, Jaeger/Tempo, Grafana)
 - **Stateless compute + locality-aware data**: Huginn (payment orchestrator) decoupled from Yggdrasil (sidecar proxy for data access)
@@ -56,6 +56,7 @@ bifrost/
 ### Terraform Modules
 
 **Validate infrastructure code** (no provisioning):
+
 ```bash
 # Validate a single module
 terraform -chdir=infra/terraform/modules/network validate
@@ -71,6 +72,7 @@ terraform fmt -recursive infra/terraform
 ### Landing Page
 
 **Local preview**:
+
 ```bash
 cd src/bifrost-landing && python3 -m http.server 8000
 # Visit http://localhost:8000
@@ -79,12 +81,14 @@ cd src/bifrost-landing && python3 -m http.server 8000
 ### Infrastructure Tests (Terratest)
 
 **Safe validation test** (HCL syntax only, no AWS provisioning):
+
 ```bash
 cd tests/infra/network
 go test -run TestK8sStampModuleValidate -count=1
 ```
 
 **Full integration test** (creates AWS resources, auto-cleanup with `terraform destroy`):
+
 ```bash
 cd tests/infra/network
 go test ./... -count=1
@@ -94,6 +98,7 @@ go test ./... -count=1
 ### Code Quality
 
 **Go tests**:
+
 ```bash
 cd tests/infra/network
 gofmt -w .         # Format
@@ -102,12 +107,15 @@ go test -run TestName -count=1  # Single test, no caching
 ```
 
 **Landing page styling**:
+
 - No linter enforced; follow existing conventions (2-space indentation, CSS custom properties)
 
 ## Architecture Patterns
 
 ### Stamp Architecture (Infrastructure Unit)
+
 Each Stamp is self-contained:
+
 ```
 Stamp = VPC + EKS Cluster (1.29+) + YugabyteDB Instance + Monitoring Stack
   ├── Public subnets (2+ Availability Zones) → NAT Gateway, Ingress
@@ -119,24 +127,29 @@ Stamp = VPC + EKS Cluster (1.29+) + YugabyteDB Instance + Monitoring Stack
 ```
 
 ### Service Mesh & Sidecar Pattern
+
 - **Yggdrasil Sidecar**: Localhost proxy handling all data access for Huginn services
 - **L1 Cache**: In-memory Ristretto cache for config, high-frequency, low-volatility reads
 - **Zero-Latency**: Eliminates network round-trips for local data access
 - **mTLS**: All inter-service communication via mutual TLS (managed by Svalinn)
 
 ### Cell-Based Scaling (Brokkr Operator)
-- **UBC (Unified Business Cell)**: Atomic unit of scale (K8s namespace + set of deployments)
+
+- **Cell (Business Cell)**: Atomic unit of scale (K8s namespace + set of deployments)
 - **Autonomous Scaling**: Brokkr Operator monitors load, triggers "mitosis" (cell creation) when thresholds breach
 - **Reconciliation Loop**: Kubernetes Operator pattern ensuring desired state vs. actual state
 
 ### Locality-Aware Geo-Partitioning
+
 - **Tenant Home Region**: Each merchant/tenant assigned to a "home region" (determined by data residency, payment flows)
 - **Sub-200ms Latencies**: Route requests to home region to avoid intercontinental RTT penalties
 - **Data Residency**: YugabyteDB geo-partitioning enforces GDPR/LGPD compliance
 - **Global Ready**: Architecture prepared for multi-cloud expansion (AWS/Azure)
 
 ### Domain-Driven Design
+
 Services are named after Norse mythology; each has a bounded context with explicit responsibilities:
+
 - **Sindri**: Global infrastructure provisioner (Terraform, Crossplane)
 - **Huginn**: Stateless payment orchestrator & core transaction logic
 - **Brokkr**: Local cell operator (Kubernetes Operator for scaling)
@@ -146,6 +159,7 @@ Services are named after Norse mythology; each has a bounded context with explic
 - **Heimdall**: Service discovery & routing topology
 
 ### Observability Stack
+
 ```
 Applications
   ├─→ OpenTelemetry Collector
@@ -158,6 +172,7 @@ Applications
 ## Coding Standards & Conventions
 
 ### Terraform
+
 - **Style**: `terraform fmt -recursive infra/terraform` (enforced, snake_case variables/outputs)
 - **Tagging**: Tag all resources with `environment`, `bounded_context`, `service_name` for cost tracking & governance
 - **Module Structure**:
@@ -168,12 +183,14 @@ Applications
 - **Commit messages**: `feat(infra):`, `fix(infra):`, `refactor:` with small scopes
 
 ### Go (Tests & Infrastructure Code)
+
 - **Format**: `gofmt` before committing
 - **Testing**: Table-driven tests, `t.Parallel()` where safe, assert/require from `testify`
 - **Package structure**: Tests live in `*_test.go` files with appropriate build tags for AWS-dependent tests
 - **Commit messages**: Conventional commits (`feat:`, `fix(scope):`, `refactor:`) with small scopes
 
 ### HTML / CSS / JavaScript (Landing Page)
+
 - **Indentation**: 2 spaces (not tabs)
 - **JavaScript**: Single quotes, no semicolons, prefer small helper functions
 - **CSS**: Use custom properties (`--bg-*`, `--accent-*`) for consistency and maintainability
@@ -190,11 +207,13 @@ Applications
 ## Testing Strategy
 
 ### Infrastructure Tests
+
 - **Validation-only tests** (`TestK8sStampModuleValidate`): Copy module to temp dir, run `terraform validate` only—safe for CI without AWS costs
 - **Integration tests** (`TestK8sStampModule`, `TestNetworkModule`): Provision actual AWS resources with auto-cleanup via deferred `terraform destroy`—require AWS credentials and cost safeguards
-- **Test coverage**: Test both module composition (envs/dev) and module isolation (modules/*)
+- **Test coverage**: Test both module composition (envs/dev) and module isolation (modules/\*)
 
 ### Unit Tests (Go)
+
 - Table-driven test patterns for multiple input/output cases
 - Use `testify.assert` for non-critical assertions, `testify.require` to fail fast
 - Guard tests requiring external resources with docstrings and environment checks
@@ -202,6 +221,7 @@ Applications
 ## Git Workflows & Conventions
 
 ### Commits
+
 - **Format**: Conventional commits (`feat:`, `fix(scope):`, `refactor:`, `docs:`)
 - **Scopes**: Small, focused (`infra`, `landing`, `tests`, `docs`)
 - **Examples**:
@@ -211,12 +231,14 @@ Applications
   - `docs: Update Sindri architecture ADRs for multi-region setup`
 
 ### Pull Requests
+
 - **Include**: Context, bullet-point changes, explicit test commands with results, linked GitHub issues/user stories
 - **For Terraform changes**: Include `terraform plan` or `terraform validate` output
 - **For landing tweaks**: Include screenshots or GIFs demonstrating visual changes
 - **Template**: Use `PULL_REQUEST_DRAFT.md` as a starting point
 
 ### Feature Branches
+
 - **Naming**: `feature/US-{TICKET_ID}-{short-description}` (e.g., `feature/US-BIF-02`)
 - **Base**: Feature branches merge into `main` (production-ready baseline)
 - **Lifecycle**: One feature per branch; keep isolated from unrelated work
@@ -224,21 +246,25 @@ Applications
 ## Security & Configuration
 
 ### Secrets & Credentials
-- **Never commit**: `.terraform` directories, Terraform state files (*.tfstate, *.tfstate.backup), API keys, credentials
+
+- **Never commit**: `.terraform` directories, Terraform state files (_.tfstate, _.tfstate.backup), API keys, credentials
 - **Use**: Environment variables (e.g., `TF_VAR_*` for Terraform, AWS credentials via `~/.aws/credentials`)
 - **LocalStack**: For local dev testing; controlled via `enable_k8s_stamp` flag in `envs/dev/variables.tf`
 
 ### State Management
+
 - **Remote state**: Configured in `backend.tf` (not committed to repo)
 - **Local testing**: Use `terraform apply -lock=false` with caution; always verify state with `terraform show` before `destroy`
 
 ### Provider Locks
+
 - **Commit**: `.terraform.lock.hcl` to ensure reproducible infrastructure deployments
 - **Ignore**: `.terraform/`, `*.tfstate`, `*.tfstate.backup`, local plugin cache
 
 ## Common Development Tasks
 
 ### Adding a New Service Documentation
+
 1. Create `docs/architecture/{SERVICE_NAME}/` directory
 2. Add `{SERVICE_NAME}.md` with bounded context, responsibilities, and interfaces
 3. Create `ADR/` subdirectory
@@ -246,6 +272,7 @@ Applications
 5. Create `{SERVICE_NAME}_Service_Map.md` listing CRDs, databases, observability integrations
 
 ### Extending Terraform Modules
+
 1. Add variables to `modules/{module}/variables.tf` with descriptions
 2. Implement resources in `modules/{module}/main.tf`
 3. Export outputs in `modules/{module}/outputs.tf`
@@ -254,6 +281,7 @@ Applications
 6. Run `terraform fmt -recursive` before committing
 
 ### Modifying Infrastructure via Terraform
+
 1. Edit `.tf` files in `infra/terraform/envs/dev/` or `infra/terraform/modules/*/`
 2. Run `terraform -chdir=... plan` to review changes
 3. Run validation: `terraform -chdir=... validate`
@@ -261,6 +289,7 @@ Applications
 5. Commit with `fix(infra):` or `feat(infra):` message including plan output summary
 
 ### Running Live Infrastructure Tests
+
 1. Ensure AWS credentials are configured: `aws sts get-caller-identity`
 2. Verify target AWS account, region, and cost safeguards
 3. Run: `cd tests/infra/network && go test ./... -count=1 -v`
@@ -282,16 +311,16 @@ Applications
 
 ## Bifrost Services & Responsibilities
 
-| Service | Purpose | Tech |
-|---------|---------|------|
-| **Sindri** | Global infrastructure provisioner | Terraform, Crossplane, Cluster API, Go 1.22 |
-| **Huginn** | Payment orchestrator (stateless compute core) | Go 1.22, gRPC, ISO 8583 |
-| **Brokkr** | Local Kubernetes Operator (cell-based scaling) | Go 1.22, Operator SDK |
-| **Yggdrasil** | Sidecar proxy (data localization, L1 cache) | Ristretto, gRPC |
-| **Muninn** | Data access & caching layer | YugabyteDB, Ristretto |
-| **Svalinn** | Security & certificate management | mTLS, Keycloak, PKI |
-| **Heimdall** | Service discovery & routing mesh | Implicit topology service |
-| **YugabyteDB** | Global distributed database | Multi-region geo-partitioning, PostgreSQL-compatible |
+| Service        | Purpose                                        | Tech                                                 |
+| -------------- | ---------------------------------------------- | ---------------------------------------------------- |
+| **Sindri**     | Global infrastructure provisioner              | Terraform, Crossplane, Cluster API, Go 1.22          |
+| **Huginn**     | Payment orchestrator (stateless compute core)  | Go 1.22, gRPC, ISO 8583                              |
+| **Brokkr**     | Local Kubernetes Operator (cell-based scaling) | Go 1.22, Operator SDK                                |
+| **Yggdrasil**  | Sidecar proxy (data localization, L1 cache)    | Ristretto, gRPC                                      |
+| **Muninn**     | Data access & caching layer                    | YugabyteDB, Ristretto                                |
+| **Svalinn**    | Security & certificate management              | mTLS, Keycloak, PKI                                  |
+| **Heimdall**   | Service discovery & routing mesh               | Implicit topology service                            |
+| **YugabyteDB** | Global distributed database                    | Multi-region geo-partitioning, PostgreSQL-compatible |
 
 ## Resources
 

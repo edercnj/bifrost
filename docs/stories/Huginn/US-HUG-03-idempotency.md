@@ -31,13 +31,18 @@ Para que **o cliente não seja cobrado em duplicidade se a internet falhar e ele
 **Então** devo retornar imediatamente o resultado salvo (ex: Aprovado)
 **E** NÃO devo chamar a adquirente novamente
 
+### Cenário: Observabilidade
+
+**Dado** que a idempotência é verificada
+**Então** métricas de cache hit/miss devem ser geradas
+**E** logs devem indicar quando um replay ocorre
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

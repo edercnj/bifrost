@@ -19,8 +19,8 @@ Para que **ele possa detectar quando precisamos de novos Stamps antes que a regi
 
 ### Cenário 1: Detecção de Saturação
 
-**Dado** que a região "BR-South" tem capacidade total de 100 UBCs
-**E** o uso atual é de 85 UBCs (85%)
+**Dado** que a região "BR-South" tem capacidade total de 100 Cells
+**E** o uso atual é de 85 Cells (85%)
 **E** o `scaleUpThreshold` está configurado em 80%
 **Quando** o loop de controle roda
 **Então** o Sindri deve disparar o pipeline de criação de um novo Stamp
@@ -31,13 +31,18 @@ Para que **ele possa detectar quando precisamos de novos Stamps antes que a regi
 **Quando** o loop de controle roda
 **Então** nenhuma ação de provisionamento deve ser tomada
 
+### Cenário: Observabilidade
+
+**Dado** que o loop de controle roda
+**Então** métricas de decisão (Scale Up/Down/NoOp) devem ser emitidas
+**E** logs devem registrar os valores de capacidade analisados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

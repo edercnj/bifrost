@@ -31,13 +31,18 @@ Para que **eu possa começar a vender sem configurações técnicas complexas**.
 **Então** deve receber de volta um certificado X.509 assinado
 **E** armazená-lo no Keystore do sistema
 
+### Cenário: Observabilidade
+
+**Dado** que o onboarding ocorre
+**Então** o tempo total de geração de chaves e assinatura deve ser medido
+**E** logs devem registrar o sucesso do provisionamento
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

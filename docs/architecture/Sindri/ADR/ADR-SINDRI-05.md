@@ -3,7 +3,7 @@ id: ADR-SINDRI-05
 title: Pipeline de Provisionamento de Stamp em Fases (Infra, Dados, Bootstrap)
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
@@ -28,7 +28,7 @@ Definir um **pipeline de criação de Stamp** em 3 fases principais:
    - Aplicar CRDs de cluster de banco (YBCluster).
 3. **Bootstrap (Entrega ao Brokkr):**
    - Instalar Brokkr, Ingress, Prometheus e demais componentes base via Helm/manifestos.
-   - Aguardar _heartbeat_ do Brokkr indicando que o Stamp está apto a receber UBCs.
+   - Aguardar _heartbeat_ do Brokkr indicando que o Stamp está apto a receber Cells.
 
 Cada fase é observável e tem _status_ próprio, permitindo re-tentativas e diagnósticos granulares.
 

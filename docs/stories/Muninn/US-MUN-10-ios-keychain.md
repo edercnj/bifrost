@@ -30,13 +30,18 @@ Para que **as chaves privadas mTLS tenham proteção de hardware nível Apple**.
 **Quando** o handshake ocorre
 **Então** o sistema operacional deve assinar o desafio sem expor a chave privada para a memória da aplicação
 
+### Cenário: Observabilidade
+
+**Dado** que o Keychain é acessado
+**Então** logs de erro do Secure Enclave devem ser reportados
+**E** métricas de sucesso de assinatura devem ser enviadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

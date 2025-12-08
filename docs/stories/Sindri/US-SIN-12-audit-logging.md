@@ -28,13 +28,18 @@ Para que **eu possa rastrear quem criou ou deletou recursos críticos**.
 **Dado** logs de auditoria
 **Então** eles devem ser enviados para um bucket WORM (Write Once Read Many) ou banco de dados append-only
 
+### Cenário: Observabilidade
+
+**Dado** que a auditoria é gravada
+**Então** métricas de volume de logs de auditoria devem ser coletadas
+**E** alertas de falha na escrita de auditoria devem ser críticos
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

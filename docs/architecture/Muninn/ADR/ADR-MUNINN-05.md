@@ -3,7 +3,7 @@ id: ADR-MUNINN-05
 title: Estratégia de Cache e Atualização de Topologia (Boot Bloqueante, TTL e Lazy Refresh)
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost SDK Team" ]
+deciders: ["Bifrost SDK Team"]
 ---
 
 ## Contexto
@@ -21,13 +21,16 @@ O Muninn.md define explicitamente o comportamento esperado para **Boot, Transaç
 Especificar a seguinte estratégia de cache/refresh para o Muninn:
 
 - **Boot:**
+
   - Comportamento **bloqueante** – o SDK tenta baixar e validar o mapa.
   - Em caso de falha, ativa fallback (Seed Nodes) antes de falhar.
 
 - **Transações normais:**
+
   - Utilizam o mapa em memória/cache persistido (se houver).
 
 - **TTL expirado (`meta.ttl_seconds`):**
+
   - O SDK dispara um **refresh em background** para atualizar o mapa, sem bloquear a transação atual.
 
 - **Panic Mode (assinatura inválida / todas células falharam):**
@@ -48,7 +51,7 @@ Especificar a seguinte estratégia de cache/refresh para o Muninn:
 
 ## Alternativas Consideradas
 
-- **Sempre buscar topologia fresh a cada transação:** garantido, porém insustentável em latência e custo.
+- **CSLB (Client-Side Load Balancing):** O SDK escolhe a Cell de destino.
 - **Nunca atualizar até reiniciar o app/dispositivo:** simples, mas perigoso (pode usar topologia obsoleta por longos períodos).
 
 ## Referências

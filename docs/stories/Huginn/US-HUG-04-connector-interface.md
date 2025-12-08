@@ -31,13 +31,18 @@ Para que **eu seja agnóstico às especificidades do protocolo ISO8583 de cada p
 **Então** devo receber erro `UNAVAILABLE`
 **E** acionar o Circuit Breaker para falhar rápido nas próximas chamadas
 
+### Cenário: Observabilidade
+
+**Dado** que o conector é invocado
+**Então** métricas de latência e erro da chamada gRPC devem ser monitoradas
+**E** logs de erro de comunicação devem ser detalhados
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

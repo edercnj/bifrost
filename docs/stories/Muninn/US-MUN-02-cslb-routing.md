@@ -10,7 +10,7 @@
 ## Descrição
 
 Como **Muninn SDK**,
-Eu quero **escolher inteligentemente para qual Célula enviar a transação**,
+Eu quero **escolher inteligentemente para qual Cell enviar a transação**,
 Para que **eu maximize a taxa de sucesso e reduza a latência**.
 
 ---
@@ -19,16 +19,22 @@ Para que **eu maximize a taxa de sucesso e reduza a latência**.
 
 ### Cenário 1: Rota Preferencial (Home)
 
-**Dado** que o mapa indica que minha `home_cell` é "UBC-01"
+**Dado** que o mapa indica que minha `home_cell` é "Cell-01"
 **Quando** inicio uma transação
-**Então** devo tentar conectar primeiro em "UBC-01"
+**Então** devo tentar conectar primeiro em "Cell-01"
 
 ### Cenário 2: Failover para Spare
 
-**Dado** que a conexão com "UBC-01" falhou (Timeout ou 5xx)
+**Dado** que a conexão com "Cell-01" falhou (Timeout ou 5xx)
 **Quando** faço o retry
-**Então** devo selecionar a primeira `spare_cell` da lista ("UBC-02")
-**E** adicionar o header `x-failover-origin: UBC-01` na requisição
+**Então** devo selecionar a primeira `spare_cell` da lista ("Cell-02")
+**E** adicionar o header `x-failover-origin: Cell-01` na requisição
+
+### Cenário: Observabilidade
+
+**Dado** que o CSLB escolhe uma rota
+**Então** métricas de "route_selected" (Home/Spare) devem ser coletadas
+**E** logs devem registrar quando um failover ocorre
 
 ### Cenário: Validação de Deploy Local
 
@@ -36,7 +42,6 @@ Para que **eu maximize a taxa de sucesso e reduza a latência**.
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

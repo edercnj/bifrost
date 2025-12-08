@@ -29,13 +29,18 @@ Para que **ele permaneça disponível para bootstrapping legítimo mesmo sob ata
 **Quando** configuro seu CIDR na whitelist
 **Então** ele não deve sofrer rate limit
 
+### Cenário: Observabilidade
+
+**Dado** que o rate limit atua
+**Então** logs devem registrar o IP bloqueado e o motivo
+**E** métricas de 429 devem ser expostas com label de região
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

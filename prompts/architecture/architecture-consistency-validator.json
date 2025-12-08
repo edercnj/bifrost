@@ -18,10 +18,10 @@
   },
   "context": {
     "business_context": "A plataforma Bifrost é composta por múltiplos sistemas (Bifrost, Huginn, Muninn, Yggdrasil, Heimdall, Svalinn, Sindri, Brokkr, etc.) que precisam operar como um único sistema coerente. Inconsistências entre documentos aumentam riscos operacionais, técnicos e cognitivos.",
-    "system_context": "Cada sistema possui um arquivo de arquitetura próprio. Esses documentos descrevem conceitos, fluxos, responsabilidades, tecnologias, escopos globais, de Stamp e de UBC, mas evoluíram de forma descentralizada e agora podem conter contradições sutis ou explícitas.",
+    "system_context": "Cada sistema possui um arquivo de arquitetura próprio. Esses documentos descrevem conceitos, fluxos, responsabilidades, tecnologias, escopos globais, de Stamp e de Cell, mas evoluíram de forma descentralizada e agora podem conter contradições sutis ou explícitas.",
     "technical_stack": [
       "Arquitetura distribuída multi-componentes (Bifrost, Huginn, Muninn, Yggdrasil, Heimdall, Svalinn, Sindri, Brokkr, etc.)",
-      "Conceitos de UBC, Stamps, CSLB, SiP, Survival Units, Sidecar",
+      "Conceitos de Cell, Stamps, CSLB, SiP, Survival Units, Sidecar",
       "ADRs associados a decisões por componente",
       "Documentos de arquitetura em Markdown"
     ],
@@ -41,7 +41,7 @@
     "subgoals": [
       "Avaliar consistência técnica (stack, versões, protocolos, padrões, algoritmos).",
       "Avaliar consistência lógica (fluxos, responsabilidades, papéis).",
-      "Avaliar consistência arquitetural (escopos Global/Stamp/UBC, papéis de componentes).",
+      "Avaliar consistência arquitetural (escopos Global/Stamp/Cell, papéis de componentes).",
       "Avaliar consistência de terminologia (glossários, nomes de conceitos, siglas).",
       "Unificar fluxos críticos (onboarding, failover, CSLB, SiP, assinatura/rotação de chaves, mitose).",
       "Gerar diagrama de dependências entre componentes do ecossistema.",
@@ -100,8 +100,8 @@
     ]
   },
   "examples": {
-    "example_input": "Conjunto de arquivos Bifrost.md, Huginn.md e Yggdrasil.md com definições sobre UBC, Stamps, sidecars e data mesh, porém escritos em momentos diferentes.",
-    "example_output": "Relatório marcando INC-001 por uso divergente do termo UBC entre Bifrost.md e Huginn.md, INC-005 por versões conflitantes de Yugabyte, quadro de terminologia unificando 'Stamp' e 'Cluster Lógico', fluxos unificados de onboarding e failover, diagrama Mermaid das relações entre componentes e um plano de correções para cada arquivo."
+    "example_input": "Conjunto de arquivos Bifrost.md, Huginn.md e Yggdrasil.md com definições sobre Cell, Stamps, sidecars e data mesh, porém escritos em momentos diferentes.",
+    "example_output": "Relatório marcando INC-001 por uso divergente do termo Cell entre Bifrost.md e Huginn.md, INC-005 por versões conflitantes de Yugabyte, quadro de terminologia unificando 'Stamp' e 'Cluster Lógico', fluxos unificados de onboarding e failover, diagrama Mermaid das relações entre componentes e um plano de correções para cada arquivo."
   },
   "post_processing": {
     "final_checklist": [

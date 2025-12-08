@@ -20,22 +20,20 @@ status: Draft
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor                 | Descrição                                                                                                                                                                                                      |
-| 2.3.0  | 2025-12-04 | Technical Writer (AI) | Amarração explícita do vanir-db-global e Event Bus ao Stamp‑MGMT em Kubernetes (StatefulSet/Operator). |
+| Versão | Data | Autor | Descrição |
+| 2.3.0 | 2025-12-04 | Technical Writer (AI) | Amarração explícita do vanir-db-global e Event Bus ao Stamp‑MGMT em Kubernetes (StatefulSet/Operator). |
 | ------ | ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2 (Audit-Remediation).                                                                                                                              |
-| 2.1.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22. Namespacing de ADRs.                                                                       |
-| 2.0.0  | 2025-11-28 | Technical Writer (AI) | Refatoração completa para o Golden Template. Reorganização estrutural das seções. Enriquecimento de conteúdo técnico. Adição de Nota Mitológica. Sanitização de diagramas Mermaid. Mapeamento de ADRs 20 e 21. |
-| 1.1.0  | 2025-11-27 | Bifrost Architect     | Refinamento para modelo de Placement Hub e Event-Driven Replication para Catalog Services.                                                                                                                     |
-| 1.0.0  | 2025-11-27 | Bifrost Architect     | Criação inicial seguindo o Golden Template. Definição de Master Data, Placement e Integração com Multi-Stamps.                                                                                                 |
+| 2.2.0 | 2025-11-28 | Antigravity | Atualização de versão para alinhamento com Control Plane v2.2 (Audit-Remediation). |
+| 2.1.0 | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22. Namespacing de ADRs. |
+| 2.0.0 | 2025-11-28 | Technical Writer (AI) | Refatoração completa para o Golden Template. Reorganização estrutural das seções. Enriquecimento de conteúdo técnico. Adição de Nota Mitológica. Sanitização de diagramas Mermaid. Mapeamento de ADRs 20 e 21. |
+| 1.1.0 | 2025-11-27 | Bifrost Architect | Refinamento para modelo de Placement Hub e Event-Driven Replication para Catalog Services. |
+| 1.0.0 | 2025-11-27 | Bifrost Architect | Criação inicial seguindo o Golden Template. Definição de Master Data, Placement e Integração com Multi-Stamps. |
 
 # 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
 **Versão:** 2.3.0 (Placement Engine & Global Master Data)
 **Status:** Draft
-**Service Map:** [Vanir_Service_Map.md](./Vanir_Service_Map.md)
-**Impact Report:** [Vanir_Impact_Report.md](./Vanir_Impact_Report.md)
 
 ---
 
@@ -45,7 +43,7 @@ status: Draft
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Vanir**             | O "Vidente". Hub Global que detém o conhecimento autoritativo sobre quem são os clientes (Merchants) e onde eles devem residir (Home Stamp). Atua como a fonte única de verdade para dados cadastrais.      |
 | **Master Data**       | Dados de referência com ciclo de vida longo e baixa volatilidade. Inclui entidades como Merchants, Devices, Products, BINs e Taxas. Diferem de dados transacionais por sua natureza estável e reutilizável. |
-| **Placement Rule**    | Lógica de negócio que determina o Home Stamp de um Merchant com base em critérios geográficos, regulatórios ou de capacidade. Exemplo: "Merchants do RS são alocados no Stamp BR-South".                    |
+| **Placement Rule**    | Regra de negócio que decide onde (em qual Cell) um Merchant deve ser alocado.                                                                                                                               |
 | **Home Stamp**        | O cluster físico (Infrastructure Stamp) onde os dados transacionais quentes (Hot Data) de um Merchant são gravados e processados. Representa o domicílio operacional do cliente.                            |
 | **Replica Stamp**     | Clusters adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                     |
 | **Catalog Event**     | Evento de domínio publicado pelo Vanir para sincronizar o Master Data com os Stamps. Exemplos incluem `MerchantCreated`, `DeviceRevoked` e `MerchantSuspended`.                                             |
@@ -82,14 +80,14 @@ A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas
 
 O Vanir é construído priorizando **consistência e durabilidade** sobre ultra-baixa latência. Diferentemente do Huginn (que processa transações em tempo real), o Vanir lida com operações cadastrais onde a correção é mais importante que a velocidade. A latência típica de operações do Vanir é de dezenas a centenas de milissegundos, aceitável para fluxos de onboarding e gestão.
 
-| Domínio         | Componente             | Nome Técnico           | Tecnologia / Padrão   | Justificativa Arquitetural                                                                                                                                        | Origem / ADR   |
-| :-------------- | :--------------------- | :--------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
-| **Core Logic**  | **Service Layer**      | `vanir-core`           | **Go (Golang) 1.22**  | Tipagem forte e alta performance para lógica de placement complexa. Concorrência nativa via goroutines para processar múltiplas decisões de alocação em paralelo. | `ADR-VANIR-20` |
-| **Storage**     | **Global Database**    | `vanir-db-global`      | Cluster YugabyteDB executado via Operator como StatefulSet em Kubernetes dentro do Stamp‑MGMT (bifrost-global-meta); nenhuma dependência de banco gerenciado externo. | `ADR-VANIR-20` |
-| **Events**      | **Event Bus**          | `bifrost.vanir.events` | Cluster RabbitMQ executado em Kubernetes (StatefulSet/Operator) no Stamp‑MGMT, atuando como barramento de eventos para replicação de catálogo; não utiliza serviço gerenciado externo. | `ADR-VANIR-22` |
-| **API Interna** | **Service-to-Service** | -                      | **gRPC + Protobuf**   | Comunicação de alta performance entre Vanir e outros componentes do Control Plane (Sindri, Svalinn). Contratos fortemente tipados via IDL.                        | -              |
-| **API Externa** | **Backoffice Portal**  | -                      | **GraphQL**           | Interface flexível para portais administrativos. Permite consultas complexas e agregações sem necessidade de múltiplos endpoints REST.                            | -              |
-| **Integration** | **Legacy Sync**        | `vanir-cdc-connector`  | **CDC / Connectors**  | Ingestão de dados de sistemas legados (Mainframes, ERPs corporativos) quando necessário para migração gradual. Implementado pelo worker `vanir-cdc-connector`.    | -              |
+| Domínio         | Componente             | Nome Técnico           | Tecnologia / Padrão                                                                                                                                                                    | Justificativa Arquitetural                                                                                                                                        | Origem / ADR   |
+| :-------------- | :--------------------- | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
+| **Core Logic**  | **Service Layer**      | `vanir-core`           | **Go (Golang) 1.22**                                                                                                                                                                   | Tipagem forte e alta performance para lógica de placement complexa. Concorrência nativa via goroutines para processar múltiplas decisões de alocação em paralelo. | `ADR-VANIR-20` |
+| **Storage**     | **Global Database**    | `vanir-db-global`      | Cluster YugabyteDB executado via Operator como StatefulSet em Kubernetes dentro do Stamp‑MGMT (bifrost-global-meta); nenhuma dependência de banco gerenciado externo.                  | `ADR-VANIR-20`                                                                                                                                                    |
+| **Events**      | **Event Bus**          | `bifrost.vanir.events` | Cluster RabbitMQ executado em Kubernetes (StatefulSet/Operator) no Stamp‑MGMT, atuando como barramento de eventos para replicação de catálogo; não utiliza serviço gerenciado externo. | `ADR-VANIR-22`                                                                                                                                                    |
+| **API Interna** | **Service-to-Service** | -                      | **gRPC + Protobuf**                                                                                                                                                                    | Comunicação de alta performance entre Vanir e outros componentes do Control Plane (Sindri, Svalinn). Contratos fortemente tipados via IDL.                        | -              |
+| **API Externa** | **Backoffice Portal**  | -                      | **GraphQL**                                                                                                                                                                            | Interface flexível para portais administrativos. Permite consultas complexas e agregações sem necessidade de múltiplos endpoints REST.                            | -              |
+| **Integration** | **Legacy Sync**        | `vanir-cdc-connector`  | **CDC / Connectors**                                                                                                                                                                   | Ingestão de dados de sistemas legados (Mainframes, ERPs corporativos) quando necessário para migração gradual. Implementado pelo worker `vanir-cdc-connector`.    | -              |
 
 ### 2.2 Bibliotecas e SDKs Internos
 
@@ -117,13 +115,13 @@ O Vanir opera como um serviço singleton no Control Plane, exigindo configuraç�
 
 A arquitetura do Vanir é governada por quatro princípios fundamentais que direcionam todas as decisões de design:
 
-1. **Global Source of Truth (Fonte Única de Verdade) ([ADR-VANIR-20]):** O Vanir é a autoridade final sobre o estado de qualquer entidade cadastral. Quando há dúvida sobre o status de um Merchant, Device ou qualquer outro Master Data, a resposta do Vanir é definitiva. Não existem "cópias primárias" distribuídas — apenas o Vanir escreve, os Stamps apenas lêem.
+1.  **Global Source of Truth (Fonte Única de Verdade) ([ADR-VANIR-20]):** O Vanir é a autoridade final sobre o estado de qualquer entidade cadastral. Quando há dúvida sobre o status de um Merchant, Device ou qualquer outro Master Data, a resposta do Vanir é definitiva. Não existem "cópias primárias" distribuídas — apenas o Vanir escreve, os Stamps apenas lêem.
 
-2. **Placement Decoupling (Desacoplamento de Alocação) ([ADR-VANIR-21]):** Um Merchant não "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um cliente de um Stamp para outro sem alterar sua identidade ou configurações.
+2.  **Placement Decoupling (Desacoplamento de Alocação) ([ADR-VANIR-21]):** Um Merchant não "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um cliente de um Stamp para outro sem alterar sua identidade ou configurações.
 
-3. **Eventual Consistency para Stamps ([ADR-VANIR-22]):** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (tipicamente < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
+3.  **Eventual Consistency para Stamps ([ADR-VANIR-22]):** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (tipicamente < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
 
-4. **High Availability para Leitura:** Embora o Vanir seja um singleton de escrita, ele deve estar sempre disponível para consultas de segurança (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
+4.  **High Availability para Leitura:** Embora o Vanir seja um singleton de escrita, ele deve estar sempre disponível para consultas de segurança (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -264,10 +262,10 @@ sequenceDiagram
 
     Note over Vanir, Stamp: Fase 4 - Persistência e Materialização
     Vanir->>Vanir: BeginTransaction()
-    Vanir->>Vanir: InsertMerchant(home_stamp="Stamp-BR-Sul")
+    Vanir->>Vanir: SelectCell(Merchant.Address) -> "Cell-BR-01"
     Vanir->>Vanir: CommitTransaction()
 
-    Vanir->>Stamp: PublishEvent(MerchantCreated, epoch=42)
+    Vanir->>EventBus: Publish(MERCHANT_CREATED, Cell-BR-01)
     Stamp->>Stamp: CatalogService.Materialize(Merchant)
     Stamp-->>Vanir: Ack(epoch=42)
 
@@ -664,14 +662,14 @@ Os Catalog Events seguem o formato CloudEvents com extensões específicas:
 
 O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
 
-| Componente | Dependência    | Criticidade | Impacto da Falha                                        | Mitigação                                                  | Origem         |
-| :--------- | :------------- | :---------- | :------------------------------------------------------ | :--------------------------------------------------------- | :------------- |
-| **Vanir**  | **YugabyteDB (vanir-db-global)** | **Crítica** | Perda total de capacidade de escrita e leitura; o cluster é deployado como StatefulSet em Kubernetes no Stamp‑MGMT via YugabyteDB Operator, seguindo ADR‑BIFROST‑07 / ADR‑YGGDRASIL‑08. | `ADR-VANIR-20` |
-| **Vanir**  | **Sindri**     | **Média**   | Não consegue verificar capacidade de Stamps.            | Cache local da lista de Stamps ativos (TTL 5min).          | -              |
-| **Vanir**  | **Svalinn**    | **Alta**    | Não consegue validar identidades no onboarding.         | Operação falha com erro explícito. Sem bypass.             | -              |
-| **Vanir**  | **Event Bus (RabbitMQ Global)** | **Alta**    | Stamps não recebem novas mudanças de catálogo; o barramento é deployado como StatefulSet/Operator em Kubernetes no Stamp‑MGMT, seguindo ADR‑BIFROST‑07 / ADR‑YGGDRASIL‑08. | `ADR-VANIR-22` |
-| **Vanir**  | **Heimdall**   | **Baixa**   | Rotas não são atualizadas em tempo real.                | Heimdall usa cache. Impacto limitado a novos Merchants.    | -              |
-| **Vanir**  | **Legacy ERP** | **Baixa**   | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes.          | -              |
+| Componente | Dependência                      | Criticidade | Impacto da Falha                                                                                                                                                                        | Mitigação                                               | Origem |
+| :--------- | :------------------------------- | :---------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------ | :----- |
+| **Vanir**  | **YugabyteDB (vanir-db-global)** | **Crítica** | Perda total de capacidade de escrita e leitura; o cluster é deployado como StatefulSet em Kubernetes no Stamp‑MGMT via YugabyteDB Operator, seguindo ADR‑BIFROST‑07 / ADR‑YGGDRASIL‑08. | `ADR-VANIR-20`                                          |
+| **Vanir**  | **Sindri**                       | **Média**   | Não consegue verificar capacidade de Stamps.                                                                                                                                            | Cache local da lista de Stamps ativos (TTL 5min).       | -      |
+| **Vanir**  | **Svalinn**                      | **Alta**    | Não consegue validar identidades no onboarding.                                                                                                                                         | Operação falha com erro explícito. Sem bypass.          | -      |
+| **Vanir**  | **Event Bus (RabbitMQ Global)**  | **Alta**    | Stamps não recebem novas mudanças de catálogo; o barramento é deployado como StatefulSet/Operator em Kubernetes no Stamp‑MGMT, seguindo ADR‑BIFROST‑07 / ADR‑YGGDRASIL‑08.              | `ADR-VANIR-22`                                          |
+| **Vanir**  | **Heimdall**                     | **Baixa**   | Rotas não são atualizadas em tempo real.                                                                                                                                                | Heimdall usa cache. Impacto limitado a novos Merchants. | -      |
+| **Vanir**  | **Legacy ERP**                   | **Baixa**   | `vanir-cdc-connector` para de ingerir dados históricos.                                                                                                                                 | Operação continua com dados cacheados/existentes.       | -      |
 
 ### 9.1 Ordem de Inicialização (Boot Order)
 

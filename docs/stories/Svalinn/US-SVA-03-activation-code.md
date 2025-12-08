@@ -30,13 +30,18 @@ Para que **eu possa vincular a identidade criptográfica (Certificado) à identi
 **Quando** o Svalinn tenta validar novamente
 **Então** o Keycloak deve retornar `valid=false` (Already Used)
 
+### Cenário: Observabilidade
+
+**Dado** que um código é validado
+**Então** logs devem registrar o MerchantID associado (sucesso) ou motivo de rejeição
+**E** métricas de "activation_code_validation" devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

@@ -29,13 +29,18 @@ Para que **a comunicação entre microserviços seja Zero Trust sem complexidade
 **Dado** que o Pod pertence ao ServiceAccount "huginn" no Namespace "payments"
 **Então** o certificado emitido deve conter o SPIFFE ID `spiffe://bifrost.io/ns/payments/sa/huginn` no campo SAN URI
 
+### Cenário: Observabilidade
+
+**Dado** que o cert-manager solicita um certificado
+**Então** logs devem registrar o SPIFFE ID emitido
+**E** métricas de latência de emissão para K8s devem ser coletadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

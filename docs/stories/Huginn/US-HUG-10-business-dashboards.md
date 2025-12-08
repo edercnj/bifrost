@@ -29,13 +29,18 @@ Para que **eu possa detectar anomalias que não são erros técnicos (ex: queda 
 **Quando** o Alertmanager detecta
 **Então** deve disparar um P1 para o time de Operações
 
+### Cenário: Observabilidade
+
+**Dado** que o dashboard é acessado
+**Então** logs de auditoria de acesso devem ser gerados
+**E** métricas de performance das queries do Grafana devem ser monitoradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

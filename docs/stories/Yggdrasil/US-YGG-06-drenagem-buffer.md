@@ -38,13 +38,18 @@ Para que **a consistência do sistema seja restaurada sem intervenção manual**
 **Então** eles devem ser inseridos na mesma ordem em que foram recebidos (FIFO por Tenant)
 **E** o arquivo de buffer só deve ser deletado após o ACK de sucesso do banco
 
+### Cenário: Observabilidade
+
+**Dado** que a drenagem ocorre
+**Então** logs devem registrar o progresso da sincronização
+**E** métricas de "sip_drained_events" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

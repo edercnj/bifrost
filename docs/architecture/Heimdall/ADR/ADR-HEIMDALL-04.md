@@ -3,7 +3,7 @@ id: ADR-HEIMDALL-04
 title: Representar Topologia como Documento JSON Assinado Consumido via HTTP GET
 status: Accepted
 date: 2025-11-25
-deciders: [ "Bifrost Platform Team" ]
+deciders: ["Bifrost Platform Team"]
 ---
 
 ## Contexto
@@ -23,14 +23,14 @@ Representar a topologia como um **documento JSON assinado** consumido via HTTP G
 - **Endpoint primário (CDN):**  
   `GET https://cdn.bifrost.io/v1/topology/{merchant_id}.json`
 
-- **Endpoint de fallback (UBC):**  
-  `GET https://{any-ubc-endpoint}/v1/topology?merchantId={merchant_id}`
+- **Endpoint de fallback (Cell):**  
+  `GET https://{any-cell-endpoint}/v1/topology?merchantId={merchant_id}`
 
 - O JSON contém metadados (versão, TTL, estratégia), Home Cell, Spare Cells e bloco de **integrity** com `alg`, `key_id` e `signature`. fileciteturn5file0L96-L137
 
 > Dev/CI: armazenar/servir o JSON via **LocalStack** (mock S3) conforme [ADR-BIFROST-23](../../Bifrost/ADR/ADR-BIFROST-23.md); CDN pode ser mock/noop.
 
-A segurança foca em **integridade**, não em confidencialidade (os endpoints de UBC não são considerados segredos de Estado).
+A segurança foca em **integridade**, não em confidencialidade (os endpoints de Cell não são considerados segredos de Estado).
 
 ## Consequências
 

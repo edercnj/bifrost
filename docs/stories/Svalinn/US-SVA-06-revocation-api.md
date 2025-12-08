@@ -30,13 +30,18 @@ Para que **o dispositivo ou serviço associado perca o acesso à rede Bifrost**.
 **Quando** tento revogar novamente
 **Então** o sistema deve retornar sucesso (200 OK) sem efeitos colaterais
 
+### Cenário: Observabilidade
+
+**Dado** que uma revogação é solicitada
+**Então** logs de auditoria devem registrar o operador e o motivo
+**E** métricas de "certificates_revoked" devem ser incrementadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

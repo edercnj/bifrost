@@ -3,7 +3,7 @@ id: ADR-SINDRI-06
 title: Stamp Rotation e Blue/Green para Atualização de Clusters Kubernetes
 status: Accepted
 date: 2025-11-25
-deciders: [ "Platform Engineering Team" ]
+deciders: ["Platform Engineering Team"]
 ---
 
 ## Contexto
@@ -24,10 +24,10 @@ Para upgrades de versão de Kubernetes (e, se necessário, de banco/infra associ
    - Sindri cria um novo Stamp **V2** (por ex., K8s v1.30) ao lado do Stamp existente **V1** (K8s v1.29).
 2. **Drenagem:**
    - Ordena o Brokkr do Stamp V1 a entrar em **Drain Mode**:
-     - Parar de criar novas UBCs no V1.
-     - Migrar/recriar UBCs para o Stamp V2, coordenado pelo Sindri.
+     - Parar de criar novas Cells no V1.
+     - Migrar/recriar Cells para o Stamp V2, coordenado pelo Sindri.
 3. **Destruição:**
-   - Quando o Stamp V1 estiver vazio (0 UBCs), Sindri chama APIs da cloud para destruir o cluster antigo.
+   - Quando o Stamp V1 estiver vazio (0 Cells), Sindri chama APIs da cloud para destruir o cluster antigo.
 
 Atualizações passam sempre por esse modelo, evitando upgrades destrutivos in-place.
 
@@ -42,7 +42,7 @@ Atualizações passam sempre por esse modelo, evitando upgrades destrutivos in-p
 ### Negativas
 
 - Pode aumentar temporariamente o custo (período com dois Stamps ativos).
-- Exige automação robusta para migração/recriação de UBCs sem impacto percebido.
+- Exige automação robusta para migração/recriação de Cells sem impacto percebido.
 
 ## Alternativas Consideradas
 

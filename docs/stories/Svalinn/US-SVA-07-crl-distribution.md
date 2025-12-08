@@ -30,13 +30,18 @@ Para que **eu possa rejeitar conexões de dispositivos comprometidos na borda**.
 **Quando** o Sidecar tenta validar uma conexão
 **Então** ele deve usar a versão mais recente da CRL (respeitando cache TTL)
 
+### Cenário: Observabilidade
+
+**Dado** que a CRL é gerada
+**Então** logs devem registrar o tamanho e a versão da CRL
+**E** métricas de sucesso de upload para CDN devem ser monitoradas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

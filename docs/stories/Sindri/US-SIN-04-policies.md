@@ -29,13 +29,18 @@ Para que **eu possa gerenciar a infraestrutura usando GitOps**.
 **Quando** tento aplicar
 **Então** o Admission Webhook deve rejeitar a operação com erro de validação
 
+### Cenário: Observabilidade
+
+**Dado** que uma política é reconciliada
+**Então** logs de auditoria devem registrar a mudança de estado desejado
+**E** métricas de conformidade (Policy Compliance) devem ser atualizadas
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 

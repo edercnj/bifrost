@@ -31,13 +31,18 @@ Para que **todos os microsserviços sigam o mesmo processo de build, teste e dep
 **Então** ele deve atualizar o repositório de manifesto (Helm/Kustomize) com a nova tag
 **E** o ArgoCD deve sincronizar a mudança no cluster
 
+### Cenário: Observabilidade
+
+**Dado** que os pipelines estão rodando
+**Então** métricas de duração e taxa de falha dos jobs devem ser coletadas
+**E** logs de execução devem ser retidos por 90 dias
+
 ### Cenário: Validação de Deploy Local
 
 **Dado** que o desenvolvimento da história foi concluído
 **Quando** realizo o deploy no ambiente local
 **Então** o deploy deve ser executado com sucesso
 **E** devo testar para garantir que tudo está funcionando
-
 
 ---
 
