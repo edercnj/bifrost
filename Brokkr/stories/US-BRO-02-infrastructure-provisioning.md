@@ -17,7 +17,7 @@ Para que **a Cell nasça totalmente funcional e isolada**.
 
 ## Critérios de Aceitação (Gherkin)
 
-### Cenário 1: Pipeline de Criação (The Forge)
+### Cenário 1: Pipeline de Criação (brokkr-forge)
 
 **Dado** que preciso criar a "cell-02"
 **Quando** executo o pipeline de provisionamento
