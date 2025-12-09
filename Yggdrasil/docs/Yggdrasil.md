@@ -136,20 +136,115 @@ Para clarificar as responsabilidades dentro da orquestração de topologia:
 - **Responsabilidade:** Expõe endpoints gRPC para que serviços globais (Heimdall, Vanir, Sindri) consultem a topologia atual.
 - **Por que existe:** Desacopla os consumidores do banco de dados (Store), permitindo evolução do schema sem quebrar contratos.
 
+### 2.2 Deep Dive: Yggdrasil Sidecar & Smart Routing
+
+O **Yggdrasil Sidecar** atua como um **Smart Client** (Tablet Aware), eliminando saltos de rede (hops) desnecessários.
+
+#### 2.2.1 Mecânica de Roteamento (Tablet Aware)
+
+Baseado no [ADR-YGGDRASIL-06], o Sidecar otimiza a conexão com o YugabyteDB.
+
+**Gestão do Mapa de Partições (Topology Map):**
+
+1. **Fonte:** O Sidecar conecta-se aos mestres do YugabyteDB (`yb-master`).
+2. **Periodicidade de Atualização:** Híbrida.
+   - **Proativa (Background):** A cada **30 segundos**, o Sidecar faz um poll leve para atualizar o mapa.
+   - **Reativa (On Error):** Se tentar acessar um nó e receber erro de _Not Leader_, o Sidecar força uma atualização **imediata** do mapa para corrigir sua visão do cluster.
+3. **Eficiência:** O mapa armazena **Hash Ranges** (ex: `0x000-0x0FF -> Tablet A`), ocupando poucos KB de RAM, independente do número de Merchants.
+
+**Diagrama de Atualização e Lookup:**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ticker as "⏱️ Ticker (30s)"
+    participant Sidecar as "🧭 Yggdrasil Sidecar"
+    participant Master as "👑 YB Master"
+    participant Huginn as "🐦 Huginn"
+
+    Note over Ticker, Master: 1. Ciclo de Atualização (Proativo)
+    Ticker->>Sidecar: Trigger Refresh
+    Sidecar->>Master: GetPartitionMap()
+    Master-->>Sidecar: { Range[0-100]: NodeA, Range[101-200]: NodeB }
+    Sidecar->>Sidecar: Atualiza RAM (Heap)
+
+    Note over Huginn, Sidecar: 2. Uso do Mapa (Lookup)
+    Huginn->>Sidecar: INSERT (MerchantID="M123")
+    Sidecar->>Sidecar: Hash("M123") = 50
+    Sidecar->>Sidecar: Lookup(50) = NodeA
+    Sidecar->>Master: (Conexão Direta TCP com NodeA)
+```
+
+#### 2.2.2 Fluxo de Placement de Merchant (Global → Local)
+
+O roteamento depende de saber em qual _Stamp_ o Merchant vive (Catalog Placement), conforme [ADR-YGGDRASIL-10].
+
+1. **Definição (CP):** Vanir grava no **Topology Store Global** que `M123` vive no `Stamp-BR-South`.
+2. **Replicação (AP):** O banco global replica esse dado via xCluster para o Yugabyte Regional.
+3. **Uso (Local):** O Sidecar consulta o banco regional (ou cache) para descobrir o Home Stamp.
+
+**Diagrama de Placement e Roteamento:**
+
+```mermaid
+flowchart TD
+    subgraph Global_CP ["🌍 Stamp-MGMT (Global)"]
+        Vanir[One-Time Definition] -->|1. Define Home| GlobalDB[(Topologia Global)]
+    end
+
+    subgraph Regional_Stamp ["🏗️ Stamp Regional"]
+        GlobalDB -.->|2. xCluster Repl Async| LocalDB[(Topologia Local)]
+
+        Sidecar[🧭 Sidecar]
+        Sidecar -->|3. Lê Home Stamp| LocalDB
+
+        Note["Decisão: Merchant M123<br/>mora neste Stamp?"]:::decision
+        Sidecar -.- Note
+    end
+
+    classDef decision fill:#e1f5fe,stroke:#01579b,color:#000
+```
+
+#### 2.2.3 Resumo Visual do Roteamento Físico
+
+A conexão final de dados (após saber o Stamp e o Tablet) é direta.
+
+```mermaid
+flowchart TD
+    subgraph Compute_Pod ["Pod da Aplicação"]
+        Huginn["🐦 Huginn"] -->|gRPC| Sidecar["🧭 Sidecar"]
+    end
+
+    subgraph Data_Layer ["YugabyteDB Cluster"]
+        Node1["🐘 Nó 1 Follower"]
+        Node2["🐘 Nó 2 Follower"]
+        Node3["🐘 Nó 3 Leader"]
+    end
+
+    Sidecar -. "❌ Evita Hop" .-> Node1
+    Sidecar == "✅ Conexão Direta Tablet Aware" ==> Node3
+
+    Note["Sidecar sabe: Hash(M123) -> Nó 3"]:::note
+    Tserver["T-Server Routing Trafego Interno"]
+
+    Node1 -.->|Evitado| Tserver -.-> Node3
+
+    classDef note fill:#fff9c4,stroke:#fbc02d,color:#000
+```
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
 
 ### 3.1 Drivers Arquiteturais
 
-1.  **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
-    da transação é sempre local ao Stamp onde os dados residem.
-2.  **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
-    os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
-3.  **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
-    evitar divergência entre ambientes de nuvem.
-4.  **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
-    explícito e recusam operar quando detectam drift significativo.
+1. **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
+   da transação é sempre local ao Stamp onde os dados residem.
+2. **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
+   os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
+3. **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
+   evitar divergência entre ambientes de nuvem.
+4. **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
+   explícito e recusam operar quando detectam drift significativo.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -243,15 +338,16 @@ sequenceDiagram
 
 Para garantir que o Sidecar não degrade o Pod inteiro (afetando o Huginn) em momentos de estresse, implementamos mecanismos robustos de Load Shedding:
 
-1.  **Memory Circuit Breaker:**
+1. **Memory Circuit Breaker:**
 
-    - O Sidecar monitora seu consumo de Heap em tempo real.
-    - Se `Usage > 85%` (Hard Limit), rejeita novas conexões gRPC com `503 Busy`.
-    - Isso força o client (Huginn) a fazer _Fail Fast_ em vez de aguardar um Timeout ou causar OOM.
+   - O Sidecar monitora seu consumo de Heap em tempo real.
+   - Se `Usage > 85%` (Hard Limit), rejeita novas conexões gRPC com `503 Busy`.
+   - Isso força o client (Huginn) a fazer _Fail Fast_ em vez de aguardar um Timeout ou causar OOM.
 
-2.  **Disk I/O Throttling (SiP Protection):**
-    - Durante o SiP (modo offline), o Sidecar limita a taxa de escrita no disco (PVC) se a latência de I/O subir.
-    - Prioriza a estabilidade do nó sobre a aceitação de novas transações.
+2. **Disk I/O Throttling (SiP Protection):**
+
+   - Durante o SiP (modo offline), o Sidecar limita a taxa de escrita no disco (PVC) se a latência de I/O subir.
+   - Prioriza a estabilidade do nó sobre a aceitação de novas transações.
 
 ---
 
