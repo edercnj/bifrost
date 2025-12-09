@@ -131,9 +131,9 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 
 A construção do Huginn é guiada por decisões fundamentais (ADRs) que garantem sua robustez e velocidade:
 
-1.  **Statelessness Puro ([ADR-HUGINN-01]):** O Huginn não guarda estado. Qualquer dado necessário para processar uma transação deve ser injetado ou buscado no Sidecar. Isso permite escala horizontal infinita.
-2.  **Simbiose com Sidecar ([ADR-HUGINN-02]):** O Huginn delega _todas_ as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
-3.  **Isolamento de Conectores ([ADR-HUGINN-09]):** Integrações com terceiros (Adquirentes) são instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na Cielo não afete a Rede.
+1. **Statelessness Puro ([ADR-HUGINN-01]):** O Huginn não guarda estado. Qualquer dado necessário para processar uma transação deve ser injetado ou buscado no Sidecar. Isso permite escala horizontal infinita.
+2. **Simbiose com Sidecar ([ADR-HUGINN-02]):** O Huginn delega _todas_ as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
+3. **Isolamento de Conectores ([ADR-HUGINN-09]):** Integrações com terceiros (Adquirentes) são instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na Cielo não afete a Rede.
 
 ### Mapa de Decisões (ADR Mind-Map)
 
@@ -169,10 +169,10 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1.  **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
-2.  **Event Sourcing ([ADR-HUGINN-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O saldo final é uma projeção calculada assincronamente.
-3.  **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
-4.  **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única para cada requisição, garantindo que retries de rede não gerem duplicidade de cobrança (Exactly-Once Processing).
+1. **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
+2. **Event Sourcing ([ADR-HUGINN-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O status final é uma projeção calculada assincronamente (Extrato de Vendas).
+3. **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
+4. **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única para cada requisição, garantindo que retries de rede não gerem duplicidade de cobrança (Exactly-Once Processing).
 
 ---
 
@@ -252,15 +252,14 @@ flowchart LR
 > Para realizar o roteamento (decidir entre Cielo, Rede ou Stone), o Huginn utiliza dados de **Afiliação** que são originados no **Vanir** (Control Plane) e replicados para o **Yggdrasil Sidecar**.
 > O `GetPaymentContext` retorna:
 >
-> 1.  **Afiliações do Merchant:** Lista de adquirentes habilitadas e seus códigos lógicos (Establishment Number).
-> 2.  **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
-> 3.  **Regras de Roteamento:** Prioridades e bloqueios de BIN.
+> 1. **Afiliações do Merchant:** Lista de adquirentes habilitadas e seus códigos lógicos (Establishment Number).
+> 2. **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
+> 3. **Regras de Roteamento:** Prioridades e bloqueios de BIN.
 
 ### 4.3 Autorização de Pagamento (Happy Path) ([ADR-HUGINN-05])
 
 > [!NOTE]
 > Este fluxo é a materialização, no domínio de pagamentos, do **Data Routing Path** descrito em [Bifrost §4.1](../Bifrost/Bifrost.md#4-1-o-caminho-do-dado-data-routing-path).
-
 > [!NOTE] > **Sobre o Cache L1:** O cache L1 no Yggdrasil Sidecar é populado via estratégia _Lazy Loading_ com TTL de 15 minutos. Em caso de _Cache Miss_, o Sidecar busca no banco global (YugabyteDB) e popula o cache. Se o banco estiver indisponível, entra em ação o mecanismo de SiP.
 
 O foco arquitetural é a baixa latência. O cliente recebe `200 OK` assim que o Sidecar aceita o evento (`202 Accepted`), sem esperar a escrita síncrona no disco global (Write-Behind), garantindo performance extrema.
@@ -348,9 +347,9 @@ sequenceDiagram
 
 **Solução (Blind Reversal):**
 
-1.  **Trust:** A Cell-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
-2.  **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas", sem consultar o banco.
-3.  **Converge:** O evento de estorno é gravado. Quando a Cell-01 voltar, o saldo final será corrigido pela consistência eventual (Compra + Estorno = 0).
+1. **Trust:** A Cell-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
+2. **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas", sem consultar o banco.
+3. **Converge:** O evento de estorno é gravado. Quando a Cell-01 voltar, o extrato final será corrigido pela consistência eventual (Venda + Estorno = Cancelado).
 
 ### Sequência de Blind Reversal
 

@@ -1,0 +1,147 @@
+# Yggdrasil Sidecar (Data Plane)
+
+**Nome Técnico:** `yggdrasil-sidecar`
+**Tipo:** Data Plane Agent
+**Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client)
+
+## 1. Visão Geral
+
+O **Yggdrasil Sidecar** é o agente de dados que roda junto ao Pod da aplicação (Sidecar Pattern). Ele é a porta de entrada exclusiva para qualquer operação de dados no Bifrost, abstraindo a complexidade de sharding, caching e resiliência.
+
+**Objetivo Principal:** Eliminar a necessidade de lógica de roteamento complexa no código de negócio (Huginn) e garantir que a aplicação continue funcionando (offline) mesmo se o banco de dados cair.
+
+## 2. Responsabilidades
+
+1.  **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
+2.  **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Local Redis) com políticas de eviction inteligentes.
+3.  **Stand-in Processing (SiP):** Detecta falhas de banco e chaveia automaticamente para armazenamento local (PVC), garantindo disponibilidade de escrita.
+4.  **Security & Governance:** Termina mTLS das aplicações e injeta credenciais de banco rotacionadas (Zero Trust).
+
+## 3. Arquitetura Interna
+
+O Sidecar é composto por módulos desacoplados de Roteamento, Cache e Persistência.
+
+### 3.1 Mecânica de Roteamento
+
+Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memória.
+
+**Gestão do Mapa de Partições:**
+
+- **Fonte:** `yb-master` e Topology Store.
+- **Refresh:** Proativo (30s) e Reativo (On Error).
+- **Estrutura:** Hash Ranges (`0x000` a `0xFFF`) mapeados para IPs de Tablets.
+
+## 4. Fluxos e Processos
+
+### 4.1 Fluxo de Leitura e Escrita (Placement Global)
+
+```mermaid
+flowchart TD
+    subgraph Global ["🌍 Stamp-MGMT (Global)"]
+        Vanir[One-Time Definition] -->|1. Define Home| GlobalDB[(Topologia Global)]
+    end
+    subgraph Regional ["🏗️ Stamp Regional"]
+        GlobalDB -.->|2. xCluster Repl| LocalDB[(Topologia Local)]
+        Sidecar[🧭 Sidecar]
+        Sidecar -->|3. Lê Home Stamp| LocalDB
+    end
+```
+
+### 4.2 Fluxo de Atualização de Topologia
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ticker as "⏱️ Ticker (30s)"
+    participant Sidecar as "🧭 Yggdrasil Sidecar"
+    participant Master as "👑 YB Master"
+
+    Ticker->>Sidecar: Trigger Refresh
+    Sidecar->>Master: GetPartitionMap()
+    Master-->>Sidecar: { Range[0-100]: NodeA, Range[101-200]: NodeB }
+    Sidecar->>Sidecar: Atualiza RAM (Heap)
+```
+
+### 4.3 Fluxo de Comando e SiP (Write Path)
+
+Decisão dinâmica entre modo Online e modo Offline (SiP).
+
+```mermaid
+flowchart TD
+    subgraph Compute ["Pod (Compute)"]
+        Huginn["🐦 Huginn"] -- "Command" --> Sidecar["🧭 Sidecar"]
+    end
+    subgraph SiP ["Armazenamento Local"]
+        PVC[("💾 Encrypted PVC")]
+    end
+    subgraph DB ["YugabyteDB"]
+        YB[("🐘 Tablet Leader")]
+    end
+
+    Sidecar -- "Tenta Escrita" --> YB
+    YB -.->|"❌ Falha"| Err{Erro Rede?}
+    Err -- "Sim" --> PVC
+    PVC -- "Buffered" --> Sidecar
+    YB -- "Sucesso" --> Sidecar
+    Sidecar -- "ACK (Read-Your-Own-writes)" --> Huginn
+```
+
+## 5. Especificação de Interfaces
+
+O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o container da aplicação.
+
+### 5.1 Internal gRPC (Socket Local)
+
+- **Porta:** `localhost:50051`
+- **Protocolo:** gRPC (sem TLS no loopback)
+- **Métodos:**
+  - `ExecuteTransaction(TxPayload)`
+  - `GetEntityState(EntityID)`
+
+## 6. Persistência e Modelo de Dados (Caching)
+
+O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
+
+| Camada | Tecnologia     | Escopo de Dados                      | TTL & Eviction                     |
+| :----- | :------------- | :----------------------------------- | :--------------------------------- |
+| **L1** | **Otter (Go)** | Hot State (Topologia, Feature Flags) | **60s**. Hard Limit 50MB. S3-FIFO. |
+| **L2** | **Dragonfly**  | Warm State (Sessões)                 | **1h**. LRU Global.                |
+| **L3** | **YugabyteDB** | Cold State (Histórico)               | **Permanente**.                    |
+
+#### 6.1 Proteção de Memória L1
+
+- **Bounded Cache:** Uso estrito do Otter para evitar OOM no Pod.
+- **TTL Agressivo:** 60s para forçar revalidação frequente de topologia.
+
+## 7. Resiliência e Continuidade
+
+- **Circuit Breaker de Memória:** Rejeita novas conexões se Heap > 85%.
+- **SiP (Stand-in Processing):**
+  - Ativação imediata em falha de rede ou timeout do DB.
+  - Garante RPO=0 para a _aplicação_ (dado aceito e salvo em disco local), mesmo que o RPO para o _banco_ seja > 0.
+  - Worker de _Background Drain_ reenvia dados quando o banco volta.
+
+## 8. Observabilidade
+
+O Sidecar emite métricas cruciais para a monitoria da saúde do Data Plane.
+
+| Métrica                        | Tipo    | Descrição                                             |
+| :----------------------------- | :------ | :---------------------------------------------------- |
+| `ygg_sidecar_requests_total`   | Counter | Total de requests recebidos (label: status).          |
+| `ygg_sidecar_cache_hit_ratio`  | Gauge   | Eficiência do L1 e L2. Meta > 95% para L1.            |
+| `ygg_sidecar_sip_active`       | Gauge   | 1 se estiver em modo SiP (Offline), 0 caso contrário. |
+| `ygg_sidecar_topology_version` | Gauge   | Epoch atual da topologia conhecida pelo Sidecar.      |
+
+## 9. Dependências Explícitas
+
+- **Upstream:** Huginn (consome o Sidecar via cliente gRPC).
+- **Downstream:**
+  - **YugabyteDB (T-Servers):** Para dados de negócio.
+  - **YugabyteDB (Masters):** Para mapa de partições.
+  - **Topology API:** Para resolução de Tenant/Stamp desconhecido.
+
+## 10. Governança e Operação
+
+- **Sidecar Injection:** Injetado automaticamente pelo _Brokkr_ (Operator) via Mutating Webhook.
+- **Lifecycle:** O ciclo de vida é atrelado ao Pod da aplicação (Pattern Sidecar).
+- **Upgrade:** Rolling update do Deployment da aplicação atualiza a versão do Sidecar.

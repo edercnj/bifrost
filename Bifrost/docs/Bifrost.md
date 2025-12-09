@@ -447,7 +447,7 @@ sequenceDiagram
     Huginn->>Huginn: Regras de negócio + chamada adquirente
     Huginn->>Sidecar: AppendEvent(PaymentAuthorized)
     Sidecar->>YB: INSERT INTO payment_events
-    Sidecar->>DF: Atualiza projeções de saldo/visões
+    Sidecar->>DF: Atualiza status da transação/visões
 
     Sidecar-->>Huginn: ACK (202)
     Huginn-->>SDK: 200 OK (Approved)
