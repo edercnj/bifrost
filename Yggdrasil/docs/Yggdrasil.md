@@ -136,20 +136,33 @@ Para clarificar as responsabilidades dentro da orquestração de topologia:
 - **Responsabilidade:** Expõe endpoints gRPC para que serviços globais (Heimdall, Vanir, Sindri) consultem a topologia atual.
 - **Por que existe:** Desacopla os consumidores do banco de dados (Store), permitindo evolução do schema sem quebrar contratos.
 
+### 2.2 Yggdrasil Sidecar (Data Plane)
+
+O detalhamento completa da arquitetura do Sidecar (Smart Routing, Cache L1/L2/L3, CQRS e SiP) foi extraído para um documento dedicado, visando melhor organização dos componentes.
+
+> **👉 [Ver Detalhamento Técnico: Yggdrasil Sidecar](./yggdrasil-sidecar.md)**
+
+**Resumo de Responsabilidades:**
+
+- **Smart Routing:** Conexão direta aos Tablets do YugabyteDB.
+- **Tiered Caching:** L1 (Otter) e L2 (Dragonfly) para proteção de latência.
+- **Resiliência (SiP):** Buffer local criptografado para operações offline.
+- **CQRS:** Segregação clara entre fluxos de Leitura (Projeções) e Escrita (Journal).
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
 
 ### 3.1 Drivers Arquiteturais
 
-1.  **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
-    da transação é sempre local ao Stamp onde os dados residem.
-2.  **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
-    os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
-3.  **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
-    evitar divergência entre ambientes de nuvem.
-4.  **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
-    explícito e recusam operar quando detectam drift significativo.
+1. **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
+   da transação é sempre local ao Stamp onde os dados residem.
+2. **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
+   os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
+3. **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
+   evitar divergência entre ambientes de nuvem.
+4. **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
+   explícito e recusam operar quando detectam drift significativo.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -243,15 +256,16 @@ sequenceDiagram
 
 Para garantir que o Sidecar não degrade o Pod inteiro (afetando o Huginn) em momentos de estresse, implementamos mecanismos robustos de Load Shedding:
 
-1.  **Memory Circuit Breaker:**
+1. **Memory Circuit Breaker:**
 
-    - O Sidecar monitora seu consumo de Heap em tempo real.
-    - Se `Usage > 85%` (Hard Limit), rejeita novas conexões gRPC com `503 Busy`.
-    - Isso força o client (Huginn) a fazer _Fail Fast_ em vez de aguardar um Timeout ou causar OOM.
+   - O Sidecar monitora seu consumo de Heap em tempo real.
+   - Se `Usage > 85%` (Hard Limit), rejeita novas conexões gRPC com `503 Busy`.
+   - Isso força o client (Huginn) a fazer _Fail Fast_ em vez de aguardar um Timeout ou causar OOM.
 
-2.  **Disk I/O Throttling (SiP Protection):**
-    - Durante o SiP (modo offline), o Sidecar limita a taxa de escrita no disco (PVC) se a latência de I/O subir.
-    - Prioriza a estabilidade do nó sobre a aceitação de novas transações.
+2. **Disk I/O Throttling (SiP Protection):**
+
+   - Durante o SiP (modo offline), o Sidecar limita a taxa de escrita no disco (PVC) se a latência de I/O subir.
+   - Prioriza a estabilidade do nó sobre a aceitação de novas transações.
 
 ---
 
