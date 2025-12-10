@@ -27,7 +27,7 @@ status: Draft
 para os Sidecars e serviços do Bifrost.
 
 > [!NOTE]
-> Yggdrasil 2.2.0 já incorpora o modelo de Stamp‑MGMT (ADR‑BIFROST‑07); a numeração 2.2.x se refere ao contrato da Topology API, que permanece estável entre Bifrost 2.2 e 2.4.
+> Yggdrasil 2.2.0 já incorpora o modelo de Stamp‑MGMT (ADR‑BIFROST‑07); a numeração 2.2.x se refere ao contrato da Topology, que permanece estável entre Bifrost 2.2 e 2.4.
 
 ---
 
@@ -68,14 +68,43 @@ perguntas:
 - **"Quais réplicas podem responder leitura?"**
 - **"Qual cluster é dono deste conjunto de tabelas?"**
 
-## 2. Componentes e Estrutura
+## 2. Componentes Principais
 
-O Yggdrasil é composto por quatro partes principais, cada uma documentada em detalhes separadamente:
+### 2.1 Diagrama Unificado de Relacionamento
+
+```mermaid
+graph TD
+    subgraph Control_Plane ["🎮 Control Plane (Write/Meta)"]
+        Sindri["Sindri (Infra Provisioning)"]
+        Controller["🧠 Controller (Write)"]
+        TopoStore[("📚 Topology Store (Metadata)")]
+        TopoSVC["🛡️ Topology (Read Gateway)"]
+
+        Sindri -->|1. Register Stamp| Controller
+        Controller -->|2. Write Map| TopoStore
+        TopoSVC -->|3. Read Map| TopoStore
+    end
+
+    subgraph Data_Plane ["⚡ Data Plane (Read/Write)"]
+        App["📱 App (Huginn)"]
+        Sidecar["🧭 Sidecar"]
+        Cache[("🚀 Dragonfly (L2)")]
+        TxStore[("🐘 YugabyteDB (Data)")]
+
+        App -->|"gRPC (Local)"| Sidecar
+        Sidecar -.->|"4. Poll Map (30s)"| TopoSVC
+        Sidecar -->|"5. Cache Ops"| Cache
+        Sidecar ==>|"6. Direct TCP"| TxStore
+    end
+```
+
+O ecossistema é dividido em:
+posto por quatro partes principais, cada uma documentada em detalhes separadamente:
 
 | Componente            | Papel                                                                                            | Documentação Detalhada                                      |
-| :-------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------- | ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
+| :-------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
 | **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar.md](./yggdrasil-sidecar.md)**       |
-| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **[Yggdrasil Store](./yggdrasil-store.md)**                 | `yggdrasil-store` | **Infra (Database)** | Cluster YugabyteDB distribuído. No global armazena topologia; no regional armazena dados de negócio. |
+| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **[Yggdrasil Store](./yggdrasil-store.md)**                 |
 | **Topology**          | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology.md](./yggdrasil-topology.md)**     |
 | **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller.md](./yggdrasil-controller.md)** |
 

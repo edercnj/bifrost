@@ -1,18 +1,18 @@
-# Yggdrasil Topology API
+# Yggdrasil Topology
 
-**Nome Técnico:** `yggdrasil-topology-api`
+**Nome Técnico:** `yggdrasil-topology`
 **Tipo:** Gateway Service (Read-Only)
-**Tech Stack:** Go 1.22, gRPC, ConnectRPC
+**Tech Stack:** Go 1.22, gRPC (Internal), HTTP/2
 
 ## 1. Visão Geral
 
-A **Topology API** é a interface pública (interna) de leitura da topologia. Ela age como um _Gateway_ que protege o _Topology Store_ de conexões diretas excessivas e desacopla os consumidores (SDKs, Sidecars) da estrutura física do banco de dados.
+A **Topology** (ex-Topology API) é a interface pública (interna) de leitura da topologia. Ela age como um _Gateway_ que protege o _Topology Store_ de conexões diretas excessivas e desacopla os consumidores (SDKs, Sidecars) da estrutura física do banco de dados.
 
 ## 2. Responsabilidades
 
-1.  **Abstraction:** Expor contratos estáveis (proto) independentemente de mudanças no schema do banco.
-2.  **Protection:** Implementar rate-limiting e caching para proteger o banco global.
-3.  **Discovery:** Servir como ponto de entrada para descoberta de Stamps e Shards.
+1. **Abstraction:** Expor contratos estáveis (proto) independentemente de mudanças no schema do banco.
+2. **Protection:** Implementar rate-limiting e caching para proteger o banco global.
+3. **Discovery:** Servir como ponto de entrada para descoberta de Stamps e Shards.
 
 ## 3. Arquitetura Interna: O "Escudo de Leitura"
 
@@ -20,21 +20,21 @@ A API foi desenhada para resolver o problema do **Thundering Herd** (Estouro de 
 
 ### 3.1 Padrões de Proteção
 
-1.  **Connection Multiplexing (Discovery Only):**
+1. **Connection Multiplexing (Discovery Only):**
 
-    - _Problema:_ Cada Sidecar precisa de 1 conexão TCP. 10k Sidecars = 10k Conexões no banco (caro).
-    - _Solução:_ A API mantém um pool fixo de conexões (ex: 50) com o **Topology Store** e serve 10k Sidecars via HTTP/2.
-    - > **Importante:** Isso se aplica apenas à leitura de _Metadados_ (Onde está o Shard?). A API **NÃO** faz proxy de dados de negócio (Vendas). O Sidecar conecta direto no Transactional Store para isso.
+   - _Problema:_ Cada Sidecar precisa de 1 conexão TCP. 10k Sidecars = 10k Conexões no banco (caro).
+   - _Solução:_ A API mantém um pool fixo de conexões (ex: 50) com o **Topology Store** e serve 10k Sidecars via HTTP/2.
+   - > **Importante:** Isso se aplica apenas à leitura de _Metadados_ (Onde está o Shard?). A API **NÃO** faz proxy de dados de negócio (Vendas). O Sidecar conecta direto no Transactional Store para isso.
 
-2.  **Schema Abstraction (Anti-Corruption Layer):**
+2. **Schema Abstraction (Anti-Corruption Layer):**
 
-    - _Problema:_ Se mudarmos a tabela `shards` no banco, quebramos os 10k Sidecars antigos.
-    - _Solução:_ A API expõe um contrato gRPC (`.proto`) estável. O banco pode mudar radicalmente, a API traduz, e o Sidecar nem percebe.
+   - _Problema:_ Se mudarmos a tabela `shards` no banco, quebramos os 10k Sidecars antigos.
+   - _Solução:_ A API expõe um contrato gRPC (`.proto`) estável. O banco pode mudar radicalmente, a API traduz, e o Sidecar nem percebe.
 
-3.  **Smart Caching (Client-Driven):**
-    - A API não tem cache interno complexo. Ela instrui o **Cliente** a cachear via Headers.
-    - **Header:** `Cache-Control: public, max-age=30, stale-while-revalidate=300`
-    - _Efeito:_ O Sidecar só bate na API a cada 30s. Se a API cair, o Sidecar continua usando o dado velho por mais 5 minutos (`stale-while-revalidate`).
+3. **Smart Caching (Client-Driven):**
+   - A API não tem cache interno complexo. Ela instrui o **Cliente** a cachear via Headers.
+   - **Header:** `Cache-Control: public, max-age=30, stale-while-revalidate=300`
+   - _Efeito:_ O Sidecar só bate na API a cada 30s. Se a API cair, o Sidecar continua usando o dado velho por mais 5 minutos (`stale-while-revalidate`).
 
 ## 4. Fluxos e Processos
 
@@ -66,7 +66,7 @@ Visualizando a proteção do banco em um cenário de catástrofe (reboot total):
 ```mermaid
 sequenceDiagram
     participant Sidecars as "10k Sidecars"
-    participant API as "Topology API (20 Pods)"
+    participant API as "Topology (20 Pods)"
     participant DB as "Topology Store (3 Nós)"
 
     Sidecars->>API: 100k Requests/sec (GET /map)
