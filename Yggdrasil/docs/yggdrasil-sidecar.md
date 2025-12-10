@@ -47,20 +47,57 @@ flowchart TD
     end
 ```
 
-### 4.2 Fluxo de Atualização de Topologia
+### 4.2 Fluxo de Leitura "Tiered Lookup" (Smart Cache)
+
+O Sidecar implementa a estratégia de **Read-Through** com proteção em camadas.
+
+```mermaid
+flowchart TD
+    Request(App pede 'Merchant 123') --> L1{Check L1<br/>Heap Otter}
+
+    L1 -- Hit --> Return[Retorna Dado < 0.1ms]
+    L1 -- Miss --> L2{Check L2<br/>Dragonfly}
+
+    L2 -- Hit --> PopulateL1[Grava L1 (TTL 60s)]
+    PopulateL1 --> Return
+
+    L2 -- Miss --> L3{Check L3<br/>YugabyteDB}
+
+    L3 -- Found --> PopulateL2[Grava L2 (TTL 1h)]
+    PopulateL2 --> PopulateL1
+
+    L3 -- Not Found --> 404[Retorna Erro]
+```
+
+1.  **L1 (Otter):** Memória local do processo. Ultra-rápido, mas sem consistência distribuída. Usado para "Hot Loops".
+2.  **L2 (Dragonfly):** Cache distribuído regional. Compartilhado entre todas as réplicas do serviço. Evita ir ao banco.
+3.  **L3 (YugabyteDB):** Fonte da verdade. Se o dado mudou, a consistência eventual é garantida pelo TTL ou Invalidação explícita no L2.
+
+### 4.3 Fluxo de Escrita "Write-Invalidate"
+
+Quando um dado é alterado (ex: Update Merchant), garantimos consistência via invalidação.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Ticker as "⏱️ Ticker (30s)"
-    participant Sidecar as "🧭 Yggdrasil Sidecar"
-    participant Master as "👑 YB Master"
+    participant App
+    participant Sidecar
+    participant DB as YugabyteDB
+    participant Cache as Dragonfly
 
-    Ticker->>Sidecar: Trigger Refresh
-    Sidecar->>Master: GetPartitionMap()
-    Master-->>Sidecar: { Range[0-100]: NodeA, Range[101-200]: NodeB }
-    Sidecar->>Sidecar: Atualiza RAM (Heap)
+    App->>Sidecar: UPDATE Merchant Set Status=SUSPENDED
+    Sidecar->>DB: COMMIT Transaction
+    DB-->>Sidecar: OK
+
+    par Invalidate L2
+        Sidecar->>Cache: DEL vanir:merchant:123
+    and Invalidate L1
+        Sidecar->>Sidecar: Otter.Delete('vanir:merchant:123')
+    end
+
+    Sidecar-->>App: 200 OK
 ```
+
+> **Nota:** Não fazemos "Write-Through" (gravar no cache) na escrita para evitar _Race Conditions_. Simplesmente apagamos (DEL) e deixamos o próximo Read repopular (Lazy Loading).
 
 ### 4.3 Fluxo de Comando e SiP (Write Path)
 
