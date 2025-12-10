@@ -281,7 +281,7 @@ Quando o sistema detecta que o banco está saudável (`HealthCheck` OK por 3 cic
 
 4. **Handling de Poison Pills (Dados Corrompidos):**
 
-   - Se um registro falhar com erro **não-retentável** (ex: 400 Bad Request, virolation de schema), ele não pode bloquear a fila.
+   - Se um registro falhar com erro **não-retentável** (ex: 400 Bad Request, violation de schema), ele não pode bloquear a fila.
    - **Ação:** O registro é movido para uma _Dead Letter Queue_ em disco (`/var/lib/yggdrasil/sip/dlq`) e o Log de Erro é emitido.
    - O processamento segue para o próximo registro.
 
