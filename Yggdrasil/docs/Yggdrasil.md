@@ -72,12 +72,12 @@ perguntas:
 
 O Yggdrasil é composto por quatro partes principais, cada uma documentada em detalhes separadamente:
 
-| Componente            | Papel                                                                                            | Documentação Detalhada                                          |
-| :-------------------- | :----------------------------------------------------------------------------------------------- | :-------------------------------------------------------------- | ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar.md](./yggdrasil-sidecar.md)**           |
-| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **[Yggdrasil Store](./yggdrasil-store.md)**                     | `yggdrasil-store` | **Infra (Database)** | Cluster YugabyteDB distribuído. No global armazena topologia; no regional armazena dados de negócio. |
-| **Topology API**      | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology-api.md](./yggdrasil-topology-api.md)** |
-| **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller.md](./yggdrasil-controller.md)**     |
+| Componente            | Papel                                                                                            | Documentação Detalhada                                      |
+| :-------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------- | ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar.md](./yggdrasil-sidecar.md)**       |
+| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **[Yggdrasil Store](./yggdrasil-store.md)**                 | `yggdrasil-store` | **Infra (Database)** | Cluster YugabyteDB distribuído. No global armazena topologia; no regional armazena dados de negócio. |
+| **Topology**          | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology.md](./yggdrasil-topology.md)**     |
+| **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller.md](./yggdrasil-controller.md)** |
 
 ---
 

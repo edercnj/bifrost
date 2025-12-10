@@ -14,28 +14,69 @@ A **Topology API** é a interface pública (interna) de leitura da topologia. El
 2.  **Protection:** Implementar rate-limiting e caching para proteger o banco global.
 3.  **Discovery:** Servir como ponto de entrada para descoberta de Stamps e Shards.
 
-## 3. Arquitetura Interna
+## 3. Arquitetura Interna: O "Escudo de Leitura"
 
-O serviço é stateless e escala horizontalmente.
+A API foi desenhada para resolver o problema do **Thundering Herd** (Estouro de Manada). Se 10.000 Sidecars reiniciarem ao mesmo tempo e conectarem no banco para ler a topologia, o banco cai.
 
-- **Cache Strategy:** Utiliza `max-age` nos headers para instruir clientes a cachear respostas. Não mantém estado local persistente.
-- **Connection Multiplexing:** Usa pool de conexões otimizado com o YugabyteDB.
+### 3.1 Padrões de Proteção
+
+1.  **Connection Multiplexing (Discovery Only):**
+
+    - _Problema:_ Cada Sidecar precisa de 1 conexão TCP. 10k Sidecars = 10k Conexões no banco (caro).
+    - _Solução:_ A API mantém um pool fixo de conexões (ex: 50) com o **Topology Store** e serve 10k Sidecars via HTTP/2.
+    - > **Importante:** Isso se aplica apenas à leitura de _Metadados_ (Onde está o Shard?). A API **NÃO** faz proxy de dados de negócio (Vendas). O Sidecar conecta direto no Transactional Store para isso.
+
+2.  **Schema Abstraction (Anti-Corruption Layer):**
+
+    - _Problema:_ Se mudarmos a tabela `shards` no banco, quebramos os 10k Sidecars antigos.
+    - _Solução:_ A API expõe um contrato gRPC (`.proto`) estável. O banco pode mudar radicalmente, a API traduz, e o Sidecar nem percebe.
+
+3.  **Smart Caching (Client-Driven):**
+    - A API não tem cache interno complexo. Ela instrui o **Cliente** a cachear via Headers.
+    - **Header:** `Cache-Control: public, max-age=30, stale-while-revalidate=300`
+    - _Efeito:_ O Sidecar só bate na API a cada 30s. Se a API cair, o Sidecar continua usando o dado velho por mais 5 minutos (`stale-while-revalidate`).
 
 ## 4. Fluxos e Processos
 
-### 4.1 Ciclo de Vida da Requisição
+### 4.1 Algoritmo de Resolução (O padrão "Look-Aside")
+
+A API funciona como um DNS para Dados. O Sidecar consulta a API para obter o endereço IP de onde conectar.
+
+```mermaid
+flowchart TD
+    subgraph Discovery ["1. Discovery (Via API)"]
+        Req[Sidecar: GetStamp TenantID] --> API
+        API --> DB_Meta[(Topology Store)]
+        DB_Meta --> API
+        API -- "Use Shard 1 @ 10.0.0.5" --> Sidecar
+    end
+
+    subgraph Operation ["2. Operation (Direto)"]
+        Sidecar -.-> Connect["TCP Connect 10.0.0.5:5433"]
+        Connect --> Write[INSERT INTO sales...]
+    end
+```
+
+> **A API sai da frente:** Uma vez que o Sidecar recebe a resposta (o "Endereço"), a API deixa de existir para aquela transação. O Sidecar vai direto ao destino.
+
+### 4.2 Fluxo de "Bootstorm" (Inicialização em Massa)
+
+Visualizando a proteção do banco em um cenário de catástrofe (reboot total):
 
 ```mermaid
 sequenceDiagram
-    participant Client as "Client (Sidecar/SDK)"
-    participant API as "Topology API"
-    participant Store as "Topology Store"
+    participant Sidecars as "10k Sidecars"
+    participant API as "Topology API (20 Pods)"
+    participant DB as "Topology Store (3 Nós)"
 
-    Client->>API: GetShardForTenant(ID)
-    API->>API: Check AuthZ (JWT)
-    API->>Store: SELECT * FROM shards WHERE...
-    Store-->>API: Result Row
-    API-->>Client: Proto Response + Cache-Control Header
+    Sidecars->>API: 100k Requests/sec (GET /map)
+    Note over API: Bufferiza & Multiplexa
+    API->>DB: 50 Queries/sec (Pool Fixo)
+    DB-->>API: ResultSets
+    API-->>Sidecars: Proto Responses + Cache Headers
+
+    Note right of Sidecars: Sidecars entram em silêncio (Cache 30s)
+    Note over DB: Banco opera com CPU baixa (5%)
 ```
 
 ## 5. Especificação de Interfaces

@@ -31,6 +31,42 @@ Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memóri
 - **Refresh:** Proativo (30s) e Reativo (On Error).
 - **Estrutura:** Hash Ranges (`0x000` a `0xFFF`) mapeados para IPs de Tablets.
 
+### 3.2 Mecânica de Discovery (Watcher)
+
+Para dev: O Sidecar **NÃO** deve usar um `time.Sleep(30 * time.Second)` hardcoded. Ele deve implementar um **Watcher Inteligente**.
+
+1.  **Header-Driven Polling:** O intervalo de atualização é ditado pelo headear `Cache-Control` da resposta da API.
+
+    - Se `Cache-Control: max-age=60`, o watcher dorme 60s.
+    - Isso permite que o Control Plane ajuste a carga dinamicamente sem redeploy dos sidecars.
+
+2.  **Stale-While-Revalidate (Resiliência):**
+
+    - Se a API cair (500/Timeout), o Sidecar **DEVE** continuar usando o mapa antigo que está na memória.
+    - **Algoritmo de Retry:** Em caso de erro, aplicar _Exponential Backoff_ (1s, 2s, 4s... até teto de 30s) para não inundar a API quando ela voltar.
+
+3.  **Bootstorm Jitter:**
+    - Ao iniciar, adicione um atraso aleatório (0-5s) na primeira chamada para evitar que 10.000 sidecars batam na API no exato mesmo milissegundo.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Start
+    Start --> Jitter: Random Delay (0-5s)
+    Jitter --> Fetch: GET /topology/map
+
+    state FetchResult <<choice>>
+    Fetch --> FetchResult
+
+    FetchResult --> Success: 200 OK
+    FetchResult --> Failure: 500/Timeout
+
+    Success --> Sleep: Extract `Max-Age`
+    Failure --> Backoff: Stale Mode (Use Old Map)
+
+    Sleep --> Fetch: Wait `Max-Age`
+    Backoff --> Fetch: Wait `Exponential`
+```
+
 ## 4. Fluxos e Processos
 
 ### 4.1 Fluxo de Leitura e Escrita (Placement Global)
@@ -127,13 +163,13 @@ flowchart TD
 
 É crucial entender que o Sidecar mantém dois "canais" de comunicação distintos:
 
-1.  **Control Plane Path (Lento/Periódico):** Fala com a **Topology API** para entender o mapa.
+1.  **Control Plane Path (Lento/Periódico):** Fala com a **Topology** para entender o mapa.
 2.  **Data Plane Path (Rápido/Contínuo):** Fala direto com o **YugabyteDB (T-Servers)** para operar.
 
 ```mermaid
 flowchart TD
     subgraph CP ["🎮 Control Plane (O Mapa)"]
-        API[("Topology API")]
+        API[("Topology")]
         Controller[("Yggdrasil Controller")]
     end
 
@@ -152,7 +188,7 @@ flowchart TD
     Sidecar ==>|"3. INSERT (Direct TCP)"| Shard1
 ```
 
-> **Regra de Ouro:** O Sidecar **NUNCA** passa dados de negócio (Cartão/Saldo) pela Topology API. A API serve apenas para dizer "Onde conectar".
+> **Regra de Ouro:** O Sidecar **NUNCA** passa dados de negócio (Cartão/Saldo) pela Topology. O serviço serve apenas para dizer "Onde conectar".
 
 ## 5. Especificação de Interfaces
 
@@ -206,7 +242,7 @@ O Sidecar emite métricas cruciais para a monitoria da saúde do Data Plane.
 - **Downstream:**
   - **YugabyteDB (T-Servers):** Para dados de negócio.
   - **YugabyteDB (Masters):** Para mapa de partições.
-  - **Topology API:** Para resolução de Tenant/Stamp desconhecido.
+  - **Topology:** Para resolução de Tenant/Stamp desconhecido.
 
 ## 10. Governança e Operação
 
