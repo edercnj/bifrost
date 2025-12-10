@@ -42,19 +42,6 @@ stateDiagram-v2
     ACTIVE --> [*]
 ```
 
-### 3.1 Máquina de Estados de Epoch
-
-```mermaid
-stateDiagram-v2
-    [*] --> DRAFT: Proposta
-    DRAFT --> VALIDATING: Check Conflitos
-    VALIDATING --> COMMITTED: Persistência OK
-    VALIDATING --> REJECTED: Conflito
-    COMMITTED --> PUBLISHING: Notificação
-    PUBLISHING --> ACTIVE: Disponível
-    ACTIVE --> [*]
-```
-
 ## 4. Contextos de Escrita (Quando o Controller Atua?)
 
 O Controller não grava dados de negócio (vendas/saldos). Ele grava **Metadados de Infraestrutura**. Ele atua em 3 momentos críticos:
