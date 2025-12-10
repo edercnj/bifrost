@@ -220,10 +220,102 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 ## 7. Resiliência e Continuidade
 
 - **Circuit Breaker de Memória:** Rejeita novas conexões se Heap > 85%.
-- **SiP (Stand-in Processing):**
-  - Ativação imediata em falha de rede ou timeout do DB.
-  - Garante RPO=0 para a _aplicação_ (dado aceito e salvo em disco local), mesmo que o RPO para o _banco_ seja > 0.
-  - Worker de _Background Drain_ reenvia dados quando o banco volta.
+
+### 7.1 Deep Dive: Stand-in Processing (SiP)
+
+O SiP não é apenas um "retry buffer"; é um **Storage Engine sequencial** completo embutido no Sidecar.
+
+#### 7.1.1 Estrutura de Armazenamento (WAL)
+
+Utilizamos um formato de **Write-Ahead Log (WAL)** append-only para maximizar throughput de escrita em disco.
+
+- **Diretório:** `/var/lib/yggdrasil/sip/data`
+- **Formato de Arquivo:** `wal_{timestamp}_{seq}.bin`
+- **Estrutura do Registro:**
+
+  ```text
+  [4 byte Header: Len] [1 byte: Version] [N bytes: Encrypted Payload] [4 bytes: CRC32 Checksum]
+  ```
+
+  - **Header:** Tamanho do payload para leitura eficiente.
+  - **Encryption:** Payload (Protobuf do Request original) é encriptado com **AES-256-GCM**.
+  - **Integridade:** CRC32 garante que não corrompemos dados por falhas de energia/crash no meio da escrita.
+
+#### 7.1.2 Criptografia em Repouso (Encryption at Rest)
+
+Como o buffer contêm dados sensíveis (PII, PAN), o armazenamento em disco **deve** ser encriptado.
+
+- **Key Management:** A chave de encriptação (DEK) é injetada via **Kubernetes Secret** (`yggdrasil-sip-keys`) montado como variável de ambiente.
+- **Rota:** O Sidecar nunca escreve _plaintext_ no PVC.
+- **Inicialização:** Se a chave não estiver presente ou for inválida, o Sidecar entra em _Panic Mode_ e recusa inicializar o SiP (falhando requests com 500 em vez de aceitar 202 inseguro).
+
+#### 7.1.3 Proteção de Recursos (Backpressure & Limits)
+
+Para evitar que uma falha longa do banco encha o disco do Node ou o PVC:
+
+1.  **Soft Limit (Warning):** A 70% de uso do PVC, emite alertas para o SRE.
+2.  **Hard Limit (Rejeição):** A 90% (ou `MaxBufferSize` configurado), o Sidecar para de aceitar novos SiP Requests.
+    - **Comportamento:** Retorna **HTTP 507 Insufficient Storage** para a aplicação.
+    - **Racional:** É melhor negar serviço novo do que corromper o buffer existente por falta de espaço.
+
+#### 7.1.4 Estratégia de Drenagem (Hydraulics)
+
+Quando o sistema detecta que o banco está saudável (`HealthCheck` OK por 3 ciclos consecutivos), o **Drain Manager** é ativado.
+
+1. **Leitura Sequencial (FIFO):**
+
+   - O Drainer lista os arquivos `.bin` no diretório, ordenados por timestamp.
+   - O arquivo mais antigo é bloqueado (`flock`) para processamento exclusivo.
+
+2. **Rate Limiting Adaptativo:**
+
+   - Para não derrubar o banco recém-recuperado, o Drainer utiliza um _Token Bucket_.
+   - **Start:** 100 TPS.
+   - **Ramp-up:** Se latência < 10ms, aumenta 10% a cada ciclo.
+   - **Max:** Teto configurável (ex: 2000 TPS).
+
+3. **Garantia de Entrega e Idempotência:**
+
+   - O Sidecar envia o `RequestID` original do WAL.
+   - O banco deve suportar inserts idempotentes (ex: `ON CONFLICT DO NOTHING`) para evitar duplicação caso o Drainer reenvie um lote após um crash.
+
+4. **Handling de Poison Pills (Dados Corrompidos):**
+
+   - Se um registro falhar com erro **não-retentável** (ex: 400 Bad Request, virolation de schema), ele não pode bloquear a fila.
+   - **Ação:** O registro é movido para uma _Dead Letter Queue_ em disco (`/var/lib/yggdrasil/sip/dlq`) e o Log de Erro é emitido.
+   - O processamento segue para o próximo registro.
+
+5. **Checkpointing:**
+
+   - Ao final de cada arquivo WAL processado com sucesso:
+     1. O arquivo original é deletado.
+     2. Métrica `ygg_sip_lag_seconds` é atualizada.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ScanWAL
+    ScanWAL --> LockFile: Encontra arquivo antigo
+    LockFile --> ReadBatch: Lê Lote "ex. 50 items"
+
+    ReadBatch --> SendDB: INSERT (Idempotent)
+    SendDB --> CheckResult: Resposta do Banco
+
+    state CheckResult <<choice>>
+    CheckResult --> Success: 200 OK
+    CheckResult --> RateLimit: Latência Alta
+    CheckResult --> PoisonPill: 400 Bad Request
+
+    RateLimit --> ReadBatch: Diminui TPS (Backoff)
+    Success --> AumentaTPS: Latência Baixa (<10ms)
+    AumentaTPS --> CommitBatch
+
+    PoisonPill --> DLQ: Move para ./dlq
+    DLQ --> CommitBatch
+
+    CommitBatch --> DeleteFile: Arquivo Vazio?
+    DeleteFile --> ScanWAL: Próximo Arquivo
+    CommitBatch --> ReadBatch: Mais itens no arquivo
+```
 
 ## 8. Observabilidade
 

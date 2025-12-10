@@ -101,12 +101,12 @@ graph TD
 O ecossistema é dividido em:
 posto por quatro partes principais, cada uma documentada em detalhes separadamente:
 
-| Componente            | Papel                                                                                            | Documentação Detalhada                                      |
-| :-------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
-| **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar.md](./yggdrasil-sidecar.md)**       |
-| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **[Yggdrasil Store](./yggdrasil-store.md)**                 |
-| **Topology**          | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology.md](./yggdrasil-topology.md)**     |
-| **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller.md](./yggdrasil-controller.md)** |
+| Componente            | Papel                                                                                            | Documentação Detalhada                                   |
+| :-------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
+| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **👉[yggdrasil-store](./yggdrasil-store.md)**            |
+| **Topology**          | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
+| **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
 
 ---
 
@@ -114,14 +114,14 @@ posto por quatro partes principais, cada uma documentada em detalhes separadamen
 
 ### 3.1 Drivers Arquiteturais
 
-1.  **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
-    da transação é sempre local ao Stamp onde os dados residem.
-2.  **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
-    os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
-3.  **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
-    evitar divergência entre ambientes de nuvem.
-4.  **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
-    explícito e recusam operar quando detectam drift significativo.
+1. **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
+   da transação é sempre local ao Stamp onde os dados residem.
+2. **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
+   os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
+3. **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
+   evitar divergência entre ambientes de nuvem.
+4. **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
+   explícito e recusam operar quando detectam drift significativo.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -161,7 +161,7 @@ sequenceDiagram
     autonumber
     participant Huginn as "🐦 Huginn"
     participant Sidecar as "🧭 Yggdrasil Sidecar"
-    participant YggStore as "🌳 Topology Store (Stamp‑MGMT)"
+    participant TopoSVC as "🛡️ Topology Service"
     participant YB as "🐘 YB Shard"
 
     Note over Huginn,Sidecar: 1. Huginn envia comando de leitura/escrita
@@ -171,8 +171,8 @@ sequenceDiagram
         Sidecar->>YB: Execução direta na shard conhecida
         YB-->>Sidecar: Resultado
     else Cache Miss / Epoch desatualizado
-        Sidecar->>YggStore: GetShardForTenant(tenant_id) [mTLS]
-        YggStore-->>Sidecar: shard_id, conn_info, topology_epoch
+        Sidecar->>TopoSVC: GetShardForTenant(tenant_id) [gRPC]
+        TopoSVC-->>Sidecar: shard_id, conn_info, topology_epoch
         Sidecar->>Sidecar: ResolveCell(MerchantID)
         Sidecar->>YB: Execução na nova shard
         YB-->>Sidecar: Resultado
@@ -189,16 +189,20 @@ Este fluxo corresponde ao passo "3. Consulta Topologia" descrito em **Bifrost §
 sequenceDiagram
     autonumber
     participant Sindri as "🔥 Sindri"
-    participant YggStore as "🌳 Yggdrasil Topology Store"
+    participant Controller as "🧠 Controller"
     participant Vanir as "👁 Vanir"
     participant Heimdall as "🦅 Heimdall"
+    participant TopoSVC as "🛡️ Topology Service"
 
-    Sindri->>YggStore: RegisterStamp(stamp_id, region, capacity)
-    YggStore-->>Sindri: OK (epoch++)
-    Vanir->>YggStore: UpdatePlacementRules(tenant_segment -> stamp_id)
-    YggStore-->>Vanir: OK (epoch++)
-    Heimdall->>YggStore: GetTopologySnapshot()
-    YggStore-->>Heimdall: Mapa + topology_epoch
+    Note over Sindri,Controller: Escrita (Write Path) via Controller
+    Sindri->>Controller: RegisterStamp(stamp_id, region, capacity)
+    Controller-->>Sindri: OK (epoch++)
+    Vanir->>Controller: UpdatePlacementRules(tenant_segment -> stamp_id)
+    Controller-->>Vanir: OK (epoch++)
+
+    Note over Heimdall,TopoSVC: Leitura (Read Path) via Gateway
+    Heimdall->>TopoSVC: GetTopologySnapshot()
+    TopoSVC-->>Heimdall: Mapa + topology_epoch
     Heimdall-->>Heimdall: Publica novos Topology Maps para SDKs
 ```
 

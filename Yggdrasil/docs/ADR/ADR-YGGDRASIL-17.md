@@ -1,9 +1,13 @@
 ---
 id: ADR-YGGDRASIL-17
 title: Consenso Proof-of-Stake (PoS) Determinístico
-status: Accepted
+status: **Deprecated**
 date: 2025-11-28
 deciders: ["Bifrost Data Team", "Architecture Board"]
+
+## Notas de Depreciação
+
+> **Status:** Este ADR foi abandonado. O Consenso agora é delegado ao **Raft (YugabyteDB)** para dados e **Leader Election (K8s)** para o Controller. Não implementamos BFT/PoS customizado.
 ---
 
 ## Contexto

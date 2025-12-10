@@ -1,9 +1,13 @@
 ---
 id: ADR-YGGDRASIL-16
 title: Adoção de libp2p para Networking P2P Modular
-status: Accepted
+status: **Deprecated**
 date: 2025-11-28
 deciders: ["Bifrost Data Team"]
+
+## Notas de Depreciação
+
+> **Status:** Este ADR foi abandonado. O Yggdrasil agora utiliza **gRPC** sobre **Kubernetes Services** (ADR-13). O modelo P2P mesh foi substituído por Hub-and-Spoke (Sidecars -> Topology API -> Store).
 ---
 
 ## Contexto

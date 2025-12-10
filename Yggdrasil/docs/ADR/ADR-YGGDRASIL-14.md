@@ -1,9 +1,14 @@
 ---
 id: ADR-YGGDRASIL-14
 title: Adoção de Rust para o Core Node (Consenso e Topologia)
-status: Accepted
+status: **Deprecated** (Superseded by ADR-YGGDRASIL-19)
 date: 2025-11-28
 deciders: ["Bifrost Data Team", "Platform Engineering"]
+superseded_by: ADR-YGGDRASIL-19
+
+## Notas de Depreciação
+
+> **Status:** Este ADR foi abandonado em favor da unificação do stack em Go (ADR-19). A arquitetura "Blockchain p2p" foi substituída por "Data Mesh on K8s".
 ---
 
 ## Contexto

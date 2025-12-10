@@ -1,9 +1,13 @@
 ---
 id: ADR-YGGDRASIL-15
 title: Uso de RocksDB como Storage Engine Embutido
-status: Accepted
+status: **Deprecated**
 date: 2025-11-28
 deciders: ["Bifrost Data Team"]
+
+## Notas de Depreciação
+
+> **Status:** Este ADR foi abandonado. O Yggdrasil agora utiliza **YugabyteDB** (ADR-02) como store persistente e Redis/Dragonfly para cache. Storage embutido não é mais parte da arquitetura.
 ---
 
 ## Contexto
