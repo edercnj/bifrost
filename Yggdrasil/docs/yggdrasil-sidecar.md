@@ -35,7 +35,7 @@ Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memóri
 
 Para dev: O Sidecar **NÃO** deve usar um `time.Sleep(30 * time.Second)` hardcoded. Ele deve implementar um **Watcher Inteligente**.
 
-1.  **Header-Driven Polling:** O intervalo de atualização é ditado pelo headear `Cache-Control` da resposta da API.
+1.  **Header-Driven Polling:** O intervalo de atualização é ditado pelo header `Cache-Control` da resposta da API.
 
     - Se `Cache-Control: max-age=60`, o watcher dorme 60s.
     - Isso permite que o Control Plane ajuste a carga dinamicamente sem redeploy dos sidecars.
