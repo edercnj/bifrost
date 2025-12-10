@@ -109,6 +109,19 @@ posto por quatro partes principais, cada uma documentada em detalhes separadamen
 | **Yggdrasil Cache**   | **The Accelerator**<br>Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks. | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
 | **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
 
+### 2.2 Yggdrasil Sidecar (Data Plane)
+
+O detalhamento completa da arquitetura do Sidecar (Smart Routing, Cache L1/L2/L3, CQRS e SiP) foi extraído para um documento dedicado, visando melhor organização dos componentes.
+
+> **👉 [Ver Detalhamento Técnico: Yggdrasil Sidecar](./yggdrasil-sidecar.md)**
+
+**Resumo de Responsabilidades:**
+
+- **Smart Routing:** Conexão direta aos Tablets do YugabyteDB.
+- **Tiered Caching:** L1 (Otter) e L2 (Dragonfly) para proteção de latência.
+- **Resiliência (SiP):** Buffer local criptografado para operações offline.
+- **CQRS:** Segregação clara entre fluxos de Leitura (Projeções) e Escrita (Journal).
+
 ---
 
 ## 3. Princípios e Arquitetura (Visão Estática)
