@@ -99,7 +99,6 @@ graph TD
 ```
 
 O ecossistema é dividido em:
-posto por quatro partes principais, cada uma documentada em detalhes separadamente:
 
 | Componente            | Papel                                                                                            | Documentação Detalhada                                   |
 | :-------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
