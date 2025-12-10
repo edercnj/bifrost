@@ -12,10 +12,10 @@ O **Yggdrasil Sidecar** é o agente de dados que roda junto ao Pod da aplicaçã
 
 ## 2. Responsabilidades
 
-1.  **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
-2.  **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Local Redis) com políticas de eviction inteligentes.
-3.  **Stand-in Processing (SiP):** Detecta falhas de banco e chaveia automaticamente para armazenamento local (PVC), garantindo disponibilidade de escrita.
-4.  **Security & Governance:** Termina mTLS das aplicações e injeta credenciais de banco rotacionadas (Zero Trust).
+1. **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
+2. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Local Redis) com políticas de eviction inteligentes.
+3. **Stand-in Processing (SiP):** Detecta falhas de banco e chaveia automaticamente para armazenamento local (PVC), garantindo disponibilidade de escrita.
+4. **Security & Governance:** Termina mTLS das aplicações e injeta credenciais de banco rotacionadas (Zero Trust).
 
 ## 3. Arquitetura Interna
 
@@ -58,20 +58,20 @@ flowchart TD
     L1 -- Hit --> Return[Retorna Dado < 0.1ms]
     L1 -- Miss --> L2{Check L2<br/>Dragonfly}
 
-    L2 -- Hit --> PopulateL1[Grava L1 (TTL 60s)]
+    L2 -- Hit --> PopulateL1[Grava L1 TTL 60s]
     PopulateL1 --> Return
 
     L2 -- Miss --> L3{Check L3<br/>YugabyteDB}
 
-    L3 -- Found --> PopulateL2[Grava L2 (TTL 1h)]
+    L3 -- Found --> PopulateL2[Grava L2 TTL 1h]
     PopulateL2 --> PopulateL1
 
     L3 -- Not Found --> 404[Retorna Erro]
 ```
 
-1.  **L1 (Otter):** Memória local do processo. Ultra-rápido, mas sem consistência distribuída. Usado para "Hot Loops".
-2.  **L2 (Dragonfly):** Cache distribuído regional. Compartilhado entre todas as réplicas do serviço. Evita ir ao banco.
-3.  **L3 (YugabyteDB):** Fonte da verdade. Se o dado mudou, a consistência eventual é garantida pelo TTL ou Invalidação explícita no L2.
+1. **L1 (Otter):** Memória local do processo. Ultra-rápido, mas sem consistência distribuída. Usado para "Hot Loops".
+2. **L2 (Dragonfly):** Cache distribuído regional. Compartilhado entre todas as réplicas do serviço. Evita ir ao banco.
+3. **L3 (YugabyteDB):** Fonte da verdade. Se o dado mudou, a consistência eventual é garantida pelo TTL ou Invalidação explícita no L2.
 
 ### 4.3 Fluxo de Escrita "Write-Invalidate"
 
@@ -123,6 +123,37 @@ flowchart TD
     Sidecar -- "ACK (Read-Your-Own-writes)" --> Huginn
 ```
 
+### 4.4 Arquitetura Dual-Path (Control vs Data)
+
+É crucial entender que o Sidecar mantém dois "canais" de comunicação distintos:
+
+1.  **Control Plane Path (Lento/Periódico):** Fala com a **Topology API** para entender o mapa.
+2.  **Data Plane Path (Rápido/Contínuo):** Fala direto com o **YugabyteDB (T-Servers)** para operar.
+
+```mermaid
+flowchart TD
+    subgraph CP ["🎮 Control Plane (O Mapa)"]
+        API[("Topology API")]
+        Controller[("Yggdrasil Controller")]
+    end
+
+    subgraph DP ["⚡ Data Plane (O Território)"]
+        Shard1[("Shard 1 (SP)")]
+        Shard2[("Shard 2 (RJ)")]
+    end
+
+    Sidecar[("🧭 Sidecar")]
+
+    %% Fluxo de Controle
+    Sidecar -.->|"1. GET /map (a cada 30s)"| API
+    API -.->|"2. Leitura (Metadata)"| Controller
+
+    %% Fluxo de Dados
+    Sidecar ==>|"3. INSERT (Direct TCP)"| Shard1
+```
+
+> **Regra de Ouro:** O Sidecar **NUNCA** passa dados de negócio (Cartão/Saldo) pela Topology API. A API serve apenas para dizer "Onde conectar".
+
 ## 5. Especificação de Interfaces
 
 O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o container da aplicação.
@@ -145,7 +176,7 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 | **L2** | **Dragonfly**  | Warm State (Sessões)                 | **1h**. LRU Global.                |
 | **L3** | **YugabyteDB** | Cold State (Histórico)               | **Permanente**.                    |
 
-#### 6.1 Proteção de Memória L1
+### 6.1 Proteção de Memória L1
 
 - **Bounded Cache:** Uso estrito do Otter para evitar OOM no Pod.
 - **TTL Agressivo:** 60s para forçar revalidação frequente de topologia.

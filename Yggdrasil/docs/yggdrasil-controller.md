@@ -10,9 +10,20 @@ O **Yggdrasil Controller** é o orquestrador que governa a escrita na topologia.
 
 ## 2. Responsabilidades
 
-1.  **Epoch Authority:** Gerar e validar versões da topologia (`topology_epoch`).
-2.  **Conflict Resolution:** Impedir overlapping de Shards ou duplicidade de nomes de Stamps.
-3.  **Validation:** Garantir que novos Stamps provisionados pelo Sindri atendam aos requisitos antes de entrarem no catálogo.
+1. **Epoch Authority:** Gerar e validar versões da topologia (`topology_epoch`).
+2. **Conflict Resolution:** Impedir overlapping de Shards ou duplicidade de nomes de Stamps.
+3. **Validation:** Garantir que novos Stamps provisionados pelo Sindri atendam aos requisitos antes de entrarem no catálogo.
+
+### 2.1 Distinção Arquitetural (Filosofia)
+
+Para evitar confusão com outros componentes, adotamos a divisão **Legislativo vs Executivo**:
+
+| Componente     | Papel                         | Analogia                | Responsabilidade                                                                                                  |
+| :------------- | :---------------------------- | :---------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| **Controller** | **Legislativo** (Rule Maker)  | _Engenheiro de Tráfego_ | Define ONDE os dados devem morar. Cria as regras de Sharding e Topologia. Atua no "Cold Path" (Deploy/Rebalance). |
+| **Sidecar**    | **Executivo** (Rule Executor) | _Motorista / GPS_       | Segue as regras definidas. Leva o dado até o destino. Atua no "Hot Path" (Transação em Tempo Real).               |
+
+> **Em resumo:** O Controller **escreve o mapa**. O Sidecar **lê e navega pelo mapa**.
 
 ## 3. Arquitetura Interna
 
@@ -31,7 +42,52 @@ stateDiagram-v2
     ACTIVE --> [*]
 ```
 
-## 4. Fluxos e Processos
+### 3.1 Máquina de Estados de Epoch
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: Proposta
+    DRAFT --> VALIDATING: Check Conflitos
+    VALIDATING --> COMMITTED: Persistência OK
+    VALIDATING --> REJECTED: Conflito
+    COMMITTED --> PUBLISHING: Notificação
+    PUBLISHING --> ACTIVE: Disponível
+    ACTIVE --> [*]
+```
+
+## 4. Contextos de Escrita (Quando o Controller Atua?)
+
+O Controller não grava dados de negócio (vendas/saldos). Ele grava **Metadados de Infraestrutura**. Ele atua em 3 momentos críticos:
+
+### A. Onboarding de Infraestrutura (Stamp Registration)
+
+Quando o **Sindri** termina de subir um novo Cluster Kubernetes (ex: `aws-sa-east-1`):
+
+1.  Sindri avisa o Controller: _"Novo Stamp pronto com capacidade X"_.
+2.  **Controller:** Verifica se o nome é único, se a região é válida.
+3.  **Controller:** Grava `INSERT INTO yggdrasil.stamps`.
+
+### B. Alocação de Shards (Tenant Placement)
+
+Quando um novo Grande Varejista entra no sistema:
+
+1.  Backoffice pede: _"Aloque o Tenant X na Europa"_.
+2.  **Controller:** Consulta quais Stamps da Europa têm espaço livre.
+3.  **Controller:** Decide: _"Vai para o Stamp EU-Frankfurt-01"_.
+4.  **Controller:** Grava `INSERT INTO yggdrasil.shards`.
+
+### C. Failover & Draining (Rebalanceamento)
+
+Quando um Stamp precisa ser desligado para manutenção:
+
+1.  Operador comanda: _"Drenar Stamp Rio-01"_.
+2.  **Controller:** Altera o status do Stamp para `DRAINING`.
+3.  **Controller:** Atualiza o mapa para apontar os Shards afetados para o Stamp de Backup (`Failover`).
+4.  **Controller:** Incrementa o `topology_epoch`, forçando todos os Sidecars a baixarem o novo mapa.
+
+---
+
+## 5. Fluxos e Processos
 
 ### 4.1 Workflow de Registro de Stamp
 
