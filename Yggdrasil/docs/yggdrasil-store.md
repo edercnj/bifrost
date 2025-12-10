@@ -264,7 +264,68 @@ Réplica local dos dados mestres.
 
 ```sql
 -- Réplica Read-Only das tabelas Globais
-CREATE TABLE vanir.merchants (...);
+-- Tabelas de Domínio de Pagamentos (Replicadas do Global)
+CREATE TABLE vanir.mcc_codes (
+    mcc_code VARCHAR(4) PRIMARY KEY, -- ISO 18245
+    description VARCHAR(255),
+    category_type VARCHAR(50) -- 'Retail', 'Service', 'Airline', etc.
+);
+
+-- Merchant Base Table (Inheritance Root)
+CREATE TABLE vanir.merchants (
+    merchant_id UUID PRIMARY KEY,
+    mcc_code VARCHAR(4) REFERENCES vanir.mcc_codes(mcc_code),
+    status VARCHAR(20), -- 'ACTIVE', 'SUSPENDED', 'PENDING'
+    risk_profile VARCHAR(20), -- 'LOW', 'MEDIUM', 'HIGH'
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ
+);
+
+-- PF Extension (Individual) - KYC Strong Rules
+CREATE TABLE vanir.merchants_individual (
+    merchant_id UUID PRIMARY KEY REFERENCES vanir.merchants(merchant_id),
+    cpf VARCHAR(11) UNIQUE NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    birth_date DATE NOT NULL,
+    mother_name VARCHAR(255) -- Critical for KYC
+);
+
+-- PJ Extension (Corporate) - KYB Strong Rules
+CREATE TABLE vanir.merchants_corporate (
+    merchant_id UUID PRIMARY KEY REFERENCES vanir.merchants(merchant_id),
+    cnpj VARCHAR(14) UNIQUE NOT NULL,
+    trade_name VARCHAR(255), -- Nome Fantasia
+    legal_name VARCHAR(255) NOT NULL, -- Razão Social
+    foundation_date DATE,
+    website VARCHAR(255)
+);
+
+-- Normalized Addresses (1:N)
+CREATE TABLE vanir.addresses (
+    address_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id),
+    type VARCHAR(20), -- 'BILLING', 'SHIPPING', 'LEGAL'
+    street VARCHAR(255),
+    number VARCHAR(20),
+    complement VARCHAR(100),
+    neighborhood VARCHAR(100),
+    city VARCHAR(100),
+    state VARCHAR(2),
+    zip_code VARCHAR(8),
+    country_code VARCHAR(3) DEFAULT 'BRA'
+);
+
+-- Normalized Contacts (1:N)
+CREATE TABLE vanir.contacts (
+    contact_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id),
+    type VARCHAR(20), -- 'OWNER', 'FINANCIAL', 'TECHNICAL'
+    name VARCHAR(255),
+    email VARCHAR(255),
+    phone VARCHAR(20),
+    is_legal_representative BOOLEAN DEFAULT FALSE
+);
+
 CREATE TABLE vanir.terminals (...);
 CREATE TABLE vanir.products (...);
 
@@ -284,19 +345,75 @@ CREATE TABLE vanir.card_bins (
     country_code VARCHAR(3) -- ISO 3166
 );
 
+-- Tabela de AIDs (Application Identifiers) - "O Cérebro do Chip"
+-- Baseado em EMV Book 3 & 4 / ABECS (Biblioteca Compartilhada)
 CREATE TABLE vanir.emv_aids (
     aid VARCHAR(32) PRIMARY KEY, -- Hex String (e.g., 'A0000000031010')
     label VARCHAR(50), -- 'Visa Credit'
-    version VARCHAR(10)
+    application_version_number VARCHAR(10), -- Tag 9F08
+
+    -- Risk Management & Action Codes (Contact - 5 Bytes Hex)
+    tac_default VARCHAR(10), -- O que fazer se o terminal estiver offline e não conseguir online
+    tac_denial VARCHAR(10),  -- O que rejeita imediatamente
+    tac_online VARCHAR(10),  -- O que força ir online
+
+    -- Risk Management & Action Codes (Contactless - 5 Bytes Hex)
+    cless_tac_default VARCHAR(10),
+    cless_tac_denial VARCHAR(10),
+    cless_tac_online VARCHAR(10),
+
+    -- Offline Data Auth & Limits (Contact)
+    floor_limit BIGINT, -- Valor máximo em centavos para aprovação 100% offline
+    threshold_value BIGINT, -- Valor para disparar seleção randômica
+    max_target_percentage INT, -- % máxima de seleção randômica
+
+    -- Limits (Contactless)
+    cless_floor_limit BIGINT, -- Teto para aprovação Offline no Tap
+    cless_cvm_limit BIGINT,   -- Teto para "Sem Senha" (No PIN)
+    cless_transaction_limit BIGINT, -- Valor Máximo permitido para Tap (acima disso = Insert Card)
+
+    -- Terminal Configuration
+    ddol VARCHAR(255), -- Dynamic Data Object List (Dados pedidos ao terminal para o criptograma)
+    tdol VARCHAR(255), -- Transaction Certificate Data Object List
+
+    -- Capabilities Flags
+    allow_online_pin BOOLEAN DEFAULT TRUE,
+    allow_offline_pin BOOLEAN DEFAULT TRUE,
+    allow_contactless BOOLEAN DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Dicionário Central de Tags EMV (Hybrid Approach: DB Metadata + Code Parsing)
+-- Permite identificar tags proprietárias e validar formatos sem redeploy.
+CREATE TABLE vanir.emv_tags (
+    tag VARCHAR(8) PRIMARY KEY, -- Hex String (e.g., '9F02', '5F20')
+    name VARCHAR(100) NOT NULL, -- Human Readable Name (e.g., 'Amount, Authorised')
+    description TEXT,
+    format VARCHAR(20), -- 'BINARY', 'BCD', 'ASCII', 'UTF8'
+    source VARCHAR(20), -- 'EMV', 'VISA', 'MASTERCARD', 'PROPRIETARY'
+    min_length INT, -- Para validação
+    max_length INT,
+    is_constructed BOOLEAN DEFAULT FALSE, -- Se é uma tag composta (contém outras tags)
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Tabela de Chaves Públicas de CA (Certification Authority)
+-- Necessário para validar autenticidade do cartão offline (SDA/DDA/CDA)
 CREATE TABLE vanir.emv_capks (
-    rid VARCHAR(10), -- Registered Application Provider ID
-    key_index VARCHAR(2),
-    exponent VARCHAR(10),
-    modulus TEXT, -- Chave Pública (Hex)
-    expiry_date DATE,
-    checksum VARCHAR(64),
+    rid VARCHAR(10), -- Registered Application Provider ID (e.g., 'A000000003')
+    key_index VARCHAR(2), -- Hex Index (e.g., '01', 'F2')
+
+    -- RSA Key Components
+    modulus TEXT, -- O "monstro" de até 248 bytes (1984 bits), Hex String.
+    exponent VARCHAR(10), -- Geralmente '03' ou '010001' (65537)
+    checksum VARCHAR(64), -- SHA-1 Checksum da chave (Integridade)
+
+    -- Metadata
+    expiry_date DATE NOT NULL,
+    hash_algorithm INT, -- 1=SHA1
+    public_key_algorithm INT, -- 1=RSA
+
     PRIMARY KEY (rid, key_index)
 );
 ```

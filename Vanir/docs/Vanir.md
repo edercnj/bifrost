@@ -217,21 +217,59 @@ classDiagram
 
     class Merchant {
         +UUID id
-        +String cnpj
-        +String trade_name
+        +String mcc_code
         +Enum status
-        +UUID home_stamp_id
-        +String[] scope_stamps
-        +Timestamp activated_at
+        +Enum risk_profile
     }
 
-    class Store {
-        +UUID id
-        +String address
-        +GeoPoint location
-        +String timezone
-        +Enum status
+    class IndividualMerchant {
+        +String cpf
+        +String full_name
+        +Date birth_date
+        +String mother_name
     }
+
+    class CorporateMerchant {
+        +String cnpj
+        +String trade_name
+        +String legal_name
+        +Date foundation_date
+    }
+
+    class Address {
+        +UUID id
+        +Enum type
+        +String street
+        +String city
+        +String zip_code
+    }
+
+    class Contact {
+        +UUID id
+        +Enum type
+        +String name
+        +String email
+        +Boolean is_legal_rep
+    }
+
+    class CardBin {
+        +String bin_range_start
+        +String bin_range_end
+        +Enum type
+        +String issuer_code
+    }
+
+    class CardBrand {
+        +UUID id
+        +String name
+    }
+
+    Corporation "1" -- "*" Merchant : owns
+    Merchant <|-- IndividualMerchant : is-a
+    Merchant <|-- CorporateMerchant : is-a
+    Merchant "1" -- "*" Address : located_at
+    Merchant "1" -- "*" Contact : has
+    Merchant "1" -- "*" Store : operates
 
     class Terminal {
         +UUID id
