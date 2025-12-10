@@ -510,6 +510,9 @@ message AuthorizeRequest {
   int64 amount_cents = 2;
   string currency = 3; // ISO 4217
   PaymentMethod method = 4;
+  int32 installments = 5; // 1-12
+  string capture_mode = 6; // 'CONTACTLESS', 'CHIP', etc.
+  string card_token = 7; // Token seguro (Vault)
 
   // Metadados de segurança injetados pelo Sidecar
   map<string, string> security_context = 10;
@@ -561,7 +564,11 @@ Evento emitido quando uma transação é aprovada com sucesso.
     "amount_cents": 1000,
     "currency": "BRL",
     "status": "APPROVED",
-    "authorization_code": "123456"
+    "authorization_code": "123456",
+    "installments": 1,
+    "payment_type": "CREDIT",
+    "nsu_acquirer": "123456789",
+    "response_code": "00"
   }
 }
 ```
@@ -602,6 +609,7 @@ O Huginn é um componente central, mas depende de serviços satélites para oper
 | **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             | `ADR-HUGINN-02` |
 | **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    | `ADR-HUGINN-09` |
 | **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
+| **Huginn** | **Vanir Master Data**        | **Alta**    | Falha no roteamento (BIN/Brand).      | **Cache L1 (Sidecar):** Dados quentes em RAM.                   | `Yggdrasil.md`  |
 | **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
 
 O particionamento de carga (sharding) é feito via **Business Cells**, não por chaves de

@@ -6,163 +6,342 @@
 
 ## 1. Visão Geral
 
-O **Yggdrasil Store** é a camada de persistência distribuída do Bifrost. Ele não é um serviço Go, mas sim a infraestrutura de banco de dados (YugabyteDB) que sustenta tanto a topologia global quanto os dados transacionais de cada Stamp.
+O **Yggdrasil Store** é a espinha dorsal de persistência do Bifrost. Trata-se de um cluster **YugabyteDB** (banco de dados SQL distribuído compatível com Postgres) gerenciado via Kubernetes Operator.
 
-Ele opera em um modelo **Híbrido Geo-Distribuído**:
+Ele opera em um modelo **Híbrido Geo-Distribuído** com dois papéis distintos e fisicamente separados:
 
-1.  **Global Store (Meta):** Uma instância única no Stamp de Gestão para metadados.
-2.  **Regional Store (Data):** Instâncias independentes em cada Stamp de Processamento para dados de negócio (Shard de Dados).
+1. **Global Store (Meta):** Cluster no Stamp de Gestão. Armazena a verdade sobre a Topologia e Dados Mestres (Vanir).
+2. **Regional Store (Data):** Cluster em cada Stamp de Processamento. Armazena o Volume Transacional e Dados de Liquidação.
 
 ## 2. Responsabilidades
 
-1.  **Durabilidade Extrema (RPO=0):** Garantir que nenhum dado confirmado seja perdido, usando replicação síncrona (RAFT) entre zonas de disponibilidade.
-2.  **Geo-Partitioning:** Permitir que dados de merchants brasileiros fiquem no Brasil e europeus na Europa, conforme regras de compliance (GDPR/LGPD).
-3.  **Horizontal Scalability:** Escalar linearmente adicionando novos nós (Tablets) sem downtime.
+1. **Durabilidade Zero-Loss (RPO=0):** Garantir committed-transactions mesmo com falha completa de uma Zona de Disponibilidade (AZ), usando protocolo de consenso RAFT.
+2. **Geo-Partitioning:** Permitir _Data Residency_ (ex: dados de europeus na Europa) via particionamento de tabelas.
+3. **Horizontal Scalability:** Escalar de 3 para 100+ nós adicionando Pods K8s, sem downtime e com rebalanceamento automático de Tablets.
 
-## 3. Arquitetura Interna
+## 3. Arquitetura Interna e Deployment (K8s)
 
-O Yggdrasil Store é um cluster YugabyteDB gerenciado via Kubernetes Operator.
+A infraestrutura é deployada via `yugabytedb-operator`.
 
-### 3.1 Topologia de Deployment (Dual Role)
+### 3.1 Topologia de Processos (Pods)
 
-#### A. Global Store (Stamp-MGMT)
+Cada cluster YugabyteDB é composto por dois StatefulSets distintos:
 
-Responsável pela **Topologia**.
+#### A. YB-Master (Plano de Controle)
 
-- **Escopo:** Global.
-- **Replicação:** Multi-AZ (3 Zonas na mesma Região de Gestão).
-- **Consistência:** Forte (Strong Consistency).
-- **Conteúdo:** Catálogo de Stamps, Definição de Shards, Placement Rules.
+- **Função:** Gerencia a localização dos dados (Shards/Tablets), Balanceamento e Failover. Não fica no caminho crítico de I/O de dados ("Data IO").
+- **Réplicas:** 3 (Distribuídas em 3 AZs).
+- **Resources:** CPU Low (2-4 vCPU), RAM Med (4-8 GB), Disk Low (50GB).
 
-#### B. Regional Store (Stamp-Process)
+#### B. YB-TServer (Plano de Dados - Tablet Server)
 
-Responsável pelo **Negócio**.
+- **Função:** Armazena os dados, processa queries (SQL) e participa do consenso RAFT.
+- **Réplicas:** N (Mínimo 3, escala conforme carga).
+- **Resources:** CPU High (16+ vCPU), RAM High (64GB+), Disk High (NVMe).
 
-- **Escopo:** Local (Stamp).
-- **Replicação:** Multi-AZ (3 Zonas na Região do Stamp).
-- **Consistência:** Forte para writes locais; Eventual para dados vindos do Global (xCluster).
-- **Conteúdo:** Ledger, Autorizações, Dados Cadastrais de Merchants (Réplica).
-
-### 3.2 Tunings Críticos (Configuração)
-
-Parâmetros mandatórios para o Cluster YugabyteDB no Bifrost:
-
-| Flag / Parâmetro                      | Valor             | Justificativa                                                   |
-| :------------------------------------ | :---------------- | :-------------------------------------------------------------- |
-| `--master_replication_factor`         | `3`               | Garante tolerância a falha de 1 AZ para o Master Leader.        |
-| `--tserver_master_replication_factor` | `3`               | Garante tolerância a falha de 1 AZ para os dados (Tablets).     |
-| `--default_transaction_isolation`     | `REPEATABLE READ` | Padrão PostgreSQL para consistência estrita.                    |
-| `--ysql_enable_packed_row`            | `true`            | Otimiza storage para workloads de alta ingestão (Transacional). |
-| `--yb_num_shards_per_tserver`         | `2` (auto)        | Evita over-sharding em clusters grandes.                        |
-
-## 4. Fluxos e Processos
-
-### 4.1 Fluxo de Replicação Mestra (Global -> Regional)
-
-Dados cadastrais (ex: Merchant Config) nascem no Global e descem para os Regionais.
+### 3.2 Diagrama de Rede e Portas
 
 ```mermaid
-flowchart TD
-    GlobalDB[(🌍 Global Store<br/>Master Data)]
-    GlobalDB -->|xCluster Async| RegDB1[(🇧🇷 Regional Store<br/>Read Replica)]
-    GlobalDB -->|xCluster Async| RegDB2[(🇪🇺 Regional Store<br/>Read Replica)]
+graph TD
+    Client[App / Sidecar] -->|TCP 5433 mTLS| TServer[Service: yb-tservers<br/>YSQL Protocol]
+
+    subgraph K8s Cluster Stamp
+        subgraph Master-Pods
+            M1[yb-master-0] <-->|RPC 7100| M2[yb-master-1]
+            M2 <-->|RPC 7100| M3[yb-master-2]
+            M1 <-->|RPC 7100| M3
+        end
+
+        subgraph TServer-Pods
+            T1[yb-tserver-0] <-->|RPC 9100| T2[yb-tserver-1]
+            T2 <-->|RPC 9100| T3[yb-tserver-2]
+            T1 <-->|RPC 9100| T3
+        end
+
+        M1 -.->|Heartbeat 7100| T1
+    end
+
+    Ops[Admin/Prometheus] -->|HTTP 7000| M1
+    Ops -->|HTTP 9000| T1
 ```
 
-Consumidores locais (Sidecar/Huginn) leem do Regional com latência local (< 2ms), mas a escrita de configuração é sempre no Global.
+```mermaid
+erDiagram
+    MERCHANT ||--o{ PAYMENT_EVENT : "origina"
+    TERMINAL ||--o{ PAYMENT_EVENT : "captura"
+    PAYMENT_EVENT ||--o| IDEMPOTENCY_LOCK : "bloqueia"
+    PAYMENT_EVENT ||--o{ SETTLEMENT_ENTRY : "gera"
 
-## 5. Especificação de Interfaces
+    MERCHANT {
+        uuid id
+        string doc_number
+    }
+    PAYMENT_EVENT {
+        uuid id
+        int amount
+        string status
+    }
+    SETTLEMENT_ENTRY {
+        uuid id
+        date pay_date
+    }
+```
 
-O Yggdrasil Store expõe nativamente o protocolo **PostgreSQL (YSQL)** na porta `5433`.
+| Porta    | Protocolo  | Origem         | Destino       | Descrição                                               |
+| :------- | :--------- | :------------- | :------------ | :------------------------------------------------------ |
+| **5433** | TCP (YSQL) | Apps/Sidecars  | `yb-tservers` | **Endpoint Principal de SQL**. Compatível com Postgres. |
+| **7100** | TCP (RPC)  | Master/TServer | `yb-masters`  | Consenso RAFT entre Masters e Coordenação.              |
+| **9100** | TCP (RPC)  | Master/TServer | `yb-tservers` | Replicação de Dados entre Tablets.                      |
+| **7000** | HTTP       | Prometheus     | `yb-masters`  | Métricas e Dashboard UI do Master.                      |
+| **9000** | HTTP       | Prometheus     | `yb-tservers` | Métricas e Dashboard UI do TServer.                     |
 
-- **Compatibilidade:** Suporta stored procedures, triggers, views e foreign keys padrão Postgres.
-- **Drivers:** Qualquer driver JDBC/LibPQ compatível.
-- **TLS:** Obrigatório. `sslmode=verify-full`.
+### 3.3 Storage (PVC)
 
-## 6. Persistência e Modelo de Dados
+- **StorageClass:** `local-nvme-provisioner` (Obrigatório). O YugabyteDB exige latência de disco < 1ms para performance de commit (WAL).
+- **Mount Path:** `/mnt/disk0`.
+- **Encryption:** At-Rest encryption habilitada no nível do YugabyteDB (usando chaves do Vault).
 
-O Schema é dividido logicamente entre o contexto Global e Regional.
+## 4. Persistência e Schemas (Namespaces)
 
-### 6.1 Schema Global (Topologia)
+O Bifrost adota uma estratégia rígida de **Component-Based Schema**, onde cada sistema possui seu próprio namespace SQL (Schema).
 
-_Local: Stamp-MGMT_
+### 4.1 Global Cluster (Database: `bifrost_meta`)
+
+_Local: Stamp-MGMT_ | _RPO: 0 (Multi-AZ)_ | _Owner: Control Plane_
+
+Armazena a topologia, dados mestres e auditoria global.
+
+#### Schema: `yggdrasil` (Core Topology)
+
+Define a estrutura física da rede.
 
 ```sql
--- Onde vive o dado?
-CREATE TABLE stamps (
+CREATE TABLE yggdrasil.stamps (
     stamp_id VARCHAR(50) PRIMARY KEY,
     region VARCHAR(50),
-    status VARCHAR(20)
+    status VARCHAR(20) -- 'ACTIVE', 'DRAINING', 'MAINTENANCE'
 );
 
--- Quem é o dono do dado?
-CREATE TABLE tenants (
-    tenant_id UUID PRIMARY KEY,
-    home_stamp_id VARCHAR(50) REFERENCES stamps(stamp_id)
+CREATE TABLE yggdrasil.shards (
+    shard_id INT PRIMARY KEY,
+    target_stamp_id VARCHAR(50) REFERENCES stamps(stamp_id)
 );
 ```
 
-### 6.2 Schema Regional (Negócio)
+#### Schema: `vanir` (Master Data)
 
-_Local: Cada Stamp de Processamento_
+Define as entidades de negócio (Merchant/Terminal). Fonte da verdade.
 
 ```sql
--- Dados Cadastrais (Replicados do Global via xCluster/Vanir)
-CREATE TABLE merchants (
+CREATE TABLE vanir.merchants (
     merchant_id UUID PRIMARY KEY,
-    document_number VARCHAR(20),
+    document_number VARCHAR(14) UNIQUE,
     status VARCHAR(20)
 );
 
-CREATE TABLE terminals (
-    terminal_id UUID PRIMARY KEY,
+CREATE TABLE vanir.acquirer_configurations (
+    config_id UUID PRIMARY KEY,
     merchant_id UUID REFERENCES merchants(merchant_id),
-    model VARCHAR(50)
-);
-
--- Dados Transacionais (Nascem e Morrem no Regional)
-CREATE TABLE authorization_events (
-    event_id UUID PRIMARY KEY,
-    merchant_id UUID, -- Partition Key (Hash)
-    terminal_id UUID,
-    amount_cents BIGINT,
-    created_at TIMESTAMPTZ,
-    status VARCHAR(20)
-) SPLIT INTO 24 TABLETS; -- Sharding manual se necessário
-
--- Agenda de Recebíveis (Payables - O que devemos ao Lojista)
-CREATE TABLE settlement_entries (
-    entry_id UUID PRIMARY KEY,
-    transaction_id UUID REFERENCES authorization_events(event_id),
-    merchant_id UUID,
-    payable_date DATE,        -- Data prevista de liquidação (D+1, D+30)
-    net_amount BIGINT,        -- Valor líquido a pagar (descontado MDR)
-    status VARCHAR(20)        -- 'SCHEDULED', 'PAID', 'ON_HOLD'
+    acquirer_name VARCHAR(50),
+    credentials_encrypted TEXT -- Cofre de Senhas
 );
 ```
 
-## 7. Resiliência e Continuidade
+#### Schema: `svalinn` (Identity & Security)
 
-- **Falha de Nó:** O cluster se cura automaticamente (Self-healing) em < 3 minutos.
+Auditoria de identidade e PKI.
+
+```sql
+CREATE TABLE svalinn.certificate_log (
+    serial_number VARCHAR(64) PRIMARY KEY,
+    subject_dn TEXT,
+    issued_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    revoked BOOLEAN
+);
+
+CREATE TABLE svalinn.revocation_list (
+    entry_id UUID PRIMARY KEY,
+    serial_number VARCHAR(64),
+    revocation_reason VARCHAR(50)
+);
+```
+
+#### Schema: `heimdall` (Discovery)
+
+Histórico de versões de mapas de topologia.
+
+```sql
+CREATE TABLE heimdall.topology_map_versions (
+    version_id UUID PRIMARY KEY,
+    generated_at TIMESTAMPTZ,
+    s3_path VARCHAR(255), -- Link para MinIO
+    content_hash VARCHAR(64)
+);
+```
+
+#### Schema: `sindri` (Infrastructure)
+
+Estado de provisionamento (Terraform/Crossplane).
+
+```sql
+CREATE TABLE sindri.terraform_locks (
+    lock_id VARCHAR(255) PRIMARY KEY,
+    info TEXT,
+    created_at TIMESTAMPTZ
+);
+```
+
+### 4.2 Regional Cluster (Database: `bifrost_process`)
+
+_Local: Cada Stamp_ | _RPO: 0 (Multi-AZ)_ | _Owner: Data Plane_
+
+Armazena o volume transacional e cópias de leitura para performance.
+
+#### Schema: `huginn` (Hot Data - Transactional)
+
+_Antigo 'transact'._
+O coração transacional. Otimizado para latência e escrita (Append-Only).
+
+> **Decisão Arquitetural:** Separamos este schema do `settlement` para isolar o "Caminho Crítico" (Autorização) do "Backoffice" (Financeiro). Queries pesadas de relatório NÃO rodam aqui.
+
+```sql
+-- Lock de Idempotência (Vital para evitar chargeback por retry)
+CREATE TABLE huginn.idempotency_locks (
+    key_hash VARCHAR(64) PRIMARY KEY, -- Hash(MerchantID + OrderID)
+    created_at TIMESTAMPTZ,
+    ttl_seconds INT
+) WITH (default_time_to_live = 86400);
+
+-- O Fato Imutável (Event Sourcing)
+CREATE TABLE huginn.authorization_events (
+    event_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id), -- FK para Réplica Local
+    terminal_id UUID,
+    amount_cents BIGINT,
+    card_brand VARCHAR(20),
+    payment_type VARCHAR(20), -- 'CREDIT', 'DEBIT', 'VOUCHER'
+    installments INT DEFAULT 1, -- 1 = À vista. Parcelado sem juros (2-12).
+    capture_mode VARCHAR(20), -- 'CONTACT', 'CONTACTLESS', 'MAGSTRIPE', 'ECOMMERCE'
+    status VARCHAR(50), -- 'APPROVED', 'DENIED', 'REVERSED'
+    response_code VARCHAR(10), -- ISO 8583 DE 39 (e.g., '00', '05', '51')
+    authorization_code VARCHAR(20), -- DE 38 (Do Adquirente)
+    nsu_acquirer VARCHAR(50), -- DE 37 (RRN/DOC) para Reconciliação
+    stan VARCHAR(20), -- DE 11 (System Trace Audit Number)
+    processing_code VARCHAR(6), -- DE 3 (e.g., '000000')
+    bin_range VARCHAR(8), -- Primeiros 6-8 dígitos (Analytics/Routing)
+    card_holder_name VARCHAR(100), -- Mascarado ou Encriptado
+    raw_data JSONB, -- Payload completoISO/JSON
+    created_at TIMESTAMPTZ DEFAULT NOW()
+) PARTITION BY HASH(merchant_id);
+```
+
+#### Schema: `forseti` (Finance - Cold Data)
+
+_Antigo 'settlement'._
+Dados financeiros calculados assincronamente pelo serviço **[Forseti](../../Forseti/docs/Forseti.md)**.
+
+> **Por que separado?** O Financeiro precisa de UPDATES (status `PAID`, `SCHEDULED`) e agregações que bloqueiam linhas. Ao isolar em outro schema (e idealmente outro disco/tablespace), garantimos que o fechamento de caixa nunca trave a maquininha.
+
+```sql
+CREATE TABLE forseti.settlement_entries (
+    entry_id UUID PRIMARY KEY,
+    transaction_id UUID REFERENCES huginn.authorization_events(event_id),
+    merchant_id UUID,
+    payable_date DATE,
+    net_amount BIGINT,
+    status VARCHAR(20)
+);
+```
+
+#### Schema: `vanir` (Master Data Replica - Read Only)
+
+_Antigo 'catalog'._
+Réplica local dos dados mestres.
+
+> **Decisão Arquitetural:** O `vanir` Global é a "Fonte da Verdade", mas ler do Global a cada transação seria lento e perigoso (SPOF).
+> Usamos **xCluster Replication** ou CDC para manter esta cópia local atualizada. O Huginn lê daqui (localhost) com latência < 1ms.
+
+```sql
+-- Réplica Read-Only das tabelas Globais
+CREATE TABLE vanir.merchants (...);
+CREATE TABLE vanir.terminals (...);
+CREATE TABLE vanir.products (...);
+
+-- Tabelas de Domínio de Pagamentos (Replicadas do Global)
+CREATE TABLE vanir.card_brands (
+    brand_id UUID PRIMARY KEY,
+    name VARCHAR(50), -- 'Visa', 'Mastercard', 'Elo'
+    logo_url VARCHAR(255)
+);
+
+CREATE TABLE vanir.card_bins (
+    bin_range_start VARCHAR(20) PRIMARY KEY,
+    bin_range_end VARCHAR(20),
+    brand_id UUID REFERENCES vanir.card_brands(brand_id),
+    type VARCHAR(20), -- 'CREDIT', 'DEBIT', 'PREPAID'
+    issuer_code VARCHAR(50), -- Código do Banco Emissor
+    country_code VARCHAR(3) -- ISO 3166
+);
+
+CREATE TABLE vanir.emv_aids (
+    aid VARCHAR(32) PRIMARY KEY, -- Hex String (e.g., 'A0000000031010')
+    label VARCHAR(50), -- 'Visa Credit'
+    version VARCHAR(10)
+);
+
+CREATE TABLE vanir.emv_capks (
+    rid VARCHAR(10), -- Registered Application Provider ID
+    key_index VARCHAR(2),
+    exponent VARCHAR(10),
+    modulus TEXT, -- Chave Pública (Hex)
+    expiry_date DATE,
+    checksum VARCHAR(64),
+    PRIMARY KEY (rid, key_index)
+);
+```
+
+#### Schema: `brokkr` (Operations & Scaling)
+
+Logs de operações de auto-scaling para auditoria de custos.
+
+```sql
+CREATE TABLE brokkr.scaling_history (
+    event_id UUID PRIMARY KEY,
+    component VARCHAR(50), -- e.g., 'huginn-shard-01'
+    action VARCHAR(20),    -- 'SCALE_UP', 'SCALE_DOWN'
+    reason TEXT,
+    timestamp TIMESTAMPTZ
+);
+```
+
+## 5. Resiliência e Continuidade
+
+- **Falha de Nó:** O cluster se cura automaticamente (Self-healing) em < 3 minutos. Tablets são movidos para nós saudáveis.
 - **Falha de AZ:** O cluster continua operando com 2 AZs (RPO=0, RTO < 3s para reeleição de RAFT).
-- **Falha de Região:** Desastre Completo. Depende do Global xCluster Replication (RPO > 0).
+- **Maintenance Windows:** Rolling Upgrades (um nó por vez) permitem atualização de versão do DB sem downtime perceptível.
 
-## 8. Observabilidade
+## 6. Observabilidade
 
-Exporta métricas via `/prometheus-metrics` na porta `7000`.
+Exporta métricas via `/prometheus-metrics`.
 
-| Métrica                       | Descrição                 | Alerta                        |
-| :---------------------------- | :------------------------ | :---------------------------- |
-| `yb_tserver_heartbeat_lag_ms` | Latência entre nós.       | > 100ms                       |
-| `rocksdb_number_db_seek`      | Seeks em disco.           | Spike repentino (Table Scan). |
-| `transaction_conflicts`       | Concorrência de row-lock. | Taxa > 1%.                    |
+| Métrica                       | Crítica? | Alerta (Threshold) | Ação                                              |
+| :---------------------------- | :------- | :----------------- | :------------------------------------------------ |
+| `yb_tserver_heartbeat_lag_ms` | SIM      | > 100ms            | Verificar Rede e CPU. Risco de partição.          |
+| `transaction_conflicts`       | SIM      | > 1% Requests      | Revisar lógica de aplicação (Hot Rows).           |
+| `rocksdb_number_db_seek`      | NÃO      | Spike > 500%       | Ausência de Índice (Full Scan). Adicionar índice. |
+| `average_disk_latency`        | SIM      | > 5ms              | Disco lento/saturado. Substituir nó ou escalar.   |
 
-## 9. Dependências Explícitas
+## 7. Dependências Explícitas
 
-- **Storage (Hardware):** Discos NVMe locais são mandatórios para performance de commit (WAL).
-- **Network:** Rede interna de alta velocidade (10Gbps+) entre nós do cluster.
+- **NTP (Chrony):** Relógio sincronizado entre nós é CRÍTICO. Max drift < 500ms.
+- **DNS (CoreDNS):** Resolução de nomes `yb-masters.bifrost-data.svc` deve ser ultra-rápida.
+- **Kernel Tunings:** `ulimit -n 64000`, `swappiness=0`, `THP=always`.
 
-## 10. Governança e Operação
+## 8. Governança e Operação
 
-- **Updates:** Rolling Upgrade orchestrado pelo K8s Operator (um nó por vez).
-- **Backup:** Snapshots distribuídos enviados para Object Storage (MinIO/S3).
-- **Capacity Planning:** Adicionar nós quando CPU > 60% ou Disco > 50%.
+- **Backup:** Snapshots distribuídos (`yb-admin create_snapshot`) enviados para MinIO Global a cada 6 horas.
+- **Restore:** Point-in-Time Recovery (PITR) habilitado com retenção de 24h (WAL Logs).
+- **Acesso:**
+  - **App:** Usuário `app_user` com mTLS obrigatório.
+  - **Dev:** Acesso apenas via `kubectl exec` ou bastão com auditoria, nunca porta exposta.
