@@ -295,18 +295,6 @@ classDiagram
         +Timestamp valid_until
     }
 
-    class CardBin {
-        +String bin_range_start
-        +String bin_range_end
-        +Enum type
-        +String issuer_code
-    }
-
-    class CardBrand {
-        +UUID id
-        +String name
-    }
-
     class EMVProfile {
         +String aid
         +String label
