@@ -153,7 +153,7 @@ VALUES -- Agricultural Services
     ),
     (
         '5712',
-        'Furniture, Home Furnishings, and Equipment Stores, ExceptAppliances',
+        'Furniture, Home Furnishings, and Equipment Stores, Except Appliances',
         'Retail'
     ),
     ('5722', 'Household Appliance Stores', 'Retail'),
