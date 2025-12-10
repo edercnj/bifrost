@@ -244,13 +244,87 @@ Dados financeiros calculados assincronamente pelo serviço **[Forseti](../../For
 > **Por que separado?** O Financeiro precisa de UPDATES (status `PAID`, `SCHEDULED`) e agregações que bloqueiam linhas. Ao isolar em outro schema (e idealmente outro disco/tablespace), garantimos que o fechamento de caixa nunca trave a maquininha.
 
 ```sql
+-- 1. Rules Engine (Pricing & Fees)
+-- Define taxas baseadas em MCC, Bandeira, Tipo de Transação ou até Lojista específico.
+CREATE TABLE forseti.fee_profiles (
+    profile_id UUID PRIMARY KEY,
+    description VARCHAR(100),
+    merchant_id UUID, -- Se NULL, aplica-se a todos (Regra Geral)
+    mcc_code VARCHAR(4), -- Se especificado, aplica-se a este MCC
+    brand_id UUID, -- Se especificado, aplica-se a esta Bandeira
+    payment_method VARCHAR(20), -- 'CREDIT', 'DEBIT', 'PIX'
+
+    -- Pricing
+    fixed_fee_cents BIGINT DEFAULT 0, -- Taxa fixa por transação (Anti-Fraude, Gateway)
+    percentage_rate DECIMAL(7,4), -- 2.5000 = 2.5%
+    anticipation_rate DECIMAL(7,4) DEFAULT 0, -- Taxa de antecipação (se houver)
+
+    priority INT DEFAULT 0, -- Para desempate de regras (Lojista > MCC > Geral)
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. Clearing & Reconciliation (A Verdade da Bandeira)
+-- Arquivos de remessa recebidos das bandeiras (IPM, Base II)
+CREATE TABLE forseti.clearing_batches (
+    batch_id UUID PRIMARY KEY,
+    source_system VARCHAR(50), -- 'VISA_VSS', 'MASTERCARD_GCMS'
+    file_name VARCHAR(255),
+    processed_at TIMESTAMPTZ,
+    status VARCHAR(20), -- 'PENDING', 'PROCESSED', 'ERROR'
+    total_amount BIGINT,
+    record_count INT
+);
+
+-- 3. Double-Entry Ledger (O Coração Contábil)
+-- Plano de Contas (Chart of Accounts)
+CREATE TABLE forseti.ledger_accounts (
+    account_id UUID PRIMARY KEY,
+    code VARCHAR(20) UNIQUE, -- '1.1.001'
+    name VARCHAR(100), -- 'Accounts Receivable - Visa'
+    type VARCHAR(20), -- 'ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'
+    description TEXT
+);
+
+-- Transações Contábeis (O "Header" do lançamento)
+CREATE TABLE forseti.ledger_transactions (
+    transaction_id UUID PRIMARY KEY,
+    event_id UUID, -- Link com Huginn (Transaction/Chargeback ID)
+    clearing_batch_id UUID REFERENCES forseti.clearing_batches(batch_id),
+    description VARCHAR(255),
+    posted_at TIMESTAMPTZ DEFAULT NOW(),
+    entry_type VARCHAR(50) -- 'CAPTURE', 'SETTLEMENT', 'CHARGEBACK', 'FEE'
+);
+
+-- Lançamentos (As "Pernas" do lançamento - Débito/Crédito)
+CREATE TABLE forseti.ledger_postings (
+    posting_id UUID PRIMARY KEY,
+    transaction_id UUID REFERENCES forseti.ledger_transactions(transaction_id),
+    account_id UUID REFERENCES forseti.ledger_accounts(account_id),
+    direction VARCHAR(6), -- 'DEBIT', 'CREDIT'
+    amount BIGINT NOT NULL CHECK (amount >= 0) -- Sempre positivo
+);
+
+-- 4. Agenda Financeira (Visão Operacional)
+-- Projeção simplicada para o Lojista saber "Quanto" e "Quando" vai receber.
+-- Alimentada pelos eventos do Ledger.
 CREATE TABLE forseti.settlement_entries (
     entry_id UUID PRIMARY KEY,
-    transaction_id UUID REFERENCES huginn.authorization_events(event_id),
+    transaction_id UUID, -- Link Original
     merchant_id UUID,
-    payable_date DATE,
-    net_amount BIGINT,
-    status VARCHAR(20)
+
+    -- Valores
+    gross_amount BIGINT, -- Valor da Venda
+    mdr_amount BIGINT,   -- Taxa Retida
+    net_amount BIGINT,   -- Valor Líquido (Gross - MDR)
+
+    -- Datas
+    transaction_date DATE,
+    payable_date DATE, -- Data prevista do depósito (D+1, D+30)
+
+    status VARCHAR(20), -- 'SCHEDULED', 'PAID', 'ON_HOLD'
+    payment_instruction_id UUID, -- Link com a remessa bancária (quando pago)
+
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ```
 

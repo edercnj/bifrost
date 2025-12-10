@@ -41,35 +41,67 @@ graph LR
 
 ## 4. Fluxos Principais
 
-### 4.1 Ciclo de Vida do Recebível
+### 4.1 Ciclo de Vida do Recebível (The Ledger Way)
 
-1. **Capture:** Huginn grava `AUTHORIZED` em `huginn.authorization_events`.
-2. **Ingest:** Forseti detecta o evento (via Tailable Cursor ou Change Data Capture).
-3. **Calculate:**
-   - Busca regra comercial no `vanir` (Réplica Local).
-   - `Net Amount = Gross Amount - (Gross * MDR)`.
-   - `Pay Date = Transaction Date + Terms`.
-4. **Persist:** Grava em `forseti.settlement_entries` com status `SCHEDULED`.
-5. **Settle (D+N):** Job diário move de `SCHEDULED` para `PAID` após confirmação bancária.
+O Forseti não apenas "calcula datas", ele realiza a contabilidade completa da transação.
+
+1.  **Ingestão (Huginn -> Forseti):**
+
+    - Evento `AUTHORIZED` recebido.
+    - Criação de `ledger_transaction` (Tipo: `CAPTURE`).
+    - **Lançamento Contábil (Ex: R$ 100,00 Venda):**
+      - `DEBIT` Checking Account (Ativo) ....... 100,00
+      - `CREDIT` Merchant Payable (Passivo) ..... 100,00
+
+2.  **Rating (Cálculo de Taxas):**
+
+    - Localiza `fee_profile` (Ex: MDR 2%).
+    - Criação de `ledger_transaction` (Tipo: `FEE_APPLICATION`).
+    - **Lançamento Contábil (Ex: R$ 2,00 MDR):**
+      - `DEBIT` Merchant Payable (Passivo) ..... 2,00 (Reduz a dívida com o lojista)
+      - `CREDIT` MDR Revenue (Receita) .......... 2,00
+
+3.  **Scheduling (Agendamento):**
+
+    - Define a data de pagamento (`payable_date`) baseado na regra (D+1, D+30).
+    - Atualiza/Cria registro na tabela de projeção `settlement_entries` para visualização do usuário.
+
+4.  **Clearing (Confirmação da Bandeira):**
+
+    - Arquivo da Visa chega (`clearing_batches`).
+    - Match com a transação original.
+    - Confirma que o dinheiro realmente vai entrar.
+
+5.  **Liquidação (Pagamento ao Lojista):**
+    - No dia D+N, gera arquivo CNAB para o Banco.
+    - Criação de `ledger_transaction` (Tipo: `PAYOUT`).
+    - **Lançamento Contábil (Ex: R$ 98,00 Líquido):**
+      - `DEBIT` Merchant Payable (Passivo) ..... 98,00 (Zera a dívida)
+      - `CREDIT` Bank Reserve (Ativo) ........... 98,00 (Dinheiro sai da conta)
 
 ## 5. Modelo de Dados (Schema: `forseti`)
 
-O banco de dados é o **YugabyteDB Regional (bifrost_process)**, mas em um namespace isolado.
+O banco de dados é o **YugabyteDB Regional**, desenhado para integridade financeira e double-entry bookkeeping.
 
-> **Why:** Separar `forseti` de `huginn` permite rodar relatórios pesados (Full Scan) no Financeiro sem degradar a performance de IOPS da Autorização.
+| Tabela                    | Descrição                                                                                                       |
+| :------------------------ | :-------------------------------------------------------------------------------------------------------------- |
+| **`fee_profiles`**        | **Motor de Regras:** Define MDR e Antecipação por MCC, Bandeira e Lojista.                                      |
+| **`clearing_batches`**    | **Ingestão de Arquivos:** Metadados dos arquivos recebidos das bandeiras (IPM/BaseII).                          |
+| **`ledger_accounts`**     | **Plano de Contas:** Cadastro de contas contábeis (Ativo, Passivo, Receita).                                    |
+| **`ledger_transactions`** | **Diário:** Header de cada evento financeiro (Audit Trail imutável).                                            |
+| **`ledger_postings`**     | **Razão:** Os débitos e créditos individuais que compõem uma transação. A soma por TransactionID deve ser zero. |
+| **`settlement_entries`**  | **Agenda:** View materializada operacional para consulta rápida de "O que vou receber hoje?".                   |
 
-| Tabela                       | Descrição                                                           |
-| :--------------------------- | :------------------------------------------------------------------ |
-| `settlement_entries`         | A "Agenda". Cada linha é uma perna de pagamento (ex: parcela 1/12). |
-| `payment_batches`            | Agrupamento de pagamentos enviados ao banco (Remessa).              |
-| `reconciliation_divergences` | Exceções onde Venda != Recebimento.                                 |
+> **Nota de Integridade:** O `ledger_postings` é a fonte da verdade. O `settlement_entries` é apenas uma projeção para facilitar a vida do Frontend/API.
 
 ## 6. Configuração e Deploy
 
-- **Scalability:** Horizontal baseada em lag de processamento (HPA na métrica de lag do CDC).
-- **Resilience:** Idempotente. Processar o mesmo evento 2x não duplica o recebível (Upsert por `transaction_id`).
+- **Scalability:** Workers de Ingestão (Kafka/CDC) escalam horizontalmente.
+- **Precision:** Todos os campos monetários são `BIGINT` (centavos/milesimos) para evitar erros de ponto flutuante.
+- **Idempotency:** Chaves de Idempotência baseadas no `event_id` do Huginn garantem que taxas não sejam cobradas duas vezes.
 
 ## 7. Dependências
 
-- **Vanir (Catalog):** Precisa das regras comerciais (MDR, Plano de Recebimento) replicadas localmente.
-- **Huginn (Transact):** Fonte dos eventos originais.
+- **Vanir (Master Data):** Necessário para validar MCCs, Bandeiras e AIDs durante o processamento das regras.
+- **Huginn (Transactional):** Fonte dos eventos de autorização.
+- **Bancos/CIP:** Para envio dos arquivos de liquidação (Payout).
