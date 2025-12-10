@@ -20,7 +20,7 @@ VALUES -- Visa CA Public Key (Test) - Source: Visa VSDC Test Guide
         -- Modulus (Sample 1024-bit)
         '03',
         -- Exponent
-        'd83135b54aCC9c336592285153291585973e4453',
+        'd83135b54acc9c336592285153291585973e4453',
         -- SHA-1 Checksum
         '2030-12-31',
         -- Expiry
