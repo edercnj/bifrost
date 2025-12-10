@@ -51,6 +51,9 @@ status: Draft
 | **Scope**             | O conjunto de Stamps onde um Merchant é conhecido e pode operar. Um Merchant pode ter Scope expandido para múltiplas regiões conforme necessidade de negócio.                                               |
 | **Catalog Epoch**     | Versão monotonicamente crescente do catálogo de Master Data. Permite que consumidores (Stamps) verifiquem se estão atualizados em relação à fonte de verdade.                                               |
 | **Re-homing**         | Processo de migração de um Merchant de um Home Stamp para outro. Habilitado pelo desacoplamento entre identidade lógica (Vanir) e alocação física (Stamp).                                                  |
+| **BIN / IIN**         | **Bank Identification Number**. Os primeiros 6 a 8 dígitos do cartão. Usado pelo Vanir para determinar o banco emissor e o tipo de cartão (Débito/Crédito) para roteamento.                                 |
+| **EMV AID**           | **Application Identifier**. Identifica a aplicação no chip do cartão (ex: Visa Electron, Mastercard Credit). O Vanir gerencia a lista global de AIDs suportados.                                            |
+| **CAPK**              | **Certification Authority Public Key**. Chaves públicas usadas pelo terminal para validar a autenticidade do cartão offline (SDA/DDA).                                                                      |
 
 ---
 
@@ -214,21 +217,59 @@ classDiagram
 
     class Merchant {
         +UUID id
-        +String cnpj
-        +String trade_name
+        +String mcc_code
         +Enum status
-        +UUID home_stamp_id
-        +String[] scope_stamps
-        +Timestamp activated_at
+        +Enum risk_profile
     }
 
-    class Store {
-        +UUID id
-        +String address
-        +GeoPoint location
-        +String timezone
-        +Enum status
+    class IndividualMerchant {
+        +String cpf
+        +String full_name
+        +Date birth_date
+        +String mother_name
     }
+
+    class CorporateMerchant {
+        +String cnpj
+        +String trade_name
+        +String legal_name
+        +Date foundation_date
+    }
+
+    class Address {
+        +UUID id
+        +Enum type
+        +String street
+        +String city
+        +String zip_code
+    }
+
+    class Contact {
+        +UUID id
+        +Enum type
+        +String name
+        +String email
+        +Boolean is_legal_rep
+    }
+
+    class CardBin {
+        +String bin_range_start
+        +String bin_range_end
+        +Enum type
+        +String issuer_code
+    }
+
+    class CardBrand {
+        +UUID id
+        +String name
+    }
+
+    Corporation "1" -- "*" Merchant : owns
+    Merchant <|-- IndividualMerchant : is-a
+    Merchant <|-- CorporateMerchant : is-a
+    Merchant "1" -- "*" Address : located_at
+    Merchant "1" -- "*" Contact : has
+    Merchant "1" -- "*" Store : operates
 
     class Terminal {
         +UUID id
@@ -254,11 +295,19 @@ classDiagram
         +Timestamp valid_until
     }
 
+    class EMVProfile {
+        +String aid
+        +String label
+        +String version
+    }
+
     Corporation "1" -- "*" Merchant : owns
     Merchant "1" -- "*" Store : operates
     Store "1" -- "*" Terminal : contains
     Merchant "1" -- "*" ActivationPolicy : has
     ActivationPolicy "*" -- "1" Product : enables
+    CardBrand "1" -- "*" CardBin : issues
+    CardBrand "1" -- "*" EMVProfile : defines
 ```
 
 **Notas sobre o Modelo:**

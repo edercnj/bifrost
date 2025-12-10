@@ -1,0 +1,102 @@
+-- Seed Data for vanir.card_brands
+-- Source: Global & Local (Brazil) Schemes
+-- Includes: Visa, Mastercard, Elo, Amex, Hipercard, etc.
+INSERT INTO vanir.card_brands (brand_id, name, type, logo_url)
+VALUES -- Global Schemes
+    (
+        '550e8400-e29b-41d4-a716-446655440001',
+        'Visa',
+        'CREDIT_DEBIT',
+        'https://upload.wikimedia.org/wikipedia/commons/5/5e/Visa_Inc._logo.svg'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440002',
+        'Mastercard',
+        'CREDIT_DEBIT',
+        'https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440003',
+        'American Express',
+        'CREDIT',
+        'https://upload.wikimedia.org/wikipedia/commons/f/fa/American_Express_logo_%282018%29.svg'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440004',
+        'Diners Club',
+        'CREDIT',
+        'https://seeklogo.com/images/D/diners-club-logo-858C73FF07-seeklogo.com.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440005',
+        'Discover',
+        'CREDIT',
+        'https://upload.wikimedia.org/wikipedia/commons/2/24/Discover_Card_logo.svg'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440006',
+        'JCB',
+        'CREDIT',
+        'https://brandfetch.com/jcb/logo/svg'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440007',
+        'UnionPay',
+        'CREDIT_DEBIT',
+        'https://upload.wikimedia.org/wikipedia/commons/1/1b/UnionPay_logo.svg'
+    ),
+    -- Local / Regional (Brazil)
+    (
+        '550e8400-e29b-41d4-a716-446655440020',
+        'Elo',
+        'CREDIT_DEBIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Elo_logo.png/600px-Elo_logo.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440021',
+        'Hipercard',
+        'CREDIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/1/17/Hipercard_logo.svg/1024px-Hipercard_logo.svg.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440022',
+        'Hiper',
+        'CREDIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8b/Hiper_logo.svg/1200px-Hiper_logo.svg.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440023',
+        'Cabal',
+        'CREDIT_DEBIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c9/Cabal_Logo.svg/1200px-Cabal_Logo.svg.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440024',
+        'Banescard',
+        'CREDIT_DEBIT',
+        'https://upload.wikimedia.org/wikipedia/commons/3/30/Banescard_Logo.svg'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440025',
+        'Alelo',
+        'BENEFIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5a/Logo_Alelo.svg/1200px-Logo_Alelo.svg.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440026',
+        'Sodexo',
+        'BENEFIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Sodexo_logo.svg/1280px-Sodexo_logo.svg.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440027',
+        'Ticket',
+        'BENEFIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Ticket_logo.svg/1200px-Ticket_logo.svg.png'
+    ),
+    (
+        '550e8400-e29b-41d4-a716-446655440028',
+        'VR Benefícios',
+        'BENEFIT',
+        'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/VR_Benef%C3%ADcios_logo.svg/1200px-VR_Benef%C3%ADcios_logo.svg.png'
+    );

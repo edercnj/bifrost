@@ -1,9 +1,13 @@
 ---
 id: ADR-YGGDRASIL-18
 title: Regra de Fork Choice LMD-GHOST
-status: Accepted
+status: **Deprecated**
 date: 2025-11-28
 deciders: ["Bifrost Data Team"]
+
+## Notas de Depreciação
+
+> **Status:** Este ADR foi abandonado junto com o abandono do modelo Blockchain. Não há forks na topologia atual; há uma única fonte da verdade (YugabyteDB) orquestrada pelo Controller.
 ---
 
 ## Contexto
