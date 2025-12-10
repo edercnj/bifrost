@@ -106,6 +106,7 @@ posto por quatro partes principais, cada uma documentada em detalhes separadamen
 | **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
 | **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **👉[yggdrasil-store](./yggdrasil-store.md)**            |
 | **Topology**          | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
+| **Yggdrasil Cache**   | **The Accelerator**<br>Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks. | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
 | **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
 
 ---
@@ -154,7 +155,10 @@ C4Context
 
 ### 4.1 Resolução de Topologia pelo Sidecar
 
-Este fluxo corresponde ao passo "3. Consulta Topologia" descrito em **Bifrost §4.1 (Data Routing Path)**.
+O Sidecar detecta automaticamente onde cada tenant reside usando o **Topology Service**.
+
+> **Para detalhes de implementação técnicos (Cache Headers, Polling, Retry), veja:**
+> 👉 **[Deep Dive: Mecânica de Discovery](./yggdrasil-sidecar.md#32-mecanica-de-discovery-watcher)**
 
 ```mermaid
 sequenceDiagram
@@ -183,7 +187,10 @@ sequenceDiagram
 
 ### 4.2 Atualização de Topologia (Novo Stamp)
 
-Este fluxo corresponde ao passo "3. Consulta Topologia" descrito em **Bifrost §4.1 (Data Routing Path)**.
+O registro de novos Stamps e provisionamento de Shards passa pelo **Controller** para garantir consistência e evitar conflitos.
+
+> **Para detalhes de Leader Election e Validação, veja:**
+> 👉 **[Deep Dive: Yggdrasil Controller](./yggdrasil-controller.md)**
 
 ```mermaid
 sequenceDiagram
@@ -210,13 +217,14 @@ sequenceDiagram
 
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
-| ID                   | Título                                  | Decisão Resumida                                                                                             |
-| :------------------- | :-------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
-| **ADR‑YGGDRASIL‑01** | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar, nunca diretamente do código de domínio ao banco.                 |
-| **ADR‑YGGDRASIL‑02** | Topology Store Global no Stamp‑MGMT     | O catálogo global de topologia vive em um cluster YugabyteDB operado dentro do Stamp‑MGMT em Kubernetes.     |
-| **ADR‑YGGDRASIL‑03** | Epoch‑Based Topology Change             | Toda mudança de topologia incrementa um `topology_epoch`, usado por consumidores para garantir consistência. |
-| **ADR‑YGGDRASIL‑08** | Operacionalização via Yugabyte Operator | O Topology Store Global e replicações xCluster são sempre geridos via Operator + StatefulSets.               |
-| **ADR‑YGGDRASIL‑09** | Sidecar Load Shedding                   | Implementar proteção ativa de recursos (Backpressure) no Sidecar para evitar OOM e degradação do Pod.        |
+| ID                      | Título                                  | Decisão Resumida                                          |
+| :---------------------- | :-------------------------------------- | :-------------------------------------------------------- |
+| **ADR‑YGGDRASIL‑01**    | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar.               |
+| **ADR‑YGGDRASIL‑20**    | **Tiered Caching (Otter+Dragonfly)**    | Estratégia de cache L1 (Local) e L2 (Regional).           |
+| **ADR‑YGGDRASIL‑21**    | **Topology Service Gateway**            | Gateway de leitura para proteger o banco global.          |
+| **ADR‑YGGDRASIL‑22**    | **Controller Pattern**                  | Centralização de escritas de topologia para consistência. |
+| **ADR‑YGGDRASIL‑08**    | Operacionalização via Yugabyte Operator | Uso de K8s Operator para gestão de estado.                |
+| **Legado (Deprecated)** | ADRs 14-18 (Rust/PoS)                   | **Substituídos** pela arquitetura atual (Go/Data Mesh).   |
 
 ---
 
