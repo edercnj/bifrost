@@ -77,6 +77,7 @@ paths:
               $ref: "#/components/schemas/RelocationRequest"
       responses:
         "202":
+          description: Accepted. Command queued.
           content:
             application/json:
               schema:
@@ -103,11 +104,12 @@ paths:
               $ref: "#/components/schemas/OwnershipTransferRequest"
       responses:
         "202":
+          description: Accepted. Command queued.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AsyncCommandResponse"
-
+  
   # --- Terminal Domain ---
   /v1/terminals/provision:
     post:
@@ -132,6 +134,7 @@ paths:
                   SERVER: "#/components/schemas/ProvisionServerRequest"
       responses:
         "202":
+          description: Accepted. Command queued.
           content:
             application/json:
               schema:
