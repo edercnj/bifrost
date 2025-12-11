@@ -94,22 +94,52 @@ Todas as respostas seguem um envelope comum para garantir consistência no trata
 }
 ```
 
-### 3.2 Endpoints Principais
+### 3.2 Endpoints de Intenção (Rich Domain Actions)
 
-#### **Merchants**
+A API do Vanir foge do padrão CRUD anêmico (`PUT /merchants/{id}`). Cada endpoint representa uma **Intenção de Negócio** clara, com validações e efeitos colaterais específicos.
 
-| Verbo  | Caminho              | Descrição                  | Tipo            |
-| :----- | :------------------- | :------------------------- | :-------------- |
-| `POST` | `/v1/merchants`      | Cria um novo Merchant.     | **Async** (202) |
-| `GET`  | `/v1/merchants/{id}` | Busca dados detalhados.    | **Sync** (200)  |
-| `PUT`  | `/v1/merchants/{id}` | Atualiza dados cadastrais. | **Async** (202) |
+#### **Onboarding (Criação)**
 
-#### **Operations**
+| Intenção            | Rota                               | Descrição                                                           |
+| :------------------ | :--------------------------------- | :------------------------------------------------------------------ |
+| **Pessoa Jurídica** | `POST /v1/merchants/onboarding/pj` | Cria Merchant do tipo CORPORATE. Valida CNPJ na Receita via broker. |
+| **Pessoa Física**   | `POST /v1/merchants/onboarding/pf` | Cria Merchant do tipo INDIVIDUAL. Valida CPF e regras de idade.     |
 
-| Verbo  | Caminho                      | Descrição                       | Tipo            |
-| :----- | :--------------------------- | :------------------------------ | :-------------- |
-| `POST` | `/v1/merchants/{id}/suspend` | Inicia fluxo de suspensão.      | **Async** (202) |
-| `POST` | `/v1/merchants/{id}/rehome`  | Inicia fluxo de troca de Stamp. | **Async** (202) |
+**Exemplo Payload (PJ):**
+
+```json
+{
+  "cnpj": "12345678000199",
+  "legal_name": "Lojinha Ltda",
+  "trade_name": "Mega Loja",
+  "bank_account": { ... },
+  "initial_admin_email": "dono@lojinha.com"
+}
+```
+
+#### **Ciclo de Vida e Manutenção**
+
+| Intenção                                  | Rota                                         | Descrição                                                                                                           |
+| :---------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
+| **Relocation (Mudança de Endereço)**      | `POST /v1/merchants/{id}/relocation`         | Altera endereço legal/físico. **Efeito:** Pode acionar troca de Stamp se mudar de região (Re-homing).               |
+| **Ownership Transfer (Troca de Titular)** | `POST /v1/merchants/{id}/ownership-transfer` | Altera quadro societário ou representante legal. **Efeito:** Dispara novo KYC e bloqueia antecipação até aprovação. |
+| **Business Update (Dados Cadastrais)**    | `POST /v1/merchants/{id}/business-profile`   | Atualiza MCC, Nome Fantasia ou Site. **Efeito:** Revalida enquadramento de risco (Risk Profile).                    |
+
+**Exemplo Payload (Relocation):**
+
+```json
+{
+  "new_address": {
+    "street": "Av Paulista",
+    "number": "1000",
+    "zip_code": "01310-100",
+    "city": "Sao Paulo",
+    "state": "SP"
+  },
+  "effective_date": "2025-11-01T00:00:00Z",
+  "reason": "EXPANSION"
+}
+```
 
 ### 3.3 Tratamento Assíncrono (Write Path)
 
@@ -118,13 +148,10 @@ Para operações de escrita, a API retorna `202 Accepted` indicando que o comand
 **Request:**
 
 ```http
-POST /v1/merchants
+POST /v1/merchants/onboarding/pj
 Content-Type: application/json
 
-{
-  "document": "12345678000199",
-  "legal_name": "Lojinha Ltda"
-}
+{ ... (Ver Contratos de Mensageria abaixo) ... }
 ```
 
 **Response (202 Accepted):**
@@ -143,11 +170,182 @@ Content-Type: application/json
 }
 ```
 
+---
+
+## 4. Messaging & Production (Full Contracts)
+
+O **Vanir API** atua como Producer. Abaixo detalhamos a estrutura exata das mensagens enviadas ao **RabbitMQ**.
+
+### 4.1 Envelope Padrão (Command Wrapper)
+
+Todas as mensagens seguem este envelope para garantir rastreabilidade.
+
+```json
+{
+  "metadata": {
+    "command_id": "uuid-v4",
+    "correlation_id": "uuid-v4 (propagated)",
+    "timestamp": "2025-10-10T10:00:00Z",
+    "source": "vanir-api",
+    "version": "1.0",
+    "trace_context": { "trace_id": "...", "span_id": "..." }
+  },
+  "intent": "string (ex: onboarding_pj)",
+  "payload": { ... }
+}
+```
+
+### 4.2 Contratos de Comando (Payloads)
+
+#### **A. Onboarding PJ (`vanir.cmd.merchant.onboard.pj`)**
+
+```json
+{
+  "cnpj": "12345678000199", // Key
+  "legal_name": "Razão Social Ltda",
+  "trade_name": "Nome Fantasia",
+  "foundation_date": "2020-01-01",
+  "mcc_code": "5812", // Restaurantes
+  "contact_email": "admin@empresa.com",
+  "address": {
+    "street": "Av Paulista",
+    "number": "100",
+    "complement": "CJ 101",
+    "neighborhood": "Bela Vista",
+    "city": "Sao Paulo",
+    "state": "SP",
+    "zip_code": "01310100",
+    "country": "BRA"
+  },
+  "partners": [
+    {
+      "cpf": "11122233344",
+      "name": "Sócio Admin",
+      "type": "OWNER",
+      "ownership_percentage": 50.0
+    }
+  ],
+  "bank_account": {
+    "bank_code": "341",
+    "branch": "1234",
+    "account": "56789",
+    "account_type": "CHECKING"
+  }
+}
+```
+
+#### **B. Onboarding PF (`vanir.cmd.merchant.onboard.pf`)**
+
+```json
+{
+  "cpf": "11122233344", // Key
+  "full_name": "João da Silva",
+  "birth_date": "1990-05-20",
+  "mother_name": "Maria da Silva", // Obrigatório para KYC
+  "mcc_code": "7298", // Serviços Pessoais
+  "email": "joao@gmail.com",
+  "address": { ... }, // Mesma estrutura de Address
+  "bank_account": { ... } // Mesma estrutura de BankAccount
+}
+```
+
+#### **C. Relocation (`vanir.cmd.merchant.relocate`)**
+
+```json
+{
+  "merchant_id": "uuid",
+  "new_address": {
+    "street": "Rua Nova",
+    "number": "200",
+    "zip_code": "20000000",
+    "city": "Rio de Janeiro",
+    "state": "RJ"
+  },
+  "reason": "EXPANSION", // ou CORRECTION, EVICTION
+  "effective_date": "2025-12-01T00:00:00Z"
+}
+```
+
+#### **D. Ownership Transfer (`vanir.cmd.merchant.transfer_ownership`)**
+
+```json
+{
+  "merchant_id": "uuid",
+  "new_owner": {
+    "cpf": "99988877766",
+    "name": "Novo Comprador",
+    "email": "novo@dono.com",
+    "phone": "+5511999999999"
+  },
+  "transfer_documents": [{ "type": "CONTRATO_SOCIAL", "url": "s3://..." }],
+  "is_hostile_takeover": false
+}
+```
+
+#### **E. Terminal Provisioning (`vanir.cmd.terminal.provision`)**
+
+Este comando é **polimórfico**. O payload varia conforme o `type` do dispositivo.
+
+**Payload Comum (Header):**
+
+```json
+{
+  "merchant_id": "uuid",
+  "type": "SMARTPHONE | SMARTPOS | DESKTOP | SERVER",
+  "platform": "ANDROID | IOS | WINDOWS | LINUX",
+  "serial_number": "string"
+}
+```
+
+**Variação 1: Smartphone (Android/iOS)**
+
+```json
+{
+  "hardware_id": "imei_or_uuid", // Será hasheado pelo Core
+  "model": "Samsung S23",
+  "metadata": {
+    "os_version": "14.0",
+    "app_version": "2.5.1",
+    "is_rooted": false,
+    "safetynet_token": "jwt..."
+  },
+  "location": { "lat": -23.55, "lng": -46.63 }
+}
+```
+
+**Variação 2: SmartPOS (Maquininha)**
+
+```json
+{
+  "hardware_id": "mac_address",
+  "model": "Pax A930",
+  "metadata": {
+    "firmware_version": "Epiphyte_v3",
+    "pci_pts_version": "5.x",
+    "printer_status": "OK"
+  },
+  "connection_type": "GPRS"
+}
+```
+
+**Variação 3: Server (Integração TEF/E-commerce)**
+
+```json
+{
+  "hardware_id": "server_mac",
+  "model": "Dell PowerEdge / AWS EC2",
+  "metadata": {
+    "client_ip": "200.200.1.1",
+    "tls_fingerprint": "sha256..."
+  }
+}
+```
+
 _O cliente deve usar o `command_id` para consultar o status do processamento via WebSocket ou Polling, se necessário._
 
 ---
 
-## 4. Contratos gRPC (Internal)
+## 5. Contratos gRPC (Internal)
 
 Utilizado para comunicação de alta performance entre serviços do Control Plane.
 

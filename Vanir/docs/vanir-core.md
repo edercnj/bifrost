@@ -56,31 +56,168 @@ C4Container
 
 ---
 
-## 3. Background Processing Capability
+---
 
-Além de processar comandos de negócio, o **Vanir Core** executa rotinas de manutenção em background (anteriormente responsabilidade do Worker), garantindo a saúde e consistência do sistema.
+## 3. Domain Handlers & Entity Mapping
 
-### 3.1 Reconciliação de Catálogo (Anti-Entropy)
+O Vanir Core não processa "Updates Genéricos". Ele possui **Domain Handlers** especializados para cada intenção de negócio, garantindo a integridade do agregado.
 
-Garante que os Stamps remotos não estão servindo dados obsoletos.
+### 3.1 Mapeamento de Comandos (RabbitMQ -> Handler -> Yggdrasil)
 
-> **Problema:** Um evento do RabbitMQ pode se perder.
-> **Solução:** O Core compara periodicamente o `Catalog Epoch` local com o reportado pelos Stamps.
+Cada mensagem na fila `vanir.input.commands` tem um Routing Key específico que direciona para o Handler correto.
 
-1. **Scan:** Lê o `Last-Epoch` de todos os Stamps via **Heimdall**.
-2. **Detect:** Se `Stamp_Epoch < Vanir_Epoch - Threshold`, detecta "Drift".
-3. **Repair:** Força a re-publicação dos eventos perdidos (Replay) apenas para o Stamp afetado.
+#### **A. Onboarding Handler**
 
-### 3.2 Atualização Massiva (Batch Operations)
+- **Routing Key:** `merchant.cmd.onboard.*`
+- **Entities Afetadas:**
+  - `vanir.merchants` (Insert)
+  - `vanir.merchants_corporate` OU `merchants_individual` (Insert)
+  - `vanir.addresses` (Insert Billing/Shipping)
+  - `vanir.contacts` (Insert Owner)
+- **Lógica de Negócio:**
+  1. Verifica unicidade (CPF/CNPJ) no Global Index.
+  2. Calcula `Home Stamp` inicial (Placement).
+  3. Define `Status = PENDING` até conclusão do KYC assíncrono.
 
-Para operações que afetam milhões de registros (ex: Atualização de Taxas Global):
+#### **B. Relocation Handler (Mudança de Endereço)**
 
-- **Throttling:** O Core processa as atualizações em "ondas" (ex: 5% da base por minuto) para evitar tempestades de eventos nos Stamps.
-- **Atomicidade:** Usa transações em batch para eficiência no banco de dados.
+- **Routing Key:** `merchant.cmd.relocate`
+- **Entities Afetadas:**
+  - `vanir.addresses` (Insert New + Soft Delete Old)
+  - `vanir.merchants` (Update `updated_at`)
+- **Lógica de Negócio:**
+  1. **Geo-Check:** O novo CEP pertence à mesma região do Stamp atual?
+     - _Sim:_ Apenas atualiza endereço.
+     - _Não:_ Dispara **Saga de Re-homing** (Migração de Stamp).
+  2. Valida consistência fiscal (CNPJ da filial bate com o estado do endereço?).
+
+#### **C. Ownership Transfer Handler (Troca de Titularidade)**
+
+- **Routing Key:** `merchant.cmd.transfer_ownership`
+- **Entities Afetadas:**
+  - `vanir.contacts` (Insert New Owner + Inactivate Old)
+  - `vanir.merchants_startups` (Update equity distribution se aplicável)
+- **Lógica de Negócio:**
+  1. **Security Freeze:** Altera `RiskProfile` para `HIGH_WATCH`.
+  2. Bloqueia antecipação de recebíveis (Trava Financeira).
+  3. Dispara evento `kyc.verification.requested` para o novo CPF.
+
+#### **D. Business Profile Handler**
+
+- **Routing Key:** `merchant.cmd.update_profile`
+- **Entities Afetadas:**
+  - `vanir.merchants` (Update MCC, RiskProfile)
+  - `vanir.merchants_corporate` (Update Trade Name)
+- **Lógica de Negócio:**
+  1. **MCC Check:** Se o novo MCC é de alto risco (ex: Airline, Gambling), exige aprovação humana (Trigger `approval.task.created`).
+
+#### **E. Terminal Handler (Provisioning)**
+
+- **Routing Key:** `vanir.cmd.terminal.provision`
+- **Entities Afetadas:**
+  - `vanir.terminals` (Insert)
+- **Lógica de Negócio:**
+  1. **Device Validation Strategy:**
+     - **Smartphone:** Verifica integridade do `safetynet_token` (Android) ou `device_check` (iOS). Recusa devices "Rooted/Jailbroken".
+     - **SmartPOS:** Verifica se o Serial Number consta na "Allowlist" de fabricação (integração com Supply Chain).
+     - **Server/Desktop:** Valida se a origem do IP/TLS é confiável.
+  2. **Privacy/LGPD Compliance:**
+     - Aplica SHA-256 no campo `hardware_id` (IMEI/MAC) antes de gravar em `hardware_id_hash`. Não persiste o ID cru.
+  3. **Auto-Configuration:**
+     - Dispara evento `terminal.provisioned` para o **Mimir** preparar o pacote de parâmetros (AIDs/CAPKs) adequado ao modelo.
 
 ---
 
-## 4. Business Flows & Lifecycles (Execução Detalhada)
+## 4. Pipeline de Execução Detalhado
+
+O diagrama abaixo detalha o ciclo de vida interno de um comando, desde a chegada no RabbitMQ até a persistência segura no YugabyteDB via Sidecar e emissão do evento.
+
+### 4.1 Sequência de Processamento (The Core Loop)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Queue as "RabbitMQ (Input)"
+    participant Worker as "Core Worker"
+    participant Domain as "Domain Logic"
+    participant Sidecar as "Yggdrasil Sidecar"
+    participant EventBus as "RabbitMQ (Output)"
+
+    Note over Queue, Worker: 1. Consumption
+    Queue->>Worker: Deliver(CmdOnboardPJ)
+    Worker->>Worker: Deserialize & Validate Schema
+
+
+    Note over Worker, Domain: 2. Domain Execution
+    Worker->>Domain: Handle(Cmd)
+    Domain->>Domain: Execute Business Rules (e.g. Check CPF)
+
+    Note over Domain, Sidecar: 3. Persistence (Sidecar)
+    Domain->>Sidecar: BeginTransaction()
+
+    alt Insert Merchant
+        Domain->>Sidecar: Upsert(Table="vanir.merchants", Data={...})
+    end
+
+    alt Insert Addresses
+        Domain->>Sidecar: Upsert(Table="vanir.addresses", Data={...})
+    end
+
+    Domain->>Sidecar: CommitTransaction()
+    Sidecar-->>Domain: Success(TxID)
+
+    Note over Domain, EventBus: 4. Event Emission
+    Domain->>EventBus: Publish(MerchantCreated)
+
+    Note over Worker, Queue: 5. Acknowledgment
+    Worker->>Queue: Ack(MessageID)
+```
+
+### 4.2 Pseudo-Código do Handler (Go)
+
+Abaixo, um exemplo de como o código Go interage com o **Sidecar Client**.
+
+```go
+func (h *OnboardingHandler) Handle(ctx context.Context, cmd Command) error {
+    // 1. Domain Validation
+    if err := h.validator.Validate(cmd); err != nil {
+        return NewBusinessError("Invalid Payload")
+    }
+
+    // 2. Prepare Entities
+    merchant := MapToMerchant(cmd)
+    address := MapToAddress(cmd)
+
+    // 3. Sidecar Transaction (Atomic Write)
+    // O Sidecar abstrai a conexão JDBC/YSQL
+    tx, err := h.sidecar.BeginTx(ctx)
+    if err != nil { return err }
+    defer tx.Rollback()
+
+    // 3.1 Write Master Data
+    if err := tx.Upsert("vanir.merchants", merchant); err != nil {
+        return err
+    }
+    if err := tx.Upsert("vanir.addresses", address); err != nil {
+        return err
+    }
+
+    // 4. Commit to YugabyteDB
+    if err := tx.Commit(); err != nil {
+        return err // Nack: Retry later
+    }
+
+    // 5. Emit Event (After Commit)
+    event := NewEvent("merchant.created", merchant)
+    h.producer.Publish(event)
+
+    return nil // Ack
+}
+```
+
+---
+
+## 5. Business Flows & Lifecycles (Execução Detalhada)
 
 O **Vanir Core** orquestra os processos de negócio críticos que envolvem interação com outros sistemas.
 

@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package bifrost.vanir.v1;
+
+option go_package = "github.com/bifrost/vanir/api/proto/v1";
+
+// PlacementService gerencia decisões de alocação de Merchants em Stamps
+service PlacementService {
+  // Decide o Home Stamp para um novo Merchant baseado em regras de placement
+  rpc DecidePlacement (PlacementRequest) returns (PlacementResponse);
+
+  // Retorna a topologia completa para o Heimdall construir mapas de roteamento
+  rpc GetTopology (TopologyRequest) returns (TopologyResponse);
+
+  // Expande o escopo de um Merchant para incluir Stamps adicionais
+  rpc ExpandScope (ExpandScopeRequest) returns (ExpandScopeResponse);
+}
+
+message PlacementRequest {
+  string region = 1;           // Região geográfica (ex: "BR-South")
+  string merchant_size = 2;    // Classificação de tamanho (ex: "small", "enterprise")
+  repeated string requirements = 3; // Requisitos especiais (ex: "pci-level-1")
+}
+
+message PlacementResponse {
+  string home_stamp_id = 1;           // ID do Stamp primário alocado
+  repeated string replica_stamp_ids = 2; // Stamps secundários para leitura
+  string catalog_epoch = 3;           // Versão do catálogo para sincronização
+  string placement_rule_id = 4;       // ID da regra que determinou o placement
+}
+
+message TopologyRequest {
+  bool include_inactive = 1;   // Incluir Merchants inativos no mapa
+  string stamp_filter = 2;     // Filtrar por Stamp específico (opcional)
+}
+
+message TopologyResponse {
+  repeated MerchantRoute routes = 1;
+  string topology_version = 2;
+}
+
+message MerchantRoute {
+  string merchant_id = 1;
+  string home_stamp_id = 2;
+  repeated string scope_stamps = 3;
+}
+
+message ExpandScopeRequest {
+  string merchant_id = 1;
+  string target_region = 2;
+}
+
+message ExpandScopeResponse {
+  string merchant_id = 1;
+  repeated string current_stamps = 2;
+  string status = 3; // PENDING, COMPLETED, FAILED
+}

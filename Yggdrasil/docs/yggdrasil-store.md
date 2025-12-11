@@ -551,7 +551,32 @@ CREATE TABLE vanir.contacts (
     is_legal_representative BOOLEAN DEFAULT FALSE
 );
 
-CREATE TABLE vanir.terminals (...);
+-- Terminals & Devices (Multi-Device Support)
+CREATE TABLE vanir.terminals (
+    terminal_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id),
+
+    -- Device Classification
+    type VARCHAR(20) NOT NULL, -- 'SMARTPHONE', 'SMARTPOS', 'DESKTOP', 'SERVER'
+    platform VARCHAR(20), -- 'ANDROID', 'IOS', 'WINDOWS', 'LINUX', 'PROPRIETARY'
+    model VARCHAR(100), -- ex: 'iPhone 13', 'Pax A930'
+
+    -- Hardware Identity (Hashed for Privacy/LGPD if Personal)
+    hardware_id_hash VARCHAR(64), -- SHA-256 of IMEI/MAC/UUID
+    serial_number VARCHAR(100), -- Manufacturer Serial (Visible on Sticker)
+
+    -- Network & Location
+    last_ip_address INET,
+    last_location GEOGRAPHY(POINT), -- PostGIS Support
+
+    -- Flexible Metadata (OS Version, App Version, Battery Level)
+    metadata JSONB,
+
+    status VARCHAR(20), -- 'ACTIVE', 'BLOCKED', 'PENDING_SETUP'
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ
+);
+
 CREATE TABLE vanir.products (...);
 
 -- Tabelas de Domínio de Pagamentos (Replicadas do Global)

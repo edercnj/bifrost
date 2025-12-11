@@ -1,0 +1,118 @@
+asyncapi: 2.6.0
+info:
+  title: Vanir Core Messaging
+  version: 1.0.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) consumidos pelo Vanir Core.
+    Define a topologia de Filas, Routing Keys e Payloads de Comando.
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Cortex Bus
+
+channels:
+  # --- Onboarding Queue ---
+  vanir.input.commands/merchant.onboard:
+    subscribe:
+      summary: Consome criação de novos merchants
+      description: Bound to routing key `vanir.cmd.merchant.onboard.*`
+      message:
+        oneOf:
+          - $ref: '#/components/messages/CmdOnboardPJ'
+          - $ref: '#/components/messages/CmdOnboardPF'
+
+  # --- Lifecycle Queue ---
+  vanir.input.commands/merchant.lifecycle:
+    subscribe:
+      summary: Consome alterações de ciclo de vida
+      description: Bound to routing keys `vanir.cmd.merchant.relocate`, `vanir.cmd.merchant.transfer_ownership`
+      message:
+        oneOf:
+          - $ref: '#/components/messages/CmdRelocate'
+          - $ref: '#/components/messages/CmdTransferOwnership'
+
+  # --- Terminal Queue ---
+  vanir.input.commands/terminal.ops:
+    subscribe:
+      summary: Consome provisionamento de terminais
+      description: Bound to routing key `vanir.cmd.terminal.provision`
+      message:
+        $ref: '#/components/messages/CmdProvisionTerminal'
+
+components:
+  schemas:
+    # Reutiliza estrutura do Envelope definida no plano
+    CommandMetadata:
+      type: object
+      properties:
+        command_id: { type: string, format: uuid }
+        correlation_id: { type: string, format: uuid }
+        timestamp: { type: string, format: date-time }
+        source: { type: string }
+
+    # Payloads (Simplified for example, ideally match OpenAPI schemas)
+    PayloadOnboardPJ:
+      type: object
+      properties: { cnpj: { type: string }, legal_name: { type: string } }
+    
+    PayloadRelocate:
+      type: object
+      properties: { new_address: { type: object }, reason: { type: string } }
+
+  messages:
+    CmdOnboardPJ:
+      name: OnboardPJ
+      title: Command Onboard Corporate
+      contentType: application/json
+      payload:
+        type: object
+        properties:
+          metadata: { $ref: '#/components/schemas/CommandMetadata' }
+          intent: { type: string, const: "onboarding_pj" }
+          payload: { $ref: '#/components/schemas/PayloadOnboardPJ' }
+
+    CmdOnboardPF:
+      name: OnboardPF
+      title: Command Onboard Individual
+      contentType: application/json
+      payload:
+        type: object
+        properties:
+          metadata: { $ref: '#/components/schemas/CommandMetadata' }
+          intent: { type: string, const: "onboarding_pf" }
+          payload: { type: object }
+
+    CmdRelocate:
+      name: RelocateMerchant
+      title: Command Relocate Merchant
+      contentType: application/json
+      payload:
+        type: object
+        properties:
+          metadata: { $ref: '#/components/schemas/CommandMetadata' }
+          intent: { type: string, const: "relocate" }
+          payload: { $ref: '#/components/schemas/PayloadRelocate' }
+
+    CmdTransferOwnership:
+      name: TransferOwnership
+      title: Command Transfer Ownership
+      contentType: application/json
+      payload:
+        type: object
+        properties:
+          metadata: { $ref: '#/components/schemas/CommandMetadata' }
+          intent: { type: string, const: "transfer_ownership" }
+          payload: { type: object }
+
+    CmdProvisionTerminal:
+      name: ProvisionTerminal
+      title: Command Provision Terminal
+      contentType: application/json
+      payload:
+        type: object
+        properties:
+          metadata: { $ref: '#/components/schemas/CommandMetadata' }
+          intent: { type: string, const: "provision_terminal" }
+          payload: { type: object } # Polymorphic content goes here
