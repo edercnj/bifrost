@@ -20,11 +20,10 @@ status: Draft
 
 # 🌳 Yggdrasil
 
-**Tipo:** Topology Store Global / Data Mesh Orchestrator  
-**Versão:** 2.2.0 (Audit-Remediation)  
-**Escopo:** Global (Control Plane + Data Plane)  
-**Responsabilidade:** Manter a visão única da topologia de dados (Stamps, Shards, Tabelas) e expô-la de forma segura
-para os Sidecars e serviços do Bifrost.
+**Tipo:** Unified Data Platform / Global Database & Topology
+**Versão:** 3.0.0 (Unified Store)
+**Escopo:** Global (Control Plane + Data Plane)
+**Responsabilidade:** Ser a **Única Fonte de Verdade** para todos os dados persistentes do ecossistema Bifrost (Infraestrutura, Negócio, Segurança). Centraliza o armazenamento e o acesso a dados através do **Sidecar**.
 
 > [!NOTE]
 > Yggdrasil 2.2.0 já incorpora o modelo de Stamp‑MGMT (ADR‑BIFROST‑07); a numeração 2.2.x se refere ao contrato da Topology, que permanece estável entre Bifrost 2.2 e 2.4.
@@ -59,14 +58,15 @@ para os Sidecars e serviços do Bifrost.
 
 ## 1. Sumário Executivo
 
-O **Yggdrasil** é a espinha dorsal de dados do Bifrost. Ele mantém a visão única de onde cada pedaço de dado
-vive fisicamente e oferece essa visão de forma consistente para todos os componentes (Huginn, Vanir, Sindri,
-Heimdall e Sidecars). Sem o Yggdrasil, o sistema perde a capacidade de responder de forma determinística às
-perguntas:
+O **Yggdrasil** é a espinha dorsal de dados do Bifrost. Ele não é apenas um "Topology Store", mas sim a **Plataforma de Dados Unificada** da organização. Ele centraliza a persistência de TODOS os componentes (Vanir, Sindri, Heimdall, Huginn) em um fabric de armazenamento consistente e distribuído.
 
-- **"Onde este Tenant mora?"** (Home Stamp / Shard)
-- **"Quais réplicas podem responder leitura?"**
-- **"Qual cluster é dono deste conjunto de tabelas?"**
+Yggdrasil elimina a necessidade de cada microserviço gerenciar seu próprio banco de dados isolado ("Database-per-Service" estrito), oferecendo em vez disso namespaces lógicos (Schemas) dentro de uma infraestrutura física compartilhada e robusta, acessada universalmente através do **Yggdrasil Sidecar**.
+
+Esta arquitetura responde de forma determinística a:
+
+- **"Quem é o cliente?"** (Master Data / Vanir)
+- **"Onde ele mora?"** (Topology / Sindri)
+- **"Quanto ele gastou?"** (Transactional / Huginn)
 
 ## 2. Componentes Principais
 
@@ -100,26 +100,13 @@ graph TD
 
 O ecossistema é dividido em:
 
-| Componente            | Papel                                                                                            | Documentação Detalhada                                   |
-| :-------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
-| **Yggdrasil Sidecar** | **Data Plane Agent**<br>Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
-| **Topology Store**    | **The Vault**<br>Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **👉[yggdrasil-store](./yggdrasil-store.md)**            |
-| **Topology**          | **The Gateway**<br>Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
-| **Yggdrasil Cache**   | **The Accelerator**<br>Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks. | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
-| **Controller**        | **The Brain**<br>Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
-
-### 2.2 Yggdrasil Sidecar (Data Plane)
-
-O detalhamento completa da arquitetura do Sidecar (Smart Routing, Cache L1/L2/L3, CQRS e SiP) foi extraído para um documento dedicado, visando melhor organização dos componentes.
-
-> **👉 [Ver Detalhamento Técnico: Yggdrasil Sidecar](./yggdrasil-sidecar.md)**
-
-**Resumo de Responsabilidades:**
-
-- **Smart Routing:** Conexão direta aos Tablets do YugabyteDB.
-- **Tiered Caching:** L1 (Otter) e L2 (Dragonfly) para proteção de latência.
-- **Resiliência (SiP):** Buffer local criptografado para operações offline.
-- **CQRS:** Segregação clara entre fluxos de Leitura (Projeções) e Escrita (Journal).
+| Componente            | Papel                                                                                          | Documentação Detalhada                                   |
+| :-------------------- | :--------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| **Yggdrasil Sidecar** | **Data Plane Agent**: Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
+| **Topology Store**    | **The Vault**: Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **👉 [yggdrasil-store](./yggdrasil-store.md)**           |
+| **Topology**          | **The Gateway**: Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
+| **Yggdrasil Cache**   | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks. | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
+| **Controller**        | **The Brain**: Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
 
 ---
 
