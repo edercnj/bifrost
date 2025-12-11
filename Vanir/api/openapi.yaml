@@ -35,6 +35,8 @@ paths:
                 $ref: "#/components/schemas/AsyncCommandResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /v1/merchants/onboarding/pf:
     post:
@@ -142,6 +144,40 @@ paths:
 
 components:
   schemas:
+    # --- Standards ---
+    ProblemDetails:
+      type: object
+      description: RFC 7807 Problem Details
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: "https://api.bifrost.io/errors/invalid-document"
+        title:
+          type: string
+          example: "Invalid Document Format"
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: "The document provided is not a valid CPF."
+        instance:
+          type: string
+          format: uri
+          example: "/v1/merchants/onboarding/pf"
+        trace_id:
+          type: string
+          example: "b3-trace-id-12345"
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              reason: { type: string }
+
     # --- Common ---
     AsyncCommandResponse:
       type: object
@@ -281,10 +317,22 @@ components:
 
   responses:
     BadRequest:
-      description: Validation Error
+      description: Validation Error (RFC 7807)
       content:
         application/json:
           schema:
-            type: object
-            properties:
-              error: { type: string }
+            $ref: "#/components/schemas/ProblemDetails"
+    
+    NotFound:
+      description: Resource Not Found (RFC 7807)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    InternalServerError:
+      description: Internal Server Error (RFC 7807)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
