@@ -286,7 +286,7 @@ Todas as mensagens seguem este envelope para garantir rastreabilidade.
 
 Este comando é **polimórfico**. O payload varia conforme o `type` do dispositivo.
 
-**Payload Comum (Header):**
+##### Payload Comum (Header)
 
 ```json
 {
@@ -297,7 +297,7 @@ Este comando é **polimórfico**. O payload varia conforme o `type` do dispositi
 }
 ```
 
-**Variação 1: Smartphone (Android/iOS)**
+##### Variação 1: Smartphone (Android/iOS)
 
 ```json
 {
@@ -313,7 +313,7 @@ Este comando é **polimórfico**. O payload varia conforme o `type` do dispositi
 }
 ```
 
-**Variação 2: SmartPOS (Maquininha)**
+##### Variação 2: SmartPOS (Maquininha)
 
 ```json
 {
@@ -328,7 +328,7 @@ Este comando é **polimórfico**. O payload varia conforme o `type` do dispositi
 }
 ```
 
-**Variação 3: Server (Integração TEF/E-commerce)**
+##### Variação 3: Server (Integração TEF/E-commerce)
 
 ```json
 {
