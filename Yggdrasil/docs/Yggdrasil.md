@@ -80,9 +80,17 @@ graph TD
         TopoStore[("📚 Topology Store (Metadata)")]
         TopoSVC["🛡️ Topology (Read Gateway)"]
 
+        %% New CDC Components
+        Streamer["🌊 Streamer (CDC)"]
+        Rabbit["🐇 RabbitMQ (Internal Bus)"]
+
         Sindri -->|1. Register Stamp| Controller
         Controller -->|2. Write Map| TopoStore
         TopoSVC -->|3. Read Map| TopoStore
+
+        %% Replication Flow
+        TopoStore -.->|4. WAL Stream| Streamer
+        Streamer -->|5. Publish Event| Rabbit
     end
 
     subgraph Data_Plane ["⚡ Data Plane (Read/Write)"]
@@ -92,9 +100,12 @@ graph TD
         TxStore[("🐘 YugabyteDB (Data)")]
 
         App -->|"gRPC (Local)"| Sidecar
-        Sidecar -.->|"4. Poll Map (30s)"| TopoSVC
-        Sidecar -->|"5. Cache Ops"| Cache
-        Sidecar ==>|"6. Direct TCP"| TxStore
+        Sidecar -.->|"6. Poll Map (Smart Cache)"| TopoSVC
+        Sidecar -->|"7. Cache Ops"| Cache
+        Sidecar ==>|"8. Direct TCP"| TxStore
+
+        %% Event Consumption
+        Rabbit -.->|"9. Sync Catalog"| Sidecar
     end
 ```
 
@@ -106,6 +117,7 @@ O ecossistema é dividido em:
 | **Topology Store**    | **The Vault**: Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **👉 [yggdrasil-store](./yggdrasil-store.md)**           |
 | **Topology**          | **The Gateway**: Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
 | **Yggdrasil Cache**   | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks. | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
+| **Streamer (CDC)**    | **The Courier**: Motor de replicação que converte WAL em Eventos (Internal Bus).               | **👉 [yggdrasil-streamer](./yggdrasil-streamer.md)**     |
 | **Controller**        | **The Brain**: Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
 
 ---
@@ -135,6 +147,7 @@ C4Context
 
     System_Boundary(cp, "Stamp‑MGMT (Control Plane Global)") {
         Component(store, "Topology Store", "YugabyteDB Global", "Mapeia Merchant -> Cell")
+        Component(rabbit, "Internal Data Bus", "RabbitMQ Global", "Pipeline de Replicação (CDC)")
         System(vanir, "Vanir", "Master Data / Placement Rules")
         System(sindri, "Sindri", "Infra Provisioner (Stamps)")
         System(heimdall, "Heimdall", "Discovery Maps")
@@ -146,6 +159,8 @@ C4Context
     Rel(heimdall, store, "Lê mapa de Stamps/Home para construir Topology Maps", "gRPC")
     Rel(bifrost_core, store, "Consome metadados via Sidecar", "mTLS/gRPC")
     Rel(bifrost_core, db_global, "Read/Write de dados quentes", "YSQL (via Sidecar)")
+
+    Rel(rabbit, bifrost_core, "Replicação de Dados (Fanout)", "AMQP/TLS")
 ```
 
 ### 3.3 Modelo de Replicação e Consistência (Data Fabric)
@@ -202,6 +217,37 @@ sequenceDiagram
     Sidecar-->>Huginn: Resultado (latência escondida pelo cache)
 ```
 
+> [!NOTE]
+>
+> ### Nota de Escalabilidade (The C10M Problem)
+>
+> Para suportar milhões de Sidecars, implementamos uma **"Layer Defence"** usando **Nginx** como Internal CDN.
+>
+> 1.  **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
+> 2.  **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
+> 3.  **Resultado:** 99.9% dos requests param no Nginx e não chegam no código Go do serviço.
+>
+> **Decisão Formal:** Veja **[ADR-YGGDRASIL-23: Internal CDN](./ADR/ADR-YGGDRASIL-23-Internal-CDN.md)**.
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Sidecar as 🧭 Sidecar (Client)
+>     participant Nginx as 🛡️ Nginx (Internal CDN)
+>     participant Service as 🛡️ Topology Service
+>
+>     Note over Sidecar, Nginx: 1. Request Massivo (100k/s)
+>     Sidecar->>Nginx: GET /topology/map (If-None-Match: "v100")
+>
+>     alt Cache HIT (Ram/Disk)
+>         Nginx-->>Sidecar: 304 Not Modified (0ms)
+>     else Cache MISS / Expired
+>         Note over Nginx, Service: 2. Request Único (1/s)
+>         Nginx->>Service: GET /topology/map
+>         Service-->>Nginx: 200 OK + Header "Cache-Control: max-age=600"
+>         Nginx-->>Sidecar: 200 OK (New Map)
+>     end
+> ```
+
 ### 4.2 Atualização de Topologia (Novo Stamp)
 
 O registro de novos Stamps e provisionamento de Shards passa pelo **Controller** para garantir consistência e evitar conflitos.
@@ -234,14 +280,15 @@ sequenceDiagram
 
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
-| ID                      | Título                                  | Decisão Resumida                                          |
-| :---------------------- | :-------------------------------------- | :-------------------------------------------------------- |
-| **ADR‑YGGDRASIL‑01**    | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar.               |
-| **ADR‑YGGDRASIL‑20**    | **Tiered Caching (Otter+Dragonfly)**    | Estratégia de cache L1 (Local) e L2 (Regional).           |
-| **ADR‑YGGDRASIL‑21**    | **Topology Service Gateway**            | Gateway de leitura para proteger o banco global.          |
-| **ADR‑YGGDRASIL‑22**    | **Controller Pattern**                  | Centralização de escritas de topologia para consistência. |
-| **ADR‑YGGDRASIL‑08**    | Operacionalização via Yugabyte Operator | Uso de K8s Operator para gestão de estado.                |
-| **Legado (Deprecated)** | ADRs 14-18 (Rust/PoS)                   | **Substituídos** pela arquitetura atual (Go/Data Mesh).   |
+| ID                      | Título                                  | Decisão Resumida                                           |
+| :---------------------- | :-------------------------------------- | :--------------------------------------------------------- |
+| **ADR‑YGGDRASIL‑01**    | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar.                |
+| **ADR‑YGGDRASIL‑20**    | **Tiered Caching (Otter+Dragonfly)**    | Estratégia de cache L1 (Local) e L2 (Regional).            |
+| **ADR‑YGGDRASIL‑21**    | **Topology Service Gateway**            | Gateway de leitura para proteger o banco global.           |
+| **ADR‑YGGDRASIL‑22**    | **Controller Pattern**                  | Centralização de escritas de topologia para consistência.  |
+| **ADR‑YGGDRASIL‑23**    | **Internal CDN (Nginx)**                | Uso de Proxy Cache para escalabilidade massiva de leitura. |
+| **ADR‑YGGDRASIL‑08**    | Operacionalização via Yugabyte Operator | Uso de K8s Operator para gestão de estado.                 |
+| **Legado (Deprecated)** | ADRs 14-18 (Rust/PoS)                   | **Substituídos** pela arquitetura atual (Go/Data Mesh).    |
 
 ---
 
