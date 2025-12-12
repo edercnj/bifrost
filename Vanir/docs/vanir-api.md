@@ -8,7 +8,7 @@ status: Approved
 ---
 
 **Tipo:** Componente (Service Gateway)
-**Responsabilidade:** Ponto único de entrada para todas as operações do Control Plane. Atua como Gateway para integrações e BFF (Backend For Frontend) para o Portal.
+**Responsabilidade:** Ponto único de entrada para todas as operações do Control Plane. Atua como **Service Gateway** para integrações e para o BFF do Portal (`bifrost-console-bff`).
 
 ---
 
@@ -27,9 +27,9 @@ O **Vanir API** é a interface pública do Vanir. Ele implementa o padrão **Gat
    - Rate Limiting e Throttling.
    - Validação de Schema (JSON Schema).
 
-2. **BFF - Backend For Frontend (Internal):**
+2. **Service Gateway - Internal (via Console BFF):**
 
-   - Agregação de dados para o Portal Backoffice.
+   - Serviços de domínio para o Portal Backoffice.
    - Conversão de protocolos (REST -> gRPC).
 
 3. **Command Router (Write Path):**
@@ -109,11 +109,11 @@ A API do Vanir foge do padrão CRUD anêmico (`PUT /merchants/{id}`). Cada endpo
 
 #### **Ciclo de Vida e Manutenção**
 
-| Intenção                                  | Rota                                         | Descrição                                                                                                           |
-| :---------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
-| **Relocation (Mudança de Endereço)**      | `POST /v1/merchants/{id}/relocation`         | Altera endereço legal/físico. **Efeito:** Pode acionar troca de Stamp se mudar de região (Re-homing).               |
-| **Ownership Transfer (Troca de Titular)** | `POST /v1/merchants/{id}/ownership-transfer` | Altera quadro societário ou representante legal. **Efeito:** Dispara novo KYC e bloqueia antecipação até aprovação. |
-| **Business Update (Dados Cadastrais)**    | `POST /v1/merchants/{id}/business-profile`   | Atualiza MCC, Nome Fantasia ou Site. **Efeito:** Revalida enquadramento de risco (Risk Profile).                    |
+| Intenção                                  | Rota                                         | Descrição                                                                                                             |
+| :---------------------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| **Relocation (Mudança de Endereço)**      | `POST /v1/merchants/{id}/relocation`         | Altera endereço legal/físico. **Efeito:** Pode acionar troca de Stamp se mudar de região (Processo de **Re-homing**). |
+| **Ownership Transfer (Troca de Titular)** | `POST /v1/merchants/{id}/ownership-transfer` | Altera quadro societário ou representante legal. **Efeito:** Dispara novo KYC e bloqueia antecipação até aprovação.   |
+| **Business Update (Dados Cadastrais)**    | `POST /v1/merchants/{id}/business-profile`   | Atualiza MCC, Nome Fantasia ou Site. **Efeito:** Revalida enquadramento de risco (Risk Profile).                      |
 
 ### 3.3 Tratamento Assíncrono (Write Path)
 

@@ -2,7 +2,7 @@
 id: vanir-core
 title: Vanir Core
 type: Component-Architecture
-version: 1.0.0
+version: 2.3.0
 compatibility: ["vanir-v2.3"]
 tech_stack: ["Go 1.22", "gRPC", "GraphQL"]
 domain: Control-Plane
@@ -346,7 +346,7 @@ stateDiagram-v2
     Rejected --> [*]
 ```
 
-### 4.5 Re-homing de Merchant (Stamp A → Stamp B)
+### 4.5 Relocation do Merchant (Processo de Re-homing)
 
 ```mermaid
 sequenceDiagram

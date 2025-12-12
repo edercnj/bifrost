@@ -3,7 +3,7 @@ id: vanir-master-data-hub
 title: Vanir
 type: Component-Architecture
 version: 2.3.0 (Stamp‑MGMT Global DB & Bus)
-compatibility: ["sindri-v2.2", "bifrost-v2.2"]
+compatibility: ["sindri-v2.3", "bifrost-v2.4"]
 tech_stack:
   [
     "Go 1.22",
@@ -18,7 +18,7 @@ owners: ["Bifrost Core Team"]
 status: Draft
 ---
 
-# 👁 Vanir
+## 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
 **Versão:** 2.3.0 (Placement Engine & Global Master Data)
@@ -67,7 +67,7 @@ O **Vanir** é o hub centralizado de Master Data e Placement da plataforma Bifro
 
 O Vanir resolve o problema crítico da **Fragmentação de Estado** em arquiteturas distribuídas ([ADR-VANIR-20]). Em sistemas tradicionais, cada região ou cluster mantém seu próprio cadastro isolado, gerando inconsistências, duplicações e dificuldades de auditoria. O Vanir centraliza a gestão lógica de todas as entidades cadastrais enquanto orquestra a distribuição controlada desses dados para os Stamps que precisam deles.
 
-A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas as escritas (criação, atualização, revogação) ocorrem exclusivamente no Vanir, que então propaga as mudanças para os Stamps interessados via Event Bus. Os Stamps nunca escrevem diretamente no Master Data — eles são consumidores somente-leitura que materializam projeções locais para acesso de baixa latência.
+A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas as escritas (criação, atualização, revogação) ocorrem exclusivamente no Vanir, que persiste no Global Store via Sidecar. O componente **Streamer (CDC)** do Yggdrasil detecta a mudança e popula o Event Bus. Os Stamps nunca escrevem diretamente no Master Data.
 
 **Integrações Chave:**
 
@@ -92,11 +92,13 @@ O Vanir é composto por microviços especializados que garantem a integridade do
 
 ### 2.1 Stack Tecnológico
 
-| Domínio     | Componente          | Tecnologia  | Justificativa                          |
-| :---------- | :------------------ | :---------- | :------------------------------------- |
-| **Core**    | `vanir-core`        | **Go 1.22** | Alta performance e tipagem forte.      |
-| **Gateway** | `vanir-api`         | **Go 1.22** | API Gateway e BFF para o Portal.       |
-| **Storage** | `yggdrasil-sidecar` | **Sidecar** | Acesso unificado ao YugabyteDB Global. |
+| Domínio       | Componente          | Tecnologia          | Justificativa                                        |
+| :------------ | :------------------ | :------------------ | :--------------------------------------------------- |
+| **Core**      | `vanir-core`        | **Go 1.22**         | Alta performance e tipagem forte.                    |
+| **Gateway**   | `vanir-api`         | **Go 1.22**         | Service Gateway para Console BFF e Integrações.      |
+| **Data**      | `yggdrasil-sidecar` | **Go 1.22**         | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
+| **Storage**   | `YugabyteDB`        | **Distributed SQL** | Banco de dados global para Master Data e Topologia.  |
+| **Messaging** | `RabbitMQ`          | **AMQP 0-9-1**      | Barramento de eventos para replicação (Data Mesh).   |
 
 ---
 
@@ -175,7 +177,7 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 | **Expansão (Multi-Stamp)** | Habilitação de um cliente para operar em múltiplas regiões ou clusters simultaneamente.                | `vanir-core` §4.2       |
 | **Segurança (Revogação)**  | Suspensão global imediata de clientes fraudulentos, revogando certificados e rotas em paralelo.        | `vanir-core` §4.3       |
 | **Ciclo de Vida**          | Máquina de estados completa do Merchant (Pending -> Active -> Suspended -> Terminated).                | `vanir-core` §4.4       |
-| **Re-homing**              | Migração transparente de um cliente de um Stamp para outro sem alteração de contratos.                 | `vanir-core` §4.5       |
+| **Relocation**             | Migração transparente de um cliente de um Stamp para outro (Re-homing).                                | `vanir-core` §4.5       |
 
 ### 4.1 Resumo do Fluxo de Replicação (Data Mesh)
 
@@ -204,15 +206,15 @@ O **Re-homing** é a operação que migra a gestão de um Merchant de um Stamp p
 
 **Fluxo Detalhado:**
 
-1.  **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A` para `Stamp B`.
-2.  **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX, NewHome=StampB)`.
-3.  **Data Movement (Yggdrasil):**
+1. **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A` para `Stamp B`.
+2. **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX, NewHome=StampB)`.
+3. **Data Movement (Yggdrasil):**
 
-    - O **Yggdrasil** detecta a mudança de escopo via CDC.
-    - O mecanismo de replicação envia o snapshot do dado para o `Stamp B` (Materialização).
-    - Simultaneamente, envia sinal de expiração para o `Stamp A` (Eviction/ReadOnly).
+   - O **Yggdrasil** detecta a mudança de escopo via CDC.
+   - O mecanismo de replicação envia o snapshot do dado para o `Stamp B` (Materialização).
+   - Simultaneamente, envia sinal de expiração para o `Stamp A` (Eviction/ReadOnly).
 
-4.  **Discovery:** O Heimdall observa a mudança de topologia no banco e atualiza as rotas.
+4. **Discovery:** O Heimdall observa a mudança de topologia no banco e atualiza as rotas.
 
 ---
 
@@ -244,13 +246,13 @@ A operação do Vanir exige controles rígidos de acesso e auditoria, dado seu p
 
 O Vanir implementa controle granular de permissões:
 
-| Role                 | Permissões                                                                |
-| -------------------- | ------------------------------------------------------------------------- |
-| `merchant:viewer`    | Leitura de cadastros. Não vê dados sensíveis (taxas, limites).            |
-| `merchant:editor`    | Criação e edição de Merchants/Stores. Não pode suspender ou revogar.      |
-| `merchant:admin`     | Todas as operações de Merchant, incluindo suspensão e Re-homing.          |
-| `placement:operator` | Visualização e ajuste de Placement Rules. Não afeta Merchants existentes. |
-| `catalog:auditor`    | Acesso somente-leitura a logs de auditoria e histórico de mudanças.       |
+| Role                 | Permissões                                                                    |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `merchant:viewer`    | Leitura de cadastros. Não vê dados sensíveis (taxas, limites).                |
+| `merchant:editor`    | Criação e edição de Merchants/Stores. Não pode suspender ou revogar.          |
+| `merchant:admin`     | Todas as operações de Merchant, incluindo suspensão e Relocation (Re-homing). |
+| `placement:operator` | Visualização e ajuste de Placement Rules. Não afeta Merchants existentes.     |
+| `catalog:auditor`    | Acesso somente-leitura a logs de auditoria e histórico de mudanças.           |
 
 ### 6.3 Auditoria e Compliance
 
