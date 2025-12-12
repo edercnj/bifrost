@@ -177,27 +177,42 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 | **Ciclo de Vida**          | Máquina de estados completa do Merchant (Pending -> Active -> Suspended -> Terminated).                | `vanir-core` §4.4       |
 | **Re-homing**              | Migração transparente de um cliente de um Stamp para outro sem alteração de contratos.                 | `vanir-core` §4.5       |
 
-### 4.1 Resumo do Fluxo de Replicação (Write-Through)
+### 4.1 Resumo do Fluxo de Replicação (Data Mesh)
 
-Embora a orquestração complexa viva no Core, o fluxo básico de dados é:
+O Vanir **não** se conecta diretamente a filas de eventos. Ele delega a propagação de dados ao **Yggdrasil Sidecar**, que atua como agente de persistência e replicação.
 
 ```mermaid
 flowchart LR
-    Vanir["Vanir (Write)"]
-    DB["Yggdrasil Global Store"]
-    Rabbit["RabbitMQ (Catalog Events)"]
-    StampA["Stamp A (Read)"]
-    StampB["Stamp B (Read)"]
+    Vanir["Vanir (Write Intent)"]
+    Sidecar["Yggdrasil Sidecar"]
+    GlobalDB["Global Store (WAL)"]
+    Streamer["CDC Streamer"]
+    Rabbit["Internal Data Bus"]
 
-    Vanir -- "1. Persist (Acid)" --> DB
-    Vanir -- "2. Publish Event" --> Rabbit
-    Rabbit -- "3. Fanout" --> StampA
-    Rabbit -- "3. Fanout" --> StampB
-    StampA -- "4. Materialize" --> StampA
-    StampB -- "4. Materialize" --> StampB
+    Vanir -- "1. Save(Entity, Scope=[A, B])" --> Sidecar
+    Sidecar -- "2. Commit Transaction" --> GlobalDB
+    GlobalDB -- "3. Validates & Persists" --> GlobalDB
+    GlobalDB -. "4. Change Capture (CDC)" .-> Streamer
+    Streamer -- "5. Publish Event" --> Rabbit
 ```
 
-A integridade deste fluxo é garantida pelo modelo de consistência definido no `yggdrasil-store`.
+> **Evolução Arquitetural:** O RabbitMQ torna-se um detalhe de implementação da infraestrutura de dados (Yggdrasil), invisível para a camada de aplicação (Vanir).
+
+### 4.2 Re-homing (Orquestração via Metadados)
+
+O **Re-homing** é a operação que migra a gestão de um Merchant de um Stamp para outro. O Vanir executa isso atualizando os **Metadados de Distribuição** no Yggdrasil.
+
+**Fluxo Detalhado:**
+
+1.  **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A` para `Stamp B`.
+2.  **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX, NewHome=StampB)`.
+3.  **Data Movement (Yggdrasil):**
+
+    - O **Yggdrasil** detecta a mudança de escopo via CDC.
+    - O mecanismo de replicação envia o snapshot do dado para o `Stamp B` (Materialização).
+    - Simultaneamente, envia sinal de expiração para o `Stamp A` (Eviction/ReadOnly).
+
+4.  **Discovery:** O Heimdall observa a mudança de topologia no banco e atualiza as rotas.
 
 ---
 
@@ -302,14 +317,11 @@ O Vanir expõe métricas, logs e traces seguindo o padrão OpenTelemetry definid
 
 O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
 
-| component | dependency                       | criticality | impact                                                  | mitigation                                              | origin         |
-| :-------- | :------------------------------- | :---------- | :------------------------------------------------------ | :------------------------------------------------------ | :------------- |
-| **Vanir** | **YugabyteDB (vanir-db-global)** | **Crítica** | Perda total de capacidade de escrita/leitura.           | `Failover automático (StatefulSet).`                    | `ADR-VANIR-20` |
-| **Vanir** | **Sindri**                       | **Média**   | Não consegue verificar capacidade de Stamps.            | Cache local da lista de Stamps ativos (TTL 5min).       | -              |
-| **Vanir** | **Svalinn**                      | **Alta**    | Não consegue validar identidades no onboarding.         | Operação falha com erro explícito. Sem bypass.          | -              |
-| **Vanir** | **Event Bus (RabbitMQ Global)**  | **Alta**    | Stamps não recebem novas mudanças de catálogo.          | `Buffer local + Retry.`                                 | `ADR-VANIR-22` |
-| **Vanir** | **Heimdall**                     | **Baixa**   | Rotas não são atualizadas em tempo real.                | Heimdall usa cache. Impacto limitado a novos Merchants. | -              |
-| **Vanir** | **Legacy ERP**                   | **Baixa**   | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes.       | -              |
+| **Vanir** | **Yggdrasil Sidecar** | **Crítica** | Perda total de escrita. | `Failover automático.` | `ADR-VANIR-20` |
+| **Vanir** | **RabbitMQ (Transitivo)** | **Alta** | Replicado via Yggdrasil. Vanir não conecta direto. | `Buffer no Sidecar.` | `Data Mesh` |
+| **Vanir** | **Sindri** | **Média** | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps ativos (TTL 5min). | - |
+| **Vanir** | **Heimdall** | **Baixa** | Rotas não são atualizadas em tempo real. | Heimdall usa cache. Impacto limitado a novos Merchants. | - |
+| **Vanir** | **Legacy ERP** | **Baixa** | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes. | - |
 
 ### 9.1 Ordem de Inicialização (Boot Order)
 

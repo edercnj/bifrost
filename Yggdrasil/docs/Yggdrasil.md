@@ -148,6 +148,24 @@ C4Context
     Rel(bifrost_core, db_global, "Read/Write de dados quentes", "YSQL (via Sidecar)")
 ```
 
+### 3.3 Modelo de Replicação e Consistência (Data Fabric)
+
+O Bifrost adota o modelo **"O Dado cuida do Dado"**. A camada de persistência é ativa e responsável pela distribuição.
+
+#### 1. Single Source of Truth
+
+- **Write Path:** O Vanir grava no **Global Store** via Sidecar.
+- **Replication Streamer:** Um componente interno do Yggdrasil (baseado em CDC/Debezium) monitora o _Write Ahead Log (WAL)_ do banco global.
+- **Internal Bus:** Mudanças são publicadas em um barramento interno (RabbitMQ) gerenciado pelo Yggdrasil.
+
+#### 2. Fluxo de Materialização (CDC)
+
+1.  **Capture:** O Streamer detecta `INSERT Merchant X (Scope: [A, B])`.
+2.  **Route:** O Streamer publica evento no RabbitMQ com Routing Key direcionada aos Targets.
+3.  **Apply:** O Sidecar no `Stamp A` e `Stamp B` consome o evento e atualiza o banco local.
+
+> **Vantagem:** Elimina o "Dual Write". A aplicação (Vanir) não precisa coordenar Banco+Fila. Se o commit ocorre, o CDC garante que a replicação acontecerá.
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
