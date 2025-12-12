@@ -13,9 +13,9 @@ O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de 
 ## 2. Responsabilidades
 
 1. **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
-2. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Local Redis) com políticas de eviction inteligentes.
+2. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com políticas de eviction inteligentes.
 3. **Stand-in Processing (SiP):** Detecta falhas de banco e chaveia automaticamente para armazenamento local (PVC), garantindo disponibilidade de escrita.
-4. **Security & Governance:** Termina mTLS das aplicações e injeta credenciais de banco rotacionadas (Zero Trust).
+4. **Security & Governance:** Gerencia mTLS para conexões externas (Banco/Service), enquanto fala gRPC (Plaintext) em loopback com a aplicação (Sidecar Pattern).
 
 ## 3. Arquitetura Interna
 
@@ -76,16 +76,21 @@ O Sidecar detecta o escopo da operação baseado no cliente (mTLS Identity) ou n
 ```mermaid
 flowchart TD
     subgraph Control_Plane ["🎮 Control Plane (Vanir/Sindri)"]
-        CP_App["App Global"] -->|1. Write (Global Scope)| SidecarCP["🧭 Sidecar (CP Mode)"]
-        SidecarCP -->|2. Direct Global Access| GlobalDB[(Yggdrasil Global Store)]
+        CP_App["App Global"] -->|"1. Write (Global Scope)"| SidecarCP["🧭 Sidecar (CP Mode)"]
+        SidecarCP -->|"2. Direct Global Access"| GlobalDB[(Yggdrasil Global Store)]
     end
 
     subgraph Data_Plane ["⚡ Data Plane (Huginn)"]
-        DP_App["App Regional"] -->|1. Write (Regional Scope)| SidecarDP["🧭 Sidecar (DP Mode)"]
-        SidecarDP -->|2. Resolve Shard| LocalDB[(Yggdrasil Regional Store)]
+        DP_App["App Regional"] -->|"1. Write (Regional Scope)"| SidecarDP["🧭 Sidecar (DP Mode)"]
+        SidecarDP -->|"2. Resolve Shard"| LocalDB[(Yggdrasil Regional Store)]
     end
 
-    GlobalDB -.->|3. Replication (xCluster)| LocalDB
+    subgraph Replication_Plane ["🌊 Replication (CDC)"]
+        GlobalDB -.->|"3. WAL Stream"| Streamer["🌊 Streamer"]
+        Streamer -->|"4. Publish"| Rabbit["🐇 RabbitMQ"]
+        Rabbit -.->|"5. Consume (Sync)"| SidecarDP
+        SidecarDP -->|"6. Local Apply"| LocalDB
+    end
 ```
 
 ### 4.2 Fluxo de Leitura "Tiered Lookup" (Smart Cache)
@@ -214,7 +219,7 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 | Camada | Tecnologia     | Escopo de Dados                      | TTL & Eviction                     |
 | :----- | :------------- | :----------------------------------- | :--------------------------------- |
 | **L1** | **Otter (Go)** | Hot State (Topologia, Feature Flags) | **60s**. Hard Limit 50MB. S3-FIFO. |
-| **L2** | **Dragonfly**  | Warm State (Sessões)                 | **1h**. LRU Global.                |
+| **L2** | **Dragonfly**  | Warm State (Sessões)                 | **1h**. LRU Global (Regional).     |
 | **L3** | **YugabyteDB** | Cold State (Histórico)               | **Permanente**.                    |
 
 ### 6.1 Proteção de Memória L1

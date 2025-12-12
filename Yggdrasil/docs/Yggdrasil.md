@@ -21,7 +21,7 @@ status: Draft
 # 🌳 Yggdrasil
 
 **Tipo:** Unified Data Platform / Global Database & Topology
-**Versão:** 3.0.0 (Unified Store)
+**Versão:** 2.2.0 (Unified Store)
 **Escopo:** Global (Control Plane + Data Plane)
 **Responsabilidade:** Ser a **Única Fonte de Verdade** para todos os dados persistentes do ecossistema Bifrost (Infraestrutura, Negócio, Segurança). Centraliza o armazenamento e o acesso a dados através do **Sidecar**.
 
@@ -42,17 +42,17 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                     | Definição                                                                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Yggdrasil**             | A "Árvore da Vida". Componente que mantém a topologia global de dados (Stamps, Shards, Tabelas) e coordena o roteamento inteligente entre Compute (Huginn) e Storage (YugabyteDB).         |
-| **Topology Store Global** | Cluster lógico de banco de dados que armazena metadados de topologia (placement de tenants, shards, réplicas e xCluster).                                                                  |
-| **Yggdrasil Sidecar**     | Agente de dados que roda ao lado do Huginn em cada Célula (Cell). Faz cache local, SiP e resolve qual shard/stamp acessar com base na topologia obtida do Topology Store Global.           |
-| **Stamp‑MGMT**            | Stamp especial de gestão (Control Plane Global) onde residem os serviços globais do Bifrost, incluindo `bifrost-global-meta`, Yggdrasil Topology Store, Vanir, Sindri, Heimdall e Svalinn. |
-| **Epoch de Catálogo**     | Versão monotonicamente crescente da topologia (ex: v1023). Usada para detectar drift entre Stamps e o Topology Store Global.                                                               |
-| **Shard**                 | Partição lógica do banco de dados (`yb-tablet`) associada a um conjunto de tenants ou regiões.                                                                                             |
-| **Cell DB**               | O banco de dados YugabyteDB ou Redis _dentro_ de uma célula, contendo apenas dados daquela célula.                                                                                         |
-| **xCluster**              | Modo de replicação assíncrona do YugabyteDB entre clusters distintos (ex: Stamp BR-South → Stamp BR-Southeast) utilizado para replicar projeções ou dados de leitura.                      |
-| **Topology Lease**        | Registro leve no Topology Store que garante que apenas um controlador (por região) executa operações destrutivas/impactantes na topologia ao mesmo tempo.                                  |
+| Termo                     | Definição                                                                                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Yggdrasil**             | A "Árvore da Vida". Componente que mantém a topologia global de dados (Stamps, Shards, Tabelas) e coordena o roteamento inteligente entre Compute (Huginn) e Storage (YugabyteDB).                       |
+| **Topology Store Global** | Cluster lógico de banco de dados que armazena metadados de topologia (placement de tenants, shards, réplicas e xCluster).                                                                                |
+| **Yggdrasil Sidecar**     | Agente de dados que roda ao lado do Huginn em cada Célula (Cell). Faz cache local, SiP e resolve qual shard/stamp acessar com base na topologia obtida do Topology Store Global.                         |
+| **Stamp‑MGMT**            | Stamp especial de gestão (Control Plane Global) onde residem os serviços globais do Bifrost, incluindo `bifrost-global-meta`, Yggdrasil Topology Store, Vanir, Sindri, Heimdall e Svalinn.               |
+| **Epoch de Catálogo**     | Versão monotonicamente crescente da topologia (ex: v1023). Usada para detectar drift entre Stamps e o Topology Store Global.                                                                             |
+| **Shard**                 | Partição lógica do banco de dados (`yb-tablet`) associada a um conjunto de tenants ou regiões.                                                                                                           |
+| **Cell DB**               | O banco de dados YugabyteDB ou Redis _dentro_ de uma célula, contendo apenas dados daquela célula.                                                                                                       |
+| **xCluster**              | (Legacy/Backup) Modo de replicação nativa do YugabyteDB. Utilizado apenas para DR (Disaster Recovery) ou backup, tendo sido substituído pelo **Streamer (CDC)** para a replicação de dados de aplicação. |
+| **Topology Lease**        | Registro leve no Topology Store que garante que apenas um controlador (por região) executa operações destrutivas/impactantes na topologia ao mesmo tempo.                                                |
 
 ---
 
