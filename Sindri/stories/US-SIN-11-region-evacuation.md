@@ -13,6 +13,9 @@ Como **Operador**,
 Eu quero **evacuar todos os Stamps de uma região falha (ex: us-east-1 down)**,
 Para que **o tráfego seja redirecionado para outras regiões saudáveis**.
 
+> [!NOTE]
+> Detalhamento técnico do fluxo: [Fluxo de Evacuação de Stamp](../../Bifrost/docs/flows/FLUXO-EVACUACAO-STAMP.md)
+
 ---
 
 ## Critérios de Aceitação (Gherkin)
@@ -47,8 +50,9 @@ Para que **o tráfego seja redirecionado para outras regiões saudáveis**.
 
 ## Requisitos Técnicos
 
-1.  **Integração:** Comunicação com Heimdall e Vanir.
-2.  **Segurança:** Comando protegido por "Two-Person Rule" (aprovação dupla).
+1. **Integração:** Comunicação com Heimdall e Vanir.
+2. **Segurança:** Comando protegido por "Two-Person Rule" (aprovação dupla) para execução manual.
+3. **Automação:** Suporte a "Sindri Watchdog" para evacuação automática baseada em Heartbeat/Métricas, respeitando Circuit Breakers.
 
 ---
 
