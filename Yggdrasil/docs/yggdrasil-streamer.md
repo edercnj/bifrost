@@ -54,12 +54,12 @@ flowchart LR
 
 ### 2.1 Pipeline de Processamento
 
-1.  **Capture (CDC Reader):** Utiliza a API `CreateCDCStream` do YugabyteDB para ler o Write Ahead Log. Garante ordenação estrita por Primary Key.
-2.  **Transform (SMT - Single Message Transform):**
-    - **Filtragem de Colunas:** Remove colunas sensíveis (ex: `password_hash`) que não devem trafegar, se configurado.
-    - **Enriquecimento de Metadados:** Adiciona `trace_id`, `source_timestamp` e `epoch_version` ao header do evento.
-    - **Scope Extraction:** Lê a coluna virtual ou JSON `_replication_scope` para determinar o roteamento.
-3.  **Sink (RabbitMQ Producer):** Publica a mensagem na Exchange correta com atributos de persistência.
+1. **Capture (CDC Reader):** Utiliza a API `CreateCDCStream` do YugabyteDB para ler o Write Ahead Log. Garante ordenação estrita por Primary Key.
+2. **Transform (SMT - Single Message Transform):**
+   - **Filtragem de Colunas:** Remove colunas sensíveis (ex: `password_hash`) que não devem trafegar, se configurado.
+   - **Enriquecimento de Metadados:** Adiciona `trace_id`, `source_timestamp` e `epoch_version` ao header do evento.
+   - **Scope Extraction:** Lê a coluna virtual ou JSON `_replication_scope` para determinar o roteamento.
+3. **Sink (RabbitMQ Producer):** Publica a mensagem na Exchange correta com atributos de persistência.
 
 ## 3. Topologia do RabbitMQ (Internal Bus)
 
@@ -81,9 +81,9 @@ O RabbitMQ aqui não é um "Message Broker de Aplicação", mas sim uma extensã
 
 Quando um **Update de Escopo** ocorre (ex: `UPDATE merchants SET scope = ['StampB']`):
 
-1.  O Streamer detecta que a coluna `scope` mudou.
-2.  Ele gera um evento especial `ReplicationControl`.
-3.  **Payload:** Contém o estado _completo_ da linha (Snapshot) para permitir que o Stamp B (novo dono) faça a carga inicial (Bootstrap) sem precisar consultar o Global novamente.
+1. O Streamer detecta que a coluna `scope` mudou.
+2. Ele gera um evento especial `ReplicationControl`.
+3. **Payload:** Contém o estado _completo_ da linha (Snapshot) para permitir que o Stamp B (novo dono) faça a carga inicial (Bootstrap) sem precisar consultar o Global novamente.
 
 ## 5. Resiliência e Recuperação (Failure Handling)
 
@@ -93,9 +93,9 @@ O mecanismo de CDC é desenhado para ser resiliente a falhas de processo, rede e
 
 O Streamer implementa o padrão **Stand-in Processing (SiP)** para garantir a persistência do **Log Sequence Number (LSN)** mesmo se o banco de controle estiver instável.
 
-1.  **Primary Path:** Tenta commitar o LSN na tabela `yggdrasil_control.streamer_offsets`.
-2.  **SiP Fallback (Local):** Se o banco falhar (Timeout/Unavailable), grava o LSN em disco criptografado (`/var/lib/yggdrasil/sip/offsets/lsn.bin`).
-3.  **Crash Recovery:** Ao reiniciar, o Streamer compara o LSN do Banco vs LSN Local e **sempre escolhe o maior (mais recente)** para retomar a leitura do WAL.
+1. **Primary Path:** Tenta commitar o LSN na tabela `yggdrasil_control.streamer_offsets`.
+2. **SiP Fallback (Local):** Se o banco falhar (Timeout/Unavailable), grava o LSN em disco criptografado (`/var/lib/yggdrasil/sip/offsets/lsn.bin`).
+3. **Crash Recovery:** Ao reiniciar, o Streamer compara o LSN do Banco vs LSN Local e **sempre escolhe o maior (mais recente)** para retomar a leitura do WAL.
 
 > **Robustez:** Isso impede que uma falha momentânea de escrita no banco cause um "Restart Loop" ou reprocessamento desnecessário de eventos já propagados.
 
@@ -105,19 +105,19 @@ Se o Streamer ficar indisponível por tempo superior à retenção CONFIGURADA d
 
 - **Detecção:** O YugabyteDB retorna erro `WAL_SEGMENT_NOT_FOUND`.
 - **Ação (Snapshot Mode):** O Streamer entra em modo de recuperação automática (Bootstrap).
-  1.  Limpa os buffers internos.
-  2.  Executa um `SELECT *` paginado nas tabelas (Backfill).
-  3.  Emite eventos de `Upsert` para todo o dataset.
-  4.  Ao terminar, transiciona para o streaming do "agora".
+  1. Limpa os buffers internos.
+  2. Executa um `SELECT *` paginado nas tabelas (Backfill).
+  3. Emite eventos de `Upsert` para todo o dataset.
+  4. Ao terminar, transiciona para o streaming do "agora".
 - **Garantia:** Isso assegura que mesmo em desastres totais, o sistema converge para a consistência correta.
 
 ### 5.3 Backpressure (Proteção)
 
 Se o RabbitMQ cair ou ficar lento ("Entupido"):
 
-1.  O Streamer PAUSA a leitura do WAL (para não estourar memória).
-2.  O débito técnico acumula no disco do YugabyteDB (WAL Retention).
-3.  Quando o RabbitMQ volta, o Streamer processa o atraso (Catch-up) na velocidade máxima da rede.
+1. O Streamer PAUSA a leitura do WAL (para não estourar memória).
+2. O débito técnico acumula no disco do YugabyteDB (WAL Retention).
+3. Quando o RabbitMQ volta, o Streamer processa o atraso (Catch-up) na velocidade máxima da rede.
 
 ## 6. Observabilidade
 
@@ -186,6 +186,13 @@ flowchart TD
     Resume --> Streaming((Streaming))
 ```
 
+**Algoritmo de Decisão (High Water Mark):**
+
+1. **Dual Read:** O processo lê simultaneamente o `streamer_offsets` (DB) e o arquivo `lsn.bin` (PVC).
+2. **Resolution:** Aplica a regra `START_LSN = MAX(DB.LSN, PVC.LSN)`.
+   - Isso protege contra "voltar no tempo" se o DB não tiver gravado o último checkpoint mas o SiP local tiver.
+3. **Self-Repair:** Se `PVC > DB`, o Streamer atualiza a tabela do DB imediatamente para sincronizar o estado antes de iniciar.
+
 ### 7.3 Disaster Recovery (Snapshot Mode)
 
 O "Botão Nuclear" para quando o histórico de logs é perdido (Retention Exceeded).
@@ -206,5 +213,13 @@ stateDiagram-v2
 
     SnapshotMode --> Streaming: Resume (Now)
 ```
+
+**Protocolo de Backfill (Zero Downtime):**
+
+1. **Flush:** Descarta buffers de eventos pendentes para evitar duplicação ou desordem.
+2. **Snapshot Paginado:** Executa `SELECT * FROM table ORDER BY PK` em chunks (ex: 1000 linhas).
+3. **Event Marking:** Emite eventos com header metadata `is_snapshot: true`.
+   - Permite que consumidores (Sidecars) optem por _Bulk Import_ (mais rápido) em vez de aplicar row-by-row.
+4. **Cutover:** Ao fim do scan, o Streamer muda para modo CDC capturando mudanças a partir do `timestamp` atual (Now).
 
 ---
