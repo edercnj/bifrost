@@ -1,14 +1,14 @@
 # Yggdrasil Sidecar (Data Plane)
 
 **Nome Técnico:** `yggdrasil-sidecar`
-**Tipo:** Data Plane Agent
+**Tipo:** Universal Data Agent (Data Plane & Control Plane)
 **Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client)
 
 ## 1. Visão Geral
 
-O **Yggdrasil Sidecar** é o agente de dados que roda junto ao Pod da aplicação (Sidecar Pattern). Ele é a porta de entrada exclusiva para qualquer operação de dados no Bifrost, abstraindo a complexidade de sharding, caching e resiliência.
+O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost (seja Huginn, Vanir ou Sindri). Ele é a porta de entrada exclusiva para persistência, abstraindo a complexidade de sharding, caching, resiliência e **roteamento global/regional**.
 
-**Objetivo Principal:** Eliminar a necessidade de lógica de roteamento complexa no código de negócio (Huginn) e garantir que a aplicação continue funcionando (offline) mesmo se o banco de dados cair.
+**Objetivo Principal:** Eliminar conexões diretas ao banco de dados (Driver SQL) dos microserviços. Toda aplicação fala apenas com `localhost:50051`, e o Sidecar decide se o dado está no Cluster Global (Stamp-MGMT) ou no Cluster Regional (Data Plane).
 
 ## 2. Responsabilidades
 
@@ -35,18 +35,18 @@ Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memóri
 
 Para dev: O Sidecar **NÃO** deve usar um `time.Sleep(30 * time.Second)` hardcoded. Ele deve implementar um **Watcher Inteligente**.
 
-1.  **Header-Driven Polling:** O intervalo de atualização é ditado pelo header `Cache-Control` da resposta da API.
+1. **Header-Driven Polling:** O intervalo de atualização é ditado pelo header `Cache-Control` da resposta da API.
 
-    - Se `Cache-Control: max-age=60`, o watcher dorme 60s.
-    - Isso permite que o Control Plane ajuste a carga dinamicamente sem redeploy dos sidecars.
+   - Se `Cache-Control: max-age=60`, o watcher dorme 60s.
+   - Isso permite que o Control Plane ajuste a carga dinamicamente sem redeploy dos sidecars.
 
-2.  **Stale-While-Revalidate (Resiliência):**
+2. **Stale-While-Revalidate (Resiliência):**
 
-    - Se a API cair (500/Timeout), o Sidecar **DEVE** continuar usando o mapa antigo que está na memória.
-    - **Algoritmo de Retry:** Em caso de erro, aplicar _Exponential Backoff_ (1s, 2s, 4s... até teto de 30s) para não inundar a API quando ela voltar.
+   - Se a API cair (500/Timeout), o Sidecar **DEVE** continuar usando o mapa antigo que está na memória.
+   - **Algoritmo de Retry:** Em caso de erro, aplicar _Exponential Backoff_ (1s, 2s, 4s... até teto de 30s) para não inundar a API quando ela voltar.
 
-3.  **Bootstorm Jitter:**
-    - Ao iniciar, adicione um atraso aleatório (0-5s) na primeira chamada para evitar que 10.000 sidecars batam na API no exato mesmo milissegundo.
+3. **Bootstorm Jitter:**
+   - Ao iniciar, adicione um atraso aleatório (0-5s) na primeira chamada para evitar que 10.000 sidecars batam na API no exato mesmo milissegundo.
 
 ```mermaid
 stateDiagram-v2
@@ -69,18 +69,23 @@ stateDiagram-v2
 
 ## 4. Fluxos e Processos
 
-### 4.1 Fluxo de Leitura e Escrita (Placement Global)
+### 4.1 Fluxo de Leitura e Escrita (Scope Awareness)
+
+O Sidecar detecta o escopo da operação baseado no cliente (mTLS Identity) ou no target solicitado.
 
 ```mermaid
 flowchart TD
-    subgraph Global ["🌍 Stamp-MGMT (Global)"]
-        Vanir[One-Time Definition] -->|1. Define Home| GlobalDB[(Topologia Global)]
+    subgraph Control_Plane ["🎮 Control Plane (Vanir/Sindri)"]
+        CP_App["App Global"] -->|1. Write (Global Scope)| SidecarCP["🧭 Sidecar (CP Mode)"]
+        SidecarCP -->|2. Direct Global Access| GlobalDB[(Yggdrasil Global Store)]
     end
-    subgraph Regional ["🏗️ Stamp Regional"]
-        GlobalDB -.->|2. xCluster Repl| LocalDB[(Topologia Local)]
-        Sidecar[🧭 Sidecar]
-        Sidecar -->|3. Lê Home Stamp| LocalDB
+
+    subgraph Data_Plane ["⚡ Data Plane (Huginn)"]
+        DP_App["App Regional"] -->|1. Write (Regional Scope)| SidecarDP["🧭 Sidecar (DP Mode)"]
+        SidecarDP -->|2. Resolve Shard| LocalDB[(Yggdrasil Regional Store)]
     end
+
+    GlobalDB -.->|3. Replication (xCluster)| LocalDB
 ```
 
 ### 4.2 Fluxo de Leitura "Tiered Lookup" (Smart Cache)
@@ -163,8 +168,8 @@ flowchart TD
 
 É crucial entender que o Sidecar mantém dois "canais" de comunicação distintos:
 
-1.  **Control Plane Path (Lento/Periódico):** Fala com a **Topology** para entender o mapa.
-2.  **Data Plane Path (Rápido/Contínuo):** Fala direto com o **YugabyteDB (T-Servers)** para operar.
+1. **Control Plane Path (Lento/Periódico):** Fala com a **Topology** para entender o mapa.
+2. **Data Plane Path (Rápido/Contínuo):** Fala direto com o **YugabyteDB (T-Servers)** para operar.
 
 ```mermaid
 flowchart TD
@@ -253,10 +258,10 @@ Como o buffer contêm dados sensíveis (PII, PAN), o armazenamento em disco **de
 
 Para evitar que uma falha longa do banco encha o disco do Node ou o PVC:
 
-1.  **Soft Limit (Warning):** A 70% de uso do PVC, emite alertas para o SRE.
-2.  **Hard Limit (Rejeição):** A 90% (ou `MaxBufferSize` configurado), o Sidecar para de aceitar novos SiP Requests.
-    - **Comportamento:** Retorna **HTTP 507 Insufficient Storage** para a aplicação.
-    - **Racional:** É melhor negar serviço novo do que corromper o buffer existente por falta de espaço.
+1. **Soft Limit (Warning):** A 70% de uso do PVC, emite alertas para o SRE.
+2. **Hard Limit (Rejeição):** A 90% (ou `MaxBufferSize` configurado), o Sidecar para de aceitar novos SiP Requests.
+   - **Comportamento:** Retorna **HTTP 507 Insufficient Storage** para a aplicação.
+   - **Racional:** É melhor negar serviço novo do que corromper o buffer existente por falta de espaço.
 
 #### 7.1.4 Estratégia de Drenagem (Hydraulics)
 

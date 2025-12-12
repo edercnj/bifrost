@@ -1,0 +1,5 @@
+{
+    "yaml.schemas": {
+        "https://www.schemastore.org/openapi-3.X.json": "file:///Users/edercnj/workspaces/bifrost/Vanir/api/openapi.yaml"
+    }
+}

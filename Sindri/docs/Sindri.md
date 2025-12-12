@@ -89,16 +89,13 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 
 > Dev/CI: quando for necessário simular backends S3/Dynamo para Terraform/Crossplane, deve-se usar **LocalStack** (mock AWS) conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Em staging/prod, o Sindri utiliza sempre o `sindri-state-store` no Stamp‑MGMT (Yugabyte/MinIO), sem dependência de S3 gerenciado.
 
-### 2.1 Armazenamento de Estado (sindri-state-store no Stamp‑MGMT)
+### 2.1 Persistência de Estado (Via Yggdrasil Sidecar)
 
-Para remover a dependência obrigatória de Object Storage gerenciado (S3) e alinhar o Sindri ao modelo canônico de Stamp‑MGMT do Bifrost, todo o estado de infraestrutura é persistido via `sindri-state-store`, um conjunto de workloads Kubernetes residente no Stamp‑MGMT.
+Para remover a dependência obrigatória de Object Storage gerenciado (S3) e alinhar o Sindri ao modelo canônico de Stamp‑MGMT do Bifrost, todo o estado de infraestrutura é persistido no **Yggdrasil Global Store** através do **Yggdrasil Sidecar**.
 
-Duas estratégias são suportadas:
-
-- **Opção 1 – YugabyteDB Global (preferencial / mais simples):** o Terraform/Crossplane guardam o estado em tabelas YSQL dedicadas (`sindri_state_*`) dentro do cluster YugabyteDB Global do Stamp‑MGMT. Isso elimina a dependência de serviços de Object Storage externos e reutiliza o mesmo substrate de dados já usado para eleição de líder e metadados globais.
-- **Opção 2 – MinIO Global (S3‑compatible):** o estado é armazenado em buckets de um cluster MinIO Global, deployado como StatefulSet + PVs no Stamp‑MGMT. O MinIO expõe uma API S3‑compatible utilizada pelos backends de estado de Terraform/Crossplane e por artefatos de provisionamento.
-
-Em ambos os cenários, a alta disponibilidade é garantida via **replicação xCluster** (no caso de Yugabyte) ou **espelhamento entre instâncias de Stamp‑MGMT** (no caso de MinIO), alinhando a estratégia de DR descrita na Seção 5.2.
+- **Fluxo:** `Sindri Controller` -> `localhost:50051 (Sidecar)` -> `YugabyteDB Global`.
+- **Schema:** O estado do Terraform/Crossplane é armazenado em tabelas BLOB dedicadas no schema `sindri` dentro do YugabyteDB Global.
+- **Racional:** O Sidecar gerencia a conexão, autenticação mTLS e retries, simplificando o código do Sindri.
 
 ### 2.2 Detalhamento dos Componentes
 
@@ -118,12 +115,12 @@ Para clarificar as responsabilidades dentro da orquestração global:
 - **Responsabilidade:** Recebe comandos dos SREs e da CLI de Governança para aplicar políticas (`InfrastructurePolicy`) ou forçar rotações (`ForceRotation`).
 - **Por que existe:** Permite intervenção humana segura e auditada no piloto automático da infraestrutura.
 
-#### 3. Sindri State Store (The Blueprint)
+#### 3. Sindri Persistence (via Sidecar)
 
-- **Nome Técnico:** `sindri-state-store`
-- **Papel:** Persistência de Estado de Infraestrutura.
-- **Responsabilidade:** Armazena o "terraform.tfstate" ou manifestos Crossplane de forma segura e travada dentro do Stamp-MGMT (usando Yugabyte Global ou MinIO Global).
-- **Por que existe:** Remove a dependência de S3 externo e garante que o estado da infraestrutura sobreviva a falhas regionais (replicado via xCluster).
+- **Nome Técnico:** `yggdrasil-sidecar`
+- **Papel:** Universal Data Agent.
+- **Responsabilidade:** Abstrai a conexão com o YugabyteDB Global. O Sindri conecta no Sidecar via gRPC local para persistir estado e adquirir locks.
+- **Por que existe:** Centraliza a lógica de autenticação, discovery e retries do banco global.
 
 #### 4. Sindri Lease Table (The Scepter)
 
@@ -148,14 +145,14 @@ A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e is
 
 A arquitetura é materializada nos seguintes componentes deployáveis no Control Plane Global:
 
-| Nome Técnico         | Tipo                     | Stack                                         | Responsabilidade                                                                                                                                                       | Origem / ADR    |
-| :------------------- | :----------------------- | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------- |
-| `sindri-controller`  | **Service** (Deployment) | Go 1.21+                                      | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp.                                                       | `ADR-SINDRI-01` |
-| `sindri-api`         | **Service** (Deployment) | Go 1.21+                                      | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.                                                               | `ADR-SINDRI-09` |
-| `crossplane`         | **Operator**             | Crossplane                                    | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.                                                            | `ADR-SINDRI-03` |
-| `cluster-api`        | **Operator**             | CAPI                                          | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).                                                              | `ADR-SINDRI-03` |
-| `sindri-state-store` | **Storage** (K8s-native) | YugabyteDB Global / MinIO Global (Stamp‑MGMT) | Camada de armazenamento de estado do Sindri rodando em Kubernetes no Stamp‑MGMT, expondo backend nativo (Yugabyte) ou S3‑compatible (MinIO) para Terraform/Crossplane. | `ADR-SINDRI-08` |
-| `sindri-lease-table` | **Storage** (YB Table)   | YugabyteDB (Global)                           | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps.                                                                                       | `ADR-SINDRI-08` |
+| Nome Técnico         | Tipo                     | Stack               | Responsabilidade                                                                                                         | Origem / ADR    |
+| :------------------- | :----------------------- | :------------------ | :----------------------------------------------------------------------------------------------------------------------- | :-------------- |
+| `sindri-controller`  | **Service** (Deployment) | Go 1.21+            | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp.         | `ADR-SINDRI-01` |
+| `sindri-api`         | **Service** (Deployment) | Go 1.21+            | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.                 | `ADR-SINDRI-09` |
+| `crossplane`         | **Operator**             | Crossplane          | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.              | `ADR-SINDRI-03` |
+| `cluster-api`        | **Operator**             | CAPI                | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).                | `ADR-SINDRI-03` |
+| `yggdrasil-sidecar`  | **Data Agent** (Sidecar) | Go 1.22             | Porta de entrada universal para persistência. O Sindri usa o Sidecar em modo Global para persistir estado no YugabyteDB. | `ADR-SINDRI-08` |
+| `sindri-lease-table` | **Schema** (YB Table)    | YugabyteDB (Global) | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps. Acessada via Sidecar.                   | `ADR-SINDRI-08` |
 
 ### 3.2.1 Recursos Customizados (CRDs)
 

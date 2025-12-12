@@ -19,7 +19,158 @@ Ele opera em um modelo **Híbrido Geo-Distribuído** com dois papéis distintos 
 2. **Geo-Partitioning:** Permitir _Data Residency_ (ex: dados de europeus na Europa) via particionamento de tabelas.
 3. **Horizontal Scalability:** Escalar de 3 para 100+ nós adicionando Pods K8s, sem downtime e com rebalanceamento automático de Tablets.
 
-## 3. Arquitetura Interna e Deployment (K8s)
+## 3. Schemas de Domínio (Vanir Global)
+
+O schema `vanir` armazena os **Dados Mestres de Negócio** (Clientes, Lojas, Contratos). É a fonte da verdade para "Quem" está operando.
+
+> **Estratégia:** Tabelas globais particionadas por região (Geo-Partitioning) quando necessário, mas com visão unificada.
+
+### 3.1 Entidades Principais (DDL)
+
+```sql
+-- Merchant Base Table (Inheritance Root)
+CREATE TABLE vanir.merchants (
+    merchant_id UUID PRIMARY KEY,
+    mcc_code VARCHAR(4) REFERENCES mimir.mcc_codes(mcc_code), -- FK para Mimir
+    status VARCHAR(20), -- 'ACTIVE', 'SUSPENDED', 'PENDING'
+    risk_profile VARCHAR(20), -- 'LOW', 'MEDIUM', 'HIGH'
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ
+);
+
+-- PF Extension (Individual) - KYC Strong Rules
+CREATE TABLE vanir.merchants_individual (
+    merchant_id UUID PRIMARY KEY REFERENCES vanir.merchants(merchant_id),
+    cpf VARCHAR(11) UNIQUE NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    birth_date DATE NOT NULL,
+    mother_name VARCHAR(255) -- Critical for KYC
+);
+
+-- PJ Extension (Corporate) - KYB Strong Rules
+CREATE TABLE vanir.merchants_corporate (
+    merchant_id UUID PRIMARY KEY REFERENCES vanir.merchants(merchant_id),
+    cnpj VARCHAR(14) UNIQUE NOT NULL,
+    trade_name VARCHAR(255), -- Nome Fantasia
+    legal_name VARCHAR(255) NOT NULL, -- Razão Social
+    foundation_date DATE,
+    website VARCHAR(255)
+);
+
+-- Normalized Addresses (1:N)
+CREATE TABLE vanir.addresses (
+    address_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id),
+    type VARCHAR(20), -- 'BILLING', 'SHIPPING', 'LEGAL'
+    street VARCHAR(255),
+    number VARCHAR(20),
+    complement VARCHAR(100),
+    neighborhood VARCHAR(100),
+    city VARCHAR(100),
+    state VARCHAR(2),
+    zip_code VARCHAR(8),
+    country_code VARCHAR(3) DEFAULT 'BRA'
+);
+
+-- Normalized Contacts (1:N)
+CREATE TABLE vanir.contacts (
+    contact_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id),
+    type VARCHAR(20), -- 'OWNER', 'FINANCIAL', 'TECHNICAL'
+    name VARCHAR(255),
+    email VARCHAR(255),
+    phone VARCHAR(20),
+    is_legal_representative BOOLEAN DEFAULT FALSE
+);
+```
+
+## 4. Schemas de Protocolo (Mimir Global)
+
+O schema `mimir` armazena as **Configurações Técnicas de Pagamento**. É a fonte da verdade para "Como" a transação deve ocorrer.
+
+> **Característica:** Dados de alta criticidade e baixa volatilidade (Schemes, Mandates).
+
+### 4.1 Payment Schemes & Parameters
+
+```sql
+-- ISO 18245 Merchant Category Codes
+CREATE TABLE mimir.mcc_codes (
+    mcc_code VARCHAR(4) PRIMARY KEY,
+    description VARCHAR(255),
+    category_type VARCHAR(50) -- 'Retail', 'Service', 'Airline', etc.
+);
+
+-- Card Brands (Bandeiras)
+CREATE TABLE mimir.card_brands (
+    brand_id UUID PRIMARY KEY,
+    name VARCHAR(50), -- 'Visa', 'Mastercard', 'Elo'
+    logo_url VARCHAR(255)
+);
+
+-- BIN Ranges (Bank Identification Numbers)
+CREATE TABLE mimir.card_bins (
+    bin_range_start VARCHAR(20) PRIMARY KEY,
+    bin_range_end VARCHAR(20),
+    brand_id UUID REFERENCES mimir.card_brands(brand_id),
+    type VARCHAR(20), -- 'CREDIT', 'DEBIT', 'PREPAID'
+    issuer_code VARCHAR(50), -- Código do Banco Emissor
+    country_code VARCHAR(3) -- ISO 3166
+);
+```
+
+### 4.2 EMV Kernel Data (Chip Parameters)
+
+```sql
+-- AIDs (Application Identifiers) - "O Cérebro do Chip"
+CREATE TABLE mimir.emv_aids (
+    aid VARCHAR(32) PRIMARY KEY, -- Hex String (e.g., 'A0000000031010')
+    label VARCHAR(50), -- 'Visa Credit'
+    application_version_number VARCHAR(10), -- Tag 9F08
+
+    -- Risk Management & Action Codes (Offline Rules)
+    tac_default VARCHAR(10),
+    tac_denial VARCHAR(10),
+    tac_online VARCHAR(10),
+
+    -- Floor Limits & CVM
+    floor_limit BIGINT,
+    cless_floor_limit BIGINT,
+    cless_cvm_limit BIGINT,
+
+    -- Capabilities Flags
+    allow_online_pin BOOLEAN DEFAULT TRUE,
+    allow_offline_pin BOOLEAN DEFAULT TRUE,
+    allow_contactless BOOLEAN DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Dicionário Central de Tags EMV
+CREATE TABLE mimir.emv_tags (
+    tag VARCHAR(8) PRIMARY KEY, -- Hex String (e.g., '9F02')
+    name VARCHAR(100) NOT NULL,
+    format VARCHAR(20), -- 'BINARY', 'BCD', 'ASCII'
+    source VARCHAR(20), -- 'EMV', 'VISA', 'PROPRIETARY'
+    min_length INT,
+    max_length INT
+);
+
+-- CA Public Keys (Para validação offline SDA/DDA/CDA)
+CREATE TABLE mimir.emv_capks (
+    rid VARCHAR(10), -- Registered Application Provider ID
+    key_index VARCHAR(2), -- Hex Index
+
+    -- RSA Key Components
+    modulus TEXT,
+    exponent VARCHAR(10),
+    checksum VARCHAR(64),
+    expiry_date DATE NOT NULL,
+
+    PRIMARY KEY (rid, key_index)
+);
+```
+
+## 5. Arquitetura Interna e Deployment (K8s)
 
 A infraestrutura é deployada via `yugabytedb-operator`.
 
@@ -400,7 +551,32 @@ CREATE TABLE vanir.contacts (
     is_legal_representative BOOLEAN DEFAULT FALSE
 );
 
-CREATE TABLE vanir.terminals (...);
+-- Terminals & Devices (Multi-Device Support)
+CREATE TABLE vanir.terminals (
+    terminal_id UUID PRIMARY KEY,
+    merchant_id UUID REFERENCES vanir.merchants(merchant_id),
+
+    -- Device Classification
+    type VARCHAR(20) NOT NULL, -- 'SMARTPHONE', 'SMARTPOS', 'DESKTOP', 'SERVER'
+    platform VARCHAR(20), -- 'ANDROID', 'IOS', 'WINDOWS', 'LINUX', 'PROPRIETARY'
+    model VARCHAR(100), -- ex: 'iPhone 13', 'Pax A930'
+
+    -- Hardware Identity (Hashed for Privacy/LGPD if Personal)
+    hardware_id_hash VARCHAR(64), -- SHA-256 of IMEI/MAC/UUID
+    serial_number VARCHAR(100), -- Manufacturer Serial (Visible on Sticker)
+
+    -- Network & Location
+    last_ip_address INET,
+    last_location GEOGRAPHY(POINT), -- PostGIS Support
+
+    -- Flexible Metadata (OS Version, App Version, Battery Level)
+    metadata JSONB,
+
+    status VARCHAR(20), -- 'ACTIVE', 'BLOCKED', 'PENDING_SETUP'
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ
+);
+
 CREATE TABLE vanir.products (...);
 
 -- Tabelas de Domínio de Pagamentos (Replicadas do Global)

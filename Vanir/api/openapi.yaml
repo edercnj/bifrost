@@ -1,0 +1,338 @@
+openapi: 3.0.3
+info:
+  title: Vanir API (Gateway & BFF)
+  description: |
+    API Gateway híbrido do Vanir. 
+    Responsável por Onboarding, Ciclo de Vida de Merchants e Provisionamento de Terminais.
+    Arquitetura Async-First: A maioria das escritas retorna 202 Accepted.
+  version: 1.1.0
+  contact:
+    name: Bifrost Core Team
+
+servers:
+  - url: https://api.bifrost.io/vanir
+    description: Production Gateway
+
+paths:
+  # --- Onboarding Domain ---
+  /v1/merchants/onboarding/pj:
+    post:
+      summary: Onboard Pessoa Jurídica (Corporate)
+      operationId: createMerchantCorporate
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardCorporateRequest"
+      responses:
+        "202":
+          description: Accepted. Command queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncCommandResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /v1/merchants/onboarding/pf:
+    post:
+      summary: Onboard Pessoa Física (Individual)
+      operationId: createMerchantIndividual
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardIndividualRequest"
+      responses:
+        "202":
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncCommandResponse"
+
+  # --- Lifecycle Domain ---
+  /v1/merchants/{id}/relocation:
+    post:
+      summary: Iniciate Relocation (Change Address)
+      description: Change merchant address. May trigger Re-homing Saga if region changes.
+      operationId: relocateMerchant
+      tags: [Lifecycle]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RelocationRequest"
+      responses:
+        "202":
+          description: Accepted. Command queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncCommandResponse"
+
+  /v1/merchants/{id}/ownership-transfer:
+    post:
+      summary: Transfer Ownership
+      description: Change legal owner. Triggers Security Freeze and new KYC.
+      operationId: transferOwnership
+      tags: [Lifecycle]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OwnershipTransferRequest"
+      responses:
+        "202":
+          description: Accepted. Command queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncCommandResponse"
+  
+  # --- Terminal Domain ---
+  /v1/terminals/provision:
+    post:
+      summary: Provision new Terminal
+      description: Polymorphic endpoint for Smartphones, POS, Desktops, Servers.
+      operationId: provisionTerminal
+      tags: [Terminals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/ProvisionSmartphoneRequest"
+                - $ref: "#/components/schemas/ProvisionSmartPOSRequest"
+                - $ref: "#/components/schemas/ProvisionServerRequest"
+              discriminator:
+                propertyName: type
+                mapping:
+                  SMARTPHONE: "#/components/schemas/ProvisionSmartphoneRequest"
+                  SMARTPOS: "#/components/schemas/ProvisionSmartPOSRequest"
+                  SERVER: "#/components/schemas/ProvisionServerRequest"
+      responses:
+        "202":
+          description: Accepted. Command queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncCommandResponse"
+
+components:
+  schemas:
+    # --- Standards ---
+    ProblemDetails:
+      type: object
+      description: RFC 7807 Problem Details
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: "https://api.bifrost.io/errors/invalid-document"
+        title:
+          type: string
+          example: "Invalid Document Format"
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: "The document provided is not a valid CPF."
+        instance:
+          type: string
+          format: uri
+          example: "/v1/merchants/onboarding/pf"
+        trace_id:
+          type: string
+          example: "b3-trace-id-12345"
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              reason: { type: string }
+
+    # --- Common ---
+    AsyncCommandResponse:
+      type: object
+      properties:
+        meta:
+          type: object
+          properties:
+            status: { type: integer, example: 202 }
+            request_id: { type: string, format: uuid }
+        data:
+          type: object
+          properties:
+            command_id: { type: string, format: uuid }
+            status: { type: string, example: "QUEUED" }
+            estimated_completion: { type: string, example: "500ms" }
+
+    Address:
+      type: object
+      required: [street, number, zip_code, city, state]
+      properties:
+        street: { type: string }
+        number: { type: string }
+        complement: { type: string }
+        neighborhood: { type: string }
+        zip_code: { type: string, pattern: '^\d{8}$' }
+        city: { type: string }
+        state: { type: string, minLength: 2, maxLength: 2 }
+        country: { type: string, default: "BRA" }
+
+    # --- Onboarding Payloads ---
+    OnboardCorporateRequest:
+      type: object
+      required: [cnpj, legal_name, mcc_code, address]
+      properties:
+        cnpj: { type: string, pattern: '^\d{14}$' }
+        legal_name: { type: string }
+        trade_name: { type: string }
+        foundation_date: { type: string, format: date }
+        mcc_code: { type: string }
+        contact_email: { type: string, format: email }
+        address: { $ref: "#/components/schemas/Address" }
+        partners:
+          type: array
+          items:
+            {
+              type: object,
+              properties: { cpf: { type: string }, name: { type: string } },
+            }
+
+    OnboardIndividualRequest:
+      type: object
+      required: [cpf, full_name, birth_date, mother_name, address]
+      properties:
+        cpf: { type: string, pattern: '^\d{11}$' }
+        full_name: { type: string }
+        birth_date: { type: string, format: date }
+        mother_name: { type: string }
+        mcc_code: { type: string }
+        address: { $ref: "#/components/schemas/Address" }
+
+    # --- Lifecycle Payloads ---
+    RelocationRequest:
+      type: object
+      required: [new_address, reason, effective_date]
+      properties:
+        new_address: { $ref: "#/components/schemas/Address" }
+        reason: { type: string, enum: [EXPANSION, CORRECTION, EVICTION] }
+        effective_date: { type: string, format: date-time }
+
+    OwnershipTransferRequest:
+      type: object
+      required: [new_owner, transfer_documents]
+      properties:
+        new_owner:
+          type: object
+          properties:
+            cpf: { type: string }
+            name: { type: string }
+            email: { type: string }
+        transfer_documents:
+          type: array
+          items:
+            {
+              type: object,
+              properties: { type: { type: string }, url: { type: string } },
+            }
+        is_hostile_takeover: { type: boolean, default: false }
+
+    # --- Terminal Payloads (Polymorphic) ---
+    ProvisionSmartphoneRequest:
+      type: object
+      required: [merchant_id, type, platform, hardware_id, metadata]
+      properties:
+        merchant_id: { type: string, format: uuid }
+        type: { type: string, enum: [SMARTPHONE] }
+        platform: { type: string, enum: [ANDROID, IOS] }
+        hardware_id: { type: string, description: "IMEI or UUID" }
+        model: { type: string }
+        location:
+          {
+            type: object,
+            properties: { lat: { type: number }, lng: { type: number } },
+          }
+        metadata:
+          type: object
+          properties:
+            safetynet_token: { type: string }
+            is_rooted: { type: boolean }
+
+    ProvisionSmartPOSRequest:
+      type: object
+      required: [merchant_id, type, serial_number, metadata]
+      properties:
+        merchant_id: { type: string, format: uuid }
+        type: { type: string, enum: [SMARTPOS] }
+        serial_number: { type: string }
+        model: { type: string }
+        connection_type: { type: string, enum: [GPRS, WIFI] }
+        metadata:
+          type: object
+          properties:
+            pci_pts_version: { type: string }
+            firmware_version: { type: string }
+
+    ProvisionServerRequest:
+      type: object
+      required: [merchant_id, type, hardware_id, metadata]
+      properties:
+        merchant_id: { type: string, format: uuid }
+        type: { type: string, enum: [SERVER, DESKTOP] }
+        hardware_id: { type: string, description: "MAC Address" }
+        metadata:
+          type: object
+          properties:
+            client_ip: { type: string }
+            tls_fingerprint: { type: string }
+
+  responses:
+    BadRequest:
+      description: Validation Error (RFC 7807)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    
+    NotFound:
+      description: Resource Not Found (RFC 7807)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    InternalServerError:
+      description: Internal Server Error (RFC 7807)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
