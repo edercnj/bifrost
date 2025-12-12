@@ -87,74 +87,32 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | **Intermediate CA TTL** | **5 Anos**      | Rotação planejada a cada 2-3 anos.                                                  |
 | **Device Cert TTL**     | **90 Dias**     | Curta duração para forçar rotação automática e minimizar janela de comprometimento. |
 
-### 2.2 Detalhamento dos Componentes
+---
 
-Para clarificar as responsabilidades dentro da orquestração global:
+## 3. Componentes e Tecnologias
 
-#### 1. Svalinn API (The Gatekeeper)
+O Svalinn é composto por microsserviços especializados que garantem a segurança e a confiança da plataforma.
 
-- **Nome Técnico:** `svalinn-api`
-- **Papel:** Interface de Emissão e Validação.
-- **Responsabilidade:** Recebe requisições gRPC de dispositivos (CSRs) e validadores (OCSP-like). Autentica códigos de ativação (via Keycloak) e autoriza a assinatura no Vault.
-- **Por que existe:** Isola o motor de PKI (Vault) do mundo externo, aplicando políticas de negócio (rate limit, validação de fraude) antes de permitir acesso às chaves.
-
-#### 2. Svalinn PKI Engine (The Vault)
-
-- **Nome Técnico:** `svalinn-pki-engine`
-- **Papel:** Motor Criptográfico (HashiCorp Vault).
-- **Responsabilidade:** Gera e armazena as chaves privadas da CA Intermediária, assina CSRs e mantém o "root of trust" online segredo (via Shamir).
-- **Por que existe:** Evita "roll your own crypto". Centraliza a gestão de segredos em hardware/software auditado.
-
-#### 3. Svalinn CRL Distributor (The Town Crier)
-
-- **Nome Técnico:** `svalinn-crl-distributor`
-- **Papel:** Publicador de Listas de Revogação.
-- **Responsabilidade:** Worker que periodicamente compila a lista de certificados revogados a partir do banco de dados e publica arquivos estáticos (`crl.pem`) no Heimdall Origin (MinIO Global).
-- **Por que existe:** Garante que a informação de revogação chegue à borda (Sidecars) de forma assíncrona e resiliente, sem sobrecarregar a API principal.
-
-#### 4. Svalinn Audit DB (The Ledger)
-
-- **Nome Técnico:** `svalinn-audit-db`
-- **Papel:** Registro Imutável de Emissões.
-- **Responsabilidade:** Armazena metadados de todos os certificados emitidos (Serial, Subject, Data) em YugabyteDB para fins de auditoria e compliance (PCI-DSS).
-- **Por que existe:** Permite rastreabilidade total (quem emitiu o que e quando) mesmo se o logs efêmeros do Kubernetes forem perdidos.
+| Componente                | Papel                                                          | Documentação Detalhada                                         |
+| :------------------------ | :------------------------------------------------------------- | :------------------------------------------------------------- |
+| **Svalinn API**           | **The Gatekeeper.** Interface de Emissão e Validação via gRPC. | **👉 [svalinn-api](./svalinn-api.md)**                         |
+| **Svalinn CRL Projector** | **The Town Crier.** Distribuidor de Listas de Revogação.       | **👉 [svalinn-crl-distributor](./svalinn-crl-distributor.md)** |
 
 ---
 
-## 3. Princípios e Arquitetura (Visão Estática)
+## 4. Princípios e Arquitetura (Visão Estática)
 
 Esta seção detalha a estrutura de confiança e os componentes que compõem o sistema de PKI.
 
-### 3.1 Drivers Arquiteturais
+### 4.1 Drivers Arquiteturais
 
-1. **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
-2. **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
-3. **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
+1.  **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
+2.  **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
+3.  **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
 
-### 3.2 Componentes e Serviços
+### 4.2 Visão C4 (Contexto e Containers)
 
-A arquitetura é materializada nos seguintes componentes deployáveis:
-
-| Nome Técnico                   | Tipo                            | Stack           | Responsabilidade                                                                                                                       | Origem / ADR     |
-| :----------------------------- | :------------------------------ | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------- | :--------------- |
-| `svalinn-api`                  | **Service** (Deployment)        | Go 1.21+ / gRPC | Interface principal para emissão (`SignIdentity`), rotação (`RotateIdentity`) e revogação. Valida Activation Codes com Keycloak.       | `ADR-SVALINN-09` |
-| `svalinn-crl-distributor`      | **Worker** (CronJob/Deployment) | Go 1.21+        | Gera periodicamente a CRL a partir do Vault/DB e publica em MinIO Global (Stamp‑MGMT) como origin S3‑compatible; CDN é cache opcional. | `ADR-SVALINN-08` |
-| `cert-manager`                 | **Operator**                    | Cert-Manager    | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer.              | -                |
-| `svalinn-cert-manager-webhook` | **Service** (K8s Webhook)       | Go              | Integração com `cert-manager` para emitir certificados de workload (Pods) automaticamente via Svalinn CA.                              | `Svalinn.md`     |
-| `external-secrets`             | **Operator**                    | ExternalSecrets | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                                  | -                |
-
-### 3.2.1 Recursos Customizados (CRDs)
-
-| Nome do Operador   | CRDs Gerenciados        | Escopo | Origem     | Descrição                                                                                                                 |
-| :----------------- | :---------------------- | :----- | :--------- | :------------------------------------------------------------------------------------------------------------------------ |
-| `cert-manager`     | `Certificate`, `Issuer` | Global | _Standard_ | Operador padrão da CNCF para gestão de certificados em K8s. Deve ser configurado para usar o Svalinn (Vault) como Issuer. |
-| `external-secrets` | `ExternalSecret`        | Global | _Standard_ | Sincroniza segredos do Vault para Kubernetes Secrets (se necessário).                                                     |
-
-> Dev/CI: publicação/consumo de CRL via Object Storage deve usar **LocalStack** como mock S3 conforme [ADR-BIFROST-23](../Bifrost/ADR/ADR-BIFROST-23.md). Em staging/prod, a CRL é sempre publicada em **MinIO Global** no **Stamp‑MGMT** e servida via Heimdall/Origin; a CDN real, quando configurada, é apenas uma camada de cache opcional.
-
-### 3.2 Visão C4 (Contexto e Containers)
-
-#### 3.2.1 Diagrama de Contexto (Nível 1)
+#### 4.2.1 Diagrama de Contexto (Nível 1)
 
 O Svalinn atua como a Autoridade Certificadora central, interagindo com dispositivos, serviços internos e operadores humanos.
 
@@ -187,7 +145,7 @@ C4Context
     Rel(huginn, svalinn, "Busca CRLs", "Async")
 ```
 
-#### 3.2.2 Diagrama de Containers (Nível 2)
+#### 4.2.2 Diagrama de Containers (Nível 2)
 
 Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor criptográfico (Vault).
 
@@ -218,21 +176,21 @@ graph TB
     Enclave -.->|Gera| SDK
 ```
 
-### 3.3 Topologia de Infraestrutura
+### 4.3 Topologia de Infraestrutura
 
 O Svalinn é um serviço global, mas sua influência é replicada para todos os Stamps.
 
-1. **Global:** O Svalinn roda no Stamp‑MGMT (Control Plane Global), em Kubernetes, utilizando apenas dependências também Kubernetes-native: Vault (PKI engine), o banco de auditoria `svalinn-audit-db` em YugabyteDB e o MinIO Global para CRL e storage de auditoria fria.
-2. **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
-3. **Local (Device):** O certificado final reside no hardware do usuário.
+1.  **Global:** O Svalinn roda no Stamp‑MGMT (Control Plane Global), em Kubernetes, utilizando apenas dependências também Kubernetes-native: Vault (PKI engine), o banco de auditoria `svalinn-audit-db` em YugabyteDB e o MinIO Global para CRL e storage de auditoria fria.
+2.  **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
+3.  **Local (Device):** O certificado final reside no hardware do usuário.
 
 > **Nota sobre Heimdall:** O Svalinn utiliza o **Heimdall** (Global Discovery) para distribuir as Listas de Revogação (CRLs) para todos os pontos da rede, garantindo que a informação de segurança chegue à borda rapidamente.
 
 ---
 
-## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
+## 5. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-### 4.1 Onboarding (Ativação de Dispositivo) ([ADR-SVALINN-05])
+### 5.1 Onboarding (Ativação de Dispositivo) ([ADR-SVALINN-05])
 
 Este é o único momento em que a autenticação humana (Activation Code) é necessária para "bootstrapar" a confiança.
 
@@ -276,67 +234,7 @@ sequenceDiagram
     SDK->>SDK: SaveToKeychain(Cert + PrivKey)
 ```
 
-### 4.2 Eventos de Auditoria (RabbitMQ)
-
-O Svalinn emite eventos para auditoria e monitoramento de segurança.
-
-| Tópico / Subject       | Tipo      | Produtores    | Consumidores                        | Origem           |
-| :--------------------- | :-------- | :------------ | :---------------------------------- | :--------------- |
-| `svalinn.audit.events` | **Event** | `svalinn-api` | `svalinn-audit-db` (via sink), SIEM | `ADR-SVALINN-08` |
-
-### 4.2 Renovação Automática (Rotation) ([ADR-SVALINN-06])
-
-Para evitar outages por certificados expirados, o SDK inicia a renovação proativamente.
-
-- **Trigger:** O SDK detecta que o certificado expira em < 30 dias.
-- **Ação:** O SDK gera um novo par de chaves e envia um novo CSR para o Svalinn, autenticando-se com o certificado atual (mTLS).
-- **Troca:** O Svalinn emite o novo certificado. O SDK substitui o antigo atomicamente.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant SDK as "📱 Muninn (SDK)"
-    participant Svalinn as "🛡️ Svalinn API"
-    participant Vault as "🔐 HashiCorp Vault"
-
-    Note over SDK: 1. Check Expiry
-    SDK->>SDK: if (expiry < 30d) { Rotate() }
-
-    Note over SDK: 2. Generate New Key
-    SDK->>SDK: GenerateKeyPair() -> (NewPriv, NewPub)
-    SDK->>SDK: CreateCSR(NewPub)
-
-    Note over SDK, Svalinn: 3. Request Rotate (Auth: Old Cert)
-    SDK->>Svalinn: POST /rotate (CSR) [mTLS: OldCert]
-
-    Svalinn->>Svalinn: Validate(OldCert)
-    Svalinn->>Vault: Sign(CSR)
-    Vault-->>Svalinn: NewCert
-
-    Svalinn-->>SDK: NewCert
-
-    Note over SDK: 4. Replace Key
-    SDK->>SDK: Keychain.Replace(Old, New)
-```
-
-#### Distribuição de CRL via Heimdall/CDN
-
-```mermaid
-flowchart LR
-    Vault["Vault (CRL Source)"]
-    SvalinnDist["Svalinn CRL Distributor"]
-    Origin["Heimdall / MinIO Global (Stamp‑MGMT, Origin CRL)"]
-    CDN["CDN (Opcional)"]
-    Sidecar["Yggdrasil Sidecars / SDKs"]
-
-    Vault -- "Gera crl.pem" --> SvalinnDist
-    SvalinnDist -- "Publica crl.pem" --> Origin
-    Origin -- "Serve /crl.pem" --> Sidecar
-    Origin -- "Upload/Purge (Opcional)" --> CDN
-    CDN -- "Cache 15 min" --> Sidecar
-```
-
-### 4.3 Fluxo Transacional Seguro (Zero Trust) ([ADR-SVALINN-07])
+### 5.2 Fluxo Transacional Seguro (Zero Trust) ([ADR-SVALINN-07])
 
 Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e assinatura de payload.
 
@@ -368,62 +266,6 @@ sequenceDiagram
 
 ---
 
-## 5. Resiliência e Continuidade
-
-### 5.1 Cadeia de Confiança (Hierarquia Híbrida) ([ADR-SVALINN-03])
-
-Para evitar que a Chave Raiz fique exposta online, adotamos o modelo de **Offline Root CA**.
-
-1. **Bifrost Root CA (Offline):** Gerada em um computador desconectado da internet (Air-gapped) usando OpenSSL. A chave privada fica em um cofre físico (USB Drive criptografado).
-2. **Svalinn Intermediate CA (Vault):** O Vault gera um CSR. O Operador leva o CSR para o computador offline, assina com a Root CA e traz o certificado assinado de volta para o Vault.
-3. **Resultado:** O Vault tem poder para emitir certificados de dispositivos, mas se for comprometido, basta revogar a Intermediária, sem perder a Raiz.
-
-#### Diagrama de Hierarquia de Confiança
-
-```mermaid
-graph TD
-    subgraph Offline_Zone ["🚫 Offline Zone (Air-Gapped)"]
-        style Offline_Zone fill:#eceff1,stroke:#607d8b
-        RootCA["🔑 Bifrost Root CA<br/>(Offline)"]
-    end
-
-    subgraph Online_Zone ["☁️ Online Zone (Vault)"]
-        style Online_Zone fill:#e8f5e9,stroke:#4caf50
-        InterCA["🔐 Svalinn Intermediate CA"]
-    end
-
-    subgraph Devices ["📱 Devices"]
-        Dev1["📄 POS-01 Cert"]
-        Dev2["📄 Mobile-SDK Cert"]
-    end
-
-    RootCA -- "Signs (Ceremony)" --> InterCA
-    InterCA -- "Signs (Automated)" --> Dev1
-    InterCA -- "Signs (Automated)" --> Dev2
-```
-
-### 5.2 Validação Descentralizada (O Pulo do Gato) ([ADR-SVALINN-04])
-
-Como o Yggdrasil Sidecar do Huginn possui a **Root CA Pública**, ele pode validar matematicamente se o certificado do SDK é válido **sem consultar o Svalinn**.
-
-- **Cenário:** SDK (Stamp A) conecta no Stamp B.
-- **Ação:** O Yggdrasil Sidecar do Stamp B verifica: "Este certificado foi assinado pelo Svalinn? Sim. A assinatura é válida? Sim. Expirou? Não."
-
-### 5.3 SLIs/SLAs de Emissão e Distribuição
-
-| Indicador                        | Meta / Threshold            | Observação                               |
-| :------------------------------- | :-------------------------- | :--------------------------------------- |
-| **Latência de Emissão (Sign)**   | P95 < 2s                    | Inclui validação Keycloak/Vanir + Vault. |
-| **Latência de Rotação (Rotate)** | P95 < 2s                    | Requer mTLS com cert atual.              |
-| **Disponibilidade da CA**        | 99.9%                       | Janela 30 dias.                          |
-| **Freshness da CRL**             | Atualização a cada 15 min   | Distribuída via Heimdall/CDN.            |
-| **Grace-period de Rotação**      | 24h coexistência old/new    | SDK mantém keyring com ambas.            |
-| **Erro de Assinatura**           | 0%; alerta crítico imediato | Qualquer falha interrompe emissão.       |
-
-- **Resultado:** Conexão aceita. O MerchantID é extraído do campo Subject Alternative Name (SAN) do certificado.
-
----
-
 ## 6. Governança e Operação
 
 ### 6.1 Matriz de Autenticação
@@ -434,54 +276,9 @@ Como o Yggdrasil Sidecar do Huginn possui a **Root CA Pública**, ele pode valid
 | **Serviço**     | mTLS (SPIFFE)       | Svalinn  | Comunicação interna (East-West). |
 | **Humano**      | OIDC                | Keycloak | Acesso ao Portal e Backoffice.   |
 
-### 6.2 Revogação Rápida (CRL/OCSP) ([ADR-SVALINN-08])
+### 6.2 Revogação
 
-O que acontece se um POS for roubado?
-
-1. **Comando:** O Lojista clica em "Bloquear Maquininha" no Portal.
-2. **Publicação:** O Svalinn adiciona o Serial Number do certificado na CRL (Certificate Revocation List).
-3. **Distribuição:** A CRL é publicada no origin global de CRL (Heimdall / MinIO Global no Stamp‑MGMT). Os Sidecars/Ingresses atualizam o cache periodicamente via `GET /crl/latest` (ordem de minutos, ex.: 5 min).
-4. **Bloqueio:** Na próxima tentativa de conexão, o Sidecar consulta a CRL local, vê o serial bloqueado e rejeita o Handshake TLS.
-
-#### Fluxo de Revogação
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Merchant as "👤 Lojista"
-    participant Portal as "💻 Portal Web"
-    participant Svalinn as "🛡️ Svalinn API"
-    participant Heimdall as "👁️ Heimdall"
-    participant Sidecar as "🚪 Sidecar (Edge)"
-    participant POS as "📱 POS Device"
-
-    Note over Merchant, Portal: 1. Solicitação de Bloqueio
-    Merchant->>Portal: Clica "Bloquear POS"
-    Portal->>Svalinn: RevokeCertificate(Serial)
-
-    Note over Svalinn, Heimdall: 2. Publicação da CRL (origin)
-    Svalinn->>Svalinn: Add to CRL
-    Svalinn->>Heimdall: Publish CRL (/crl.pem)
-
-    Note over Sidecar, Heimdall: 3. Atualização de cache via fetch
-    Sidecar->>Heimdall: GET /crl/latest
-    Heimdall-->>Sidecar: 200 OK (CRL vN)
-
-    Note over POS, Sidecar: 4. Tentativa de Uso
-    POS->>Sidecar: Connect (mTLS Handshake)
-    Sidecar->>Sidecar: Check CRL (Serial Blocked)
-    Sidecar--xPOS: Connection Rejected (TLS Alert)
-```
-
-> [!NOTE]
-> A implementação pode usar polling periódico, revalidação em handshake TLS ou mecanismo de notificação assíncrona, mas o contrato do ponto de vista do cliente é sempre um fetch HTTP (`GET /crl/latest`).
-
-#### Garantias de propagação e falha parcial
-
-- **Tempo de propagação:** a partir do momento em que o certificado entra na CRL, o tempo esperado até que todos os Sidecars/Ingresses passem a rejeitar o terminal comprometido é da ordem de minutos, alinhado ao intervalo de atualização da CRL (15 min) e ao período de polling (`GET /crl/latest`).
-- **Seed Nodes e falha parcial:** mesmo em cenários de falha parcial de rede ou de Stamps, os Seed Nodes do Heimdall no Stamp‑MGMT continuam expondo o origin de CRL. Os Sidecars mantêm em cache a última CRL válida e podem operar em modo fail-safe (por exemplo, endurecendo políticas de aceitação quando não conseguem revalidar por um período configurado), garantindo que um terminal comprometido não consiga contornar a revogação apenas devido a uma falha regional.
-
-> **Nota:** Logs de emissão de certificados são gravados com garantia de persistência multi-regional. É matematicamente impossível um atacante comprometer uma região e apagar os rastros da emissão de um certificado malicioso.
+A revogação de identidade é o mecanismo de defesa contra dispositivos roubados ou comprometidos. Para detalhes operacionais sobre como a CRL é distribuída, consulte **👉 [svalinn-crl-distributor](./svalinn-crl-distributor.md)**.
 
 ### 6.3 Política de Retenção de Auditoria
 
@@ -490,120 +287,9 @@ sequenceDiagram
 | **Audit Logs (Hot)**  | YugabyteDB                                          | **90 Dias** | Consulta imediata para incidentes recentes e suporte. |
 | **Audit Logs (Cold)** | MinIO Global (S3-compatible, Kubernetes/Stamp‑MGMT) | **5 Anos**  | Compliance regulatório (PCI-DSS / Bacen).             |
 
-> Em ambientes regulados, pode haver replicação assíncrona do bucket de **MinIO Global** para um serviço de Object Storage S3 gerenciado pelo provedor de nuvem, exclusivamente para fins de compliance e arquivamento externo. O funcionamento do sistema, entretanto, depende apenas do storage em MinIO Global rodando em Kubernetes no Stamp‑MGMT.
-
 ---
 
-## 7. Observabilidade e Telemetria
-
-O Svalinn é a raiz da confiança. Sua monitoria foca na validade das identidades e na performance da assinatura.
-
-### 7.1 Métricas de PKI
-
-| Métrica                             | Tipo    | Descrição                                                         | Labels                            |
-| :---------------------------------- | :------ | :---------------------------------------------------------------- | :-------------------------------- |
-| `svalinn_certificates_issued_total` | Counter | Total de certificados emitidos com sucesso.                       | `requester_type` (device/service) |
-| `svalinn_cert_expiry_days`          | Gauge   | Dias restantes para expiração do certificado da CA Intermediária. | `ca_id`                           |
-| `svalinn_revocation_list_size`      | Gauge   | Número de certificados atualmente revogados na CRL.               | `region`                          |
-
-### 7.2 Métricas de Performance
-
-| Métrica                           | Tipo      | Descrição                                | Labels                 |
-| :-------------------------------- | :-------- | :--------------------------------------- | :--------------------- |
-| `svalinn_signing_latency_seconds` | Histogram | Tempo para o Vault assinar um CSR (p99). | `key_type` (rsa/ecdsa) |
-
-### 7.3 Logs de Auditoria
-
-```json
-{
-  "level": "info",
-  "ts": "2023-10-27T10:00:00Z",
-  "component": "svalinn-ca",
-  "event": "cert_issued",
-  "serial": "55:A1:...",
-  "requester": "M-123-POS-01",
-  "valid_days": 365,
-  "fingerprint": "sha256:..."
-}
-```
-
-### 7.4 Bibliotecas e SDKs Internos
-
-| Nome da Lib         | Linguagem | Propósito                                                       | Origem           |
-| :------------------ | :-------- | :-------------------------------------------------------------- | :--------------- |
-| `svalinn-go-client` | Go        | Client gRPC para serviços internos consumirem a API do Svalinn. | `ADR-SVALINN-09` |
-| `svalinn-proto`     | Protobuf  | Contratos `.proto` da API de Autoridade de Certificação.        | `ADR-SVALINN-09` |
-
----
-
-## 8. Especificações de Interfaces (Contratos)
-
-### 8.1 API de Gestão (gRPC) ([ADR-SVALINN-09])
-
-```protobuf
-syntax = "proto3";
-package bifrost.svalinn.v1;
-
-service CertificateAuthority {
-  // Usado no Onboarding (com token de ativação)
-  rpc SignIdentity (SignRequest) returns (SignResponse);
-
-  // Usado na Renovação (autenticado via mTLS atual)
-  rpc RotateIdentity (RotateRequest) returns (SignResponse);
-
-  // Usado pelo Portal para revogar
-  rpc RevokeCertificate (RevokeRequest) returns (RevokeResponse);
-}
-
-message SignRequest {
-  bytes csr_pem = 1;           // O CSR gerado no device
-  string activation_code = 2;  // Prova de autorização inicial
-  string device_fingerprint = 3;
-}
-
-message SignResponse {
-  bytes certificate_pem = 1;   // O certificado assinado
-  bytes ca_chain_pem = 2;      // A cadeia de confiança (Intermediate + Root)
-  int64 expires_at = 3;
-}
-
-message RotateRequest {
-  bytes csr_pem = 1;           // Novo CSR assinado com a nova chave privada
-  // A autenticação é feita via mTLS com o certificado antigo (Identity existente)
-}
-
-message RevokeRequest {
-  string serial_number = 1;    // Serial do certificado a revogar
-  string reason = 2;           // Motivo (ex: "key_compromise", "cessation_of_operation")
-  string operator_id = 3;      // ID do operador solicitante
-}
-
-message RevokeResponse {
-  bool success = 1;
-  int64 revocation_time = 2;
-}
-```
-
-> **Nota de Reconciliação de Protocolos:** Os diagramas de sequência utilizam terminologia REST (`POST /sign`, `POST /rotate`) para clareza conceitual e legibilidade. A implementação real deve seguir estritamente os contratos gRPC definidos acima.
-
-### 8.2 Matriz de APIs e SLAs
-
-| Endpoint/Serviço            | Protocolo/Porta       | Segurança                | Timeout/Retry         | Payload/Campos-chave                               | Códigos de Erro                                  |
-| :-------------------------- | :-------------------- | :----------------------- | :-------------------- | :------------------------------------------------- | :----------------------------------------------- |
-| `SignIdentity`              | gRPC @ 443 [INFERIDO] | mTLS + `activation_code` | 2s; 2 retries backoff | `csr_pem`, `activation_code`, `device_fingerprint` | INVALID_ARGUMENT, PERMISSION_DENIED, UNAVAILABLE |
-| `RotateIdentity`            | gRPC @ 443 [INFERIDO] | mTLS (cert atual)        | 2s; 2 retries backoff | `csr_pem`                                          | UNAUTHENTICATED, INVALID_ARGUMENT, UNAVAILABLE   |
-| `RevokeCertificate`         | gRPC @ 443 [INFERIDO] | mTLS + RBAC              | 2s; 1 retry           | `serial_number`, `reason`, `operator_id`           | NOT_FOUND, PERMISSION_DENIED, UNAVAILABLE        |
-| `GET /crl.pem`              | HTTPS @ 443           | TLS                      | 3s; cache CDN 15 min  | n/a                                                | 200, 304, 404, 503                               |
-| `GET /keys/{kid}.pub` (KDC) | HTTPS @ 443           | TLS + pinning            | 3s; 1 retry           | Path `kid`; assinatura da nova chave pela antiga   | 200, 404, 409 (assinatura inválida)              |
-
-### 8.3 Política de Rotação e Rollback
-
-- **Grace-period:** 24h com coexistência `old` + `new`; CRL inclui a chave revogada somente após grace expirar.
-- **Rollback:** Se a assinatura da chave nova falhar ou o SDK não validar, interromper distribuição, remover chave nova do KDC, manter CRL e chave antiga ativas.
-
----
-
-## 9. Dependências Explícitas
+## 7. Dependências Explícitas
 
 | Componente  | Dependência         | Criticidade | Impacto da Falha                                | Mitigação                                      | Origem           |
 | :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- | :--------------- |
@@ -613,34 +299,9 @@ message RevokeResponse {
 | **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        | `ADR-SVALINN-08` |
 | **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. | -                |
 
-### 9.1 Mapa de Dependências
-
-```mermaid
-graph LR
-    Svalinn("🛡️ Svalinn Service")
-
-    Vault("🔐 HashiCorp Vault")
-    Keycloak("🔑 Keycloak")
-    Vanir("🔮 Vanir")
-    YB("🐘 YugabyteDB")
-    Heimdall("👁️ Heimdall")
-
-    Svalinn -- "Assinatura (Crítica)" --> Vault
-    Svalinn -- "Auth (Alta)" --> Keycloak
-    Svalinn -- "Status (Alta)" --> Vanir
-    Svalinn -- "Audit (Média)" --> YB
-    Svalinn -- "Distribuição (Média)" --> Heimdall
-
-    style Vault fill:#ffcdd2,stroke:#c62828,stroke-width:2px
-    style Keycloak fill:#fff9c4,stroke:#fbc02d,stroke-width:2px
-    style Vanir fill:#fff9c4,stroke:#fbc02d,stroke-width:2px
-    style YB fill:#c8e6c9,stroke:#2e7d32
-    style Heimdall fill:#c8e6c9,stroke:#2e7d32
-```
-
 ---
 
-## 10. Registros de Decisão Arquitetural (ADRs)
+## 8. Registros de Decisão Arquitetural (ADRs)
 
 | **[ADR-SVALINN-01]** | **Svalinn como PKI Global** | Define o Svalinn como a autoridade central de identidade Zero Trust. | Centraliza a emissão de identidades fortes para dispositivos e serviços. |
 | **[ADR-SVALINN-02]** | **Vault + Shamir** | Uso de HashiCorp Vault e Shamir's Secret Sharing para proteção de chaves. | Garante segurança da chave mestra sem dependência de HSM proprietário. |
