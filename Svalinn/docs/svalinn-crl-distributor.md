@@ -50,11 +50,12 @@ C4Container
         Container(publisher, "S3 Publisher", "Go AWS SDK", "Upload para MinIO")
     }
 
-    System_Ext(vault, "HashiCorp Vault", "Revocation Source")
+    System_Ext(vault, "HashiCorp Vault", "Signer")
+    System_Ext(sidecar, "Yggdrasil Sidecar", "Revocation Reader")
     System_Ext(minio, "MinIO Global", "Origin Storage")
     System_Ext(heimdall, "Heimdall", "Serve a CRL")
 
-    Rel(generator, vault, "1. Read Revoked List", "Vault API")
+    Rel(generator, sidecar, "1. Fetch Revoked List", "gRPC")
     Rel(generator, vault, "2. Sign CRL", "Transit Engine")
     Rel(generator, publisher, "3. Pass File")
     Rel(publisher, minio, "4. PutObject (crl.pem)", "S3 API")

@@ -24,23 +24,23 @@ O **Svalinn API** é a interface pública do sistema de PKI do Bifrost. Ele isol
 
 ### 1.1 Responsabilidades
 
-1.  **Identity Issuer:**
+1. **Identity Issuer:**
 
-    - Recebe CSRs (Certificate Signing Requests) de dispositivos.
-    - Valida Tokens de Ativação (via Keycloak) para novos dispositivos.
-    - Solicita ao Vault a assinatura do certificado.
+   - Recebe CSRs (Certificate Signing Requests) de dispositivos.
+   - Valida Tokens de Ativação (via Keycloak) para novos dispositivos.
+   - Solicita ao Vault a assinatura do certificado.
 
-2.  **Identity Rotator:**
+2. **Identity Rotator:**
 
-    - Gerencia a renovação de certificados via mTLS (o certificado antigo autentica a emissão do novo).
+   - Gerencia a renovação de certificados via mTLS (o certificado antigo autentica a emissão do novo).
 
-3.  **Revocation Manager:**
+3. **Revocation Manager:**
 
-    - Recebe comandos de revogação do Backoffice.
-    - Persiste o status de revogação para ser consumido pelo `svalinn-crl-distributor`.
+   - Recebe comandos de revogação do Backoffice.
+   - Persiste o status de revogação para ser consumido pelo `svalinn-crl-distributor`.
 
-4.  **Audit Logger:**
-    - Registra metadados de todas as operações (Emissão, Falha, Revogação) no YugabyteDB.
+4. **Audit Logger:**
+   - Registra metadados de todas as operações (Emissão, Falha, Revogação) no YugabyteDB.
 
 ---
 
@@ -56,12 +56,13 @@ C4Container
     Container_Boundary(svalinn_boundary, "Svalinn Service") {
         Container(grpc_server, "gRPC Server", "Go/gRPC", "Endpoint externo (mTLS)")
         Container(policy_engine, "Policy Engine", "Go", "Valida regras (ex: Rate Limit, Activation Code)")
-        Container(audit_logger, "Audit Logger", "Go/Async", "Grava logs de auditoria")
+        Container(audit_logger, "Audit Logger", "Go/Async", "Envia logs para Sidecar")
         Container(vault_client, "Vault Client", "Go", "Conecta no PKI Engine")
     }
 
     System_Ext(keycloak, "Keycloak", "Identity Provider (Humans)")
     System_Ext(vault, "HashiCorp Vault", "PKI Engine & Signer")
+    System_Ext(sidecar, "Yggdrasil Sidecar", "Unified Persistence Agent")
     System_Ext(db, "YugabyteDB", "Audit & Revocation Store")
 
     Rel(device, grpc_server, "1. SignIdentity (CSR)", "gRPC/mTLS")
@@ -69,7 +70,8 @@ C4Container
     Rel(policy_engine, keycloak, "3. Validate Token", "HTTPS")
     Rel(policy_engine, vault_client, "4. Sign CSR", "Vault Protocol")
     Rel(vault_client, vault, "5. Sign", "mTLS")
-    Rel(audit_logger, db, "6. Persist Log", "SQL")
+    Rel(audit_logger, sidecar, "6. Emit Log", "gRPC")
+    Rel(sidecar, db, "7. Persist", "SQL")
 ```
 
 ---
@@ -145,8 +147,9 @@ message RevokeResponse {
 
 ## 5. Dependências
 
-| Componente          | Criticidade                          | Ação em Falha                                                                                                          |
-| :------------------ | :----------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
-| **HashiCorp Vault** | BLOQUEANTE                           | Serviço retorna `UNAVAILABLE`. Nenhuma emissão possível.                                                               |
-| **Keycloak**        | ESTRITAMENTE NECESSÁRIO (Onboarding) | Falha apenas em novos cadastros. Rotação (que usa mTLS) continua funcionando.                                          |
-| **YugabyteDB**      | NECESSÁRIO (Auditoria)               | Se falhar, serviço entra em modo "Fail-Close" (nega emissão para garantir auditoria), salvo em emergência configurada. |
+| Componente            | Criticidade                          | Ação em Falha                                                                     |
+| :-------------------- | :----------------------------------- | :-------------------------------------------------------------------------------- |
+| **HashiCorp Vault**   | BLOQUEANTE                           | Serviço retorna `UNAVAILABLE`. Nenhuma emissão possível.                          |
+| **Yggdrasil Sidecar** | NECESSÁRIO (Auditoria)               | Se falhar, serviço entra em modo "Fail-Close" ou "Buffer" (dependendo da config). |
+| **Keycloak**          | ESTRITAMENTE NECESSÁRIO (Onboarding) | Falha apenas em novos cadastros. Rotação (que usa mTLS) continua funcionando.     |
+| **YugabyteDB**        | NECESSÁRIO (via Sidecar)             | Persistência final dos logs.                                                      |
