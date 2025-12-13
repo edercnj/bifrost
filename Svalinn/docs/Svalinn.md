@@ -78,14 +78,17 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 
 ### 2.1 Especificações Criptográficas
 
-| Parâmetro               | Especificação   | Justificativa                                                                       |
-| :---------------------- | :-------------- | :---------------------------------------------------------------------------------- |
-| **Device Keys**         | **ECDSA P-256** | Equilíbrio ideal entre segurança e performance em dispositivos móveis/IoT.          |
-| **CA Keys**             | **ECDSA P-384** | Maior segurança para a autoridade emissora, com menor overhead que RSA 4096.        |
-| **Shamir Threshold**    | **3 de 5**      | Exige comitê de 3 operadores para reconstruir a chave mestra (Unseal).              |
-| **Root CA TTL**         | **20 Anos**     | Longa duração para evitar cerimônias frequentes de rotação de raiz (Air-gapped).    |
-| **Intermediate CA TTL** | **5 Anos**      | Rotação planejada a cada 2-3 anos.                                                  |
-| **Device Cert TTL**     | **90 Dias**     | Curta duração para forçar rotação automática e minimizar janela de comprometimento. |
+| Parâmetro               | Especificação        | Justificativa                                                                         |
+| :---------------------- | :------------------- | :------------------------------------------------------------------------------------ |
+| **Device Keys**         | **ECDSA P-256**      | Equilíbrio ideal entre segurança e performance em dispositivos móveis/IoT.            |
+| **CA Keys**             | **ECDSA P-384**      | Maior segurança para a autoridade emissora, com menor overhead que RSA 4096.          |
+| **Shamir Threshold**    | **3 de 5**           | Exige comitê de 3 operadores para reconstruir a chave mestra (Unseal).                |
+| **Root CA TTL**         | **20 Anos**          | Longa duração para evitar cerimônias frequentes de rotação de raiz (Air-gapped).      |
+| **Intermediate CA TTL** | **5 Anos**           | Rotação planejada a cada 2-3 anos.                                                    |
+| **Device Cert TTL**     | **Dynamic (Policy)** | Definido via configuração (ex: 90 dias, 24h). Permite ajuste de postura de segurança. |
+| **Rotation Window**     | **Percentage Based** | Rotação acionada em % do TTL (ex: 75%). Definido pelo Svalinn Core.                   |
+
+> **Governança de Tempo:** O Svalinn é a autoridade temporal. Datas de expiração solicitadas em CSRs são **ignoradas**. O Core impõe o TTL configurado na política.
 
 ---
 
@@ -155,10 +158,12 @@ graph TB
     subgraph Control_Plane ["🔒 Control Plane"]
         style Control_Plane fill:#e8f5e9,stroke:#4caf50
 
-        Svalinn_Svc["🛡️ svalinn-api (Go)"]
+        Svalinn_Svc["🛡️ svalinn-api<br/>(Issuer/Rotator)"]
+        Distributor["🔄 svalinn-crl-distributor<br/>(Revocation Worker)"]
         Sidecar["🔌 Yggdrasil Sidecar"]
-        Vault["🔐 HashiCorp Vault (PKI)"]
-        YB_Audit[("🐘 YugabyteDB (Audit Log)")]
+        Vault["🔐 HashiCorp Vault<br/>(PKI Engine)"]
+        YB_Audit[("🐘 YugabyteDB<br/>(Audit/Revocation)")]
+        MinIO[("🪣 MinIO Global<br/>(CRL Origin)")]
     end
 
     subgraph Offline_World ["🚫 Offline / Air-Gapped"]
@@ -171,12 +176,25 @@ graph TB
         Enclave["🔒 Secure Enclave"]
     end
 
-    SDK -- "1. CSR" --> Svalinn_Svc
-    Svalinn_Svc -- "2. Audit" --> Sidecar
-    Sidecar -- "3. Persist" --> YB_Audit
-    Svalinn_Svc -- "4. Sign" --> Vault
+    heimdall["🔭 Heimdall<br/>(CDN/Discovery)"]
+
+    %% Flow 1: Issuance & Rotation
+    SDK -- "1. CSR (Issue/Rotate)" --> Svalinn_Svc
+    Svalinn_Svc -- "2. Auth & Policy" --> Sidecar
+    Sidecar -- "3. Read/Write" --> YB_Audit
+    Svalinn_Svc -- "4. Sign Request" --> Vault
     Vault -.->|Assinado por| RootCA
     Enclave -.->|Gera| SDK
+
+    %% Flow 2: Revocation Distribution
+    Distributor -- "5. Fetch Revoked" --> Sidecar
+    Distributor -- "6. Sign CRL" --> Vault
+    Distributor -- "7. Publish CRL" --> MinIO
+
+    %% Flow 3: Consumption
+    Heimdall -.->|Cache| MinIO
+    SDK -.->|Check CRL| Heimdall
+
 ```
 
 ### 4.3 Topologia de Infraestrutura
@@ -226,7 +244,7 @@ sequenceDiagram
     Vanir-->>Svalinn: Active
 
     Note over Svalinn, Vault: Assinatura Delegada
-    Svalinn->>Vault: Write PKI/Sign (CSR, TTL=90d)
+    Svalinn->>Vault: Write PKI/Sign (CSR, TTL=Configured)
     Vault-->>Svalinn: Certificado X.509 Assinado
 
     Svalinn->>Svalinn: Envia Audit Log (Sidecar)
@@ -281,7 +299,10 @@ sequenceDiagram
 
 ### 6.2 Revogação
 
-A revogação de identidade é o mecanismo de defesa contra dispositivos roubados ou comprometidos. Para detalhes operacionais sobre como a CRL é distribuída, consulte **👉 [svalinn-crl-distributor](./svalinn-crl-distributor.md)**.
+A revogação de identidade é o mecanismo de defesa contra dispositivos roubados ou comprometidos.
+
+- **[svalinn-core](./svalinn-core.md):** Service Layer (Issuer, Rotator & Policy Engine).
+- **[svalinn-crl-distributor](./svalinn-crl-distributor.md):** Worker de distribuição de revogações.
 
 ### 6.3 Política de Retenção de Auditoria
 
@@ -297,7 +318,7 @@ A revogação de identidade é o mecanismo de defesa contra dispositivos roubado
 | Componente  | Dependência         | Criticidade | Impacto da Falha                                | Mitigação                                      | Origem           |
 | :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- | :--------------- |
 | **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  | `ADR-SVALINN-02` |
-| **Svalinn** | **Keycloak**        | **Alta**    | Falha no Onboarding de novos devices.           | **Retry:** Lojista tenta novamente.            | `ADR-SVALINN-05` |
+| **Svalinn** | **Core**            | **Crítica** | Falha na emissão/rotação de certificados.       | **Failover:** Instância secundária assume.     | `ADR-SVALINN-03` |
 | **Svalinn** | **Vanir**           | **Alta**    | Falha na validação de status do Merchant.       | **Retry:** Lojista tenta novamente.            | -                |
 | **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        | `ADR-SVALINN-08` |
 | **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. | -                |

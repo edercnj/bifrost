@@ -47,7 +47,7 @@ A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                              |
 | ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização de TTL de certificados para 90 dias. Padronização de ADRs.                           |
+| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Definição de TTL padrão (Svalinn Policy). Padronização de ADRs.                                  |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de tabelas EMV e detalhes de panToken. |
 
 # 📦 Muninn
@@ -481,7 +481,7 @@ sequenceDiagram
     SDK->>SDK: Check expiry (<30d)
     SDK->>Enclave: GenerateKeyPair
     SDK->>Svalinn: RotateIdentity(CSR) mTLS old cert
-    Svalinn-->>SDK: NewCert (TTL 90d)
+    Svalinn-->>SDK: NewCert (Policy TTL)
     SDK->>SDK: Install NewCert (keep old during grace)
     Heimdall-->>SDK: CRL/Key updates (grace 24h)
 ```
