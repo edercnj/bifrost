@@ -18,7 +18,7 @@ owners: ["Bifrost Security Team"]
 status: Draft
 ---
 
-# 🛡️ Svalinn
+## 🛡️ Svalinn
 
 **Tipo:** Global PKI Authority / Certificate Manager
 **Versão:** 2.3.0 (Stamp-MGMT CRL & Audit Storage)
@@ -158,7 +158,7 @@ graph TB
     subgraph Control_Plane ["🔒 Control Plane"]
         style Control_Plane fill:#e8f5e9,stroke:#4caf50
 
-        Svalinn_Svc["🛡️ svalinn-api<br/>(Issuer/Rotator)"]
+        Svalinn_Svc["🛡️ svalinn-core<br/>(Issuer/Rotator)"]
         Distributor["🔄 svalinn-crl-distributor<br/>(Revocation Worker)"]
         Sidecar["🔌 Yggdrasil Sidecar"]
         Vault["🔐 HashiCorp Vault<br/>(PKI Engine)"]
@@ -303,6 +303,33 @@ A revogação de identidade é o mecanismo de defesa contra dispositivos roubado
 
 - **[svalinn-core](./svalinn-core.md):** Service Layer (Issuer, Rotator & Policy Engine).
 - **[svalinn-crl-distributor](./svalinn-crl-distributor.md):** Worker de distribuição de revogações.
+
+#### 6.2.1 Bulk Revocation (Event Driven)
+
+Estratégia para bloqueio em massa de um Merchant sem o custo de CAs Intermediárias por tenant.
+
+```mermaid
+sequenceDiagram
+    participant Vanir as 🔮 Vanir (Core)
+    participant Bus as 🐇 RabbitMQ
+    participant Svalinn as 🛡️ Svalinn Core
+    participant DB as 🐘 YugabyteDB
+    participant Vault as 🔐 Vault
+
+    Note over Vanir: Trigger: Suspend Merchant
+    Vanir->>Bus: Publish(merchant.suspended, {merchant_id})
+
+    Bus->>Svalinn: Consume(merchant.suspended)
+
+    Note over Svalinn: Batch Processing
+    Svalinn->>DB: SELECT serials FROM certs WHERE merchant_id=? AND status=VALID
+    DB-->>Svalinn: [Serial1, Serial2... SerialN]
+
+    loop Para cada Serial
+        Svalinn->>Vault: Revoke(Serial)
+        Svalinn->>DB: UpdateStatus(REVOKED, Reason="Bulk Suspend")
+    end
+```
 
 ### 6.3 Política de Retenção de Auditoria
 

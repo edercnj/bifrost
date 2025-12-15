@@ -400,11 +400,13 @@ O Vanir Core é a **Fonte da Verdade** para a topologia de eventos. Todos os eve
 
 **Principais Eventos:**
 
-| Tipo                      | Gatilho                | Consumidor        |
-| :------------------------ | :--------------------- | :---------------- |
-| `merchant.created`        | Novo Merchant          | Catalog Services  |
-| `merchant.scope_expanded` | Merchant em novo Stamp | Heimdall, Catalog |
-| `device.provisioned`      | Novo Terminal          | Svalinn           |
+| Tipo                      | Gatilho                                                                                                               | Consumidor                |
+| :------------------------ | :-------------------------------------------------------------------------------------------------------------------- | :------------------------ |
+| `merchant.created`        | Novo Merchant                                                                                                         | Catalog Services          |
+| `merchant.status_changed` | Mudança de ciclo de vida (ex: Active -> Suspended). **Crítico:** Garante que o Svalinn revogue certificados em massa. | Svalinn (Bulk Revocation) |
+| `merchant.updated`        | Alteração cadastral simples (ex: Nome Fantasia).                                                                      |                           |
+| `merchant.scope_expanded` | Merchant em novo Stamp                                                                                                | Heimdall, Catalog         |
+| `device.provisioned`      | Novo Terminal                                                                                                         | Svalinn                   |
 
 ---
 

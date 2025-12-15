@@ -58,6 +58,7 @@ C4Container
         Container(grpc_server, "gRPC Listener", "Go/gRPC", "Entrada de Comandos")
         Container(policy_engine, "Policy Engine", "Go", "Domain Logic / Regras de Negócio")
         Container(audit_logger, "Audit Logger", "Go/Async", "Envia logs para Sidecar")
+        Container(consumer, "Merchant Status Consumer", "Go/AMQP", "Escuta eventos de suspensão do Vanir")
         Container(vault_client, "Vault Client", "Go", "Conecta no PKI Engine")
     }
 
@@ -177,6 +178,15 @@ sequenceDiagram
     Note right of Sidecar: O "Distributor" lerá este evento<br/>do DB para gerar a CRL depois.
 ```
 
+### 3.4 Bulk Revocation (Automated)
+
+Processo assíncrono disparado pelo Vanir (`merchant.suspended`).
+
+1. **Reverse Lookup:** `SELECT serial FROM certificates WHERE merchant_id = ? AND status = 'VALID'`
+2. **Safety Breaker:** Se `count > 10.000`, pausa e emite alerta `CRITICAL` para aprovação manual (evita nuking acidental).
+3. **Batch Execution:** Processa em janelas de 50 itens para não sobrecarregar o Vault.
+4. **Distributor Trigger:** Ao final, notifica o Distributor para regenerar a CRL da região afetada.
+
 ### 3.4 Política de Ciclo de Vida (Time Governance)
 
 O **Svalinn Core** é a autoridade final sobre o tempo de vida das identidades.
@@ -185,9 +195,9 @@ O **Svalinn Core** é a autoridade final sobre o tempo de vida das identidades.
 
 A política aplicada é:
 
-1.  **Emissão (New):** `NotBefore = Now() - 5min` (Clock Skew) até `NotAfter = Now() + [TTL configurável]`.
-2.  **Renovação (Rotate):** Ocorre somente se `Certificate.Age > 70 Dias`.
-3.  **Expiração Dinâmica:** A validade do certificado (TTL) é parametrizável via ambiente (`SVALINN_DEVICE_TTL_HOURS`), permitindo redução da janela de ataque em cenários de risco. Se um dispositivo não renovar até o fim do TTL, ele perde o acesso e exige novo Onboarding manual (com novo Token).
+1. **Emissão (New):** `NotBefore = Now() - 5min` (Clock Skew) até `NotAfter = Now() + Config.DeviceTTL`.
+2. **Renovação (Rotate):** Ocorre somente se `Certificate.Age > Config.RotationThreshold` (ex: 70% do TTL).
+3. **Expiração Dinâmica:** A validade do certificado (TTL) é parametrizável via ambiente (`SVALINN_DEVICE_TTL_HOURS`), permitindo redução da janela de ataque. Se não renovar até o fim do TTL, perde acesso.
 
 ---
 
