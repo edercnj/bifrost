@@ -12,7 +12,6 @@ tech_stack:
     "SPIFFE/SPIRE v1.8+",
     "YugabyteDB 2.20.x (LTS)",
     "MinIO Global (S3-compatible, Stamp‑MGMT)",
-    "Cloud HSM (Optional Root CA Storage, US-SVA-09)",
   ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
@@ -70,7 +69,7 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | :------------------- | :------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------------------------------------------------------- | :--------------- |
 | **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.        | `ADR-SVALINN-02` |
 | **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático para "Unseal" (início) do Vault sem dependência de hardware para disponibilidade.      | `ADR-SVALINN-02` |
-| **Proteção Raiz**    | **Root Key Storage** | `cloud-hsm`               | **Cloud HSM (FIPS 140-2)**  | _Opcional_: Armazenamento da chave Root CA em HSM (via PKCS#11) para segurança máxima (`US-SVA-09`).        | -                |
+| **Proteção Raiz**    | **Root Key Storage** | `vault-internal`          | **Vault (AES-256-GCM)**     | A chave Root CA fica dentro do Vault, protegida pela _Encryption Barrier_ e só acessível após Unseal.       | `ADR-SVALINN-02` |
 | **Intermediate CA**  | **Service Layer**    | `svalinn-core`            | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar. | `ADR-SVALINN-09` |
 | **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go 1.22 (Worker)**        | Gera periodicamente a CRL a partir de Vault/DB e publica em MinIO Global (Stamp‑MGMT).                      | `ADR-SVALINN-08` |
 | **Workload ID**      | **K8s Integration**  | `cert-manager`            | **K8s Operator**            | Automação de certificados para Pods internos (mTLS) integrando K8s com Vault.                               | -                |
@@ -354,6 +353,16 @@ Em conformidade com a `US-SVA-11`, o Svalinn suporta um procedimento de emergên
    - **Sidecars:** Reload automático ao detectar mudança no bundle de CAs confiáveis.
 
 > **Impacto:** A rotação de raiz é disruptiva. O processo deve garantir que a nova raiz seja distribuída _antes_ de invalidar a antiga, num período de sobreposição (overlap).
+
+### 6.5 Distribuição de Confiança (Trust Anchor)
+
+Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding), ele precisa conhecer previamente a Chave Pública da Root CA.
+
+- **SDK (Client-Side):** O certificado da Root CA (`ca.crt`) é **embarcado no binário** do aplicativo (Android/iOS/POS) como um Asset protegido. O _Certificate Pinning_ é feito contra este arquivo ou seu Hash.
+- **Atualização de Confiança:**
+  - **Rotina:** Atualização do App via Store (Play Store / App Store / TMS).
+  - **Emergência:** O SDK possui lógica para buscar novos Trust Anchors de uma URL pública segura (similar ao Heimdall Seed), verificado via Assinatura de Código (Code Signing) da plataforma, se suportado.
+- **Services (Server-Side):** Injetado via **ConfigMaps** ou **Vault Agent** durante o deploy do Pod. A atualização requer restart ou reload da aplicação.
 
 ---
 

@@ -24,18 +24,18 @@ O **Svalinn CRL Distributor** garante que a informação de revogação chegue �
 
 ### 1.1 Responsabilidades
 
-1.  **CRL Generation:**
+1. **CRL Generation:**
 
-    - Conecta periodicamente ao Vault para extrair a lista oficial de Serial Numbers revogados.
-    - Assina a lista (formato X.509 CRL v2) usando a chave da CA Intermediária (via Vault Agent).
+   - Conecta periodicamente ao Vault para extrair a lista oficial de Serial Numbers revogados.
+   - Assina a lista (formato X.509 CRL v2) usando a chave da CA Intermediária (via Vault Agent).
 
-2.  **CRL Publication (Origin Push):**
+2. **CRL Publication (Origin Push):**
 
-    - Faz upload do arquivo `crl.pem` (e opcionalmente `crl.der`) para o MinIO Global no Stamp‑MGMT.
-    - Atualiza o arquivo de metadata (`version.json`) para controle de cache.
+   - Faz upload do arquivo `crl.pem` (e opcionalmente `crl.der`) para o MinIO Global no Stamp‑MGMT.
+   - Atualiza o arquivo de metadata (`version.json`) para controle de cache.
 
-3.  **Cache Purge:**
-    - Se configurado, invalida o cache da CDN (CloudFront/Akamai) para forçar a propagação imediata em casos críticos.
+3. **Cache Purge:**
+   - Se configurado, invalida o cache da CDN (CloudFront/Akamai) para forçar a propagação imediata em casos críticos.
 
 ---
 
@@ -64,16 +64,16 @@ C4Container
 
 ## 3. Fluxo de Publicação (Cron Loop)
 
-O Worker roda, por padrão, a cada **5 minutos**.
+O Worker roda, por padrão, a cada **15 minutos**.
 
-1.  **Wake Up:** Cronjob dispara o job.
-2.  **Fetch:** Busca lista de revogados no Vault (`pki/crl`).
-3.  **Sign:** Solicita ao Vault a assinatura do binário da CRL.
-4.  **Upload:**
-    - Bucket: `svalinn-global-crl`
-    - Key: `production/crl.pem`
-    - Headers: `Cache-Control: max-age=900` (15 min)
-5.  **Sleep:** Encerra execução.
+1. **Wake Up:** Cronjob dispara o job.
+2. **Fetch:** Busca lista de revogados no Vault por região (ex: `pki_us_east_1/crl`, `pki_sa_east_1/crl`).
+3. **Sign:** Solicita ao Vault a assinatura do binário da CRL regional.
+4. **Upload:**
+   - Bucket: `svalinn-global-crl`
+   - Key: `crl/{region}/crl.pem`
+   - Headers: `Cache-Control: max-age=900` (15 min)
+5. **Sleep:** Encerra execução.
 
 ---
 
