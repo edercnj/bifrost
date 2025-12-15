@@ -12,6 +12,7 @@ tech_stack:
     "SPIFFE/SPIRE v1.8+",
     "YugabyteDB 2.20.x (LTS)",
     "MinIO Global (S3-compatible, Stamp‑MGMT)",
+    "Cloud HSM (Optional Root CA Storage, US-SVA-09)",
   ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
@@ -65,16 +66,17 @@ O sistema opera sob o princípio de **"Identity as Perimeter"**: não existem re
 
 A arquitetura de segurança utiliza componentes de mercado robustos para gestão de chaves e segredos, evitando implementações criptográficas proprietárias ("Don't roll your own crypto").
 
-| Domínio              | Componente           | Nome Técnico              | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                        | Origem / ADR     |
-| :------------------- | :------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- | :--------------- |
-| **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.              | `ADR-SVALINN-02` |
-| **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático que divide a chave mestra em fragmentos humanos, eliminando dependência de HSM proprietário. | `ADR-SVALINN-02` |
-| **Intermediate CA**  | **Service Layer**    | `svalinn-api`             | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar.       | `ADR-SVALINN-09` |
-| **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go 1.22 (Worker)**        | Gera periodicamente a CRL a partir de Vault/DB e publica em MinIO Global (Stamp‑MGMT).                            | `ADR-SVALINN-08` |
-| **Workload ID**      | **K8s Integration**  | `cert-manager`            | **K8s Operator**            | Automação de certificados para Pods internos (mTLS) integrando K8s com Vault.                                     | -                |
-| **Storage**          | **Audit Log**        | `svalinn-audit-db`        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                                  | -                |
-| **Protocolo**        | **Automation**       | N/A                       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                       | -                |
-| **Identity**         | **Auth Provider**    | `keycloak`                | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                                   | -                |
+| Domínio              | Componente           | Nome Técnico              | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                  | Origem / ADR     |
+| :------------------- | :------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------------------------------------------------------- | :--------------- |
+| **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.        | `ADR-SVALINN-02` |
+| **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático para "Unseal" (início) do Vault sem dependência de hardware para disponibilidade.      | `ADR-SVALINN-02` |
+| **Proteção Raiz**    | **Root Key Storage** | `cloud-hsm`               | **Cloud HSM (FIPS 140-2)**  | _Opcional_: Armazenamento da chave Root CA em HSM (via PKCS#11) para segurança máxima (`US-SVA-09`).        | -                |
+| **Intermediate CA**  | **Service Layer**    | `svalinn-core`            | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar. | `ADR-SVALINN-09` |
+| **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go 1.22 (Worker)**        | Gera periodicamente a CRL a partir de Vault/DB e publica em MinIO Global (Stamp‑MGMT).                      | `ADR-SVALINN-08` |
+| **Workload ID**      | **K8s Integration**  | `cert-manager`            | **K8s Operator**            | Automação de certificados para Pods internos (mTLS) integrando K8s com Vault.                               | -                |
+| **Storage**          | **Audit Log**        | `svalinn-audit-db`        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                            | -                |
+| **Protocolo**        | **Automation**       | N/A                       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                 | -                |
+| **Identity**         | **Auth Provider**    | `keycloak`                | **Keycloak v22+**           | Gestão de identidade humana para operadores e validação de códigos de ativação.                             | -                |
 
 ### 2.1 Especificações Criptográficas
 
@@ -98,8 +100,9 @@ O Svalinn é composto por microsserviços especializados que garantem a seguran�
 
 | Componente                | Papel                                                          | Documentação Detalhada                                         |
 | :------------------------ | :------------------------------------------------------------- | :------------------------------------------------------------- |
-| **Svalinn API**           | **The Gatekeeper.** Interface de Emissão e Validação via gRPC. | **👉 [svalinn-api](./svalinn-api.md)**                         |
+| **Svalinn Core**          | **The Gatekeeper.** Interface de Emissão e Validação via gRPC. | **👉 [svalinn-core](./svalinn-core.md)**                       |
 | **Svalinn CRL Projector** | **The Town Crier.** Distribuidor de Listas de Revogação.       | **👉 [svalinn-crl-distributor](./svalinn-crl-distributor.md)** |
+| **Svalinn Issuer**        | **Workload Identity.** Serviço (K8s) para emissão automática.  | **👉 [svalinn-issuer](./svalinn-issuer.md)**                   |
 
 ---
 
@@ -337,6 +340,20 @@ sequenceDiagram
 | :-------------------- | :-------------------------------------------------- | :---------- | :---------------------------------------------------- |
 | **Audit Logs (Hot)**  | YugabyteDB                                          | **90 Dias** | Consulta imediata para incidentes recentes e suporte. |
 | **Audit Logs (Cold)** | MinIO Global (S3-compatible, Kubernetes/Stamp‑MGMT) | **5 Anos**  | Compliance regulatório (PCI-DSS / Bacen).             |
+
+### 6.4 Rotação de Raiz (Break-glass Procedure)
+
+Em conformidade com a `US-SVA-11`, o Svalinn suporta um procedimento de emergência para rotação da Root CA caso haja comprometimento suspeito ou confirmado.
+
+1. **Trigger:** Decisão do CISO ou Comitê de Crise.
+2. **Cerimônia:** Execução de script de rotação no HSM/Vault (requer Quórum de Operadores).
+3. **Cross-Signing:** A nova Root assina a antiga (se possível) para transição suave, ou uma nova cadeia limpa é gerada.
+4. **Distribuição (Trust Anchor Update):**
+   - **Apps Móveis:** Atualização via App Stores (novo Trust Store no binário).
+   - **Serviços Internos:** Atualização via ConfigMap/Secret global (propagado para todos os Stamps).
+   - **Sidecars:** Reload automático ao detectar mudança no bundle de CAs confiáveis.
+
+> **Impacto:** A rotação de raiz é disruptiva. O processo deve garantir que a nova raiz seja distribuída _antes_ de invalidar a antiga, num período de sobreposição (overlap).
 
 ---
 

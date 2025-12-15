@@ -199,7 +199,29 @@ A política aplicada é:
 2. **Renovação (Rotate):** Ocorre somente se `Certificate.Age > Config.RotationThreshold` (ex: 70% do TTL).
 3. **Expiração Dinâmica:** A validade do certificado (TTL) é parametrizável via ambiente (`SVALINN_DEVICE_TTL_HOURS`), permitindo redução da janela de ataque. Se não renovar até o fim do TTL, perde acesso.
 
----
+### 3.5 Gestão de Perfis (Profiles)
+
+Para atender a requisitos de segurança distintos (`US-SVA-10`), o Svalinn aplica perfis de certificado baseados no tipo de cliente.
+
+| Perfil              | Uso                       | TTL (Típico) | KeyUsage                          | ExtendedKeyUsage            |
+| :------------------ | :------------------------ | :----------- | :-------------------------------- | :-------------------------- |
+| **POS_TERMINAL**    | Dispositivos de Pagamento | 7 Dias       | DigitalSignature                  | ClientAuth                  |
+| **BACKEND_SERVICE** | Microserviços (Sidecars)  | 24 Horas     | DigitalSignature, KeyEncipherment | ServerAuth, ClientAuth      |
+| **ADMIN_USER**      | Operadores (Smartcard)    | 12 Horas     | DigitalSignature                  | ClientAuth, EmailProtection |
+
+> **Seleção:** O perfil é inferido automaticamente com base nas claims do OIDC (para humanos) ou Metadados do Provisionamento (para Devices). O cliente _não pode_ forçar um perfil via API.
+
+### 3.6 Fluxo de Aprovação Manual (RA Dashboard)
+
+Casos de exceção ou parceiros sem automação (`US-SVA-12`) podem requerer aprovação humana.
+
+1.  **Solicitação:** Cliente envia `SignIdentity` com flag `manual_request=true` (ou falha na automação cai em fallback).
+2.  **Estado:** Pedido entra em estado `PENDING_APPROVAL`.
+3.  **Notificação:** Operadores recebem alerta no Slack/Email.
+4.  **Decisão:**
+    - **Dashboard:** Operador visualiza CNPJ/Razão Social e Fingerprint.
+    - **Ação:** Chama `ApproveRequest(RequestID)` ou `RejectRequest(RequestID, Reason)`.
+5.  **Emissão:** Se aprovado, o certificado é assinado e disponibilizado para download (Long Polling ou Callback).
 
 ## 4. Contratos e Interfaces (gRPC)
 
@@ -218,6 +240,10 @@ service CertificateAuthority {
 
   // Usado pelo Portal para revogar
   rpc RevokeCertificate (RevokeRequest) returns (RevokeResponse);
+
+  // RA / Aprovação Manual
+  rpc ApproveRequest (ApprovalRequest) returns (ApprovalResponse);
+  rpc RejectRequest (RejectRequest) returns (RejectResponse);
 }
 
 message SignRequest {
