@@ -138,12 +138,15 @@ C4Context
     System_Ext(vanir, "Vanir", "Master Data Hub")
     System_Ext(keycloak, "Keycloak", "Validação de Código de Ativação")
     System_Ext(vault, "HashiCorp Vault", "Motor de Assinatura (PKI)")
+    System_Ext(rabbitmq, "RabbitMQ", "Event Bus")
 
     Rel(merchant, muninn, "Digita Código", "UI")
     Rel(muninn, svalinn, "Envia CSR", "gRPC/mTLS")
     Rel(svalinn, keycloak, "Valida Código", "HTTPS")
     Rel(svalinn, vanir, "Valida Merchant", "gRPC")
     Rel(svalinn, vault, "Assina CSR", "Mecanismo Interno")
+    Rel(svalinn, rabbitmq, "Publica Eventos", "AMQP")
+    Rel(vanir, rabbitmq, "Publica Suspensão", "AMQP")
     Rel(svalinn, ipp, "Assina certs para", "gRPC/mTLS")
     Rel(ipp, huginn, "Injenta SVIDs", "K8s API")
     Rel(operator, vault, "Unseal (Shamir)", "UI/CLI")
@@ -157,19 +160,25 @@ Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor cr
 ```mermaid
 graph TB
 
-    subgraph Control_Plane ["🔒 Control Plane"]
-        style Control_Plane fill:#e8f5e9,stroke:#4caf50
+    subgraph Global_Region ["☁️ Global(Stamp-MGMT)"]
+        style Global_Region fill:#e8f5e9,stroke:#4caf50,color:black
 
         Svalinn_Svc["🛡️ svalinn-core<br/>(Issuer/Rotator)"]
         Distributor["🔄 svalinn-crl-distributor<br/>(Revocation Worker)"]
-        Sidecar["🔌 Yggdrasil Sidecar"]
+        Sidecar["🔌 Yggdrasil Sidecar<br/>(Audit Proxy)"]
         Vault["🔐 HashiCorp Vault<br/>(PKI Engine)"]
+        RabbitMQ[("🐇 RabbitMQ<br/>(Event Bus)")]
         YB_Audit[("🐘 YugabyteDB<br/>(Audit/Revocation)")]
         MinIO[("🪣 MinIO Global<br/>(CRL Origin)")]
     end
 
+    subgraph Edge_Region ["🌍 Public Internet / CDN"]
+        style Edge_Region fill:#fff3e0,stroke:#ff9800,color:black
+        Heimdall["🔭 Heimdall<br/>(Global Cache/CDN)"]
+    end
+
     subgraph Offline_World ["🚫 Offline / Air-Gapped"]
-        style Offline_World fill:#eceff1,stroke:#607d8b
+        style Offline_World fill:#eceff1,stroke:#607d8b, color:black
         RootCA["🔑 Bifrost Root CA"]
     end
 
@@ -178,13 +187,14 @@ graph TB
         Enclave["🔒 Secure Enclave"]
     end
 
-    heimdall["🔭 Heimdall<br/>(CDN/Discovery)"]
+
 
     %% Flow 1: Issuance & Rotation
     SDK -- "1. CSR (Issue/Rotate)" --> Svalinn_Svc
     Svalinn_Svc -- "2. Auth & Policy" --> Sidecar
     Sidecar -- "3. Read/Write" --> YB_Audit
     Svalinn_Svc -- "4. Sign Request" --> Vault
+    Svalinn_Svc -.->|Event: Identity Issued| RabbitMQ
     Vault -.->|Assinado por| RootCA
     Enclave -.->|Gera| SDK
 
@@ -192,6 +202,7 @@ graph TB
     Distributor -- "5. Fetch Revoked" --> Sidecar
     Distributor -- "6. Sign CRL" --> Vault
     Distributor -- "7. Publish CRL" --> MinIO
+    RabbitMQ -.->|Event: Revoked| Distributor
 
     %% Flow 3: Consumption
     Heimdall -.->|Cache| MinIO

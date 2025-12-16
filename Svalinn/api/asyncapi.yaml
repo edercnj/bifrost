@@ -1,0 +1,94 @@
+asyncapi: 2.6.0
+info:
+  title: Svalinn Async Messaging
+  version: 2.3.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) do Svalinn.
+    Define os eventos emitidos (Emissão/Revogação) e consumidos (Integração com Vanir).
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Cortex Bus
+
+channels:
+  # --- Output Events (Produced by Svalinn) ---
+  svalinn.events/identity.issued:
+    publish:
+      summary: Publica evento de identidade emitida
+      description: Enviado para auditoria e sincronização com Sidecars.
+      message:
+        $ref: '#/components/messages/IdentityIssuedEvent'
+
+  svalinn.events/certificate.revoked:
+    publish:
+      summary: Publica evento de revogação
+      description: Consumido pelo CRL Distributor e Sidecars.
+      message:
+        $ref: '#/components/messages/CertificateRevokedEvent'
+
+  # --- Input Events (Consumed by Svalinn) ---
+  vanir.events/merchant.suspend:
+    subscribe:
+      summary: Consome evento de suspensão de merchant do Vanir
+      description: Triggers Bulk Revocation process inside Svalinn.
+      message:
+        $ref: '#/components/messages/MerchantSuspendedEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      type: object
+      properties:
+        specversion: { type: string, const: "1.0" }
+        id: { type: string }
+        source: { type: string, example: "/svalinn/core" }
+        type: { type: string }
+        time: { type: string, format: date-time }
+
+  messages:
+    IdentityIssuedEvent:
+      name: IdentityIssued
+      title: Identity Issued Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          header: { $ref: '#/components/schemas/CloudEventHeader' }
+          data:
+            type: object
+            properties:
+              serial_number: { type: string }
+              hardware_id: { type: string }
+              merchant_id: { type: string }
+              expires_at: { type: integer }
+
+    CertificateRevokedEvent:
+      name: CertificateRevoked
+      title: Certificate Revoked Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          header: { $ref: '#/components/schemas/CloudEventHeader' }
+          data:
+            type: object
+            properties:
+              serial_number: { type: string }
+              reason: { type: string }
+              revocation_time: { type: integer }
+
+    MerchantSuspendedEvent:
+      name: MerchantSuspended
+      title: Merchant Suspended Event (Vanir)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          header: { $ref: '#/components/schemas/CloudEventHeader' }
+          data:
+            type: object
+            properties:
+              merchant_id: { type: string }
+              reason: { type: string }

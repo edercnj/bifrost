@@ -93,6 +93,7 @@ sequenceDiagram
     participant Core as 🛡️ Svalinn Core
     participant Keycloak as 🔐 Keycloak
     participant Vault as 🏛️ Vault
+    participant Bus as 🐇 RabbitMQ
     participant Sidecar as 🧭 Sidecar (Audit)
 
     Note over Device, Core: 1. Chamada Inicial (Não autenticada via mTLS)
@@ -110,8 +111,12 @@ sequenceDiagram
     Core->>Vault: Sign(CSR)
     Vault-->>Core: Certificate (X.509)
 
-    Note over Core, Sidecar: 4. Auditoria Assíncrona
-    Core-)Sidecar: EmitLog(Event: IDENTITY_ISSUED, HardwareID)
+    Note over Core, Bus: 4. Notificação e Auditoria
+    par Publish Event
+        Core->>Bus: Publish(identity.issued)
+    and Audit Log
+        Core-)Sidecar: EmitLog(Event: IDENTITY_ISSUED, HardwareID)
+    end
 
     Core-->>Device: Certificate + CA Chain
 ```
@@ -161,6 +166,7 @@ sequenceDiagram
     participant Admin as 👮 Security Operator
     participant Core as 🛡️ Svalinn Core
     participant Vault as 🏛️ Vault
+    participant Bus as 🐇 RabbitMQ
     participant Sidecar as 🧭 Sidecar (DB)
 
     Admin->>Core: RevokeCertificate(Serial, Reason)
@@ -171,11 +177,13 @@ sequenceDiagram
         Core->>Vault: Revoke(Serial)
     and Persiste Evento (Source of Truth)
         Core->>Sidecar: PersistRevocation(Serial, Reason, Date)
+    and Publica Evento
+        Core->>Bus: Publish(certificate.revoked)
     end
 
     Core-->>Admin: Success
 
-    Note right of Sidecar: O "Distributor" lerá este evento<br/>do DB para gerar a CRL depois.
+    Note right of Sidecar: O "Distributor" consome via Bus ou DB<br/>para gerar a CRL depois.
 ```
 
 ### 3.4 Bulk Revocation (Automated)
@@ -220,60 +228,19 @@ Casos de exceção ou parceiros sem automação (`US-SVA-12`) podem requerer apr
 3.  **Notificação:** Operadores recebem alerta no Slack/Email.
 4.  **Decisão:**
     - **Dashboard:** Operador visualiza CNPJ/Razão Social e Fingerprint.
+    - **Dashboard:** Operador visualiza CNPJ/Razão Social e Fingerprint.
     - **Ação:** Chama `ApproveRequest(RequestID)` ou `RejectRequest(RequestID, Reason)`.
 5.  **Emissão:** Se aprovado, o certificado é assinado e disponibilizado para download (Long Polling ou Callback).
 
 ## 4. Contratos e Interfaces (gRPC)
 
-O serviço expõe uma API gRPC oficial para todos os clientes (SDKs e Serviços).
+O serviço expõe contratos estritos para integração.
 
-```protobuf
-syntax = "proto3";
-package bifrost.svalinn.v1;
+- **gRPC (SDKs e Serviços):** Definição oficial em **👉 [svalinn.proto](../api/proto/svalinn.proto)**
+- **REST (Backoffice/RA):** Especificação OpenAPI em **👉 [openapi.yaml](../api/openapi.yaml)**
+- **Events (Mensageria):** Contratos AsyncAPI em **👉 [asyncapi.yaml](../api/asyncapi.yaml)**
 
-service CertificateAuthority {
-  // Usado no Onboarding (com token de ativação)
-  rpc SignIdentity (SignRequest) returns (SignResponse);
-
-  // Usado na Renovação (autenticado via mTLS atual)
-  rpc RotateIdentity (RotateRequest) returns (SignResponse);
-
-  // Usado pelo Portal para revogar
-  rpc RevokeCertificate (RevokeRequest) returns (RevokeResponse);
-
-  // RA / Aprovação Manual
-  rpc ApproveRequest (ApprovalRequest) returns (ApprovalResponse);
-  rpc RejectRequest (RejectRequest) returns (RejectResponse);
-}
-
-message SignRequest {
-  bytes csr_pem = 1;           // O CSR gerado no device
-  string activation_code = 2;  // Prova de autorização inicial
-  string device_fingerprint = 3;
-}
-
-message SignResponse {
-  bytes certificate_pem = 1;   // O certificado assinado
-  bytes ca_chain_pem = 2;      // A cadeia de confiança (Intermediate + Root)
-  int64 expires_at = 3;
-}
-
-message RotateRequest {
-  bytes csr_pem = 1;           // Novo CSR assinado com a nova chave privada
-  // A autenticação é feita via mTLS com o certificado antigo (Identity existente)
-}
-
-message RevokeRequest {
-  string serial_number = 1;    // Serial do certificado a revogar
-  string reason = 2;           // Motivo (ex: "key_compromise", "cessation_of_operation")
-  string operator_id = 3;      // ID do operador solicitante
-}
-
-message RevokeResponse {
-  bool success = 1;
-  int64 revocation_time = 2;
-}
-```
+> **Nota:** A definição abaixo é apenas ilustrativa. A fonte da verdade são os arquivos no diretório `api/`.
 
 ### 3.1 Tratamento de Erros
 
