@@ -160,7 +160,8 @@ Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor cr
 ```mermaid
 graph TB
 
-    subgraph Global_Region ["☁️ Global(Stamp-MGMT)"]
+    subgraph Global_Region ["☁️ Global (Stamp-MGMT)"]
+        direction TB
         style Global_Region fill:#e8f5e9,stroke:#4caf50,color:black
 
         Svalinn_Svc["🛡️ svalinn-core<br/>(Issuer/Rotator)"]
@@ -170,6 +171,12 @@ graph TB
         RabbitMQ[("🐇 RabbitMQ<br/>(Event Bus)")]
         YB_Audit[("🐘 YugabyteDB<br/>(Audit/Revocation)")]
         MinIO[("🪣 MinIO Global<br/>(CRL Origin)")]
+    end
+
+    subgraph Regional_Stamp ["🏢 Regional Stamp"]
+        style Regional_Stamp fill:#fff9c4,stroke:#fbc02d,color:black
+        Issuer["🤖 Svalinn Issuer<br/>(K8s Operator)"]
+        Workload["📦 App Pods<br/>(Consumers)"]
     end
 
     subgraph Edge_Region ["🌍 Public Internet / CDN"]
@@ -191,6 +198,8 @@ graph TB
 
     %% Flow 1: Issuance & Rotation
     SDK -- "1. CSR (Issue/Rotate)" --> Svalinn_Svc
+    Workload -- "mTLS (Internal)" --> Issuer
+    Issuer -- "SignIdentity" --> Svalinn_Svc
     Svalinn_Svc -- "2. Auth & Policy" --> Sidecar
     Sidecar -- "3. Read/Write" --> YB_Audit
     Svalinn_Svc -- "4. Sign Request" --> Vault
@@ -212,13 +221,22 @@ graph TB
 
 ### 4.3 Topologia de Infraestrutura
 
-O Svalinn é um serviço global, mas sua influência é replicada para todos os Stamps.
+### 4.3 Matriz de Topologia (Global vs Stamp)
 
-1. **Global:** O Svalinn roda no Stamp‑MGMT (Control Plane Global), em Kubernetes, utilizando apenas dependências também Kubernetes-native: Vault (PKI engine), **Yggdrasil Sidecar** para persistência de auditoria em YugabyteDB e o MinIO Global para CRL.
-2. **Regional:** As CAs Intermediárias e as CRLs são distribuídas para os Stamps Regionais para permitir validação local.
-3. **Local (Device):** O certificado final reside no hardware do usuário.
+Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico distinguir onde cada peça do quebra-cabeça de segurança é executada.
 
-> **Nota sobre Heimdall:** O Svalinn utiliza o **Heimdall** (Global Discovery) para distribuir as Listas de Revogação (CRLs) para todos os pontos da rede, garantindo que a informação de segurança chegue à borda rapidamente.
+| Componente              | Escopo de Execução         | Local (Cluster)                  | Papel na Arquitetura                                                                        |
+| :---------------------- | :------------------------- | :------------------------------- | :------------------------------------------------------------------------------------------ |
+| **Svalinn Core**        | **Global (Singleton)**     | `Stamp-MGMT`                     | Authority central. Único ponto de escrita no Vault. Valida políticas globais.               |
+| **HashiCorp Vault**     | **Global (Singleton)**     | `Stamp-MGMT`                     | Engine criptográfico (PKI). O "Cofre" onde as chaves privadas das CAs Intermediárias vivem. |
+| **Yggdrasil Sidecar**   | **Global (Instance)**      | `Stamp-MGMT`                     | Proxy de persistência para o Svalinn Core (Audit Logs).                                     |
+| **RabbitMQ Bus**        | **Global (Singleton)**     | `Stamp-MGMT`                     | Barramento de eventos para revogação assíncrona.                                            |
+| **Svalinn Issuer**      | **Regional (Distribuído)** | `Stamp-Payment`, `Stamp-Bank`... | Agente local em cada cluster de negócio. Faz a ponte K8s -> Svalinn Global.                 |
+| **Svalinn Distributor** | **Global (Worker)**        | `Stamp-MGMT`                     | Gera as CRLs e faz upload para o MinIO.                                                     |
+| **Heimdall**            | **Global / Edge**          | `Global CDN`                     | Cache e distribuição de conteúdo estático (CRLs) para a internet pública.                   |
+| **MinIO Global**        | **Global (Storage)**       | `Stamp-MGMT`                     | Object Storage fonte da verdade para artefatos públicos (CRLs, Roots).                      |
+
+> **Nota:** Os **Stamps Regionais** não possuem chaves privadas de CA. Eles dependem inteiramente do `Svalinn Issuer` para solicitar identidades ao Core Global via mTLS.
 
 ---
 
