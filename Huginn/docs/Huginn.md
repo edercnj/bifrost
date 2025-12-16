@@ -96,6 +96,8 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 
 - **Papel:** Porteiro e Tradutor.
 - **Responsabilidade:** Recebe o tráfego bruto ("Borda") dos terminais via mTLS. Realiza a terminação TLS, validação de segurança inicial e saneamento de protocolo (convertendo JSON/ISO para o gRPC interno limpo).
+- **Trust Anchor (Svalinn):** Utiliza a **Bifrost Root CA** injetada via ConfigMap/Secret para validar os certificados clientes (Muninn).
+- **Revogação:** Consulta a CRL atualizada disponibilizada pelo **Yggdrasil Sidecar** (que a consome do Heimdall/MinIO).
 - **Por que existe:** Protege o Core de tráfego sujo, ataques DDOS e complexidade de rede externa.
 
 #### 2. Huginn Core (The Brain)

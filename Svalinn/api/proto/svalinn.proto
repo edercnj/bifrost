@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package bifrost.svalinn.v1;
+
+option go_package = "github.com/bifrost/svalinn/api/v1;svalinnv1";
+option java_package = "io.bifrost.svalinn.v1";
+
+// CertificateAuthority é o serviço central de PKI do Bifrost.
+// Responsável pela emissão, renovação e revogação de certificados de identidade (SVIDs).
+service CertificateAuthority {
+  // SignIdentity emite uma nova identidade baseada em um Token de Ativação.
+  // Usado durante o processo de Onboarding de novos dispositivos (Muninn).
+  rpc SignIdentity (SignRequest) returns (SignResponse);
+
+  // RotateIdentity renova uma identidade existente prestes a expirar.
+  // Requer autenticação mTLS com o certificado atual (Trust-on-First-Use renewal).
+  rpc RotateIdentity (RotateRequest) returns (SignResponse);
+
+  // RevokeCertificate invalida um certificado antes de sua expiração.
+  // Usado por operadores de segurança ou automações (Bulk Revocation).
+  rpc RevokeCertificate (RevokeRequest) returns (RevokeResponse);
+
+  // ApproveRequest aprova manualmente uma solicitação de certificado pendente.
+  // Parte do fluxo de RA (Registration Authority) para casos de exceção.
+  rpc ApproveRequest (ApprovalRequest) returns (ApprovalResponse);
+
+  // RejectRequest rejeita manualmente uma solicitação de certificado pendente.
+  rpc RejectRequest (RejectRequest) returns (RejectResponse);
+}
+
+// SignRequest encapsula os dados necessários para emitir uma identidade inicial.
+message SignRequest {
+  // Corporate/Device CSR (Certificate Signing Request) em formato PEM.
+  // Deve conter a Chave Pública gerada no Secure Enclave.
+  bytes csr_pem = 1;
+
+  // Código de Ativação único (OTP) gerado via Backoffice/Keycloak.
+  // Prova que o solicitante tem permissão para receber uma identidade.
+  string activation_code = 2;
+
+  // Identificador único do dispositivo ou hash de hardware.
+  // Usado para rastreabilidade e bloqueio (Fingerprinting).
+  string device_fingerprint = 3;
+
+  // Flag opcional para forçar revisão manual (não emitir automaticamente).
+  bool request_manual_review = 4;
+}
+
+message SignResponse {
+  // O Certificado X.509 assinado pela CA Intermediária, em formato PEM.
+  bytes certificate_pem = 1;
+
+  // A cadeia de confiança completa (Intermediate CA + Root CA), em formato PEM.
+  // Necessária para o cliente validar o handshake com outros peers.
+  bytes ca_chain_pem = 2;
+
+  // Timestamp (Unix Epoch) de expiração do certificado.
+  // O cliente deve agendar a rotação antes desta data.
+  int64 expires_at = 3;
+}
+
+// RotateRequest encapsula os dados para renovação de identidade.
+// A autenticação é feita na camada de transporte (mTLS), não no payload.
+message RotateRequest {
+  // Novo CSR assinado com a NOVA chave privada (Key Rotation).
+  bytes csr_pem = 1;
+}
+
+// RevokeRequest solicita a invalidação de um certificado.
+message RevokeRequest {
+  // Serial Number do certificado (em decimal ou hex string).
+  string serial_number = 1;
+
+  // Motivo da revogação (RFC 5280 CRLReason).
+  // Ex: "key_compromise", "cessation_of_operation", "affiliation_changed".
+  string reason = 2;
+
+  // ID do operador ou sistema que solicitou a revogação (Audit Trail).
+  string operator_id = 3;
+}
+
+message RevokeResponse {
+  // Indica se a revogação foi processada com sucesso.
+  bool success = 1;
+
+  // Timestamp da efetivação da revogação.
+  int64 revocation_time = 2;
+}
+
+// ApprovalRequest para fluxo de aprovação manual.
+message ApprovalRequest {
+  // ID da solicitação pendente (retornado anteriormente ao cliente).
+  string request_id = 1;
+  
+  // ID do operador que está aprovando.
+  string approver_id = 2;
+}
+
+message ApprovalResponse {
+  // Certificado emitido após aprovação.
+  SignResponse certificate = 1;
+}
+
+// RejectRequest para fluxo de rejeição manual.
+message RejectRequest {
+  // ID da solicitação pendente.
+  string request_id = 1;
+  
+  // Motivo da rejeição (feedback ao cliente).
+  string reason = 2;
+
+  // ID do operador que está rejeitando.
+  string rejector_id = 3;
+}
+
+message RejectResponse {
+  bool success = 1;
+}

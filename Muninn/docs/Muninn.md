@@ -47,7 +47,7 @@ A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                              |
 | ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Atualização de TTL de certificados para 90 dias. Padronização de ADRs.                           |
+| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Definição de TTL padrão (Svalinn Policy). Padronização de ADRs.                                  |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de tabelas EMV e detalhes de panToken. |
 
 # 📦 Muninn
@@ -252,11 +252,11 @@ flowchart LR
 
 Antes de processar qualquer transação, o SDK deve estabelecer uma identidade segura. Este processo ocorre na primeira inicialização ou após um reset de fábrica.
 
-1.  **User Input:** O lojista digita o `ActivationCode` recebido por e-mail/SMS no aplicativo.
-2.  **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
-3.  **CSR Request:** O SDK cria um CSR (Certificate Signing Request) e o envia para o Svalinn junto com o `ActivationCode`.
-4.  **Certificate Issue:** O Svalinn valida o código com o Keycloak, confirma o status do Merchant no Vanir e emite um certificado X.509 (validade: 90 dias).
-5.  **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
+1. **User Input:** O lojista digita o `ActivationCode` recebido por e-mail/SMS no aplicativo.
+2. **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
+3. **CSR Request:** O SDK cria um CSR (Certificate Signing Request) e o envia para o Svalinn junto com o `ActivationCode`.
+4. **Certificate Issue:** O Svalinn valida o código com o Keycloak, confirma o status do Merchant no Vanir e emite um certificado X.509 (validade: definida pela política do Svalinn).
+5. **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
 
 > [!NOTE] > **Fluxo Completo:** Para ver o fluxo de onboarding completo, incluindo a criação do Merchant no backoffice e o provisionamento da célula (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
 
@@ -408,11 +408,11 @@ O Muninn possui uma lista de **Root Hints** (DNS Records, ex: `seed.bifrost.io`)
 
 Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes, o uso de Jitter é **obrigatório**.
 
-1.  **Random Wait (Jitter):** Antes de realizar a requisição HTTP ao Seed Node, o SDK **DEVE** dormir por um período aleatório entre 0 e 5000ms.
-    - `Thread.sleep(Random.next(0, 5000))`
-2.  **Exponential Backoff:** Se o Seed Node falhar, as retentativas devem seguir a fórmula:
-    - `Delay = min(Base * (2 ^ Attempt), MaxDelay) + Jitter`
-    - Ex: 2s -> 4s -> 8s -> 16s (Max).
+1. **Random Wait (Jitter):** Antes de realizar a requisição HTTP ao Seed Node, o SDK **DEVE** dormir por um período aleatório entre 0 e 5000ms.
+   - `Thread.sleep(Random.next(0, 5000))`
+2. **Exponential Backoff:** Se o Seed Node falhar, as retentativas devem seguir a fórmula:
+   - `Delay = min(Base * (2 ^ Attempt), MaxDelay) + Jitter`
+   - Ex: 2s -> 4s -> 8s -> 16s (Max).
 
 #### Fluxo de Bootstrapping com Jitter
 
@@ -481,7 +481,7 @@ sequenceDiagram
     SDK->>SDK: Check expiry (<30d)
     SDK->>Enclave: GenerateKeyPair
     SDK->>Svalinn: RotateIdentity(CSR) mTLS old cert
-    Svalinn-->>SDK: NewCert (TTL 90d)
+    Svalinn-->>SDK: NewCert (Policy TTL)
     SDK->>SDK: Install NewCert (keep old during grace)
     Heimdall-->>SDK: CRL/Key updates (grace 24h)
 ```

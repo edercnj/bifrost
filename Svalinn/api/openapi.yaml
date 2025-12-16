@@ -1,0 +1,266 @@
+openapi: 3.0.3
+info:
+  title: Svalinn API (PKI Authority)
+  description: |
+    API de Autoridade Certificadora do Bifrost (Svalinn).
+    Gerencia o ciclo de vida de identidades criptográficas (SVIDs), incluindo emissão, rotação e revogação.
+    
+    A maioria das operações é realizada via **gRPC** (SDKs e Serviços), mas esta interface REST
+    é fornecida para integração com Portais de Gerenciamento (Backoffice/RA/Dashboard).
+  version: 2.3.0
+  contact:
+    name: Bifrost Security Team
+
+servers:
+  - url: https://api.bifrost.io/svalinn
+    description: Production CA
+
+paths:
+  # --- Issuance Domain ---
+  /v1/identities/sign:
+    post:
+      summary: Issue New Identity (Onboarding)
+      description: |
+        Solicita a emissão de um novo certificado mTLS.
+        Requer um **Activation Code** válido gerado previamente pelo Keycloak/Backoffice.
+      operationId: signIdentity
+      tags: [Issuance]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignRequest"
+      responses:
+        "200":
+          description: Identity Issued Successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignResponse"
+        "202":
+          description: Accepted for Manual Review (RA).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Invalid Activation Code.
+
+  /v1/identities/rotate:
+    post:
+      summary: Rotate Identity (Renewal)
+      description: |
+        Renova um certificado existente.
+        **Segurança:** A requisição DEVE ser autenticada via mTLS usando o certificado atual (Trust-on-First-Use).
+      operationId: rotateIdentity
+      tags: [Issuance]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotateRequest"
+      responses:
+        "200":
+          description: Identity Rotated Successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignResponse"
+        "403":
+          description: Certificate revoked or device blocked.
+
+  # --- Revocation Domain ---
+  /v1/certificates/{serial_number}/revoke:
+    post:
+      summary: Revoke Certificate
+      description: |
+        Invalida um certificado imediatamente.
+        A revogação será propagada para a CRL global na próxima execução do Distributor.
+      operationId: revokeCertificate
+      tags: [Revocation]
+      parameters:
+        - name: serial_number
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Serial Number do certificado em formato decimal ou hex.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeRequest"
+      responses:
+        "200":
+          description: Certificate Revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeResponse"
+        "404":
+          description: Certificate not found.
+
+  # --- RA Domain (Manual Approval) ---
+  /v1/requests/{request_id}/approve:
+    post:
+      summary: Approve Pending Request (RA)
+      description: Aprova manualmente uma solicitação de certificado pendente.
+      operationId: approveRequest
+      tags: [Registration Authority]
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approver_id: { type: string }
+      responses:
+        "200":
+          description: Request Approved & Certificate Issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignResponse"
+
+  /v1/requests/{request_id}/reject:
+    post:
+      summary: Reject Pending Request (RA)
+      description: Rejeita manualmente uma solicitação de certificado pendente.
+      operationId: rejectRequest
+      tags: [Registration Authority]
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectRequest"
+      responses:
+        "200":
+          description: Request Rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+
+components:
+  schemas:
+    # --- Request Schemas ---
+    SignRequest:
+      type: object
+      required: [csr_pem, activation_code, device_fingerprint]
+      properties:
+        csr_pem:
+          type: string
+          description: PEM encoded PKCS#10 Certificate Signing Request.
+        activation_code:
+          type: string
+          description: OTP provided by Keycloak/Backoffice.
+        device_fingerprint:
+          type: string
+          description: Unique hardware identifier for fleet management.
+        request_manual_review:
+          type: boolean
+          default: false
+          description: Force request to enter RA queue.
+
+    RotateRequest:
+      type: object
+      required: [csr_pem]
+      properties:
+        csr_pem:
+          type: string
+          description: New PEM encoded CSR signed with the NEW private key.
+
+    RevokeRequest:
+      type: object
+      required: [reason, operator_id]
+      properties:
+        reason:
+          type: string
+          enum:
+            - unspecified
+            - key_compromise
+            - ca_compromise
+            - affiliation_changed
+            - superseded
+            - cessation_of_operation
+            - certificate_hold
+            - remove_from_crl
+            - privilege_withdrawn
+            - aa_compromise
+        operator_id:
+          type: string
+          description: ID of the user requesting revocation.
+
+    RejectRequest:
+      type: object
+      required: [reason, rejector_id]
+      properties:
+        reason: { type: string }
+        rejector_id: { type: string }
+
+    # --- Response Schemas ---
+    SignResponse:
+      type: object
+      properties:
+        certificate_pem:
+          type: string
+          description: PEM encoded X.509 Certificate.
+        ca_chain_pem:
+          type: string
+          description: PEM encoded Intermediate and Root CA certificates.
+        expires_at:
+          type: integer
+          format: int64
+          description: Unix timestamp of expiration.
+
+    RevokeResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        revocation_time: { type: integer, format: int64 }
+
+    AsyncOperationResponse:
+      type: object
+      properties:
+        request_id: { type: string }
+        status: { type: string, example: "PENDING_APPROVAL" }
+        message: { type: string, example: "Request queued for manual review." }
+
+    # --- Standard Errors ---
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+
+  responses:
+    BadRequest:
+      description: Validation Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"

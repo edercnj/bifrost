@@ -400,11 +400,13 @@ O Vanir Core é a **Fonte da Verdade** para a topologia de eventos. Todos os eve
 
 **Principais Eventos:**
 
-| Tipo                      | Gatilho                | Consumidor        |
-| :------------------------ | :--------------------- | :---------------- |
-| `merchant.created`        | Novo Merchant          | Catalog Services  |
-| `merchant.scope_expanded` | Merchant em novo Stamp | Heimdall, Catalog |
-| `device.provisioned`      | Novo Terminal          | Svalinn           |
+| Tipo                      | Gatilho                                                                                                               | Consumidor                |
+| :------------------------ | :-------------------------------------------------------------------------------------------------------------------- | :------------------------ |
+| `merchant.created`        | Novo Merchant                                                                                                         | Catalog Services          |
+| `merchant.status_changed` | Mudança de ciclo de vida (ex: Active -> Suspended). **Crítico:** Garante que o Svalinn revogue certificados em massa. | Svalinn (Bulk Revocation) |
+| `merchant.updated`        | Alteração cadastral simples (ex: Nome Fantasia).                                                                      |                           |
+| `merchant.scope_expanded` | Merchant em novo Stamp                                                                                                | Heimdall, Catalog         |
+| `device.provisioned`      | Novo Terminal                                                                                                         | Svalinn                   |
 
 ---
 
@@ -454,5 +456,28 @@ message MerchantRoute {
   string merchant_id = 1;
   string home_stamp_id = 2;
   repeated string scope_stamps = 3;
+}
+
+// MerchantStateService expõe o estado do Merchant para componentes internos (Svalinn, Sindri)
+service MerchantStateService {
+  // Valida status e existência do Merchant (usado pelo Svalinn no Onboarding)
+  rpc GetMerchantStatus (GetMerchantStatusRequest) returns (GetMerchantStatusResponse);
+}
+
+message GetMerchantStatusRequest {
+  string merchant_id = 1;
+}
+
+message GetMerchantStatusResponse {
+  enum Status {
+    UNKNOWN = 0;
+    PENDING = 1;
+    ACTIVE = 2;
+    SUSPENDED = 3;
+    TERMINATED = 4;
+  }
+  Status status = 1;
+  bool is_locked = 2; // Trava administrativa/financeira
+  string risk_profile = 3; // LOW, MEDIUM, HIGH
 }
 ```
