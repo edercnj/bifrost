@@ -430,7 +430,7 @@ Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O
 > - **Stamp A (Antigo):** A instância local do YugabyteDB é **DESTRUÍDA** junto com o cluster.
 >   - _Critérios de Segurança (Drenagem):_ O Sindri só autoriza a destruição quando:
 >     1. **Cell Count == 0:** Nenhuma transação ativa ou cliente conectado.
->     2. **Replication Lag == 0:** O Streamer confirma que todos os eventos do WAL já foram ingeridos pelo Forseti (Global).
+>     2. **Replication Lag < 500ms por 1 min contínuo:** O Streamer confirma que todos os eventos do WAL foram ingeridos pelo Forseti (Global) dentro desse limite de atraso.
 > - **Stamp B (Novo):** Nasce com um YugabyteDB **NOVO e VAZIO**.
 >   - _População:_ O Brokkr/Apps são responsáveis por re-hidratar caches ou dados necessários a partir do Global Store (`vanir`) se necessário. O Stamp novo não herda o disco do antigo.
 
