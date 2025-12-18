@@ -264,7 +264,7 @@ O Sindri opera em um loop de controle global, observando métricas agregadas de 
 stateDiagram-v2
     [*] --> Draft
 
-    Draft --> Provisioning : Trigger (Capacity < 20%)
+    Draft --> Provisioning : Trigger (Occupancy > 80%)
     Provisioning --> Bootstrapping : Cloud API OK
 
     Bootstrapping --> Ready : Health Check OK
@@ -273,6 +273,17 @@ stateDiagram-v2
     Draining --> Destroyed : Cell Count = 0
     Destroyed --> [*]
 ```
+
+#### Definição dos Estados
+
+| Estado            | Significado                                                                                                                                             |
+| :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Draft**         | Stamp planejado mas ainda não existe.                                                                                                                   |
+| **Provisioning**  | Sindri criando infraestrutura física (VPC, VMs) na Cloud.                                                                                               |
+| **Bootstrapping** | Infra pronta, Sindri instalando Base Apps (Brokkr, YB).                                                                                                 |
+| **Ready**         | Stamp ativo, saudável e aceitando novas cargas (Cells).                                                                                                 |
+| **Draining**      | **Modo de Evacuação.** O Stamp para de aceitar novas Cells e aguarda as existentes migrarem ou encerrarem. Nenhuma destruição ocorre até `CellCount=0`. |
+| **Destroyed**     | Recursos físicos removidos para economizar custos.                                                                                                      |
 
 ```mermaid
 graph TB
@@ -412,7 +423,16 @@ Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O
 2. **Drenagem:** Sindri ordena ao Brokkr V1: "Entre em Drain Mode".
    - O Brokkr V1 para de criar novas Cells.
    - O Brokkr V1 começa a migrar (ou recriar) Cells no Stamp V2 (via orquestração do Sindri).
-3. **Destruição:** Quando o Stamp V1 estiver vazio (0 Cells), o Sindri chama a API da Cloud para `DestroyCluster()`.
+3. **Destruição:** Quando o Stamp V1 estiver vazio e seguro, o Sindri chama a API da Cloud para `DestroyCluster()`.
+
+> **Nota sobre Dados (Data Lifecycle):**
+>
+> - **Stamp A (Antigo):** A instância local do YugabyteDB é **DESTRUÍDA** junto com o cluster.
+>   - _Critérios de Segurança (Drenagem):_ O Sindri só autoriza a destruição quando:
+>     1. **Cell Count == 0:** Nenhuma transação ativa ou cliente conectado.
+>     2. **Replication Lag == 0:** O Streamer confirma que todos os eventos do WAL já foram ingeridos pelo Forseti (Global).
+> - **Stamp B (Novo):** Nasce com um YugabyteDB **NOVO e VAZIO**.
+>   - _População:_ O Brokkr/Apps são responsáveis por re-hidratar caches ou dados necessários a partir do Global Store (`vanir`) se necessário. O Stamp novo não herda o disco do antigo.
 
 #### Sequência de Rotação (Blue/Green)
 

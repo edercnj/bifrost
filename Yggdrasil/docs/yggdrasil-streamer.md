@@ -223,3 +223,32 @@ stateDiagram-v2
 4. **Cutover:** Ao fim do scan, o Streamer muda para modo CDC capturando mudanças a partir do `timestamp` atual (Now).
 
 ---
+
+### 7.4 Upstream Replication (Regional -> Global)
+
+O fluxo crítico de **Data Safety**. Garante que transações nascidas no Stamp (Regional) sejam salvas no Data Lake (Global) antes da destruição do Stamp.
+
+> **Diferença Chave:** Aqui, cada Stamp possui seu **próprio** Streamer Local.
+
+```mermaid
+sequenceDiagram
+    participant Huginn as "Regional App"
+    participant DB as "Regional Store"
+    participant Streamer as "Regional Streamer"
+    participant Rabbit as "Global RabbitMQ"
+    participant Forseti as "Global Forseti (Ledger)"
+
+    Huginn->>DB: COMMIT Transaction (Auth)
+
+    Note over DB, Streamer: CDC Capture
+    DB->>Streamer: WAL Entry (New Sale)
+
+    Streamer->>Rabbit: Publish (Topic="taxes.collected")
+
+    Note over Rabbit, Forseti: Global Ingestion
+    Rabbit->>Forseti: Consume
+    Forseti->>Forseti: Update Ledger
+```
+
+**Regra de Drenagem (Safety Lock):**
+O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser destruído se `lag == 0` (Zero Data Loss).
