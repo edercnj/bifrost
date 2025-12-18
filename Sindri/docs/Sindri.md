@@ -177,7 +177,7 @@ A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e is
 
 A arquitetura é materializada nos seguintes componentes deployáveis no Control Plane Global:
 
-| Nome Técnico         | Tipo                     | Stack               | Responsabilidade                                                                                                         | Origem / ADR                                   |
+| Nome Técnico         | Tipo                     | Stack               | Responsabilidade                                                                                                         | Referência                                     |
 | :------------------- | :----------------------- | :------------------ | :----------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------- |
 | `sindri-controller`  | **Service** (Deployment) | Go 1.21+            | Loop de controle global. Monitora capacidade regional, decide scaling e orquestra pipelines de criação de Stamp.         | [sindri-controller.md](./sindri-controller.md) |
 | `sindri-api`         | **Service** (Deployment) | Go 1.21+            | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.                 | [sindri-api.md](./sindri-api.md)               |
