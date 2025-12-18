@@ -252,3 +252,23 @@ sequenceDiagram
 
 **Regra de Drenagem (Safety Lock):**
 O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser destruído se `lag == 0` (Zero Data Loss).
+
+#### 7.4.1 Mecânica Detalhada (Deep Dive)
+
+**1. O Gatilho (Trigger): CDC Polling**
+O processo de replicação não é mágico, é baseado na leitura contínua do WAL:
+
+- **API:** `GetChanges(StreamID, TabletID, Term, Index)`.
+- **Frequência:** O Streamer realiza polling a cada **250ms** perguntando "Tem algo novo desde o checkpoint X?".
+- **Garantia:** O YugabyteDB garante a entrega ordenada de eventos por Primary Key.
+
+**2. A Métrica (Lag Calculation)**
+Como sabemos se é seguro desligar o Stamp?
+
+- **Fórmula:** `Replication Lag = Now() - EventTimestamp`.
+- **Exemplo:** Se o relógio marca 14:05:10 e o Streamer acabou de processar um evento que ocorreu no banco às 14:05:00, o **Lag é de 10 segundos**.
+- **Segurança:** O Sindri considera `Safe to Drain` apenas quando `Lag < 500ms` por uma janela contínua de 1 minuto.
+
+**3. Caminho da Observabilidade**
+Onde o Sindri lê essa informação?
+`Streamer (Pod) -> /metrics -> Prometheus (Regional) -> Thanos Sidecar -> Thanos Global Query -> Sindri Controller`.
