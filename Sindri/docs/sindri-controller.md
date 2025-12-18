@@ -79,7 +79,7 @@ C4Container
 Todo Stamp transita por uma máquina de estados finitos rigorosa:
 
 | Estado            | Descrição                                                           | Próximo Passo               |
-| :---------------- | :------------------------------------------------------------------ | :-------------------------- |
+| :---------------- | :------------------------------------------------------------------ | :--------------------------- |
 | **Pending**       | CRD criado, mas nenhuma ação tomada (aguardando Budget/Lock).       | `Provisioning`              |
 | **Provisioning**  | Recursos Cloud (VPC, EKS) sendo criados via Crossplane/CAPI.        | `Bootstrapping` ou `Failed` |
 | **Bootstrapping** | Infra pronta. Instalando componentes base (Brokkr, Yugabyte).       | `Ready`                     |
