@@ -4,7 +4,7 @@ title: Sindri API (The Interface)
 type: Component-Architecture
 version: 2.3.0
 compatibility: ["sindri-controller-v2.3"]
-tech_stack: ["Go 1.22", "REST", "OpenAPI", "OIDC"]
+tech_stack: ["Go 1.21+", "REST", "OpenAPI", "OIDC"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
 status: Draft
