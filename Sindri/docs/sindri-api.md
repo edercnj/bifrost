@@ -127,13 +127,14 @@ sequenceDiagram
 
 A documentação completa (OpenAPI) deve ser consultada em `/docs/openapi.yaml`.
 
-| Método | Caminho                  | Descrição                                                | Permissão  |
-| :----- | :----------------------- | :------------------------------------------------------- | :--------- |
-| `GET`  | `/v1/status`             | Retorna visão agregada da saúde da frota global.         | `reader`   |
-| `GET`  | `/v1/policies`           | Lista políticas ativas por região.                       | `reader`   |
-| `PUT`  | `/v1/policies/{region}`  | Atualiza parâmetros de infraestrutura (versão, limites). | `admin`    |
-| `POST` | `/v1/stamps/{id}/rotate` | Força a rotação (reciclagem) de um Stamp.                | `operator` |
-| `POST` | `/v1/emergency/halt`     | Para todo provisionamento automático (Panic Button).     | `admin`    |
+| Método | Caminho                         | Descrição                                                 | Permissão  |
+| :----- | :------------------------------ | :-------------------------------------------------------- | :--------- |
+| `GET`  | `/v1/status`                    | Retorna visão agregada da saúde da frota global.          | `reader`   |
+| `GET`  | `/v1/policies`                  | Lista políticas ativas por região.                        | `reader`   |
+| `PUT`  | `/v1/policies/{region}`         | Atualiza parâmetros de infraestrutura (versão, limites).  | `admin`    |
+| `POST` | `/v1/stamps/{id}/rotate`        | Força a rotação (reciclagem) de um Stamp.                 | `operator` |
+| `POST` | `/v1/emergency/halt`            | Para todo provisionamento automático (Panic Button).      | `admin`    |
+| `POST` | `/v1/regions/{region}/evacuate` | Remove tráfego de uma região inteira (Disaster Recovery). | `admin`    |
 
 ---
 

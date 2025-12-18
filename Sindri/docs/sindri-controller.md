@@ -78,15 +78,15 @@ C4Container
 
 Todo Stamp transita por uma máquina de estados finitos rigorosa:
 
-| Estado            | Descrição                                                     | Próximo Passo               |
-| :---------------- | :------------------------------------------------------------ | :-------------------------- |
-| **Pending**       | CRD criado, mas nenhuma ação tomada (aguardando Budget/Lock). | `Provisioning`              |
-| **Provisioning**  | Recursos Cloud (VPC, EKS) sendo criados via Crossplane/CAPI.  | `Bootstrapping` ou `Failed` |
-| **Bootstrapping** | Infra pronta. Instalando componentes base (Brokkr, Yugabyte). | `Ready`                     |
-| **Ready**         | Stamp ativo e aceitando células.                              | `Draining`                  |
-| **Draining**      | Em processo de esvaziamento (Rotation ou Scale-Down).         | `Terminating`               |
-| **Terminating**   | Destruição física em andamento.                               | _(Deleted)_                 |
-| **Failed**        | Erro irrecuperável que requer intervenção manual.             | `Pending` (Retry)           |
+| Estado            | Descrição                                                           | Próximo Passo               |
+| :---------------- | :------------------------------------------------------------------ | :-------------------------- |
+| **Pending**       | CRD criado, mas nenhuma ação tomada (aguardando Budget/Lock).       | `Provisioning`              |
+| **Provisioning**  | Recursos Cloud (VPC, EKS) sendo criados via Crossplane/CAPI.        | `Bootstrapping` ou `Failed` |
+| **Bootstrapping** | Infra pronta. Instalando componentes base (Brokkr, Yugabyte).       | `Ready`                     |
+| **Ready**         | Stamp ativo e aceitando células.                                    | `Draining`                  |
+| **Draining**      | Em processo de esvaziamento. Aguarda `CellCount=0` e `GracePeriod`. | `Terminating`               |
+| **Terminating**   | Destruição física em andamento.                                     | _(Deleted)_                 |
+| **Failed**        | Erro irrecuperável que requer intervenção manual.                   | `Pending` (Retry)           |
 
 ---
 
