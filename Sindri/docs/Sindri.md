@@ -605,7 +605,7 @@ O Sindri atua como o "Guardrail Financeiro" da nuvem.
 Antes de criar um novo cluster, o Sindri verifica:
 
 - **Global Max Stamps:** Existe um limite físico de clusters? (Ex: Max 10 por região).
-- **Budget API:** (Futuro) Consultar API de Billing da AWS para ver se há orçamento disponível.
+- **Budget API:** (Futuro) Consultar API de Billing do Cloud Provider para ver se há orçamento disponível.
 
 #### Fluxo de Decisão de Budget
 
