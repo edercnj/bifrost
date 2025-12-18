@@ -637,7 +637,7 @@ Em casos extremos (ex: Região AWS inteira fora do ar), o Sindri possui um mecan
 1. **Trigger:** `sindri evacuate --region us-east-1`.
 2. **Mark Unhealthy:** O Sindri classifica **todos** os Stamps da região alvo como `Unhealthy`/`Isolating`.
 3. **Traffic Shift:** O Sindri notifica o Heimdall Global para remover as rotas para aquela região instantaneamente.
-4. **Draining (Opcional):** Se a região ainda estiver acessível (apenas degradada), tenta-se drenar o tráfego restante. Se inacessível, a remoção do DNS (passo 3) é a única ação possível imediatada.
+4. **Draining (Opcional):** Se a região ainda estiver acessível (apenas degradada), tenta-se drenar o tráfego restante. Se inacessível, a remoção do DNS (passo 3) é a única ação possível imediata.
 5. **Failback:** Quando a região retorna, o comando `sindri restore --region us-east-1` reinicia o Health Check progressivo dos Stamps.
 
 ### 6.3 Padronização de T-Shirt Sizing ([ADR-SINDRI-07])
