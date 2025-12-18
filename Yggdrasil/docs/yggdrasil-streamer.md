@@ -251,7 +251,7 @@ sequenceDiagram
 ```
 
 **Regra de Drenagem (Safety Lock):**
-O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser destruído se `lag == 0` (Zero Data Loss).
+O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser destruído se `lag < 500ms` por uma janela contínua de 1 minuto (Near-Zero Data Loss).
 
 #### 7.4.1 Mecânica Detalhada (Deep Dive)
 
