@@ -640,7 +640,7 @@ Em casos extremos (ex: Região AWS inteira fora do ar), o Sindri possui um mecan
 4. **Draining (Opcional):** Se a região ainda estiver acessível (apenas degradada), tenta-se drenar o tráfego restante. Se inacessível, a remoção do DNS (passo 3) é a única ação possível imediatada.
 5. **Failback:** Quando a região retorna, o comando `sindri restore --region us-east-1` reinicia o Health Check progressivo dos Stamps.
 
-### 6.2 Padronização de T-Shirt Sizing ([ADR-SINDRI-07])
+### 6.3 Padronização de T-Shirt Sizing ([ADR-SINDRI-07])
 
 O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 
