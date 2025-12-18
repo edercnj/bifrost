@@ -223,3 +223,52 @@ stateDiagram-v2
 4. **Cutover:** Ao fim do scan, o Streamer muda para modo CDC capturando mudanças a partir do `timestamp` atual (Now).
 
 ---
+
+### 7.4 Upstream Replication (Regional -> Global)
+
+O fluxo crítico de **Data Safety**. Garante que transações nascidas no Stamp (Regional) sejam salvas no Data Lake (Global) antes da destruição do Stamp.
+
+> **Diferença Chave:** Aqui, cada Stamp possui seu **próprio** Streamer Local.
+
+```mermaid
+sequenceDiagram
+    participant Huginn as "Regional App"
+    participant DB as "Regional Store"
+    participant Streamer as "Regional Streamer"
+    participant Rabbit as "Global RabbitMQ"
+    participant Forseti as "Global Forseti (Ledger)"
+
+    Huginn->>DB: COMMIT Transaction (Auth)
+
+    Note over DB, Streamer: CDC Capture
+    DB->>Streamer: WAL Entry (New Sale)
+
+    Streamer->>Rabbit: Publish (Topic="taxes.collected")
+
+    Note over Rabbit, Forseti: Global Ingestion
+    Rabbit->>Forseti: Consume
+    Forseti->>Forseti: Update Ledger
+```
+
+**Regra de Drenagem (Safety Lock):**
+O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser destruído se `lag < 500ms` por uma janela contínua de 1 minuto (Near-Zero Data Loss).
+
+#### 7.4.1 Mecânica Detalhada (Deep Dive)
+
+**1. O Gatilho (Trigger): CDC Polling**
+O processo de replicação não é mágico, é baseado na leitura contínua do WAL:
+
+- **API:** `GetChanges(StreamID, TabletID, Term, Index)`.
+- **Frequência:** O Streamer realiza polling a cada **250ms** perguntando "Tem algo novo desde o checkpoint X?".
+- **Garantia:** O YugabyteDB garante a entrega ordenada de eventos por Primary Key.
+
+**2. A Métrica (Lag Calculation)**
+Como sabemos se é seguro desligar o Stamp?
+
+- **Fórmula:** `Replication Lag = Now() - EventTimestamp`.
+- **Exemplo:** Se o relógio marca 14:05:10 e o Streamer acabou de processar um evento que ocorreu no banco às 14:05:00, o **Lag é de 10 segundos**.
+- **Segurança:** O Sindri considera `Safe to Drain` apenas quando `Lag < 500ms` por uma janela contínua de 1 minuto.
+
+**3. Caminho da Observabilidade**
+Onde o Sindri lê essa informação?
+`Streamer (Pod) -> /metrics -> Prometheus (Regional) -> Thanos Sidecar -> Thanos Global Query -> Sindri Controller`.
