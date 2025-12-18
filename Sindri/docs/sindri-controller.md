@@ -4,7 +4,7 @@ title: Sindri Controller (The Architect)
 type: Component-Architecture
 version: 2.3.0
 compatibility: ["crossplane-v1.15", "cluster-api-v1.7", "thanos-v0.35"]
-tech_stack: ["Go 1.22", "Controller Runtime", "Crossplane", "CAPI"]
+tech_stack: ["Go 1.21+", "Controller Runtime", "Crossplane", "CAPI"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
 status: Draft
