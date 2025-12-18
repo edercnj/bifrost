@@ -341,6 +341,17 @@ CREATE TABLE sindri.terraform_locks (
     info TEXT,
     created_at TIMESTAMPTZ
 );
+
+CREATE TABLE sindri.sindri_leader_lease (
+    lock_id INT PRIMARY KEY, -- Sempre 1
+    holder_id TEXT NOT NULL,
+    region_scope TEXT NOT NULL,
+    acquired_at TIMESTAMPTZ DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    metadata JSONB
+);
+-- Index para acesso rápido
+CREATE INDEX idx_lease_holder ON sindri.sindri_leader_lease(holder_id);
 ```
 
 ### 4.2 Regional Cluster (Database: `bifrost_process`)

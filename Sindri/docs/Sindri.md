@@ -122,13 +122,6 @@ Para clarificar as responsabilidades dentro da orquestração global:
 - **Responsabilidade:** Abstrai a conexão com o YugabyteDB Global. O Sindri conecta no Sidecar via gRPC local para persistir estado e adquirir locks.
 - **Por que existe:** Centraliza a lógica de autenticação, discovery e retries do banco global.
 
-#### 4. Sindri Lease Table (The Scepter)
-
-- **Nome Técnico:** `sindri-lease-table`
-- **Papel:** Árbitro de Liderança (Consenso).
-- **Responsabilidade:** Tabela global no YugabyteDB usada para eleição de líder (Distributed Lock) entre as instâncias regionais do Controller.
-- **Por que existe:** Evita "Split-Brain" (duas regiões tentando criar o mesmo cluster simultaneamente) em uma arquitetura Active-Active.
-
 ### 2.3 Mapa de Interações e Componentes
 
 Abaixo, a visão unificada de como os componentes internos do Sindri conversam com o mundo exterior.
@@ -768,33 +761,11 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 | ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
 | Scripts de Lock no YugabyteDB (SQL) | Detalhe de implementação de baixo nível sujeito a mudanças. | Mantido como referência no Anexo A (abaixo) para preservação. |
 
-## Anexo A: Scripts de Lock no YugabyteDB
+## Anexo A: Persistência e Schema
 
-A implementação de Leader Election distribui-se baseada em uma tabela de controle com Time-To-Live (Lease). O Sindri não utiliza locks de sessão (como `pg_advisory_lock`), mas sim locks de aplicação persistidos, permitindo que qualquer nó assuma se o líder morrer (independente da conexão TCP).
+O schema oficial do Sindri (`sindri.*`) é mantido centralizadamente na documentação do [Yggdrasil Store](../../Yggdrasil/docs/yggdrasil-store.md#schema-sindri-infrastructure).
 
-```sql
--- Schema: sindri_system
-CREATE SCHEMA IF NOT EXISTS sindri_system;
+Consulte lá a definição das tabelas:
 
--- Table: sindri_leader_lease
--- Tabela "Singleton" (ID=1 fixo) para eleição do líder global de uma região lógica.
-CREATE TABLE sindri_system.sindri_leader_lease (
-    lock_id             INT PRIMARY KEY, -- Sempre 1
-    holder_id           TEXT NOT NULL,   -- Ex: "sindri-controller-pod-abc-123"
-    region_scope        TEXT NOT NULL,   -- Ex: "global" ou "us-east-1"
-    acquired_at         TIMESTAMPTZ DEFAULT NOW(),
-    expires_at          TIMESTAMPTZ NOT NULL,
-    metadata            JSONB            -- Info de debug (IP, versão)
-);
-
--- Index para acesso rápido
-CREATE INDEX idx_lease_holder ON sindri_system.sindri_leader_lease(holder_id);
-
-/*
-Lógica de Aquisição (Pseudo-SQL):
-Tenta fazer UPDATE onde o lease já expirou.
-*/
--- UPDATE sindri_system.sindri_leader_lease
--- SET holder_id = $my_id, expires_at = NOW() + INTERVAL '30 seconds'
--- WHERE lock_id = 1 AND (holder_id = $my_id OR expires_at < NOW());
-```
+- `sindri.terraform_locks`: Lock state do Terraform/Crossplane.
+- `sindri.sindri_leader_lease`: Tabela de eleição de líder global.
