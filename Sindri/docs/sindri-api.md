@@ -34,7 +34,7 @@ O **Sindri API** é a interface "segura" para o caos. Enquanto o Controller é a
 
 3. **Fleet State Inspection (Read-Only):**
 
-   - Agrega o status de todos os Stamps globais em uma view unificada JSON para dashoboards e CLI.
+   - Agrega o status de todos os Stamps globais em uma view unificada JSON para dashboards e CLI.
 
 4. **Audit Integration:**
    - Registra quem mudou o que e quando. Fundamental para conformidade em infraestrutura crítica.
