@@ -1,112 +1,122 @@
 ---
-id: svalinn-opa
-title: Svalinn OPA (Policy Engine)
+id: svalinn-opa-sidecar
+title: Svalinn OPA Sidecar Spec
 type: Component-Architecture
-version: 1.0.0
-owner: Security Team
+version: 1.1.0 (Bifrost-Integrated)
+tech_stack: ["OPA v0.68+", "Rego", "gRPC", "Go 1.22"]
+compatibility: ["huginn-v2.2", "yggdrasil-v2.2", "svalinn-v2.3"]
 status: Draft
 ---
 
+# 🛡️ Svalinn OPA Sidecar
+
 ## 1. Visão Geral
 
-- **Objetivo:** O **svalinn-opa** é o motor de decisão de políticas (Policy Decision Point - PDP) distribuído da plataforma Bifrost. Ele atua como uma extensão do **Svalinn** (componente de segurança e PKI) para executar a autorização de transações e operações de infraestrutura diretamente na borda (Stamps).
-- **Responsabilidades:**
-  - **Avaliação de Regras (Rego):** Processar consultas de autorização de alta performance para o Huginn e outros serviços do Stamp.
-  - **Sincronização de Bundles:** Consumir pacotes de políticas assinados e distribuídos pelo Svalinn através do MinIO Global.
-  - **Decisões Locais (Edge-First):** Garantir latência sub-milissegundo operando como sidecar, permitindo a continuidade do negócio mesmo em cenários de instabilidade do Control Plane (Survival Unit).
-  - **Identidade Zero Trust:** Validar o contexto das requisições com base em identidades criptográficas (certificados X.509) emitidas pelo Svalinn.
-  - **Fronteiras:** Enquanto o Svalinn é o autorizador global e gestor de PKI no Stamp-MGMT, o svalinn-opa é o executor local daquelas políticas dentro de cada unidade física (Stamp).
+O **Svalinn OPA Sidecar** é o "cérebro de autorização" local do Pod **Huginn**. Ele atua como um **Policy Decision Point (PDP)** distribuído, permitindo que as decisões de negócio e segurança (como limites de crédito, status de lojista e integridade de dispositivo) sejam tomadas em latência sub-milissegundo sem chamadas externas ao Control Plane Global.
+
+### 1.1 Papel na Unidade de Sobrevivência (Survival Unit)
+
+Seguindo o princípio de resiliência do Bifrost, este componente garante que, mesmo em caso de isolamento do Stamp regional, o Huginn continue autorizando transações com base no último "Bundle de Políticas" assinado e baixado do MinIO Global.
 
 ---
 
-## 2. Arquitetura
+## 2. Topologia do Pod (Deployment)
 
-O componente é implantado seguindo a estratégia **Everything on Kubernetes**, operando preferencialmente como um sidecar dentro do mesmo Pod do Huginn para eliminar latência de rede externa.
+O componente é injetado como um container lateral no mesmo Pod do serviço **Huginn**, compartilhando o ciclo de vida e a rede (localhost).
 
 ```mermaid
-C4Container
-    title Diagrama de Arquitetura - svalinn-opa (Stamp Local)
+graph LR
+    subgraph Huginn_Pod ["📦 Huginn Pod (Cell Context)"]
+        direction TB
+        Huginn["🐦 Huginn Core<br/>(Business Logic)"]
+        Yggdrasil["🧭 Yggdrasil Sidecar<br/>(Data/SiP)"]
+        SvalinnOPA["🛡️ Svalinn OPA<br/>(Policy Engine)"]
+    end
 
-    System_Boundary(stamp, "Infrastructure Stamp (Regional)") {
-        Container(huginn, "Huginn Core", "Go/gRPC", "Orquestrador de pagamentos")
-        Container(opa, "svalinn-opa", "OPA Engine", "PDP: Avalia regras em memória")
-    }
-
-    System_Boundary(global_cp, "Stamp-MGMT (Control Plane)") {
-        Container(svalinn, "Svalinn", "Go", "Gestor de Segurança e Emissor de Políticas")
-        ContainerDb(minio, "MinIO Global", "S3", "Hospeda Bundles de Políticas (.tar.gz)")
-    }
-
-    Rel(svalinn, minio, "Publica políticas e dados", "S3 API")
-    Rel(opa, minio, "Sync de Bundles (Polling)", "HTTPS")
-    Rel(huginn, opa, "IsAuthorized?", "gRPC/HTTP")
+    Huginn -- "gRPC (localhost:50051)" --> SvalinnOPA
+    Huginn -- "gRPC (localhost:50052)" --> Yggdrasil
+    SvalinnOPA -- "Polling HTTPS/S3" --> MinIO["🪣 MinIO Global<br/>(Bundle Store)"]
 ```
 
 ---
 
-## 3. Fluxos de Uso
+## 3. Propostas de Regras Rego (Domínio Bifrost)
 
-### 3.1. Autorização de Transação com Limites e Fraude
+Abaixo estão as regras fundamentais para o ecossistema de pagamentos, utilizando dados injetados via bundles (metadados de Merchants) e input da transação.
 
-Este fluxo detalha como o componente avalia uma intenção de mudança de estado (Command) enviada pela API.
+### 3.1 Política de Autorização de Transação (`bifrost.authz.payment`)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant H as 🐦 Huginn
-    participant O as 🛡️ svalinn-opa
-    participant B as 💾 Bundle (Svalinn Data)
-
-    H->>O: Check(action="authorize", amount=5000, merchant_id="M1")
-    O->>B: Consulta metadados do Merchant M1
-    O->>O: Avalia Rego: Status + Limite de Valor + Fraude
-    Note over O: Decisão local sem<br/>chamada intercontinental.
-    O-->>H: Resposta: { "allow": true, "reason": "Authorized" }
-```
-
-## 3.2. Exemplo de Política Rego (Limites e Status)
-
-Abaixo, um exemplo de regra distribuída pelo Svalinn para o motor local:
+Esta regra valida o triângulo de confiança: Status do Merchant, Limites de Valor e Integridade do Dispositivo.
 
 ```rego
-package bifrost.authz
+package bifrost.authz.payment
 
 import future.keywords.if
 
 # Bloqueio padrão (Deny by Default)
 default allow = false
+default reason = "DENIED_BY_DEFAULT"
 
-# Regra: Autorizar se o Merchant estiver ativo e abaixo do limite transacional
+# Regra principal de autorização
 allow if {
-    input.action == "transaction.authorize"
     merchant_is_active
-    not transaction_limit_exceeded
-    not is_blacklisted
+    device_is_authorized
+    transaction_within_limits
+    not system_maintenance_active
 }
 
+# 1. Validação de Status via Vanir (Master Data embutido no Bundle)
 merchant_is_active if {
     data.merchants[input.merchant_id].status == "ACTIVE"
+} else {
+    reason := "MERCHANT_SUSPENDED_OR_INACTIVE"
 }
 
-# Limite dinâmico vindo do bundle do Svalinn
-transaction_limit_exceeded if {
-    input.amount > data.merchants[input.merchant_id].limits.max_per_tx
+# 2. Validação de Dispositivo (Identidade Svalinn)
+device_is_authorized if {
+    # Verifica se o ID do dispositivo não consta na lista de revogação (CRL)
+    not data.revoked_devices[input.device_id]
+} else {
+    reason := "DEVICE_REVOKED_OR_STOLEN"
 }
 
-is_blacklisted if {
-    data.blacklist.devices[input.device_id]
+# 3. Validação de Limites Transacionais
+transaction_within_limits if {
+    limit := data.merchants[input.merchant_id].limits.max_per_tx
+    input.amount <= limit
+} else {
+    reason := "TRANSACTION_AMOUNT_EXCEEDED"
+}
+
+# 4. Kill-switch Global ou por Cell
+system_maintenance_active if {
+    data.cells[input.cell_id].maintenance_mode == true
+}
+```
+
+### 3.2 Política de Identidade de Carga de Trabalho (Workload Identity)
+
+Garante que apenas o Huginn possa realizar operações de escrita no **Yggdrasil Sidecar**.
+
+```rego
+package bifrost.authz.workload
+
+import future.keywords.if
+
+default allow = false
+
+# Permite acesso se o SPIFFE ID do chamador for o Huginn da mesma Cell
+allow if {
+    input.source_spiffe_id == concat("", ["spiffe://bifrost.io/ns/", input.cell_namespace, "/sa/huginn"])
+    input.method == "AppendEvent"
 }
 ```
 
 ---
 
-## 4. Interface / API
+## 4. Contrato de Interface (Protobuf)
 
-| Interface                     | Tipo      | Descrição                                           | Permissões            |
-| :---------------------------- | :-------- | :-------------------------------------------------- | :-------------------- |
-| `POST /v1/data/bifrost/authz` | HTTP/gRPC | Endpoint de decisão para o domínio de pagamentos.   | mTLS (Interno)        |
-| `GET /health`                 | HTTP      | Status de prontidão e versão do bundle carregado.   | Público               |
-| `POST /v1/data/bifrost/admin` | HTTP      | Consultas de políticas de gestão de infraestrutura. | Admin (Keycloak/OIDC) |
+O Huginn utiliza gRPC para consultar o OPA, garantindo tipagem forte e performance superior ao HTTP/JSON.
 
 ```proto
 syntax = "proto3";
@@ -115,62 +125,48 @@ package bifrost.security.svalinn.v1;
 
 import "google/protobuf/struct.proto";
 
-// Serviço de decisão de políticas do Svalinn-OPA
 service PolicyService {
-  // Avalia uma intenção de acesso contra as políticas locais
+  // Avaliação síncrona de permissão antes de processar o pagamento
   rpc CheckPermission(CheckPermissionRequest) returns (CheckPermissionResponse);
 }
 
 message CheckPermissionRequest {
-  // Identificador único da transação para rastreabilidade
   string trace_id = 1;
-
-  // O domínio/namespace da política (ex: "bifrost.payments")
-  string policy_path = 2;
-
-  // Objeto de entrada dinâmico para o motor Rego
-  // Deve conter: merchant_id, device_id, action, amount, etc.
-  google.protobuf.Struct input = 3;
+  string merchant_id = 2;
+  string device_id = 3;
+  double amount = 4;
+  string policy_path = 5; // ex: "bifrost.authz.payment"
 }
 
 message CheckPermissionResponse {
-  // Resultado booleano da avaliação
   bool allow = 1;
-
-  // Código de razão legível (ex: "MERCHANT_SUSPENDED", "LIMIT_EXCEEDED")
   string reason = 2;
-
-  // Metadados adicionais ou obrigações pós-decisão
-  google.protobuf.Struct obligations = 3;
-
-  // Versão do bundle de políticas utilizado na decisão
-  string policy_version = 4;
+  string policy_version = 3; // Versão do bundle usado na decisão
 }
 ```
 
 ---
 
-## 5. Observabilidade
+## 5. Ciclo de Vida do Bundle
 
-### Métricas Douradas (RED Method)
-
-| Métrica                                | Descrição                                         | Alvo      |
-| :------------------------------------- | :------------------------------------------------ | :-------- |
-| `opa_rego_evaluation_duration_seconds` | Tempo de processamento da regra.                  | p95 < 5ms |
-| `opa_rego_policy_cache_age`            | Tempo desde a última sincronização com o Svalinn. | < 5min    |
-
-## Logs Estruturados
-
-- Inclusão de `decision_id`, `merchant_id` e `trace_id` em todos os logs de decisão para auditoria no Loki.
-
-## Alertas
-
-- **Crítico:** Caso o componente não consiga baixar novos bundles do MinIO Global por mais de 30 minutos.
+1. **Publicação:** O **Svalinn Core** (Global) agrega dados do **Vanir** e **Svalinn Audit DB**, gerando um arquivo `bundle.tar.gz` assinado digitalmente.
+2. **Distribuição:** O bundle é carregado no **MinIO Global**.
+3. **Sincronização:** O Sidecar OPA realiza polling (ou recebe via webhook) o novo bundle, validando a assinatura do Svalinn antes de carregar em memória.
 
 ---
 
-## 6. Referências
+## 6. Observabilidade (Métricas RED)
 
-- **Padrão de Componente:** `docs/components/template.md`
-- **Arquitetura Global:** `Bifrost.md`
-- **ADR Referenciada:** `ADR-BIFROST-10` (Matriz de Autenticação Zero-Trust).
+| Métrica                  | Descrição                                             | Alerta Crítico  |
+| :----------------------- | :---------------------------------------------------- | :-------------- |
+| `opa_decision_latency`   | Tempo de avaliação Rego.                              | > 5ms (p95)     |
+| `opa_bundle_age_seconds` | Tempo desde a última sincronização bem-sucedida.      | > 600s (10 min) |
+| `opa_decision_deny_rate` | Taxa de negações (possível ataque ou erro de config). | > 15% de desvio |
+
+---
+
+**Referências:**
+
+- [svalinn-pki-service](./Svalinn.md)
+- [bifrost-platform](./Bifrost.md)
+- [svalinn-opa-global](./svalinn-opa.md)
