@@ -6,7 +6,7 @@ status: Approved
 owner: Bifrost Payments Team
 ---
 
-# Mimir System
+## Mimir System
 
 > **"The Well of Wisdom"**
 
@@ -20,9 +20,9 @@ Enquanto o **Vanir** sabe "Quem" é o cliente, o **Mimir** sabe "Como" a transa�
 
 ### 1.1 Responsabilidades Principais
 
-1.  **Gestão de EMV Kernels:** Manutenção de AIDs, Tags, CAPKs e parâmetros de risco (TACs/Limits).
-2.  **Payment Schemes:** Base de dados de BINs (Bank Identification Numbers) e Bandeiras.
-3.  **Configuração de Terminais:** Fonte da verdade para carga de tabelas (Parameter Load) nos POS/TEF.
+1. **Gestão de EMV Kernels:** Manutenção de AIDs, Tags, CAPKs e parâmetros de risco (TACs/Limits).
+2. **Payment Schemes:** Base de dados de BINs (Bank Identification Numbers) e Bandeiras.
+3. **Configuração de Terminais:** Fonte da verdade para carga de tabelas (Parameter Load) nos POS/TEF.
 
 ### 1.2 Fronteiras do Sistema
 
@@ -30,6 +30,14 @@ Enquanto o **Vanir** sabe "Quem" é o cliente, o **Mimir** sabe "Como" a transa�
 | :---------- | :-------- | :------------------------------------ | :---------------------------------------------- |
 | **Negócio** | **Vanir** | Contratos, Taxas, Endereços, Pessoas. | "Lojinha Ltda", "CNPJ 123", "Taxa 1.5%"         |
 | **Técnico** | **Mimir** | Protocolos, Chaves, Regras de Chip.   | "AID A000000003", "CAPK Index 02", "BIN 411111" |
+
+### 1.3 Interação com Terminais e Autorização
+
+O Mimir serve como a fonte da verdade técnica para diferentes tipos de consumidores:
+
+- **SmartPOS (Android):** Consomem a API (Protobuf) diretamente para baixar configurações granulares.
+- **Legacy POS (C/C++):** Recebem configurações via **TMS** (Terminal Management System) legado, que atua como proxy do Mimir.
+- **Huginn Authorizer:** Durante uma transação, o Huginn consulta o Mimir apenas se precisar validar regras de negócio atreladas a BINs (ex: "Bloquear BINs estrangeiros para este MCC"). Regras puramente de chip (criptografia, ARQC) são validadas pelo **Svalinn** (HSM) com chaves derivadas que o Mimir gerencia topologicamente.
 
 ---
 
