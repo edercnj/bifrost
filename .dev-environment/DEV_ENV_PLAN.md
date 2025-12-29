@@ -5,6 +5,7 @@ Este documento descreve o ambiente local para desenvolvimento do ecossistema Bif
 ## Objetivo
 
 Simular o máximo possível do ambiente produtivo, mantendo:
+
 - Kubernetes como Stamp local
 - Serviços AWS básicos via LocalStack Free
 - Bancos e mensageria via containers locais
@@ -12,7 +13,9 @@ Simular o máximo possível do ambiente produtivo, mantendo:
 ## Topologia
 
 Serviços levantados:
+
 - K3D cluster: `bifrost-stamp-dev`
+
 - LocalStack Free: S3, DynamoDB, SQS, SNS, Lambda, API Gateway, STS, IAM
 - YugabyteDB
 - RabbitMQ
@@ -21,7 +24,7 @@ Serviços levantados:
 
 ## Configuração AWS para dev
 
-```
+```bash
 AWS_ACCESS_KEY_ID=test
 AWS_SECRET_ACCESS_KEY=test
 AWS_REGION=us-east-1
