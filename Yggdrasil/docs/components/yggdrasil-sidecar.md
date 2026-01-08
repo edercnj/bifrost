@@ -1,21 +1,22 @@
 # Yggdrasil Sidecar (Data Plane)
 
 **Nome Técnico:** `yggdrasil-sidecar`
-**Tipo:** Universal Data Agent (Data Plane & Control Plane)
-**Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client)
+**Tipo:** Universal Data Agent (Verifier & Proxy)
+**Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client), **Merkle Prover Client**
 
 ## 1. Visão Geral
 
-O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost (seja Huginn, Vanir ou Sindri). Ele é a porta de entrada exclusiva para persistência, abstraindo a complexidade de sharding, caching, resiliência e **roteamento global/regional**.
+O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost. Nesta nova versão, ele assume o papel de **Verifier**, removendo a confiança cega na infraestrutura.
 
-**Objetivo Principal:** Eliminar conexões diretas ao banco de dados (Driver SQL) dos microserviços. Toda aplicação fala apenas com `localhost:50051`, e o Sidecar decide se o dado está no Cluster Global (Stamp-MGMT) ou no Cluster Regional (Data Plane).
+**Objetivo Principal:** Eliminar conexões diretas ao banco de dados e **verificar matematicamente** a integridade de qualquer dado recebido (Topologia ou Replicação) comparando-o contra um Root Hash confiável.
 
 ## 2. Responsabilidades
 
 1. **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
-2. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com políticas de eviction inteligentes.
-3. **Stand-in Processing (SiP):** Detecta falhas de banco e chaveia automaticamente para armazenamento local (PVC), garantindo disponibilidade de escrita.
-4. **Security & Governance:** Gerencia mTLS para conexões externas (Banco/Service), enquanto fala gRPC (Plaintext) em loopback com a aplicação (Sidecar Pattern).
+2. **Verifiable Reads:** Para dados críticos (Topologia), exige e valida provas Merkle antes de atualizar o cache local.
+3. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com políticas de eviction baseadas em integridade.
+4. **Stand-in Processing (SiP):** Detecta falhas e chaveia automaticamente para armazenamento local (PVC).
+5. **Security & Governance:** Opera em modelo "Zero-Trust". O servidor (Database) deve provar que é honesto.
 
 ## 3. Arquitetura Interna
 
@@ -31,40 +32,28 @@ Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memóri
 - **Refresh:** Proativo (30s) e Reativo (On Error).
 - **Estrutura:** Hash Ranges (`0x000` a `0xFFF`) mapeados para IPs de Tablets.
 
-### 3.2 Mecânica de Discovery (Watcher)
+### 3.2 Mecânica de Discovery Verificável
 
-Para dev: O Sidecar **NÃO** deve usar um `time.Sleep(30 * time.Second)` hardcoded. Ele deve implementar um **Watcher Inteligente**.
+O Sidecar não confia cegamente no JSON retornado pela Topology API.
 
-1. **Header-Driven Polling:** O intervalo de atualização é ditado pelo header `Cache-Control` da resposta da API.
-
-   - Se `Cache-Control: max-age=60`, o watcher dorme 60s.
-   - Isso permite que o Control Plane ajuste a carga dinamicamente sem redeploy dos sidecars.
-
-2. **Stale-While-Revalidate (Resiliência):**
-
-   - Se a API cair (500/Timeout), o Sidecar **DEVE** continuar usando o mapa antigo que está na memória.
-   - **Algoritmo de Retry:** Em caso de erro, aplicar _Exponential Backoff_ (1s, 2s, 4s... até teto de 30s) para não inundar a API quando ela voltar.
-
-3. **Bootstorm Jitter:**
-   - Ao iniciar, adicione um atraso aleatório (0-5s) na primeira chamada para evitar que 10.000 sidecars batam na API no exato mesmo milissegundo.
+1. **Fetch Map + Proof:** O Sidecar pede o mapa e a prova de que aquele mapa é a versão mais recente e válida.
+2. **Verify Root:** O Sidecar verifica a assinatura da Raiz de Merkle (Global Root Hash).
+3. **Verify Inclusion:** O Sidecar recalcula o hash do mapa recebido e verifica se ele pertence à arvore Merkle.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Start
-    Start --> Jitter: Random Delay (0-5s)
-    Jitter --> Fetch: GET /topology/map
+    [*] --> Fetch
+    Fetch --> Verify: Recebe (Map + Proof)
 
-    state FetchResult <<choice>>
-    Fetch --> FetchResult
+    state VerifyResult <<choice>>
+    Verify --> VerifyResult
 
-    FetchResult --> Success: 200 OK
-    FetchResult --> Failure: 500/Timeout
+    VerifyResult --> Valid: Hash Match
+    VerifyResult --> Tampered: Hash Mismatch (PANIC)
 
-    Success --> Sleep: Extract `Max-Age`
-    Failure --> Backoff: Stale Mode (Use Old Map)
-
-    Sleep --> Fetch: Wait `Max-Age`
-    Backoff --> Fetch: Wait `Exponential`
+    Valid --> UpdateCache: Aplica Mapa
+    Tampered --> Alert: Dispara Alarme de Integridade
+    Alert --> ReuseOld: Usa versão anterior confiável
 ```
 
 ## 4. Fluxos e Processos
@@ -85,11 +74,11 @@ flowchart TD
         SidecarDP -->|"2. Resolve Shard"| LocalDB[(Yggdrasil Regional Store)]
     end
 
-    subgraph Replication_Plane ["🌊 Replication (CDC)"]
-        GlobalDB -.->|"3. WAL Stream"| Streamer["🌊 Streamer"]
-        Streamer -->|"4. Publish"| Rabbit["🐇 RabbitMQ"]
-        Rabbit -.->|"5. Consume (Sync)"| SidecarDP
-        SidecarDP -->|"6. Local Apply"| LocalDB
+    subgraph Replication_Plane ["🌊 Replication (Verifiable Stream)"]
+        GlobalDB -.->|"3. Tx Stream"| Streamer["🌊 Streamer (Prover)"]
+        Streamer -->|"4. Publish (Signed Event)"| Rabbit["🐇 RabbitMQ"]
+        Rabbit -.->|"5. Consume"| SidecarDP
+        SidecarDP -->|"6. Verify & Apply"| LocalDB
     end
 ```
 
@@ -216,11 +205,11 @@ O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o conta
 
 O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
-| Camada | Tecnologia     | Escopo de Dados                      | TTL & Eviction                     |
-| :----- | :------------- | :----------------------------------- | :--------------------------------- |
-| **L1** | **Otter (Go)** | Hot State (Topologia, Feature Flags) | **60s**. Hard Limit 50MB. S3-FIFO. |
-| **L2** | **Dragonfly**  | Warm State (Sessões)                 | **1h**. LRU Global (Regional).     |
-| **L3** | **YugabyteDB** | Cold State (Histórico)               | **Permanente**.                    |
+| Camada | Tecnologia     | Escopo de Dados                  | TTL & Eviction                               |
+| :----- | :------------- | :------------------------------- | :------------------------------------------- |
+| **L1** | **Otter (Go)** | Hot State (Topologia Verificada) | **60s**. Só entra se passar no Merkle Check. |
+| **L2** | **Dragonfly**  | Warm State (Sessões)             | **1h**. LRU Global.                          |
+| **L3** | **YugabyteDB** | Cold State (Histórico)           | **Permanente**.                              |
 
 ### 6.1 Proteção de Memória L1
 

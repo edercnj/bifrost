@@ -7,7 +7,8 @@ compatibility: ["bifrost-v2.2", "vanir-v2.2", "sindri-v2.2"]
 tech_stack:
   [
     "Go 1.22",
-    "YugabyteDB 2.20.x",
+    "YugabyteDB 2.20.x (World State)",
+    "immuDB (Authenticated Ledger)",
     "YugabyteDB Operator",
     "Kubernetes 1.29+",
     "Local PV",
@@ -16,14 +17,13 @@ tech_stack:
 domain: Data-Plane
 owners: ["Bifrost Data Platform Team"]
 status: Draft
----
 
 # 🌳 Yggdrasil
 
 **Tipo:** Unified Data Platform / Global Database & Topology
 **Versão:** 2.2.0 (Unified Store)
 **Escopo:** Global (Control Plane + Data Plane)
-**Responsabilidade:** Ser a **Única Fonte de Verdade** para todos os dados persistentes do ecossistema Bifrost (Infraestrutura, Negócio, Segurança). Centraliza o armazenamento e o acesso a dados através do **Sidecar**.
+**Responsabilidade:** Ser a **Source of Truth Verificável** (Authenticated Ledger) para todos os dados persistentes do ecossistema Bifrost. Garante integridade matemática via **Merkle Trees** e disponibiliza estado consultável via **World State**.
 
 > [!NOTE]
 > Yggdrasil 2.2.0 já incorpora o modelo de Stamp‑MGMT (ADR‑BIFROST‑07); a numeração 2.2.x se refere ao contrato da Topology, que permanece estável entre Bifrost 2.2 e 2.4.
@@ -34,6 +34,7 @@ status: Draft
 
 | Versão | Data       | Autor             | Descrição                                                                                          |
 | ------ | ---------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| 3.0.0  | 2026-01-08 | Antigravity       | Evolução para **Verifiable State Consensus**. Introdução do **immuDB** como Ledger e Merkle Trees. |
 | 2.2.0  | 2025-11-28 | Bifrost Architect | Refatoração para Golden Template. Desacoplamento entre Topology Store Global e Sidecars regionais. |
 | 2.1.0  | 2025-11-27 | Bifrost Architect | Introdução do conceito de Epoch de Catálogo e registro de Placement Rules no banco global.         |
 | 1.0.0  | 2025-11-20 | Bifrost Architect | Versão inicial com xCluster entre Stamps regionais e Sidecar local acoplado ao Huginn.             |
@@ -42,25 +43,21 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                     | Definição                                                                                                                                                                                                |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Yggdrasil**             | A "Árvore da Vida". Componente que mantém a topologia global de dados (Stamps, Shards, Tabelas) e coordena o roteamento inteligente entre Compute (Huginn) e Storage (YugabyteDB).                       |
-| **Topology Store Global** | Cluster lógico de banco de dados que armazena metadados de topologia (placement de tenants, shards, réplicas e xCluster).                                                                                |
-| **Yggdrasil Sidecar**     | Agente de dados que roda ao lado do Huginn em cada Célula (Cell). Faz cache local, SiP e resolve qual shard/stamp acessar com base na topologia obtida do Topology Store Global.                         |
-| **Stamp‑MGMT**            | Stamp especial de gestão (Control Plane Global) onde residem os serviços globais do Bifrost, incluindo `bifrost-global-meta`, Yggdrasil Topology Store, Vanir, Sindri, Heimdall e Svalinn.               |
-| **Epoch de Catálogo**     | Versão monotonicamente crescente da topologia (ex: v1023). Usada para detectar drift entre Stamps e o Topology Store Global.                                                                             |
-| **Shard**                 | Partição lógica do banco de dados (`yb-tablet`) associada a um conjunto de tenants ou regiões.                                                                                                           |
-| **Cell DB**               | O banco de dados YugabyteDB ou Redis _dentro_ de uma célula, contendo apenas dados daquela célula.                                                                                                       |
-| **xCluster**              | (Legacy/Backup) Modo de replicação nativa do YugabyteDB. Utilizado apenas para DR (Disaster Recovery) ou backup, tendo sido substituído pelo **Streamer (CDC)** para a replicação de dados de aplicação. |
-| **Topology Lease**        | Registro leve no Topology Store que garante que apenas um controlador (por região) executa operações destrutivas/impactantes na topologia ao mesmo tempo.                                                |
+| Termo                     | Definição                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Yggdrasil Ledger**      | O "Coração Imutável". Banco de dados criptográfico (immuDB) que armazena o histórico auditável de todas as transações e a Raiz de Merkle Global.                                |
+| **Yggdrasil World State** | A representação consultável do estado atual ("SQL View"). Implementado sobre o YugabyteDB, mas derivado matematicamente do Ledger.                                              |
+| **Global Root Hash**      | O hash criptográfico (SHA-256) que representa a assinatura única do estado global do sistema em um dado momento. Substitui o conceito de "Epoch" para validação de integridade. |
+| **Merkle Proof**          | Prova criptográfica que permite a um Sidecar verificar se um dado específico (ex: Tenant Placement) faz parte do Global Root Hash sem baixar o banco inteiro.                   |
+| **Yggdrasil Sidecar**     | Agente de dados verificado. Além de roteamento e cache, agora valida **Merkle Proofs** antes de aceitar uma nova topologia como verdadeira.                                     |
 
 ---
 
 ## 1. Sumário Executivo
 
-O **Yggdrasil** é a espinha dorsal de dados do Bifrost. Ele não é apenas um "Topology Store", mas sim a **Plataforma de Dados Unificada** da organização. Ele centraliza a persistência de TODOS os componentes (Vanir, Sindri, Heimdall, Huginn) em um fabric de armazenamento consistente e distribuído.
+O **Yggdrasil** evoluiu de um "Banco de Dados Global" para uma **Plataforma de Consenso de Estado**. Ele garante que, embora os dados estejam fisicamente distribuídos, a sua integridade é matematicamente comprovável através de uma cadeia ininterrupta de hashes (Merkle Chain).
 
-Yggdrasil elimina a necessidade de cada microserviço gerenciar seu próprio banco de dados isolado ("Database-per-Service" estrito), oferecendo em vez disso namespaces lógicos (Schemas) dentro de uma infraestrutura física compartilhada e robusta, acessada universalmente através do **Yggdrasil Sidecar**.
+Yggdrasil agora separa a **Verdade** (Ledger) da **Visualização** (World State). Isso elimina a "Confiança Cega" na replicação de banco de dados e introduz a "Verificação Zero-Trust" na borda.
 
 Esta arquitetura responde de forma determinística a:
 
@@ -77,48 +74,57 @@ graph TD
     subgraph Control_Plane ["🎮 Control Plane (Write/Meta)"]
         Sindri["Sindri (Infra Provisioning)"]
         Controller["🧠 Controller (Write)"]
-        TopoStore[("📚 Topology Store (Metadata)")]
-        TopoSVC["🛡️ Topology (Read Gateway)"]
+
+        subgraph Trust_Core ["🔐 Trust Core"]
+            Ledger[("⛓️ immuDB (Ledger)")]
+            WorldState[("🐘 YugabyteDB (World State)")]
+        end
+
+        TopoSVC["🛡️ Topology (Verifier/Gateway)"]
 
         %% New CDC Components
-        Streamer["🌊 Streamer (CDC)"]
+        Streamer["🌊 Streamer (Proof Generator)"]
         Rabbit["🐇 RabbitMQ (Internal Bus)"]
 
         Sindri -->|1. Register Stamp| Controller
-        Controller -->|2. Write Map| TopoStore
-        TopoSVC -->|3. Read Map| TopoStore
+        Controller -->|2. Commit Tx + Hash| Ledger
+        Ledger -.->|3. Async Materialization| WorldState
+
+        TopoSVC -->|4. Read State + Proof| WorldState
+        TopoSVC -->|4. Verify Root| Ledger
 
         %% Replication Flow
-        TopoStore -.->|4. WAL Stream| Streamer
-        Streamer -->|5. Publish Event| Rabbit
+        Ledger -.->|5. Merkle Tree Stream| Streamer
+        Streamer -->|6. Publish Signed Event| Rabbit
     end
 
     subgraph Data_Plane ["⚡ Data Plane (Read/Write)"]
         App["📱 App (Huginn)"]
-        Sidecar["🧭 Sidecar"]
+        Sidecar["🧭 Sidecar (Verifier)"]
         Cache[("🚀 Dragonfly (L2)")]
         TxStore[("🐘 YugabyteDB (Data)")]
 
         App -->|"gRPC (Local)"| Sidecar
-        Sidecar -.->|"6. Poll Map (Smart Cache)"| TopoSVC
-        Sidecar -->|"7. Cache Ops"| Cache
-        Sidecar ==>|"8. Direct TCP"| TxStore
+        Sidecar -.->|"7. Poll Map + Verify Proof"| TopoSVC
+        Sidecar -->|"8. Cache Ops"| Cache
+        Sidecar ==>|"9. Direct TCP"| TxStore
 
         %% Event Consumption
-        Rabbit -.->|"9. Sync Catalog"| Sidecar
+        Rabbit -.->|"10. Sync Catalog"| Sidecar
     end
 ```
 
 O ecossistema é dividido em:
 
-| Componente            | Papel                                                                                          | Documentação Detalhada                                   |
-| :-------------------- | :--------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
-| **Yggdrasil Sidecar** | **Data Plane Agent**: Roteamento inteligente (Smart Routing), Caching (Otter/Dragonfly) e SiP. | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
-| **Topology Store**    | **The Vault**: Banco de Dados Global (YugabyteDB) que guarda a verdade sobre a topologia.      | **👉 [yggdrasil-store](./yggdrasil-store.md)**           |
-| **Topology**          | **The Gateway**: Interface gRPC de leitura para serviços globais (Heimdall, Vanir).            | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
-| **Yggdrasil Cache**   | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks. | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
-| **Streamer (CDC)**    | **The Courier**: Motor de replicação que converte WAL em Eventos (Internal Bus).               | **👉 [yggdrasil-streamer](./yggdrasil-streamer.md)**     |
-| **Controller**        | **The Brain**: Orquestrador que valida e registra novos Stamps e Shards.                       | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
+| Componente            | Papel                                                                                               | Documentação Detalhada                                   |
+| :-------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| **Yggdrasil Sidecar** | **Verifier Agent**: Roteamento, Caching e Validação de Provas Merkle na ponta.                      | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
+| **Yggdrasil Ledger**  | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | **👉 [yggdrasil-ledger](./yggdrasil-ledger.md)**         |
+| **World State**       | **The View**: Banco SQL (YugabyteDB) materializado a partir do Ledger para consultas complexas.     | **👉 [yggdrasil-store](./yggdrasil-store.md)**           |
+| **Topology**          | **The Gateway**: Interface de leitura que serve mapas acompanhados de suas provas criptográficas.   | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
+| **Yggdrasil Cache**   | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks.      | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
+| **Streamer**          | **The Prover**: Pipeline que gera provas de inclusão (Merkle Proofs) e distribui eventos assinados. | **👉 [yggdrasil-streamer](./yggdrasil-streamer.md)**     |
+| **Controller**        | **The Brain**: Orquestrador que comita transações no Ledger e atualiza o World State.               | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
 
 ---
 
@@ -146,40 +152,43 @@ C4Context
     System_Ext(db_global, "YugabyteDB Shards Regionais", "Dados transacionais por Stamp")
 
     System_Boundary(cp, "Stamp‑MGMT (Control Plane Global)") {
-        Component(store, "Topology Store", "YugabyteDB Global", "Mapeia Merchant -> Cell")
-        Component(rabbit, "Internal Data Bus", "RabbitMQ Global", "Pipeline de Replicação (CDC)")
+        Component(ledger, "Yggdrasil Ledger", "immuDB", "Imutabilidade & Merkle Root")
+        Component(world, "World State", "YugabyteDB", "Queries SQL & Relatórios")
+        Component(rabbit, "Internal Data Bus", "RabbitMQ Global", "Eventos Assinados (Signed Events)")
         System(vanir, "Vanir", "Master Data / Placement Rules")
         System(sindri, "Sindri", "Infra Provisioner (Stamps)")
         System(heimdall, "Heimdall", "Discovery Maps")
     }
 
-    Rel(sre, store, "Consulta/Aplica mudanças de topologia", "CLI/gRPC")
-    Rel(vanir, store, "Registra Placement Rules", "gRPC")
-    Rel(sindri, store, "Registra novos Stamps e clusters", "gRPC")
-    Rel(heimdall, store, "Lê mapa de Stamps/Home para construir Topology Maps", "gRPC")
-    Rel(bifrost_core, store, "Consome metadados via Sidecar", "mTLS/gRPC")
-    Rel(bifrost_core, db_global, "Read/Write de dados quentes", "YSQL (via Sidecar)")
+    Rel(sre, ledger, "Audita integridade / Histórico", "immoclient")
+    Rel(vanir, world, "Lê dados de negócio", "SQL")
+    Rel(sindri, ledger, "Comita nova infraestrutura", "gRPC")
 
-    Rel(rabbit, bifrost_core, "Replicação de Dados (Fanout)", "AMQP/TLS")
+    Rel(ledger, world, "Materializa estado", "Internal Sync")
+
+    Rel(heimdall, world, "Lê mapas", "gRPC")
+    Rel(bifrost_core, world, "Valida Provas", "mTLS/gRPC")
+
+    Rel(rabbit, bifrost_core, "Replicação Verificável", "AMQP/TLS")
 ```
 
 ### 3.3 Modelo de Replicação e Consistência (Data Fabric)
 
 O Bifrost adota o modelo **"O Dado cuida do Dado"**. A camada de persistência é ativa e responsável pela distribuição.
 
-#### 1. Single Source of Truth
+#### 1. Verifiable Source of Truth
 
-- **Write Path:** O Vanir grava no **Global Store** via Sidecar.
-- **Replication Streamer:** Um componente interno do Yggdrasil (baseado em CDC/Debezium) monitora o _Write Ahead Log (WAL)_ do banco global.
-- **Internal Bus:** Mudanças são publicadas em um barramento interno (RabbitMQ) gerenciado pelo Yggdrasil.
+- **Write Path:** Toda escrita crítica vai para o **Ledger** primeiro. O immuDB retorna um Hash e uma Prova de Inclusão.
+- **Materialization:** O **World State** (SQL) é atualizado de forma consistente com o Ledger.
+- **Replication:** O Streamer não apenas replica dados, ele anexa a **Merkle Proof** ao evento.
 
-#### 2. Fluxo de Materialização (CDC)
+#### 2. Fluxo de "Trust-but-Verify"
 
 1.  **Capture:** O Streamer detecta `INSERT Merchant X (Scope: [A, B])`.
 2.  **Route:** O Streamer publica evento no RabbitMQ com Routing Key direcionada aos Targets.
-3.  **Apply:** O Sidecar no `Stamp A` e `Stamp B` consome o evento e atualiza o banco local.
+3.  **Apply:** O Sidecar no `Stamp A` e `Stamp B` consome o evento e atualiza o banco local.sh do evento bate com a Merkle Root global que ele conhece. Se falhar, o evento é rejeitado (Panic).
 
-> **Vantagem:** Elimina o "Dual Write". A aplicação (Vanir) não precisa coordenar Banco+Fila. Se o commit ocorre, o CDC garante que a replicação acontecerá.
+> **Vantagem:** O Sidecar não precisa "acreditar" no Streamer. Ele pode verificar matematicamente que o dado veio do Ledger inalterado.
 
 ---
 
@@ -223,9 +232,9 @@ sequenceDiagram
 >
 > Para suportar milhões de Sidecars, implementamos uma **"Layer Defence"** usando **Nginx** como Internal CDN.
 >
-> 1.  **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
-> 2.  **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
-> 3.  **Resultado:** 99.9% dos requests param no Nginx e não chegam no código Go do serviço.
+> 1. **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
+> 2. **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
+> 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código Go do serviço.
 >
 > **Decisão Formal:** Veja **[ADR-YGGDRASIL-23: Internal CDN](./ADR/ADR-YGGDRASIL-23-Internal-CDN.md)**.
 >
@@ -296,9 +305,9 @@ sequenceDiagram
 
 Metadados de implantação do Yggdrasil Topology Store.
 
-| Campo                   | Valor                                                                                                                                                                                                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tech Stack**          | Go 1.22, YugabyteDB 2.20.x, **YugabyteDB Operator**, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                           |
-| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — cluster único de Topology Store Global em Kubernetes                                                                                                                                                                                                                  |
-| **Data Residency**      | Metadados de topologia podem ser replicados para leitura em outras regiões, mas a escrita é sempre feita no Stamp‑MGMT.                                                                                                                                                                                       |
-| **Backup Strategy**     | Snapshots incrementais em MinIO Global, com replicação opcional para Object Storage externo (S3) para compliance. A replicação de snapshots para S3 externo (quando utilizada) não é dependência de runtime; é mecanismo de DR/compliance, alinhado à política global de Bifrost sobre dependências externas. |
+| Campo                   | Valor                                                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tech Stack**          | Go 1.22, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                       |
+| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Cluster immuDB (3 nós) + Cluster YugabyteDB (3 nós).                                                                                                          |
+| **Data Residency**      | O Ledger é global e imutável. Cuidado extra com dados PII; preferir armazenar Hashes de PII no Ledger e o PII bruto no World State criptografado.                                                     |
+| **Backup Strategy**     | **Ledger:** Replicação contínua para Cold Storage (S3 Immutability). **World State:** Snapshots convencionais. O restore do World State sempre pode ser reconstruído ("replayed") a partir do Ledger. |

@@ -9,18 +9,18 @@ owners: ["Bifrost Data Platform Team"]
 status: Draft
 ---
 
-# 🌊 Yggdrasil Streamer
+## 🌊 Yggdrasil Streamer
 
-**Tipo:** Infrastructure Service / Data Moviment
-**Responsabilidade:** Capturar mudanças no Global Store (CDC) e propagá-las como Eventos de Replicação.
+**Tipo:** Infrastructure Service / Data Prover
+**Responsabilidade:** Capturar mudanças no Ledger, gerar **Provas de Merkle** e propagar eventos verificáveis.
 
 ---
 
 ## 1. Visão Geral
 
-O **Yggdrasil Streamer** é o coração pulsante da arquitetura "Data Fabric". Ele é responsável por transformar o banco de dados global (YugabyteDB) em um fluxo de eventos em tempo real, permitindo que os Stamps regionais mantenham suas réplicas sincronizadas sem acoplamento direto com a aplicação.
+O **Yggdrasil Streamer** não é mais apenas um replicador; ele é o **Provedor de Integridade** da rede. Ele conecta o mundo auditável (Ledger) ao mundo distribuído (Data Plane).
 
-> **Filosofia:** "O Banco é a Fonte. O Streamer é o Mensageiro."
+> **Filosofia:** "Trust Code, Verify Math." - O Streamer anexa a prova matemática de que o dado existe no Ledger Global.
 
 ## 2. Arquitetura Interna
 
@@ -28,38 +28,36 @@ O Streamer roda como um **Deployment Kubernetes** dedicado no `Stamp-MGMT`, colo
 
 ```mermaid
 flowchart LR
-    subgraph Source ["Global Store (YugabyteDB)"]
-        Tablet["Tablet Leader"]
-        WAL["WAL (CDC Stream)"]
+    subgraph Trust_Core ["Trust Core"]
+        Ledger[("immuDB (Ledger)")]
+        WorldState[("YugabyteDB")]
     end
 
-    subgraph Streamer ["Yggdrasil Streamer (Pod)"]
-        Reader["CDC Reader (Wrapper)"]
-        Transformer["SMT (Scope Filter)"]
-        Serializer["Protobuf Encoder"]
-        Producer["RabbitMQ Sink"]
+    subgraph Streamer ["Yggdrasil Streamer (Prover)"]
+        Reader["CDC Reader"]
+        MerkleGen["Merkle Generator"]
+        Signer["Event Signer"]
     end
 
     subgraph Bus ["Internal Data Bus (RabbitMQ)"]
-        Exchange["Exchange: yggdrasil.replication.fanout"]
+        Exchange["Exchange: yggdrasil.replication.signed"]
     end
 
-    Tablet --> WAL
-    WAL -- "Log Entries" --> Reader
-    Reader -- "Raw ChangeEvent" --> Transformer
-    Transformer -- "DomainEvent (Filtered)" --> Serializer
-    Serializer -- "Binary Routing" --> Producer
-    Producer --> Exchange
+    Ledger -- "Tx + Hash" --> Reader
+    Reader -- "Raw Change" --> MerkleGen
+    MerkleGen -- "Attach Proof" --> Signer
+    WorldState -.->|Enrichment| Signer
+    Signer -->Exchange
 ```
 
 ### 2.1 Pipeline de Processamento
 
-1. **Capture (CDC Reader):** Utiliza a API `CreateCDCStream` do YugabyteDB para ler o Write Ahead Log. Garante ordenação estrita por Primary Key.
-2. **Transform (SMT - Single Message Transform):**
-   - **Filtragem de Colunas:** Remove colunas sensíveis (ex: `password_hash`) que não devem trafegar, se configurado.
-   - **Enriquecimento de Metadados:** Adiciona `trace_id`, `source_timestamp` e `epoch_version` ao header do evento.
-   - **Scope Extraction:** Lê a coluna virtual ou JSON `_replication_scope` para determinar o roteamento.
-3. **Sink (RabbitMQ Producer):** Publica a mensagem na Exchange correta com atributos de persistência.
+1. **Capture (Ledger Follower):** Segue o log de transações do `immuDB`.
+2. **Proof Generation:**
+   - Para cada evento, solicita ao Ledger a **Merkle Inclusion Proof** para a transação atual baseada no `CurrentRoot`.
+   - Constroi o objeto `VerifiablePayload` contendo: `{ Data, RootHash, TxID, InclusionPath }`.
+3. **Sign (Topic Authority):** Assina o payload com a chave privada do Streamer (opcional, se o Ledger já fornecer assinatura suficiente).
+4. **Sink:** Publica no RabbitMQ.
 
 ## 3. Topologia do RabbitMQ (Internal Bus)
 
@@ -141,28 +139,26 @@ O loop de replicação assíncrona com confirmação de progresso (Checkpoint).
 
 ```mermaid
 sequenceDiagram
-    participant Vanir
-    participant DB as Global Store
+    participant Controller
+    participant Ledger as immuDB
     participant Streamer
-    participant Rabbit as RabbitMQ (Internal)
-    participant SidecarA as Sidecar (Stamp A)
-    participant Control as SiP Control (DB/PVC)
+    participant Rabbit as RabbitMQ
+    participant SidecarA as Sidecar (verifier)
 
-    Vanir->>DB: INSERT Merchant (Scope=[StampA])
-    DB-->>Vanir: Ack (Commit)
+    Controller->>Ledger: INSERT Merchant (SafeWrite)
+    Ledger-->>Controller: TxHeader (ID: 100, Hash: 0xABC...)
 
-    Note over DB, Streamer: Async Replication
-    DB->>Streamer: WAL Entry (LSN: 100)
-    Streamer->>Streamer: Filter Scope (Target=StampA)
-    Streamer->>Rabbit: Publish (Key=route.stamp.a)
-    Rabbit-->>SidecarA: Deliver Message
-    SidecarA->>SidecarA: Local Upsert
+    Note over Ledger, Streamer: Proof Generation
+    Ledger->>Streamer: Stream Tx (100)
+    Streamer->>Ledger: GetInclusionProof(Tx=100)
+    Ledger-->>Streamer: MerklePath[...]
 
-    Note over Streamer, Control: Checkpoint Segutro
-    Streamer->>Control: Upsert Offset (LSN=100)
-    alt DB Failure
-        Streamer->>Control: Fallback Write to PVC (SiP)
-    end
+    Streamer->>Rabbit: Publish (Payload + Proof)
+    Rabbit-->>SidecarA: Deliver
+
+    Note over SidecarA: Verification
+    SidecarA->>SidecarA: Verify(Hash(Msg), Proof, KnownRoot)
+    SidecarA->>LocalDB: Apply (Trusted)
 ```
 
 ### 7.2 Crash Recovery (SiP Logic)
