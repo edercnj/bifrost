@@ -11,8 +11,8 @@ status: Draft
 
 ## 🌊 Yggdrasil Streamer
 
-**Tipo:** Infrastructure Service / Data Prover
-**Responsabilidade:** Capturar mudanças no Ledger, gerar **Provas de Merkle** e propagar eventos verificáveis.
+**Tipo:** Infrastructure Service / Cryptographic Prover
+**Responsabilidade:** Capturar mudanças, consultar o Ledger para obter **Merkle Paths** e propagar **Envelopes Assinados**.
 
 ---
 
@@ -20,7 +20,7 @@ status: Draft
 
 O **Yggdrasil Streamer** não é mais apenas um replicador; ele é o **Provedor de Integridade** da rede. Ele conecta o mundo auditável (Ledger) ao mundo distribuído (Data Plane).
 
-> **Filosofia:** "Trust Code, Verify Math." - O Streamer anexa a prova matemática de que o dado existe no Ledger Global.
+> **Filosofia:** "O Streamer é o carteiro da prova." Ele não gera a verdade, apenas transporta a evidência criptográfica (Inclusion Proof) do Ledger até o Sidecar.
 
 ## 2. Arquitetura Interna
 
@@ -52,12 +52,12 @@ flowchart LR
 
 ### 2.1 Pipeline de Processamento
 
-1. **Capture (Ledger Follower):** Segue o log de transações do `immuDB`.
-2. **Proof Generation:**
-   - Para cada evento, solicita ao Ledger a **Merkle Inclusion Proof** para a transação atual baseada no `CurrentRoot`.
-   - Constroi o objeto `VerifiablePayload` contendo: `{ Data, RootHash, TxID, InclusionPath }`.
-3. **Sign (Topic Authority):** Assina o payload com a chave privada do Streamer (opcional, se o Ledger já fornecer assinatura suficiente).
-4. **Sink:** Publica no RabbitMQ.
+1. **Capture:** Leitura do WAL do YugabyteDB ou Follower do immuDB.
+2. **Oracle Request (The Heavy Lift):**
+   - Para toda transação detectada `TxID`, o Streamer consulta o Ledger: `GetInclusionProof(TxID)`.
+   - O Ledger retorna o `MerklePath` (ex: 20 hashes irmãos).
+3. **Envelope Construction:** Empacota `{Data, MerklePath, GlobalRoot, ProducerSignature}`.
+4. **Publish:** Envia para o RabbitMQ no formato `application/vnd.yggdrasil.verifiable+proto`.
 
 ## 3. Topologia do RabbitMQ (Internal Bus)
 
@@ -267,4 +267,26 @@ Como sabemos se é seguro desligar o Stamp?
 
 **3. Caminho da Observabilidade**
 Onde o Sindri lê essa informação?
-`Streamer (Pod) -> /metrics -> Prometheus (Regional) -> Thanos Sidecar -> Thanos Global Query -> Sindri Controller`.
+
+## 8. Estrutura do Payload (Protocol Buffers)
+
+O contrato de dados mudou para suportar a verificação na ponta.
+
+```protobuf
+message SignedEnvelope {
+    // metadados do bloco
+    uint64 block_height = 1;
+    bytes global_root_hash = 2; // SHA-256
+    bytes producer_signature = 3; // Assinatura do Controller sobre o Root
+
+    // prova de inclusão
+    bytes tx_hash = 4;
+    repeated bytes merkle_path = 5; // Lista de hashes irmaos para recriar o Root
+    uint32 leaf_index = 6;
+
+    // dado real
+    bytes payload = 7; // Merchant, Shard, etc.
+}
+```
+
+> **Nota:** O Sidecar recusa qualquer mensagem que não consiga reconstruir o `global_root_hash` usando `payload` + `merkle_path`.
