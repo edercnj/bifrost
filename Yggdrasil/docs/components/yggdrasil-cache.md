@@ -1,7 +1,7 @@
 # Yggdrasil Cache (In-Memory Data Grid)
 
 **Nome Técnico:** `yggdrasil-cache`
-**Tipo:** Infrastructure (Ephemeral/Volatile)
+**Tipo:** Infrastructure / Compliance Accelerator
 **Tech Stack:** DragonflyDB (Redis Compatible), Otter (Sidecar Local Cache)
 
 ## 1. Visão Geral
@@ -12,10 +12,11 @@ Ele opera sob o princípio de **Sharp Edges**: dados em memória são voláteis 
 
 ## 2. Responsabilidades
 
-1.  **Aceleração de Leitura (Read-Through/Aside):** Prover dados mestres (Merchants, BINs, Terminals) com latência < 1ms, protegendo o banco de dados (Thundering Herd).
-2.  **Controle de Concorrência (Locking):** Gerenciar Distributed Locks (Redlock) para garantir exclusividade em processos críticos (ex: Liquidação).
-3.  **Controle de Vazão (Rate Limiting):** Armazenar contadores atômicos para algoritmos de Token Bucket / Leaky Bucket (Gateway).
-4.  **Idempotência Efêmera:** Armazenar chaves de deduplicação de curto prazo (24h) para rejeição rápida de replays.
+1. **Aceleração de Leitura (Read-Through/Aside):** Prover dados mestres (Merchants, BINs, Terminals) com latência < 1ms, protegendo o banco de dados (Thundering Herd).
+2. **Aceleração de Conformidade (Merkle Offloading):** Armazenar pares pré-validados `{Dado + Prova}` para economizar CPU no Sidecar.
+3. **Controle de Concorrência (Locking):** Gerenciar Distributed Locks (Redlock) para garantir exclusividade em processos críticos (ex: Liquidação).
+4. **Controle de Vazão (Rate Limiting):** Armazenar contadores atômicos para algoritmos de Token Bucket / Leaky Bucket (Gateway).
+5. **Idempotência Efêmera:** Armazenar chaves de deduplicação de curto prazo (24h) para rejeição rápida de replays.
 
 ## 3. Arquitetura Interna e Deployment
 
@@ -59,6 +60,7 @@ Diferente do SQL (Schemas), Redis é um namespace plano. Para manter a sanidade,
 | `lock`        | Kernel          | `lock:settlement:job_123` | String           | < 10s      | Mutex distribuído (Redlock).       |
 | `session`     | Security        | `session:token:jwt_sig`   | String           | 15m        | Blacklist ou Sessão Stateful.      |
 | `feature`     | Operations      | `feature:flag:dark_mode`  | String           | 5m         | Feature Flags globais.             |
+| `proof`       | Compliance      | `proof:merkle:tx_123`     | Protobuf         | 1h         | Merkle Path pré-calculado.         |
 
 ## 5. Mapeamento Store-to-Memory (Projection Patterns)
 
@@ -72,7 +74,9 @@ Usado para cachear entidades como `vanir.merchants`. Não cacheamos colunas inú
 - **Redis Target:** `HMSET vanir:merchant:{id}`
   - `s` (status): "ACTIVE"
   - `r` (risk): "HIGH"
-  - `v` (version): "123" (para controle de stale data)
+  - `v` (version): "123"
+  - `mh` (merkle_hash): "0xAB7..." (Hash do objeto para validação rápida)
+  - `mp` (merkle_proof): "0x..." (Prova de inclusão binária)
 
 ### 5.2 Pattern: Index Projection (Set)
 
@@ -93,8 +97,8 @@ A memória é finita. O cache deve se proteger.
 
 ### 6.2 Estratégias de TTL
 
-1.  **Jittering:** Nunca usar TTL fixo (ex: 3600s). Adicionar variação aleatória (+/- 10%) para evitar _Cache Stampede_ (todos expirando juntos).
-2.  **Grace Period:** O Sidecar pode servir um dado expirado (Soft TTL) enquanto busca o novo no fundo (Background Refresh), se configurado.
+1. **Jittering:** Nunca usar TTL fixo (ex: 3600s). Adicionar variação aleatória (+/- 10%) para evitar _Cache Stampede_ (todos expirando juntos).
+2. **Grace Period:** O Sidecar pode servir um dado expirado (Soft TTL) enquanto busca o novo no fundo (Background Refresh), se configurado.
 
 ## 7. Observabilidade
 
