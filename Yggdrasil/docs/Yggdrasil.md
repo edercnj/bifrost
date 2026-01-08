@@ -186,7 +186,7 @@ O Bifrost adota o modelo **"O Dado cuida do Dado"**. A camada de persistência �
 
 1.  **Capture:** O Streamer detecta `INSERT Merchant X (Scope: [A, B])`.
 2.  **Route:** O Streamer publica evento no RabbitMQ com Routing Key direcionada aos Targets.
-3.  **Apply:** O Sidecar no `Stamp A` e `Stamp B` consome o evento e atualiza o banco local.sh do evento bate com a Merkle Root global que ele conhece. Se falhar, o evento é rejeitado (Panic).
+3.  **Apply:** O Sidecar no `Stamp A` e `Stamp B` consome o evento, atualiza o banco local e verifica se o hash do evento bate com a Merkle Root global que ele conhece. Se falhar, o evento é rejeitado (Panic).
 
 > **Vantagem:** O Sidecar não precisa "acreditar" no Streamer. Ele pode verificar matematicamente que o dado veio do Ledger inalterado.
 
