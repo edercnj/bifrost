@@ -1,4 +1,4 @@
-# Yggdrasil Topology
+## 🌊 Yggdrasil Topology
 
 **Nome Técnico:** `yggdrasil-topology`
 **Tipo:** Gateway Service (Read-Only)

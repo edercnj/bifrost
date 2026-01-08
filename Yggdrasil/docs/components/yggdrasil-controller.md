@@ -50,27 +50,27 @@ O Controller não grava dados de negócio (vendas/saldos). Ele grava **Metadados
 
 Quando o **Sindri** termina de subir um novo Cluster Kubernetes (ex: `aws-sa-east-1`):
 
-1.  Sindri avisa o Controller: _"Novo Stamp pronto com capacidade X"_.
-2.  **Controller:** Verifica se o nome é único, se a região é válida.
-3.  **Controller:** Grava `INSERT INTO yggdrasil.stamps`.
+1. **Sindri:** avisa o Controller: _"Novo Stamp pronto com capacidade X"_.
+2. **Controller:** verifica se o nome é único, se a região é válida.
+3. **Controller:** grava `INSERT INTO yggdrasil.stamps`.
 
 ### B. Alocação de Shards (Tenant Placement)
 
 Quando um novo Grande Varejista entra no sistema:
 
-1.  Backoffice pede: _"Aloque o Tenant X na Europa"_.
-2.  **Controller:** Consulta quais Stamps da Europa têm espaço livre.
-3.  **Controller:** Decide: _"Vai para o Stamp EU-Frankfurt-01"_.
-4.  **Controller:** Grava `INSERT INTO yggdrasil.shards`.
+1. **Backoffice:** pede: _"Aloque o Tenant X na Europa"_.
+2. **Controller:** consulta quais Stamps da Europa têm espaço livre.
+3. **Controller:** decide: _"Vai para o Stamp EU-Frankfurt-01"_.
+4. **Controller:** grava `INSERT INTO yggdrasil.shards`.
 
 ### C. Failover & Draining (Rebalanceamento)
 
 Quando um Stamp precisa ser desligado para manutenção:
 
-1.  Operador comanda: _"Drenar Stamp Rio-01"_.
-2.  **Controller:** Altera o status do Stamp para `DRAINING`.
-3.  **Controller:** Atualiza o mapa para apontar os Shards afetados para o Stamp de Backup (`Failover`).
-4.  **Controller:** Incrementa o `topology_epoch`, forçando todos os Sidecars a baixarem o novo mapa.
+1. **Operador:** comanda: _"Drenar Stamp Rio-01"_.
+2. **Controller:** altera o status do Stamp para `DRAINING`.
+3. **Controller:** atualiza o mapa para apontar os Shards afetados para o Stamp de Backup (`Failover`).
+4. **Controller:** incrementa o `topology_epoch`, forçando todos os Sidecars a baixarem o novo mapa.
 
 ---
 
@@ -132,5 +132,5 @@ O Controller é **Stateless** em termos de armazenamento local, mas mantém cach
 
 - **Acesso:** Restrito a serviços de Control Plane (Sindri, Vanir, Ops CLI).
 - **Regras de Conflito:**
-  1.  **Exclusividade de Shard Range:** `(NewStart >= ExistingStart AND NewStart < ExistingEnd)` deve ser Falso.
-  2.  **Imutabilidade:** Stamps decomissionados não podem ser reusados.
+  1. **Exclusividade de Shard Range:** `(NewStart >= ExistingStart AND NewStart < ExistingEnd)` deve ser Falso.
+  2. **Imutabilidade:** Stamps decomissionados não podem ser reusados.
