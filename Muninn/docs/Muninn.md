@@ -156,9 +156,9 @@ Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em qua
 #### 4. Muninn Journal (The Safe)
 
 - **Nome Técnico:** `muninn-journal`
-- **Papel:** Persistência e Idempotência.
-- **Responsabilidade:** Garante que cada transação tenha um ID único (`idempotency_key`) e, em cenários avançados, armazena transações para envio posterior (Store & Forward).
-- **Por que existe:** Previne cobranças duplicadas em redes instáveis e permite operação parcial offline.
+- **Papel:** Persistência, Idempotência e **Verificação**.
+- **Responsabilidade:** Garante que cada transação tenha um ID único (`idempotency_key`) e armazena **Recibos Criptográficos (Merkle Proofs)** retornados pelo backend.
+- **Por que existe:** Previne cobranças duplicadas e permite que o cliente **prove** que pagou, mesmo se o Stamp original desaparecer.
 
 ### 2.3 Bibliotecas e SDKs Internos
 
@@ -274,7 +274,7 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
 
 > [!NOTE]
-> Durante failover, a Spare Cell persiste no seu próprio Journal “fresh”. O Home Stamp não é acessado enquanto indisponível; a reconciliação ocorre depois via CDC/compensação.
+> Durante failover para uma Spare Cell, a transação original pode não estar lá. O SDK deve enviar o **Merkle Proof** armazenado no Journal junto com o pedido de estorno (Blind Reversal Verificado).
 
 #### Schema do Mapa de Topologia (`M123.json`)
 
@@ -486,22 +486,32 @@ sequenceDiagram
     Heimdall-->>SDK: CRL/Key updates (grace 24h)
 ```
 
-#### CSLB Failover com Journal Fresh
+#### CSLB Failover com Verificação Merkle (Verified Blind Reversal)
+
+Se o Stamp A morre após aprovar, mas antes de confirmar ao cliente, o SDK vai ao Stamp B.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant SDK as "Muninn SDK"
-    participant Home as "UBC-Home"
-    participant Spare as "UBC-Spare"
+    participant Home as "UBC-Home (Morta)"
+    participant Spare as "UBC-Spare (Viva)"
+    participant Ledger as "Global Ledger"
 
-    SDK->>Home: POST /authorize (mTLS)
-    alt Home ok
-        Home-->>SDK: 200 OK
-    else Timeout/5xx
-        SDK->>Spare: POST /authorize (header x-failover-origin)
-        Spare-->>SDK: 200 OK (journal fresh)
-    end
+    SDK->>Home: POST /authorize
+    Home-->>SDK: 200 OK (Proof={Hash: 0xAbc, Path: [...]})
+
+    Note over Home: Stamp Home Morre!
+
+    SDK->>Home: POST /cancel (Timeout)
+    Home--xSDK: 500 Connection Refused
+
+    SDK->>Spare: POST /cancel (SignedProof + FailoverHeader)
+
+    Spare->>Ledger: Verify(Proof.RootHash)
+    Ledger-->>Spare: Valid (Block #500)
+
+    Spare-->>SDK: 200 OK (Estornado com Segurança)
 ```
 
 ## 7. Governança e Operação
@@ -743,6 +753,15 @@ message AuthorizeResponse {
 
   repeated string errors = 4;    // Lista de erros não-bloqueantes
   map<string, string> metadata = 5; // Dados extras (NSU, Data, etc)
+
+  // Prova criptográfica de inclusão no bloco
+  MerkleProof proof = 6;
+}
+
+message MerkleProof {
+    bytes root_hash = 1;
+    repeated bytes siblings = 2;
+    int64 block_height = 3;
 }
 ```
 

@@ -20,11 +20,11 @@ status: Draft
 
 ## 🛡️ Svalinn
 
-**Tipo:** Global PKI Authority / Certificate Manager
-**Versão:** 2.3.0 (Stamp-MGMT CRL & Audit Storage)
+**Tipo:** Global PKI Authority / Consensus Authority (PoA)
+**Versão:** 3.0.0 (Bifrost Chain Authority)
 **Status:** Draft
 **Escopo:** Global (Control Plane)
-**Responsabilidade:** Gerenciar o ciclo de vida de identidades criptográficas (mTLS) para dispositivos (Muninn) e serviços (Huginn/Sidecars).
+**Responsabilidade:** Gerenciar identidades (mTLS), Autoridade de Consenso (Proof-of-Authority) para validação de blocos, e assinatura de Smart Contracts.
 
 ---
 
@@ -46,6 +46,8 @@ status: Draft
 | **Vanir**           | Master Data Hub. Fonte da verdade sobre Merchants e suas permissões.                                                                                                                    |
 | **SPIFFE/SPIRE**    | _Secure Production Identity Framework for Everyone_. Padrão e Runtime para identidade de cargas de trabalho (Workload Identity) em ambientes dinâmicos, usado para mTLS entre serviços. |
 | **Cell ID**         | Identificador único de uma célula de negócio (ex: `cell-br-01`), embarcado no certificado como parte do SPIFFE ID.                                                                      |
+| **Validator ID**    | Identidade especial emitida para um Stamp (Yggdrasil Sidecar) que lhe dá o direito de selar blocos na rede.                                                                             |
+| **Engineering Key** | Chave criptográfica física (YubiKey) mantida por engenheiros seniores, usada para assinar Smart Contracts antes do deploy.                                                              |
 
 ---
 
@@ -57,7 +59,10 @@ O **Svalinn** é o pilar de segurança **Zero Trust** do Bifrost. Ele elimina a 
 
 Em vez de "fazer login", cada dispositivo (SDK Muninn) e cada microserviço possui uma identidade criptográfica forte (Certificado X.509) emitida pelo Svalinn. Isso permite que a autenticação seja feita matematicamente na camada de rede (Handshake TCP/TLS), removendo a latência de validação de token e garantindo que, mesmo se o Banco de Dados de Identidade cair, as transações continuem fluindo.
 
-O sistema opera sob o princípio de **"Identity as Perimeter"**: não existem redes confiáveis, apenas identidades confiáveis provadas criptograficamente.
+O sistema opera sob dois princípios:
+
+1.  **Identity as Perimeter**: Para tráfego de rede (mTLS).
+2.  **Identity as Consensus**: Para integridade de dados (Assinatura de Blocos). Apenas identidades autorizadas (Validators) podem escrever no Ledger Global.
 
 ---
 
@@ -160,64 +165,55 @@ Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor cr
 ```mermaid
 graph TB
 
-    subgraph Global_Region ["☁️ Global (Stamp-MGMT)"]
-        direction TB
-        style Global_Region fill:#e8f5e9,stroke:#4caf50,color:black
-
-        Svalinn_Svc["🛡️ svalinn-core<br/>(Issuer/Rotator)"]
-        Distributor["🔄 svalinn-crl-distributor<br/>(Revocation Worker)"]
-        Sidecar["🔌 Yggdrasil Sidecar<br/>(Audit Proxy)"]
-        Vault["🔐 HashiCorp Vault<br/>(PKI Engine)"]
-        RabbitMQ[("🐇 RabbitMQ<br/>(Event Bus)")]
-        YB_Audit[("🐘 YugabyteDB<br/>(Audit/Revocation)")]
-        MinIO[("🪣 MinIO Global<br/>(CRL Origin)")]
+    subgraph Global_Region ["☁️ Global (Control Plane)"]
+        Svalinn_Svc["🛡️ Svalinn Core"]
+        Vault["🔐 Vault (Root/Int)"]
     end
 
-    subgraph Regional_Stamp ["🏢 Regional Stamp"]
-        style Regional_Stamp fill:#fff9c4,stroke:#fbc02d,color:black
-        Issuer["🤖 Svalinn Issuer<br/>(K8s Operator)"]
-        Workload["📦 App Pods<br/>(Consumers)"]
+    subgraph Engineering ["🧑‍💻 Engineering Dept"]
+        Dev["Engineer"]
+        EngKey["🔑 Engineering Key"]
     end
 
-    subgraph Edge_Region ["🌍 Public Internet / CDN"]
-        style Edge_Region fill:#fff3e0,stroke:#ff9800,color:black
-        Heimdall["🔭 Heimdall<br/>(Global Cache/CDN)"]
+    subgraph Stamp_Region ["🏙️ Regional Stamp"]
+        Sidecar["🧭 Yggdrasil Sidecar (Validator)"]
+        Huginn["🐦 Huginn"]
     end
 
-    subgraph Offline_World ["🚫 Offline / Air-Gapped"]
-        style Offline_World fill:#eceff1,stroke:#607d8b, color:black
-        RootCA["🔑 Bifrost Root CA"]
-    end
+    %% Flow 1: Validator Binding
+    Sidecar -- "1. CSR (Role=Validator)" --> Svalinn_Svc
+    Svalinn_Svc -- "2. Sign (Policy Check)" --> Vault
+    Svalinn_Svc -- "3. Cert (Extension: CanSeal)" --> Sidecar
 
-    subgraph Edge_Device ["📱 Dispositivo"]
-        SDK["📦 Muninn SDK"]
-        Enclave["🔒 Secure Enclave"]
-    end
+    %% Flow 2: Block Sealing
+    Sidecar -- "4. Seal Block + Sign" --> Block["📦 Block #100"]
 
+    %% Flow 3: Contract Deployment
+    Dev -- "5. Write Contract" --> Contract["📜 Rules.wasm"]
+    Dev -- "6. Sign Contract" --> EngKey
+    EngKey -.->|Signature| Contract
 
-
-    %% Flow 1: Issuance & Rotation
-    SDK -- "1. CSR (Issue/Rotate)" --> Svalinn_Svc
-    Workload -- "mTLS (Internal)" --> Issuer
-    Issuer -- "SignIdentity" --> Svalinn_Svc
-    Svalinn_Svc -- "2. Auth & Policy" --> Sidecar
-    Sidecar -- "3. Read/Write" --> YB_Audit
-    Svalinn_Svc -- "4. Sign Request" --> Vault
-    Svalinn_Svc -.->|Event: Identity Issued| RabbitMQ
-    Vault -.->|Assinado por| RootCA
-    Enclave -.->|Gera| SDK
-
-    %% Flow 2: Revocation Distribution
-    Distributor -- "5. Fetch Revoked" --> Sidecar
-    Distributor -- "6. Sign CRL" --> Vault
-    Distributor -- "7. Publish CRL" --> MinIO
-    RabbitMQ -.->|Event: Revoked| Distributor
-
-    %% Flow 3: Consumption
-    Heimdall -.->|Cache| MinIO
-    SDK -.->|Check CRL| Heimdall
-
+    Contract -- "7. Deploy" --> Sidecar
+    Sidecar -- "8. Validate Sig" --> Huginn
 ```
+
+### 4.3 Arquitetura de Consenso (Proof-of-Authority)
+
+O Bifrost não usa mineração (Proof-of-Work). O consenso é determinístico baseado em identidade.
+
+1.  **Emissão de Validator ID:**
+
+    - Um novo Stamp é provisionado pelo **Sindri**.
+    - O Sindri solicita ao Svalinn uma identidade de `Role=Validator`.
+    - Svalinn emite um certificado X.509 com a extensão OID `1.3.6.1.4.1.BIFROST.VALIDATOR`.
+
+2.  **Regra de Aceite Global:**
+
+    - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a assinatura do remetente não corresponder a um certificado válido e não revogado com a flag `VALIDATOR`.
+
+3.  **Governance & Revogação de Validators:**
+    - Se um Stamp for comprometido, sua identidade é revogada na CRL.
+    - Imediatamente, todos os outros Stamps e o Global Ledger param de aceitar blocos daquele Stamp. O sistema entra em "Partition Mode" para aquela região até a remediação.
 
 ### 4.3 Topologia de Infraestrutura
 

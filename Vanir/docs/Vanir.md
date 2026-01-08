@@ -57,11 +57,19 @@ status: Draft
 | **EMV AID**           | **Application Identifier**. Identifica a aplicação no chip do cartão (ex: Visa Electron, Mastercard Credit). O Vanir gerencia a lista global de AIDs suportados.                                            |
 | **CAPK**              | **Certification Authority Public Key**. Chaves públicas usadas pelo terminal para validar a autenticidade do cartão offline (SDA/DDA).                                                                      |
 
+O sistema opera sob o conceito de **Oracle Pattern**:
+
+1. **Entrada:** Vanir recebe dados do usuário/backoffice (input não-determinístico).
+2. **Processamento:** Converte esses dados em uma Transação de Configuração (`ConfigTx`) assinada.
+3. **Saída:** Injeta a transação na Blockchain Global (Yggdrasil Ledger), tornando-a determinística e imutável.
+
 ---
 
 ## 1. Sumário Executivo
 
-O **Vanir** é o hub centralizado de Master Data e Placement da plataforma Bifrost. Enquanto componentes como o **Sindri** cuidam do "Corpo" (infraestrutura física) e o **Huginn** orquestra a "Ação" (processamento de transações), o Vanir é responsável pela "Memória e Identidade" do ecossistema — mantendo a verdade autoritativa sobre quem são os clientes e onde eles devem operar.
+O **Vanir** é o **Oráculo (Oracle)** da Bifrost Chain. Componentes blockchain não podem acessar APIs externas (o mundo real) de forma determinística. O Vanir resolve isso sendo a ponte autorizada.
+
+Enquanto componentes como o **Sindri** cuidam do "Corpo" (infraestrutura física) e o **Huginn** orquestra a "Ação", o Vanir é responsável pela "Verdade Externa" — injetando na blockchain fatos como "Merchant X está ativo" ou "Limite Y é 1000".
 
 > **Nota Mitológica:** Na mitologia nórdica, os Vanir são uma tribo de deuses associada à sabedoria, fertilidade e capacidade de prever o futuro. Diferentemente dos Æsir (deuses guerreiros), os Vanir possuíam poderes de clarividência e eram guardiões de conhecimentos profundos. Analogamente, este componente "prevê" onde os recursos devem ser alocados através de suas Placement Rules, "conhece" profundamente cada entidade do sistema através do Master Data, e "fertiliza" os Stamps distribuídos com os dados cadastrais necessários para que operem de forma autônoma.
 
@@ -179,25 +187,24 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 | **Ciclo de Vida**          | Máquina de estados completa do Merchant (Pending -> Active -> Suspended -> Terminated).                | `vanir-core` §4.4       |
 | **Relocation**             | Migração transparente de um cliente de um Stamp para outro (Re-homing).                                | `vanir-core` §4.5       |
 
-### 4.1 Resumo do Fluxo de Replicação (Data Mesh)
+### 4.1 Resumo do Fluxo de Replicação (Oracle Injection)
 
-O Vanir **não** se conecta diretamente a filas de eventos. Ele delega a propagação de dados ao **Yggdrasil Sidecar**, que atua como agente de persistência e replicação.
+O Vanir **não** escreve diretamente no banco de dados dos Stamps. Ele **mina** uma transação de configuração no Ledger Global.
 
 ```mermaid
 flowchart LR
-    Vanir["Vanir (Write Intent)"]
-    Sidecar["Yggdrasil Sidecar"]
-    GlobalDB["Global Store (WAL)"]
-    Streamer["CDC Streamer"]
-    Rabbit["Internal Data Bus"]
+    Vanir["Vanir (Oracle)"]
+    GlobalLedger["⛓️ Global Ledger"]
+    Sidecar["🧭 Sidecar (Evaluator)"]
+    LocalDB["🐘 Local DB"]
 
-    Vanir -- "1. Save(Entity, Scope=[A, B])" --> Sidecar
-    Sidecar -- "2. Commit Transaction" --> GlobalDB
-    GlobalDB -- "3. Validates & Persists" --> GlobalDB
-    GlobalDB -. "4. Change Capture (CDC)" .-> Streamer
-    Streamer -- "5. Publish Event" --> Rabbit
+    Vanir -- "1. Sign ConfigTx" --> GlobalLedger
+    GlobalLedger -- "2. Block #N Included" --> Sidecar
+    Sidecar -- "3. Apply Config Change" --> LocalDB
 ```
 
+> **Determinismo:** A mudança de configuração (ex: Suspensão) só ocorre efetivamente quando o Bloco #N é processado pelos Stamps. Isso garante que todos os Stamps do mundo vejam a suspensão exatamente no mesmo instante lógico (Block Height), eliminando conditions de corrida.
+>
 > **Evolução Arquitetural:** O RabbitMQ torna-se um detalhe de implementação da infraestrutura de dados (Yggdrasil), invisível para a camada de aplicação (Vanir).
 
 ### 4.2 Re-homing (Orquestração via Metadados)

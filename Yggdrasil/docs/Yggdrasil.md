@@ -55,9 +55,9 @@ status: Draft
 
 ## 1. Sumário Executivo
 
-O **Yggdrasil** evoluiu de um "Banco de Dados Global" para uma **Plataforma de Consenso de Estado**. Ele garante que, embora os dados estejam fisicamente distribuídos, a sua integridade é matematicamente comprovável através de uma cadeia ininterrupta de hashes (Merkle Chain).
+O **Yggdrasil** evoluiu de um "Banco de Dados Global" para uma **Plataforma de Consenso de Estado Distribuiída**. Em vez de apenas replicar linhas de banco de dados, ele sela transações em **Micro-Blocos** criptografados na borda (Stamp), garantindo que a integridade dos dados seja verificável matematicamente.
 
-Yggdrasil agora separa a **Verdade** (Ledger) da **Visualização** (World State). Isso elimina a "Confiança Cega" na replicação de banco de dados e introduz a "Verificação Zero-Trust" na borda.
+Yggdrasil agora separa a **Verdade** (Global Ledger of Headers) da **Produção** (Local Stamp Ledgers). Isso elimina a "Confiança Cega" na replicação e introduz a "Prova de Existência" (Proof-of-Existence) para cada transação e evento no sistema.
 
 Esta arquitetura responde de forma determinística a:
 
@@ -67,50 +67,42 @@ Esta arquitetura responde de forma determinística a:
 
 ## 2. Componentes Principais
 
-### 2.1 Diagrama Unificado de Relacionamento
+### 2.1 Diagrama Unificado de Relacionamento (Bifrost Chain)
 
 ```mermaid
 graph TD
-    subgraph Control_Plane ["🎮 Control Plane (Write/Meta)"]
-        Sindri["Sindri (Infra Provisioning)"]
-        Controller["🧠 Controller (Write)"]
+    subgraph Global_Control_Plane ["🪐 Global Control Plane (The Chain)"]
+        GlobalLedger[("⛓️ Global Ledger (Block Headers)")]
+        GlobalState[("🐘 World State (Query View)")]
+        Vanir["👁 Vanir (Oracle)"]
 
-        subgraph Trust_Core ["🔐 Trust Core"]
-            Ledger[("⛓️ immuDB (Ledger)")]
-            WorldState[("🐘 YugabyteDB (World State)")]
-        end
-
-        TopoSVC["🛡️ Topology (Verifier/Gateway)"]
-
-        %% New CDC Components
-        Streamer["🌊 Streamer (Proof Generator)"]
-        Rabbit["🐇 RabbitMQ (Internal Bus)"]
-
-        Sindri -->|1. Register Stamp| Controller
-        Controller -->|2. Commit Tx + Hash| Ledger
-        Ledger -.->|3. Async Materialization| WorldState
-
-        TopoSVC -->|4. Read State + Proof| WorldState
-        TopoSVC -->|4. Verify Root| Ledger
-
-        %% Replication Flow
-        Ledger -.->|5. Merkle Tree Stream| Streamer
-        Streamer -->|6. Publish Signed Event| Rabbit
+        GlobalLedger -.->|Sync| GlobalState
+        Vanir -->|Inject Real World Data| GlobalLedger
     end
 
-    subgraph Data_Plane ["⚡ Data Plane (Read/Write)"]
-        App["📱 App (Huginn)"]
-        Sidecar["🧭 Sidecar (Verifier)"]
-        Cache[("🚀 Dragonfly (L2)")]
-        TxStore[("🐘 YugabyteDB (Data)")]
+    subgraph Stamp_Region ["🏙️ Stamp Region (Producers)"]
+        Huginn["🐦 Huginn (Executor)"]
 
-        App -->|"gRPC (Local)"| Sidecar
-        Sidecar -.->|"7. Poll Map + Verify Proof"| TopoSVC
-        Sidecar -->|"8. Cache Ops"| Cache
-        Sidecar ==>|"9. Direct TCP"| TxStore
+        subgraph Yggdrasil_Local ["🌳 Yggdrasil Local"]
+            Sidecar["🧭 Sidecar (Sealer)"]
+            LocalTx[("🐘 Local DB (Raw Data)")]
+            MemPool["📦 MemPool (Micro-Blocks)"]
+        end
 
-        %% Event Consumption
-        Rabbit -.->|"10. Sync Catalog"| Sidecar
+        Huginn -->|1. Submit Tx| Sidecar
+        Sidecar -->|2. Buffer| MemPool
+        Sidecar -->|3. Execute & Write| LocalTx
+
+        %% Sealing Process
+        MemPool -->|"4. Seal Block (Merkle Root)"| Sidecar
+        Sidecar -->|5. Publish Header + Sig| GlobalLedger
+    end
+
+    subgraph Cross_Stamp ["🌉 Cross-Stamp Verification"]
+        OtherStamp["🏙️ Other Stamp"]
+
+        OtherStamp -.->|6. Request Proof| GlobalLedger
+        OtherStamp -.->|7. Verify Tx| Sidecar
     end
 ```
 
@@ -119,7 +111,7 @@ O ecossistema é dividido em:
 | Componente            | Papel                                                                                               | Documentação Detalhada                                   |
 | :-------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
 | **Yggdrasil Sidecar** | **Verifier Agent**: Roteamento, Caching e Validação de Provas Merkle na ponta.                      | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
-| **Yggdrasil Ledger**  | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | _(documentação em construção)_                          |
+| **Yggdrasil Ledger**  | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | _(documentação em construção)_                           |
 | **World State**       | **The View**: Banco SQL (YugabyteDB) materializado a partir do Ledger para consultas complexas.     | **👉 [yggdrasil-store](./yggdrasil-store.md)**           |
 | **Topology**          | **The Gateway**: Interface de leitura que serve mapas acompanhados de suas provas criptográficas.   | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
 | **Yggdrasil Cache**   | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks.      | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
@@ -132,14 +124,12 @@ O ecossistema é dividido em:
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Global Topology, Local Execution:** A decisão de onde processar dados é global (Stamp‑MGMT), mas a execução
-   da transação é sempre local ao Stamp onde os dados residem.
-2. **Centralized Metadata, Distributed Data:** A topologia vive num único cluster global (Topology Store), enquanto
-   os dados transacionais ficam distribuídos em múltiplos Stamps via Yggdrasil Sidecar.
-3. **Kubernetes‑First:** Todo o stack (Operator, DB, API) roda em Kubernetes, com operadores declarativos, para
-   evitar divergência entre ambientes de nuvem.
-4. **Epoch‑Based Consistency:** Consumers (Heimdall, Vanir, Sindri, Sidecars) sempre operam com um `topology_epoch`
-   explícito e recusam operar quando detectam drift significativo.
+### 3.1 Drivers Arquiteturais
+
+1.  **Block-Based Consistency:** A consistência não é mais baseada em tempo (Epoch), mas em altura de bloco (Block Height). Cada transação pertence a um bloco específico.
+2.  **Trustless Verification:** Um Stamp não confia em outro. Ele confia na **Merkle Proof** que o outro Stamp apresenta, validando-a contra o Global Ledger.
+3.  **Local Execution, Global Verification:** Execução de regras e armazenamento de dados brutos são locais para performance. Apenas o "Resumo Criptográfico" (Header) é global.
+4.  **Immutability by Default:** Uma vez selado em um bloco e aceito pelo Global Ledger, o histórico não pode ser reescrito sem quebrar a cadeia de hashes.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -172,29 +162,41 @@ C4Context
     Rel(rabbit, bifrost_core, "Replicação Verificável", "AMQP/TLS")
 ```
 
-### 3.3 Modelo de Replicação e Consistência (Data Fabric)
+### 3.3 Estrutura de Dados (The Chain)
 
-O Bifrost adota o modelo **"O Dado cuida do Dado"**. A camada de persistência é ativa e responsável pela distribuição.
+O Yggdrasil abandona o modelo de "Stream Contínuo" em favor de **Micro-Blocos**.
 
-#### 1. Verifiable Source of Truth
+#### Micro-Block Structure (Local Stamp)
 
-- **Write Path:** Toda escrita crítica vai para o **Ledger** primeiro. O immuDB retorna um Hash e uma Prova de Inclusão.
-- **Materialization:** O **World State** (SQL) é atualizado de forma consistente com o Ledger.
-- **Replication:** O Streamer não apenas replica dados, ele anexa a **Merkle Proof** ao evento.
+Produzido a cada **1 segundo** ou **100 transações** pelo Sidecar.
 
-#### 2. Fluxo de "Trust-but-Verify"
+| Campo               | Descrição                                                      |
+| :------------------ | :------------------------------------------------------------- |
+| `BlockHeight`       | Número sequencial do bloco neste Stamp.                        |
+| `PreviousHash`      | Hash do header do bloco anterior (elo da cadeia).              |
+| `MerkleRoot`        | Raiz da árvore de Merkle de todas as transações neste bloco.   |
+| `Timestamp`         | Hora do selamento.                                             |
+| `ProposerSignature` | Assinatura digital do Sidecar (Svalinn Key) validando o bloco. |
 
-1.  **Capture:** O Streamer detecta `INSERT Merchant X (Scope: [A, B])`.
-2.  **Route:** O Streamer publica evento no RabbitMQ com Routing Key direcionada aos Targets.
-3.  **Apply:** O Sidecar no `Stamp A` e `Stamp B` consome o evento, atualiza o banco local e verifica se o hash do evento bate com a Merkle Root global que ele conhece. Se falhar, o evento é rejeitado (Panic).
+#### Global Ledger (Control Plane)
 
-> **Vantagem:** O Sidecar não precisa "acreditar" no Streamer. Ele pode verificar matematicamente que o dado veio do Ledger inalterado.
+Armazena apenas a cadeia de headers.
+
+- **Stamp A Chain:** `Head: #1052` -> `Header(#1052)` -> `Header(#1051)`...
+- **Stamp B Chain:** `Head: #500` -> `Header(#500)` -> ...
+
+### 3.4 Modelo de Replicação: "Data follows Proof"
+
+1.  **Seal:** O Sidecar acumula transações e sela o Bloco #N.
+2.  **Publish:** O Sidecar envia o **Header** do Bloco #N para o Global Ledger.
+3.  **Archive:** O Sidecar guarda o bloco completo (com transações) no Object Storage local (ou DB).
+4.  **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado + Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está no Global Ledger.
 
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-### 4.1 Resolução de Topologia pelo Sidecar
+### 4.1 Selagem de Bloco e Publicação
 
 O Sidecar detecta automaticamente onde cada tenant reside usando o **Topology Service**.
 
@@ -305,9 +307,9 @@ sequenceDiagram
 
 Metadados de implantação do Yggdrasil Topology Store.
 
-| Campo                   | Valor                                                                                                                                                                                                 |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tech Stack**          | Go 1.22, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                       |
-| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Cluster immuDB (3 nós) + Cluster YugabyteDB (3 nós).                                                                                                          |
-| **Data Residency**      | O Ledger é global e imutável. Cuidado extra com dados PII; preferir armazenar Hashes de PII no Ledger e o PII bruto no World State criptografado.                                                     |
+| Campo                   | Valor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tech Stack**          | Go 1.22, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Cluster immuDB (3 nós) + Cluster YugabyteDB (3 nós).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Data Residency**      | O Ledger é global e imutável. Cuidado extra com dados PII; preferir armazenar Hashes de PII no Ledger e o PII bruto no World State criptografado.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Backup Strategy**     | **Ledger (immuDB):** snapshots periódicos + replicação contínua para Cold Storage (S3 Immutability), com cluster distribuído em múltiplas zonas de disponibilidade (multi‑AZ) e opção de réplica assíncrona em região de DR. Em caso de indisponibilidade total do Ledger, o sistema continua operando em **modo somente‑leitura** utilizando apenas o World State (sem registrar novos eventos no Ledger) até o failover/restore. O throughput de escrita esperado para o Ledger é igual ou superior ao da arquitetura anterior, pois o caminho de escrita é append‑only e desacoplado do consenso de validação. **World State (YugabyteDB):** snapshots convencionais e replicação nativa multi‑AZ; o estado pode ser sempre reconstruído ("replayed") a partir do Ledger. |

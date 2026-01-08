@@ -55,9 +55,15 @@ status: Draft
 
 ## 1. Sumário Executivo
 
-O **Huginn** representa o cérebro operacional do Bifrost. Na mitologia nórdica, Huginn é um dos corvos de Odin, representando o "Pensamento". Ele voa pelo mundo coletando informações e trazendo-as de volta ao deus. Analogamente, este componente é a unidade de computação pura, responsável por processar o "pensamento" do pagamento (regras, validações, decisões) de forma extremamente rápida e eficiente.
+O **Huginn** evoluiu de um simples "Orquestrador de Pagamentos" para um **Executor de Contratos Inteligentes (Smart Contract Executor)**. Na mitologia nórdica, Huginn é o "Pensamento", e nesta nova arquitetura, o pensamento é desconectado do corpo físico.
 
-Nesta versão 2.2.0, o Huginn adota uma arquitetura estritamente **stateless** e **Zero-Latency**. Ele opera em simbiose total com o **Yggdrasil Sidecar**, delegando a ele toda a complexidade de acesso a dados. O Huginn não sabe onde o banco de dados fica; ele conversa apenas com o `localhost`, eliminando a latência de rede e a necessidade de caches manuais no código da aplicação. Essa separação permite que o "Pensamento" (Lógica) evolua independentemente da "Memória" (Dados).
+Em vez de conter regras hardcoded (como if/else de roteamento), o Huginn agora baixa e executa **Scripts de Regras (Contracts)** assinados pela engenharia e armazenados no Yggdrasil. Isso garante que a lógica de negócio seja versionada, imutável e verificável na blockchain do Bifrost.
+
+Principais Mudanças:
+
+1.  **Code-as-Data**: A lógica de roteamento e decisão é um dado armazenado no ledger.
+2.  **Signed Execution**: O Huginn recusa-se a executar qualquer regra que não tenha uma assinatura criptográfica válida de um Engenheiro Autorizado (via Svalinn).
+3.  **Determinismo**: Dada a mesma entrada e o mesmo contrato, o resultado é matematicamente garantido e reproduzível.
 
 ---
 
@@ -171,10 +177,10 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1. **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
-2. **Event Sourcing ([ADR-HUGINN-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O status final é uma projeção calculada assincronamente (Extrato de Vendas).
-3. **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
-4. **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única para cada requisição, garantindo que retries de rede não gerem duplicidade de cobrança (Exactly-Once Processing).
+1.  **Smart Contracts Pattern:** Regras de negócio são scripts (Wasm ou Lua) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você faz deploy de um novo Contrato, não de um binário Go.
+2.  **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O binário do Huginn é apenas um "Runner" genérico de passos definidos contratualmente.
+3.  **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn busca o Contrato + Contexto em uma única chamada.
+4.  **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única.
 
 ---
 
@@ -258,54 +264,46 @@ flowchart LR
 > 2. **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
 > 3. **Regras de Roteamento:** Prioridades e bloqueios de BIN.
 
-### 4.3 Autorização de Pagamento (Happy Path) ([ADR-HUGINN-05])
+### 4.3 Autorização com Contratos Assinados
 
-> [!NOTE]
-> Este fluxo é a materialização, no domínio de pagamentos, do **Data Routing Path** descrito em [Bifrost §4.1](../Bifrost/Bifrost.md#4-1-o-caminho-do-dado-data-routing-path).
-> [!NOTE] > **Sobre o Cache L1:** O cache L1 no Yggdrasil Sidecar é populado via estratégia _Lazy Loading_ com TTL de 15 minutos. Em caso de _Cache Miss_, o Sidecar busca no banco global (YugabyteDB) e popula o cache. Se o banco estiver indisponível, entra em ação o mecanismo de SiP.
-
-O foco arquitetural é a baixa latência. O cliente recebe `200 OK` assim que o Sidecar aceita o evento (`202 Accepted`), sem esperar a escrita síncrona no disco global (Write-Behind), garantindo performance extrema.
+Neste fluxo, o Huginn valida a autenticidade do código que ele vai rodar antes de executá-lo.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant SDK as "📱 SDK"
-    participant Sidecar as "🧭 Ingress Sidecar"
-    participant Huginn as "🐦 Huginn (App Logic) <br/> via Yggdrasil Sidecar"
-    participant DB as "🐘 YugabyteDB (Journal)"
-    participant L2 as "🔴 Dragonfly (Cache L2)"
+    participant Sidecar as "🧭 Sidecar"
+    participant Huginn as "🐦 Huginn (VM)"
+    participant Contract as "📜 Contract (Wasm)"
+    participant ConnCielo as "🔌 Conn (Cielo)"
+    participant AcqCielo as "🏛️ Cielo (Bank)"
 
-    Note over SDK, Sidecar: Camada de Transporte (mTLS)
-    SDK->>Sidecar: POST /authorize (Certificado Svalinn)
+    SDK->>Sidecar: POST /authorize (Signed Payload)
 
-    Sidecar->>Sidecar: Valida Validade & Revogação (CRL)
-    Sidecar->>Huginn: gRPC Authorize(Ctx, Header: X-Merchant-ID)
+    Note over Sidecar, Huginn: Recuperação de Contexto e Regras
+    Sidecar->>Huginn: ExecuteTransaction(Payload, ContractID=v1.5)
 
-    Note over Huginn: Camada de Aplicação (Anti-Spoofing)
-    Huginn->>Huginn: Assert(Payload.id == Header.X-Merchant-ID)
+    Huginn->>Sidecar: LoadContract(v1.5)
+    Sidecar-->>Huginn: ContractBin + Signature (Svalinn)
 
-    alt Identidade Inconsistente
-        Huginn--xSDK: 403 Forbidden (Identity Mismatch)
-    else Identidade Confirmada
-        Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
-        Sidecar-->>Huginn: Contexto Agregado (L1)
-
-        Huginn->>Huginn: Valida Regras + Chama Adquirente
-
-        Note right of Huginn: Adquirente respondeu "OK".
-        Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED")
-
-        par Write Path
-            Sidecar->>DB: INSERT INTO Journal
-        and Cache Update
-            Sidecar->>Sidecar: Atualiza Cache L1
-        and L2 Update
-            Sidecar-->>L2: Atualiza Cache L2/Projeções
-        and Response
-            Sidecar-->>Huginn: 202 Accepted
-            Huginn-->>SDK: 200 OK (Aprovado)
-        end
+    Note over Huginn: Validação de Segurança
+    Huginn->>Huginn: VerifySignature(Contract, PubKey)
+    alt Invalid Signature
+        Huginn--xSidecar: Panic! Code Tampered
     end
+
+    Note over Huginn: Execução
+    Huginn->>Contract: Exec(Payload)
+    Contract->>Contract: Apply Rules (Routing=Cielo)
+    Contract-->>Huginn: Intent: Call(Cielo)
+
+    Huginn->>ConnCielo: Send(ISO8583)
+    ConnCielo->>AcqCielo: TCP Send/Recv
+    AcqCielo-->>ConnCielo: 00 Approved
+    ConnCielo-->>Huginn: Response(Approved)
+
+    Huginn->>Sidecar: Commit(Transaction + Receipt)
+    Sidecar-->>SDK: 200 OK (Approved)
 ```
 
 ### 4.4 Gestão de Latência e "Ghost Transactions" ([ADR-HUGINN-06])
