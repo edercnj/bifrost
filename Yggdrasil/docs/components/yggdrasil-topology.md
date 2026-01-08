@@ -56,7 +56,7 @@ flowchart TD
     end
 ```
 
-> **Latência Zero:** O Nginx serve o Checkpoint direto da memória compartilhada (`ngx_shared_dict`), sem nem acordar o processo Go. Isso permite servir milhões de RPS com CPU ínfimo.
+> **Latência Zero:** O Nginx serve o Checkpoint direto da memória compartilhada (`ngx_shared_dict`), sem nem acordar o processo Go. Isso permite servir milhões de RPS com CPU mínima.
 
 ```mermaid
 flowchart TD
