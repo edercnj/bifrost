@@ -1,14 +1,16 @@
 # Yggdrasil Sidecar (Data Plane)
 
 **Nome Técnico:** `yggdrasil-sidecar`
-**Tipo:** Universal Data Agent (Verifier & Proxy)
+**Tipo:** Universal Data Agent / Zero-Trust Light Client
 **Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client), **Merkle Prover Client**
 
 ## 1. Visão Geral
 
-O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost. Nesta nova versão, ele assume o papel de **Verifier**, removendo a confiança cega na infraestrutura.
+O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost. Nesta nova versão, ele assume o papel de **Light Client**, removendo a confiança cega na infraestrutura.
 
 **Objetivo Principal:** Eliminar conexões diretas ao banco de dados e **verificar matematicamente** a integridade de qualquer dado recebido (Topologia ou Replicação) comparando-o contra um Root Hash confiável.
+
+> **Zero Trust:** "Não confie, verifique." O Sidecar calcula `Hash(Data) + Proof == Root` antes de entregar o dado à aplicação.
 
 ## 2. Responsabilidades
 
@@ -22,9 +24,10 @@ O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de 
 
 O Sidecar é composto por módulos desacoplados de Roteamento, Cache e Persistência.
 
-### 3.1 Mecânica de Roteamento
+### 3.1 Mecânica de Roteamento (Routing Engine)
 
 Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memória.
+**Importante:** O mapa em memória agora é uma estrutura imutável linkada a um `BlockHeight`.
 
 **Gestão do Mapa de Partições:**
 
@@ -32,13 +35,16 @@ Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memóri
 - **Refresh:** Proativo (30s) e Reativo (On Error).
 - **Estrutura:** Hash Ranges (`0x000` a `0xFFF`) mapeados para IPs de Tablets.
 
-### 3.2 Mecânica de Discovery Verificável
+### 3.2 Mecânica de Discovery Verificável ("Light Client Sync")
 
-O Sidecar não confia cegamente no JSON retornado pela Topology API.
+O Sidecar não consome JSON. Ele sincroniza **Blocos**.
 
-1. **Fetch Map + Proof:** O Sidecar pede o mapa e a prova de que aquele mapa é a versão mais recente e válida.
-2. **Verify Root:** O Sidecar verifica a assinatura da Raiz de Merkle (Global Root Hash).
-3. **Verify Inclusion:** O Sidecar recalcula o hash do mapa recebido e verifica se ele pertence à arvore Merkle.
+1. **Fetch Block Header:** O Sidecar pede o último cabeçalho de bloco assinado (`BlockHeight`).
+2. **Verify Signature:** Verifica a assinatura ECDSA do Controller no Header.
+3. **Fetch Proof:** Pede o mapa de topologia + Prova de Inclusão naquele bloco.
+4. **Verify Inclusion:** `CalculateRoot(Map, Proof) == SignedRoot`.
+   - **Sucesso:** Atualiza o Cache.
+   - **Falha:** Entra em **Panic Mode** (Crash loop seguro) para não servir dados falsos.
 
 ```mermaid
 stateDiagram-v2
@@ -75,10 +81,10 @@ flowchart TD
     end
 
     subgraph Replication_Plane ["🌊 Replication (Verifiable Stream)"]
-        GlobalDB -.->|"3. Tx Stream"| Streamer["🌊 Streamer (Prover)"]
-        Streamer -->|"4. Publish (Signed Event)"| Rabbit["🐇 RabbitMQ"]
+        GlobalDB -.->|"3. Tx Stream"| Streamer["🌊 Streamer (Courier)"]
+        Streamer -->|"4. Publish (Signed Envelope)"| Rabbit["🐇 RabbitMQ"]
         Rabbit -.->|"5. Consume"| SidecarDP
-        SidecarDP -->|"6. Verify & Apply"| LocalDB
+        SidecarDP -->|"6. Verify Hash & Proof"| LocalDB
     end
 ```
 
@@ -205,11 +211,11 @@ O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o conta
 
 O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
-| Camada | Tecnologia     | Escopo de Dados                  | TTL & Eviction                               |
-| :----- | :------------- | :------------------------------- | :------------------------------------------- |
-| **L1** | **Otter (Go)** | Hot State (Topologia Verificada) | **60s**. Só entra se passar no Merkle Check. |
-| **L2** | **Dragonfly**  | Warm State (Sessões)             | **1h**. LRU Global.                          |
-| **L3** | **YugabyteDB** | Cold State (Histórico)           | **Permanente**.                              |
+| Camada | Tecnologia     | Escopo de Dados                  | TTL & Eviction                            |
+| :----- | :------------- | :------------------------------- | :---------------------------------------- |
+| **L1** | **Otter (Go)** | Hot State (Topologia Verificada) | **60s**. Armazena `{Val, Proof, Height}`. |
+| **L2** | **Dragonfly**  | Warm State (Sessões)             | **1h**. LRU Global.                       |
+| **L3** | **YugabyteDB** | Cold State (Histórico)           | **Permanente**.                           |
 
 ### 6.1 Proteção de Memória L1
 
