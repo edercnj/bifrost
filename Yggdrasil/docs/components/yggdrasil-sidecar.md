@@ -1,29 +1,33 @@
 # Yggdrasil Sidecar (Data Plane)
 
 **Nome Técnico:** `yggdrasil-sidecar`
-**Tipo:** Universal Data Agent (Data Plane & Control Plane)
-**Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client)
+**Tipo:** Universal Data Agent / Zero-Trust Light Client
+**Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client), **Merkle Prover Client**
 
 ## 1. Visão Geral
 
-O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost (seja Huginn, Vanir ou Sindri). Ele é a porta de entrada exclusiva para persistência, abstraindo a complexidade de sharding, caching, resiliência e **roteamento global/regional**.
+O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost. Nesta nova versão, ele assume o papel de **Light Client**, removendo a confiança cega na infraestrutura.
 
-**Objetivo Principal:** Eliminar conexões diretas ao banco de dados (Driver SQL) dos microserviços. Toda aplicação fala apenas com `localhost:50051`, e o Sidecar decide se o dado está no Cluster Global (Stamp-MGMT) ou no Cluster Regional (Data Plane).
+**Objetivo Principal:** Eliminar conexões diretas ao banco de dados e **verificar matematicamente** a integridade de qualquer dado recebido (Topologia ou Replicação) comparando-o contra um Root Hash confiável.
+
+> **Zero Trust:** "Não confie, verifique." O Sidecar calcula `Hash(Data) + Proof == Root` antes de entregar o dado à aplicação.
 
 ## 2. Responsabilidades
 
 1. **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
-2. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com políticas de eviction inteligentes.
-3. **Stand-in Processing (SiP):** Detecta falhas de banco e chaveia automaticamente para armazenamento local (PVC), garantindo disponibilidade de escrita.
-4. **Security & Governance:** Gerencia mTLS para conexões externas (Banco/Service), enquanto fala gRPC (Plaintext) em loopback com a aplicação (Sidecar Pattern).
+2. **Verifiable Reads:** Para dados críticos (Topologia), exige e valida provas Merkle antes de atualizar o cache local.
+3. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com políticas de eviction baseadas em integridade.
+4. **Stand-in Processing (SiP):** Detecta falhas e chaveia automaticamente para armazenamento local (PVC).
+5. **Security & Governance:** Opera em modelo "Zero-Trust". O servidor (Database) deve provar que é honesto.
 
 ## 3. Arquitetura Interna
 
 O Sidecar é composto por módulos desacoplados de Roteamento, Cache e Persistência.
 
-### 3.1 Mecânica de Roteamento
+### 3.1 Mecânica de Roteamento (Routing Engine)
 
 Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memória.
+**Importante:** O mapa em memória agora é uma estrutura imutável linkada a um `BlockHeight`.
 
 **Gestão do Mapa de Partições:**
 
@@ -31,40 +35,41 @@ Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memóri
 - **Refresh:** Proativo (30s) e Reativo (On Error).
 - **Estrutura:** Hash Ranges (`0x000` a `0xFFF`) mapeados para IPs de Tablets.
 
-### 3.2 Mecânica de Discovery (Watcher)
+### 3.2 Mecânica de Discovery Verificável ("Light Client Sync")
 
-Para dev: O Sidecar **NÃO** deve usar um `time.Sleep(30 * time.Second)` hardcoded. Ele deve implementar um **Watcher Inteligente**.
+O Sidecar não consome JSON. Ele sincroniza **Blocos**.
 
-1. **Header-Driven Polling:** O intervalo de atualização é ditado pelo header `Cache-Control` da resposta da API.
+1. **Fetch Block Header:** O Sidecar pede o último cabeçalho de bloco assinado (`BlockHeight`).
+2. **Verify Signature:** Verifica a assinatura ECDSA do Controller no Header.
+3. **Fetch Proof:** Pede o mapa de topologia + Prova de Inclusão naquele bloco.
+4. **Verify Inclusion:** `CalculateRoot(Map, Proof) == SignedRoot`.
+   - **Sucesso:** Atualiza o Cache.
+   - **Falha:** Entra em **Panic Mode** (estado de circuito aberto) para não servir dados falsos.
 
-   - Se `Cache-Control: max-age=60`, o watcher dorme 60s.
-   - Isso permite que o Control Plane ajuste a carga dinamicamente sem redeploy dos sidecars.
+**Panic Mode (Comportamento Operacional)**
 
-2. **Stale-While-Revalidate (Resiliência):**
+Quando a validação falha (estado `Tampered`):
 
-   - Se a API cair (500/Timeout), o Sidecar **DEVE** continuar usando o mapa antigo que está na memória.
-   - **Algoritmo de Retry:** Em caso de erro, aplicar _Exponential Backoff_ (1s, 2s, 4s... até teto de 30s) para não inundar a API quando ela voltar.
-
-3. **Bootstorm Jitter:**
-   - Ao iniciar, adicione um atraso aleatório (0-5s) na primeira chamada para evitar que 10.000 sidecars batam na API no exato mesmo milissegundo.
+- **Requests em andamento:** São concluídos apenas se já estiverem usando um **mapa previamente verificado**. Nenhuma nova rota é calculada com base em dados suspeitos.
+- **Novos requests:** O Sidecar entra em modo **circuit breaker** para Topologia: recusa usar o mapa recém‑obtido e tenta roteamento apenas com o **último mapa confiável** (`ReuseOld`). Se não houver mapa confiável disponível, as chamadas são **falhadas rapidamente** (fail‑fast) com erro de integridade.
+- **Sem loop de crash apertado:** Em vez de reiniciar em loop apertado, o Sidecar aplica **backoff exponencial com jitter** entre novas tentativas de `Fetch Block Header`/`Fetch Proof` para evitar tempestades coordenadas em grandes frotas.
+- **Fallback controlado:** Enquanto estiver em Panic Mode, o Sidecar continua operando **somente** com o estado previamente comprovado; qualquer tentativa de aplicar um novo mapa exige nova prova válida.
+- **Alertas e observabilidade:** A transição para `Panic Mode` dispara o estado `Alert` do diagrama abaixo, gerando **logs estruturados**, **métricas** (contadores de falhas de verificação, tempo em Panic Mode) e **alertas** (ex.: via Prometheus/Alertmanager) para operação investigar.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Start
-    Start --> Jitter: Random Delay (0-5s)
-    Jitter --> Fetch: GET /topology/map
+    [*] --> Fetch
+    Fetch --> Verify: Recebe (Map + Proof)
 
-    state FetchResult <<choice>>
-    Fetch --> FetchResult
+    state VerifyResult <<choice>>
+    Verify --> VerifyResult
 
-    FetchResult --> Success: 200 OK
-    FetchResult --> Failure: 500/Timeout
+    VerifyResult --> Valid: Hash Match
+    VerifyResult --> Tampered: Hash Mismatch (PANIC)
 
-    Success --> Sleep: Extract `Max-Age`
-    Failure --> Backoff: Stale Mode (Use Old Map)
-
-    Sleep --> Fetch: Wait `Max-Age`
-    Backoff --> Fetch: Wait `Exponential`
+    Valid --> UpdateCache: Aplica Mapa
+    Tampered --> Alert: Dispara Alarme de Integridade
+    Alert --> ReuseOld: Usa versão anterior confiável
 ```
 
 ## 4. Fluxos e Processos
@@ -85,11 +90,11 @@ flowchart TD
         SidecarDP -->|"2. Resolve Shard"| LocalDB[(Yggdrasil Regional Store)]
     end
 
-    subgraph Replication_Plane ["🌊 Replication (CDC)"]
-        GlobalDB -.->|"3. WAL Stream"| Streamer["🌊 Streamer"]
-        Streamer -->|"4. Publish"| Rabbit["🐇 RabbitMQ"]
-        Rabbit -.->|"5. Consume (Sync)"| SidecarDP
-        SidecarDP -->|"6. Local Apply"| LocalDB
+    subgraph Replication_Plane ["🌊 Replication (Verifiable Stream)"]
+        GlobalDB -.->|"3. Tx Stream"| Streamer["🌊 Streamer (Courier)"]
+        Streamer -->|"4. Publish (Signed Envelope)"| Rabbit["🐇 RabbitMQ"]
+        Rabbit -.->|"5. Consume"| SidecarDP
+        SidecarDP -->|"6. Verify Hash & Proof"| LocalDB
     end
 ```
 
@@ -216,11 +221,11 @@ O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o conta
 
 O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
-| Camada | Tecnologia     | Escopo de Dados                      | TTL & Eviction                     |
-| :----- | :------------- | :----------------------------------- | :--------------------------------- |
-| **L1** | **Otter (Go)** | Hot State (Topologia, Feature Flags) | **60s**. Hard Limit 50MB. S3-FIFO. |
-| **L2** | **Dragonfly**  | Warm State (Sessões)                 | **1h**. LRU Global (Regional).     |
-| **L3** | **YugabyteDB** | Cold State (Histórico)               | **Permanente**.                    |
+| Camada | Tecnologia     | Escopo de Dados                  | TTL & Eviction                            |
+| :----- | :------------- | :------------------------------- | :---------------------------------------- |
+| **L1** | **Otter (Go)** | Hot State (Topologia Verificada) | **60s**. Armazena `{Val, Proof, Height}`. |
+| **L2** | **Dragonfly**  | Warm State (Sessões)             | **1h**. LRU Global.                       |
+| **L3** | **YugabyteDB** | Cold State (Histórico)           | **Permanente**.                           |
 
 ### 6.1 Proteção de Memória L1
 

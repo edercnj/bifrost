@@ -9,18 +9,18 @@ owners: ["Bifrost Data Platform Team"]
 status: Draft
 ---
 
-# 🌊 Yggdrasil Streamer
+## 🌊 Yggdrasil Streamer
 
-**Tipo:** Infrastructure Service / Data Moviment
-**Responsabilidade:** Capturar mudanças no Global Store (CDC) e propagá-las como Eventos de Replicação.
+**Tipo:** Infrastructure Service / Cryptographic Prover
+**Responsabilidade:** Capturar mudanças, consultar o Ledger para obter **Merkle Paths** e propagar **Envelopes Assinados**.
 
 ---
 
 ## 1. Visão Geral
 
-O **Yggdrasil Streamer** é o coração pulsante da arquitetura "Data Fabric". Ele é responsável por transformar o banco de dados global (YugabyteDB) em um fluxo de eventos em tempo real, permitindo que os Stamps regionais mantenham suas réplicas sincronizadas sem acoplamento direto com a aplicação.
+O **Yggdrasil Streamer** não é mais apenas um replicador; ele é o **Provedor de Integridade** da rede. Ele conecta o mundo auditável (Ledger) ao mundo distribuído (Data Plane).
 
-> **Filosofia:** "O Banco é a Fonte. O Streamer é o Mensageiro."
+> **Filosofia:** "O Streamer é o carteiro da prova." Ele não gera a verdade, apenas transporta a evidência criptográfica (Inclusion Proof) do Ledger até o Sidecar.
 
 ## 2. Arquitetura Interna
 
@@ -28,38 +28,36 @@ O Streamer roda como um **Deployment Kubernetes** dedicado no `Stamp-MGMT`, colo
 
 ```mermaid
 flowchart LR
-    subgraph Source ["Global Store (YugabyteDB)"]
-        Tablet["Tablet Leader"]
-        WAL["WAL (CDC Stream)"]
+    subgraph Trust_Core ["Trust Core"]
+        Ledger[("immuDB (Ledger)")]
+        WorldState[("YugabyteDB")]
     end
 
-    subgraph Streamer ["Yggdrasil Streamer (Pod)"]
-        Reader["CDC Reader (Wrapper)"]
-        Transformer["SMT (Scope Filter)"]
-        Serializer["Protobuf Encoder"]
-        Producer["RabbitMQ Sink"]
+    subgraph Streamer ["Yggdrasil Streamer (Prover)"]
+        Reader["CDC Reader"]
+        MerkleGen["Merkle Generator"]
+        Signer["Event Signer"]
     end
 
     subgraph Bus ["Internal Data Bus (RabbitMQ)"]
-        Exchange["Exchange: yggdrasil.replication.fanout"]
+        Exchange["Exchange: yggdrasil.replication.signed"]
     end
 
-    Tablet --> WAL
-    WAL -- "Log Entries" --> Reader
-    Reader -- "Raw ChangeEvent" --> Transformer
-    Transformer -- "DomainEvent (Filtered)" --> Serializer
-    Serializer -- "Binary Routing" --> Producer
-    Producer --> Exchange
+    Ledger -- "Tx + Hash" --> Reader
+    Reader -- "Raw Change" --> MerkleGen
+    MerkleGen -- "Attach Proof" --> Signer
+    WorldState -.->|Enrichment| Signer
+    Signer -->Exchange
 ```
 
 ### 2.1 Pipeline de Processamento
 
-1. **Capture (CDC Reader):** Utiliza a API `CreateCDCStream` do YugabyteDB para ler o Write Ahead Log. Garante ordenação estrita por Primary Key.
-2. **Transform (SMT - Single Message Transform):**
-   - **Filtragem de Colunas:** Remove colunas sensíveis (ex: `password_hash`) que não devem trafegar, se configurado.
-   - **Enriquecimento de Metadados:** Adiciona `trace_id`, `source_timestamp` e `epoch_version` ao header do evento.
-   - **Scope Extraction:** Lê a coluna virtual ou JSON `_replication_scope` para determinar o roteamento.
-3. **Sink (RabbitMQ Producer):** Publica a mensagem na Exchange correta com atributos de persistência.
+1. **Capture:** Leitura do WAL do YugabyteDB ou Follower do immuDB.
+2. **Oracle Request (The Heavy Lift):**
+   - Para toda transação detectada `TxID`, o Streamer consulta o Ledger: `GetInclusionProof(TxID)`.
+   - O Ledger retorna o `MerklePath` (ex: 20 hashes irmãos).
+3. **Envelope Construction:** Empacota `{Data, MerklePath, GlobalRoot, ProducerSignature}`.
+4. **Publish:** Envia para o RabbitMQ no formato `application/vnd.yggdrasil.verifiable+proto`.
 
 ## 3. Topologia do RabbitMQ (Internal Bus)
 
@@ -141,28 +139,26 @@ O loop de replicação assíncrona com confirmação de progresso (Checkpoint).
 
 ```mermaid
 sequenceDiagram
-    participant Vanir
-    participant DB as Global Store
+    participant Controller
+    participant Ledger as immuDB
     participant Streamer
-    participant Rabbit as RabbitMQ (Internal)
-    participant SidecarA as Sidecar (Stamp A)
-    participant Control as SiP Control (DB/PVC)
+    participant Rabbit as RabbitMQ
+    participant SidecarA as Sidecar (verifier)
 
-    Vanir->>DB: INSERT Merchant (Scope=[StampA])
-    DB-->>Vanir: Ack (Commit)
+    Controller->>Ledger: INSERT Merchant (SafeWrite)
+    Ledger-->>Controller: TxHeader (ID: 100, Hash: 0xABC...)
 
-    Note over DB, Streamer: Async Replication
-    DB->>Streamer: WAL Entry (LSN: 100)
-    Streamer->>Streamer: Filter Scope (Target=StampA)
-    Streamer->>Rabbit: Publish (Key=route.stamp.a)
-    Rabbit-->>SidecarA: Deliver Message
-    SidecarA->>SidecarA: Local Upsert
+    Note over Ledger, Streamer: Proof Generation
+    Ledger->>Streamer: Stream Tx (100)
+    Streamer->>Ledger: GetInclusionProof(Tx=100)
+    Ledger-->>Streamer: MerklePath[...]
 
-    Note over Streamer, Control: Checkpoint Segutro
-    Streamer->>Control: Upsert Offset (LSN=100)
-    alt DB Failure
-        Streamer->>Control: Fallback Write to PVC (SiP)
-    end
+    Streamer->>Rabbit: Publish (Payload + Proof)
+    Rabbit-->>SidecarA: Deliver
+
+    Note over SidecarA: Verification
+    SidecarA->>SidecarA: Verify(Hash(Msg), Proof, KnownRoot)
+    SidecarA->>LocalDB: Apply (Trusted)
 ```
 
 ### 7.2 Crash Recovery (SiP Logic)
@@ -271,4 +267,51 @@ Como sabemos se é seguro desligar o Stamp?
 
 **3. Caminho da Observabilidade**
 Onde o Sindri lê essa informação?
-`Streamer (Pod) -> /metrics -> Prometheus (Regional) -> Thanos Sidecar -> Thanos Global Query -> Sindri Controller`.
+
+## 8. Estrutura do Payload (Protocol Buffers)
+
+O contrato de dados mudou para suportar a verificação na ponta.
+
+```protobuf
+// Assinatura de um evento com prova de inclusão em uma árvore de Merkle.
+//
+// Regras de verificação na ponta:
+// 1. Calcular tx_hash := SHA-256(payload_serializado).
+// 2. A partir de tx_hash, iterar sobre merkle_path do nível da folha até a raiz.
+//    Em cada nível, combinar o hash atual com o hash irmão usando SHA-256
+//    (concatenando na ordem correta esquerda+direita, ver comentários abaixo).
+// 3. Ao final, o hash reconstruído deve ser exatamente igual a global_root_hash.
+// 4. leaf_index é zero-based e identifica a posição da folha no nível base da árvore.
+//
+// Observações:
+// - Todos os hashes (tx_hash, merkle_path, global_root_hash) utilizam SHA-256.
+// - merkle_path é ordenado da folha para a raiz (primeiro irmão mais próximo da folha).
+// - Em cada nível, se o bit correspondente em leaf_index for 0, o hash atual está à
+//   esquerda e o irmão em merkle_path está à direita; se for 1, o irmão está à
+//   esquerda e o hash atual à direita.
+message SignedEnvelope {
+    // metadados do bloco
+    uint64 block_height = 1;
+    // Hash da raiz da árvore de Merkle do bloco. Algoritmo: SHA-256.
+    bytes global_root_hash = 2; // SHA-256
+    // Assinatura do Controller sobre o global_root_hash (e demais metadados definidos no protocolo).
+    bytes producer_signature = 3; // Assinatura do Controller sobre o Root
+
+    // prova de inclusão
+    // Hash da folha correspondente a este payload: SHA-256(payload serializado).
+    bytes tx_hash = 4;
+    // Caminho de Merkle, ordenado da folha até a raiz.
+    // Cada entrada é o hash irmão em cada nível, usado para recompor o global_root_hash.
+    // A ordem de concatenação (esquerda/direita) em cada nível é determinada por leaf_index
+    // conforme descrito acima.
+    repeated bytes merkle_path = 5; // Lista de hashes irmãos para recriar o Root
+    // Índice da folha na árvore (zero-based) no nível base da árvore de Merkle.
+    uint32 leaf_index = 6;
+
+    // dado real
+    // Payload bruto do evento (Merchant, Shard, etc.) do qual tx_hash é derivado.
+    bytes payload = 7; // Merchant, Shard, etc.
+}
+```
+
+> **Nota:** O Sidecar recusa qualquer mensagem que não consiga reconstruir o `global_root_hash` usando `payload` + `merkle_path`.

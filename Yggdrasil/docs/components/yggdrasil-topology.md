@@ -1,8 +1,8 @@
 ## 🌊 Yggdrasil Topology
 
 **Nome Técnico:** `yggdrasil-topology`
-**Tipo:** Gateway Service (Read-Only)
-**Tech Stack:** Go 1.22, gRPC (Internal), HTTP/2
+**Tipo:** Gateway Service / Trust Distributor
+**Tech Stack:** Go 1.22, gRPC (Internal), HTTP/2, **Nginx (Sidecar/CDN)**
 
 ## 1. Visão Geral
 
@@ -10,7 +10,7 @@ A **Topology** (ex-Topology API) é a interface pública (interna) de leitura da
 
 ## 2. Responsabilidades
 
-1. **Abstraction:** Expor contratos estáveis (proto) independentemente de mudanças no schema do banco.
+1. **Trust Anchor Distribution:** Servir o último **Checkpoint Assinado** (Root Hash) para todos os Sidecars da frota.
 2. **Protection:** Implementar rate-limiting e caching para proteger o banco global.
 3. **Discovery:** Servir como ponto de entrada para descoberta de Stamps e Shards.
 
@@ -38,9 +38,25 @@ A API foi desenhada para resolver o problema do **Thundering Herd** (Estouro de 
 
 ## 4. Fluxos e Processos
 
-### 4.1 Algoritmo de Resolução (O padrão "Look-Aside")
+### 4.1 O "Trust Pump" (Distribuição de Checkpoint)
 
-A API funciona como um DNS para Dados. O Sidecar consulta a API para obter o endereço IP de onde conectar.
+Isso muda o jogo. Antes o Sidecar pedia dados. Agora, o primeiro request é sempre pela **Raiz de Confiança**.
+
+```mermaid
+flowchart TD
+    subgraph Control_Plane ["Control Plane"]
+        Controller["Block Producer"] -- "1. Publish New Block" --> Ledger[(immuDB)]
+        Ledger -- "2. Stream" --> Topology["Topology API"]
+        Topology -- "3. Update Shared Memory" --> Nginx["Nginx (Internal CDN)"]
+    end
+
+    subgraph Data_Plane ["Data Plane"]
+        Sidecars["10k Sidecars"] -- "4. GET /checkpoint (High Freq)" --> Nginx
+        Nginx -- "5. Signed Root (Cached)" --> Sidecars
+    end
+```
+
+> **Latência Zero:** O Nginx serve o Checkpoint direto da memória compartilhada (`ngx_shared_dict`), sem nem acordar o processo Go. Isso permite servir milhões de RPS com CPU mínima.
 
 ```mermaid
 flowchart TD
@@ -83,16 +99,47 @@ sequenceDiagram
 
 ### 5.1 Serviço gRPC
 
+> **Breaking Change:** A RPC `GetShardForTenant` foi removida na transição para a arquitetura de Verifiable State Consensus. Motivo: Na arquitetura anterior, os Sidecars precisavam consultar o endpoint físico do Shard Leader para escrita direta. Na nova arquitetura, todas as escritas fluem através do Controller (Block Producer) que coordena a atualização do Ledger e do World State. Os Sidecars agora são **read-only light clients** que consomem eventos verificáveis via RabbitMQ, eliminando a necessidade de descoberta de endpoints de escrita. **Migração:** Clientes que usavam `GetShardForTenant` devem migrar para o modelo de eventos: (1) publicar comandos de escrita para o Controller via API dedicada, (2) consumir eventos de confirmação via Streamer com provas Merkle.
+
 ```protobuf
 syntax = "proto3";
 package yggdrasil.topology.v1;
 
 service TopologyService {
-  // Retorna o endpoint físico de escrita (Shard Leader)
-  rpc GetShardForTenant (GetShardForTenantRequest) returns (GetShardForTenantResponse);
-
   // Retorna a localização lógica (Region/Stamp)
   rpc GetStampForTenant (GetStampForTenantRequest) returns (GetStampForTenantResponse);
+
+  // TRUST ANCHOR PROTOCOL
+  // Retorna a última Raiz de Merkle assinada
+  rpc GetLatestCheckpoint (google.protobuf.Empty) returns (SignedCheckpoint);
+}
+
+message SignedCheckpoint {
+    // Altura lógica do checkpoint na cadeia global.
+    // - Deve ser estritamente monótona crescente por Producer (nunca diminuir).
+    // - Clientes devem rejeitar checkpoints com block_height < último aplicado.
+    uint64 block_height = 1;
+
+    // Raiz global de Merkle do estado (a "Verdade").
+    // - Formato: bytes brutos do hash.
+    // - Tamanho: 32 bytes (Merkle root baseado em SHA-256).
+    // - Clientes devem validar o comprimento antes de aceitar.
+    bytes global_root_hash = 2; // A "Verdade"
+
+    // Timestamp de emissão do checkpoint.
+    // - Unidade: Unix epoch em MILISSEGUNDOS.
+    // - Fuso horário: UTC.
+    // - Opcionalmente, clientes podem rejeitar timestamps muito no futuro
+    //   ou menores que o último checkpoint aceito.
+    int64 timestamp = 3;
+
+    // Assinatura ECDSA do Controller sobre o checkpoint.
+    // - Algoritmo: ECDSA com curva secp256k1 sobre SHA-256.
+    // - Formato dos bytes: 64 bytes (r || s), cada um em big-endian.
+    // - Mensagem assinada: serialização protobuf canônica de
+    //   (block_height, global_root_hash, timestamp).
+    // - Clientes devem validar a assinatura contra a chave pública do Controller.
+    bytes producer_signature = 4; // Assinatura ECDSA do Controller
 }
 ```
 
