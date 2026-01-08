@@ -78,7 +78,7 @@ Quando um Stamp precisa ser desligado para manutenção:
 2. **Controller:** Gera Tx `UPDATE Status=DRAINING`.
 3. **Controller:** Atualiza mapa de shards para Failover.
 4. **Controller:** Fecha Bloco `H+1`, assina e publica.
-5. **Ledger:** Registra perenemente a operação de drenagem auditável.
+5. **Ledger:** Registra permanentemente a operação de drenagem auditável.
 
 ---
 
@@ -139,6 +139,9 @@ O Controller é **Stateless** em termos de armazenamento local, mas mantém cach
 
 - **Legder (immuDB):** Persistência imutável.
 - **Svalinn (KMS):** Para assinatura digital dos blocos da topologia.
+  - **Key Management:** Cada Controller utiliza uma chave privada ECDSA (curva secp256k1) armazenada no Svalinn HSM. As chaves públicas correspondentes são distribuídas para todos os Sidecars via canal seguro durante o bootstrap.
+  - **Key Rotation:** Rotação de chaves é realizada através de período de transição onde ambas as chaves (antiga e nova) são válidas. Durante o período de overlap (ex.: 24h), blocos podem ser assinados com a nova chave, mas Sidecars ainda aceitam ambas. Após o período de transição, a chave antiga é revogada.
+  - **High Availability:** O Svalinn é executado em cluster com 3+ nós distribuídos em múltiplas zonas. Se o Svalinn se tornar indisponível, o Controller entra em **modo degradado**: (1) não produz novos blocos, (2) continua servindo o último estado assinado via cache, (3) dispara alertas críticos para operação. O sistema tolera indisponibilidade do Svalinn por até o TTL do último checkpoint (tipicamente 5-10 minutos) antes que Sidecars comecem a rejeitar operações.
 - **Kubernetes API:** Para Leader Election.
 
 ## 10. Governança e Operação

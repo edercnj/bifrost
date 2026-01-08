@@ -78,6 +78,24 @@ Usado para cachear entidades como `vanir.merchants`. Não cacheamos colunas inú
   - `mh` (merkle_hash): "0xAB7..." (Hash do objeto para validação rápida)
   - `mp` (merkle_proof): "0x..." (Prova de inclusão binária)
 
+**Impacto de memória e rede (Merkle Proofs):**
+
+- Os campos `mh` e `mp` são **opcionais** e só devem ser usados em hot paths onde o ganho de CPU com _Merkle Offloading_ compensa o custo extra de memória e tráfego de rede.
+- Para uma árvore com ~1M folhas, um `mp` típico contém ~20 hashes de 32 bytes cada (≈ 640 bytes por prova). Em cenários de alto QPS, armazenar provas completas em cada hash pode aumentar de forma relevante:
+  - o **uso de memória** do Dragonfly (mais bytes por entrada de cache); e
+  - o **tráfego de rede** entre Sidecar ↔ Cache (mais bytes por GET/SET).
+
+**Diretrizes:**
+
+- Para entidades muito quentes, prefira:
+  - armazenar a prova em uma chave dedicada (`proof:merkle:{id}`) e referenciá‑la no hash (`mh`), evitando duplicar o mesmo caminho Merkle em milhares de chaves; ou
+  - manter apenas `mh` no hash e reconstruir/obter `mp` sob demanda quando o trade‑off de latência permitir.
+- Sempre **dimensionar** o uso de `mp` levando em conta:
+  - tamanho médio da prova (bytes);
+  - número estimado de chaves com `mp`; e
+  - QPS esperado de leitura/escrita.
+- Quando as provas forem grandes, o produtor deve considerar **compactação** do payload (ex.: Protobuf + LZ4/gzip) e/ou **reutilização/batching** de provas compartilhadas, em vez de gravar cópias idênticas de `mp` em múltiplas chaves.
+
 ### 5.2 Pattern: Index Projection (Set)
 
 Usado para buscar IDs a partir de um atributo secundário (Lookup).

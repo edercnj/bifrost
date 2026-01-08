@@ -44,7 +44,17 @@ O Sidecar não consome JSON. Ele sincroniza **Blocos**.
 3. **Fetch Proof:** Pede o mapa de topologia + Prova de Inclusão naquele bloco.
 4. **Verify Inclusion:** `CalculateRoot(Map, Proof) == SignedRoot`.
    - **Sucesso:** Atualiza o Cache.
-   - **Falha:** Entra em **Panic Mode** (Crash loop seguro) para não servir dados falsos.
+   - **Falha:** Entra em **Panic Mode** (estado de circuito aberto) para não servir dados falsos.
+
+**Panic Mode (Comportamento Operacional)**
+
+Quando a validação falha (estado `Tampered`):
+
+- **Requests em andamento:** São concluídos apenas se já estiverem usando um **mapa previamente verificado**. Nenhuma nova rota é calculada com base em dados suspeitos.
+- **Novos requests:** O Sidecar entra em modo **circuit breaker** para Topologia: recusa usar o mapa recém‑obtido e tenta roteamento apenas com o **último mapa confiável** (`ReuseOld`). Se não houver mapa confiável disponível, as chamadas são **falhadas rapidamente** (fail‑fast) com erro de integridade.
+- **Sem loop de crash apertado:** Em vez de reiniciar em loop apertado, o Sidecar aplica **backoff exponencial com jitter** entre novas tentativas de `Fetch Block Header`/`Fetch Proof` para evitar tempestades coordenadas em grandes frotas.
+- **Fallback controlado:** Enquanto estiver em Panic Mode, o Sidecar continua operando **somente** com o estado previamente comprovado; qualquer tentativa de aplicar um novo mapa exige nova prova válida.
+- **Alertas e observabilidade:** A transição para `Panic Mode` dispara o estado `Alert` do diagrama abaixo, gerando **logs estruturados**, **métricas** (contadores de falhas de verificação, tempo em Panic Mode) e **alertas** (ex.: via Prometheus/Alertmanager) para operação investigar.
 
 ```mermaid
 stateDiagram-v2

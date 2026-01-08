@@ -99,6 +99,8 @@ sequenceDiagram
 
 ### 5.1 Serviço gRPC
 
+> **Breaking Change:** A RPC `GetShardForTenant` foi removida na transição para a arquitetura de Verifiable State Consensus. Motivo: Na arquitetura anterior, os Sidecars precisavam consultar o endpoint físico do Shard Leader para escrita direta. Na nova arquitetura, todas as escritas fluem através do Controller (Block Producer) que coordena a atualização do Ledger e do World State. Os Sidecars agora são **read-only light clients** que consomem eventos verificáveis via RabbitMQ, eliminando a necessidade de descoberta de endpoints de escrita. **Migração:** Clientes que usavam `GetShardForTenant` devem migrar para o modelo de eventos: (1) publicar comandos de escrita para o Controller via API dedicada, (2) consumir eventos de confirmação via Streamer com provas Merkle.
+
 ```protobuf
 syntax = "proto3";
 package yggdrasil.topology.v1;
@@ -113,9 +115,30 @@ service TopologyService {
 }
 
 message SignedCheckpoint {
+    // Altura lógica do checkpoint na cadeia global.
+    // - Deve ser estritamente monótona crescente por Producer (nunca diminuir).
+    // - Clientes devem rejeitar checkpoints com block_height < último aplicado.
     uint64 block_height = 1;
+
+    // Raiz global de Merkle do estado (a "Verdade").
+    // - Formato: bytes brutos do hash.
+    // - Tamanho: 32 bytes (Merkle root baseado em SHA-256).
+    // - Clientes devem validar o comprimento antes de aceitar.
     bytes global_root_hash = 2; // A "Verdade"
+
+    // Timestamp de emissão do checkpoint.
+    // - Unidade: Unix epoch em MILISSEGUNDOS.
+    // - Fuso horário: UTC.
+    // - Opcionalmente, clientes podem rejeitar timestamps muito no futuro
+    //   ou menores que o último checkpoint aceito.
     int64 timestamp = 3;
+
+    // Assinatura ECDSA do Controller sobre o checkpoint.
+    // - Algoritmo: ECDSA com curva secp256k1 sobre SHA-256.
+    // - Formato dos bytes: 64 bytes (r || s), cada um em big-endian.
+    // - Mensagem assinada: serialização protobuf canônica de
+    //   (block_height, global_root_hash, timestamp).
+    // - Clientes devem validar a assinatura contra a chave pública do Controller.
     bytes producer_signature = 4; // Assinatura ECDSA do Controller
 }
 ```
