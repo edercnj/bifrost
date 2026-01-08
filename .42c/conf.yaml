@@ -1,3 +1,0 @@
-apis:
-  Vanir/api/openapi.yaml:
-    alias: vanir-api-gateway-bff

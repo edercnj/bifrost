@@ -13,10 +13,10 @@ e precisar aplicar as correções no código.
 
 ## Objetivo
 
-1.  Interpretar as recomendações de melhoria (qualidade, arquitetura, testes, segurança, observabilidade).
-2.  Aplicar as alterações necessárias nos arquivos correspondentes.
-3.  Garantir que as alterações não quebrem a compilação ou testes existentes.
-4.  Manter o estilo e padrões do projeto (`golden-template-go`).
+1. Interpretar as recomendações de melhoria (qualidade, arquitetura, testes, segurança, observabilidade).
+2. Aplicar as alterações necessárias nos arquivos correspondentes.
+3. Garantir que as alterações não quebrem a compilação ou testes existentes.
+4. Manter o estilo e padrões do projeto (`golden-template-go`).
 
 ## Orquestração sugerida
 
