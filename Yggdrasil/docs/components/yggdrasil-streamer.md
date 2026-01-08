@@ -273,18 +273,43 @@ Onde o Sindri lê essa informação?
 O contrato de dados mudou para suportar a verificação na ponta.
 
 ```protobuf
+// Assinatura de um evento com prova de inclusão em uma árvore de Merkle.
+//
+// Regras de verificação na ponta:
+// 1. Calcular tx_hash := SHA-256(payload_serializado).
+// 2. A partir de tx_hash, iterar sobre merkle_path do nível da folha até a raiz.
+//    Em cada nível, combinar o hash atual com o hash irmão usando SHA-256
+//    (concatenando na ordem correta esquerda+direita, ver comentários abaixo).
+// 3. Ao final, o hash reconstruído deve ser exatamente igual a global_root_hash.
+// 4. leaf_index é zero-based e identifica a posição da folha no nível base da árvore.
+//
+// Observações:
+// - Todos os hashes (tx_hash, merkle_path, global_root_hash) utilizam SHA-256.
+// - merkle_path é ordenado da folha para a raiz (primeiro irmão mais próximo da folha).
+// - Em cada nível, se o bit correspondente em leaf_index for 0, o hash atual está à
+//   esquerda e o irmão em merkle_path está à direita; se for 1, o irmão está à
+//   esquerda e o hash atual à direita.
 message SignedEnvelope {
     // metadados do bloco
     uint64 block_height = 1;
+    // Hash da raiz da árvore de Merkle do bloco. Algoritmo: SHA-256.
     bytes global_root_hash = 2; // SHA-256
+    // Assinatura do Controller sobre o global_root_hash (e demais metadados definidos no protocolo).
     bytes producer_signature = 3; // Assinatura do Controller sobre o Root
 
     // prova de inclusão
+    // Hash da folha correspondente a este payload: SHA-256(payload serializado).
     bytes tx_hash = 4;
-    repeated bytes merkle_path = 5; // Lista de hashes irmaos para recriar o Root
+    // Caminho de Merkle, ordenado da folha até a raiz.
+    // Cada entrada é o hash irmão em cada nível, usado para recompor o global_root_hash.
+    // A ordem de concatenação (esquerda/direita) em cada nível é determinada por leaf_index
+    // conforme descrito acima.
+    repeated bytes merkle_path = 5; // Lista de hashes irmãos para recriar o Root
+    // Índice da folha na árvore (zero-based) no nível base da árvore de Merkle.
     uint32 leaf_index = 6;
 
     // dado real
+    // Payload bruto do evento (Merchant, Shard, etc.) do qual tx_hash é derivado.
     bytes payload = 7; // Merchant, Shard, etc.
 }
 ```
