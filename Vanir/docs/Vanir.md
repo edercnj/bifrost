@@ -47,7 +47,7 @@ status: Final
 | **Master Data**       | Dados de referência com ciclo de vida longo e baixa volatilidade. Inclui entidades como Merchants, Devices, Products, BINs e Taxas. Diferem de dados transacionais por sua natureza estável e reutilizável. |
 | **Placement Rule**    | Regra de negócio que decide onde (em qual Cell) um Merchant deve ser alocado.                                                                                                                               |
 | **Home Stamp**        | O cluster físico (Infrastructure Stamp) onde os dados transacionais quentes (Hot Data) de um Merchant são gravados e processados. Representa o domicílio operacional do cliente.                            |
-| **Replica Stamp**     | Clusters adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                     |
+| **Replica Stamp**     | Stamps adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                     |
 | **Catalog Event**     | Evento de domínio publicado pelo Vanir para sincronizar o Master Data com os Stamps. Exemplos incluem `MerchantCreated`, `DeviceRevoked` e `MerchantSuspended`.                                             |
 | **Activation Policy** | Conjunto de regras que define quais produtos financeiros (Crédito, Débito, PIX, Voucher) estão habilitados para um determinado Merchant. Gerenciado centralmente no Vanir.                                  |
 | **Scope**             | O conjunto de Stamps onde um Merchant é conhecido e pode operar. Um Merchant pode ter Scope expandido para múltiplas regiões conforme necessidade de negócio.                                               |
@@ -168,7 +168,7 @@ O Modelo de Domínio detalhado (Mermaid Class Diagram) foi movido para: **👉 [
 
 - **Corporation → Merchant:** Uma corporação (rede de franquias, holding) pode possuir múltiplos Merchants (CNPJs distintos). Cada Merchant é uma unidade de faturamento independente.
 - **Merchant → Store:** Um Merchant pode operar múltiplas lojas físicas, cada uma com seu próprio endereço e fuso horário.
-- **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (POS, PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo Svalinn.
+- **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (PoA, PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo Svalinn.
 - **ActivationPolicy:** Define quais produtos financeiros estão habilitados para cada Merchant, com suporte a janelas temporais (promoções, períodos de teste).
 
 ---

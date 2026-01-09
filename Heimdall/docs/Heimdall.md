@@ -40,7 +40,7 @@ status: Final
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
 | **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Cells. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.             |
 | **Vanir**           | Master Data & Placement Hub. Define qual é o "Home Stamp" de cada Merchant.                                                                        |
-| **Control Plane**   | Cluster de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.       |
+| **Control Plane**   | Stamp de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.       |
 
 ---
 
@@ -101,7 +101,7 @@ Para clarificar as responsabilidades dentro do ecossistema Heimdall:
 
 - **Nome Técnico:** `heimdall-origin`
 - **Papel:** Fonte da Verdade HTTP.
-- **Responsabilidade:** Cluster MinIO + Ingress no Stamp‑MGMT. Armazena os mapas JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
+- **Responsabilidade:** Stamp MinIO + Ingress no Stamp‑MGMT. Armazena os mapas JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
 - **Por que existe:** Garante que haja um local centralizado e durável para buscar a topologia, independente de caches de borda.
 
 #### 3. Heimdall API (The Manager)
@@ -151,7 +151,7 @@ C4Context
         System(origin, "Heimdall Origin (Ingress + MinIO Global)", "Origem HTTP em Kubernetes no Stamp‑MGMT")
         System(cdn, "Global CDN (Opcional)", "Camada de cache na borda para mapas estáticos")
         System(publisher, "heimdall-publisher", "Gerador de Topologia")
-        System(seeds, "heimdall-seed-server", "DNS Fallback Cluster / Origin de Emergência")
+        System(seeds, "heimdall-seed-server", "DNS Fallback Stamp / Origin de Emergência")
     }
 
     System_Ext(brokkr, "Brokkr Operator", "Orquestrador de Infra")
@@ -403,7 +403,7 @@ stateDiagram-v2
     CDNGlobal --> SeedNodes : "5xx Error / Timeout"
     CDNGlobal --> [*] : "200 OK"
 
-    SeedNodes --> P2P_Gossip : "Cluster Down"
+    SeedNodes --> P2P_Gossip : "Stamp Down"
     SeedNodes --> [*] : "200 OK"
 
     P2P_Gossip --> Offline : "Network Partition"
@@ -426,7 +426,7 @@ flowchart LR
     CDN -- "5xx/Timeout" --> Seed
     CDN -- "200 OK" --> Cache
     Seed -- "Sucesso" --> Cache
-    Seed -- "Cluster Down" --> Panic
+    Seed -- "Stamp Down" --> Panic
 ```
 
 ---
@@ -597,7 +597,7 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 - **Exemplo:** `https://seed-us.bifrost.io/topology?hint=br&merchant=M-12345`
 - **Status Codes:**
   - `200 OK`: Sucesso (retorna JSON idêntico à CDN).
-  - `503 Service Unavailable`: Cluster sobrecarregado.
+  - `503 Service Unavailable`: Stamp sobrecarregado.
 
 #### C. Topology Registry (gRPC)
 
@@ -676,7 +676,7 @@ graph LR
     %% Dependencies
     Brokkr["🔨 Brokkr Operator"]
     Vanir["🔮 Vanir"]
-    MinIO["💾 MinIO Cluster"]
+    MinIO["💾 MinIO Stamp"]
     Vault["🔑 HashiCorp Vault"]
     CDN["☁️ Cloudflare CDN (Opcional)"]
 
@@ -709,7 +709,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 | **[ADR-HEIMDALL-04]** | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
 | **[ADR-HEIMDALL-05]** | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |
 | **[ADR-HEIMDALL-06]** | **Cache State Machine**        | Define estados (COLD, WARM, IDLE, PANIC) e uso de ETag no SDK.                    | Comportamento previsível e eficiente de rede.              |
-| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Cluster de fallback com DNS rotativo para bootstrapping e mitigação de ataques.   | Resolve o problema do "Ovo e a Galinha".                   |
+| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Stamp de fallback com DNS rotativo para bootstrapping e mitigação de ataques.   | Resolve o problema do "Ovo e a Galinha".                   |
 | **[ADR-HEIMDALL-08]** | **Jitter & Backoff**           | Uso de atraso aleatório e exponencial em retries para evitar Thundering Herd.     | Protege a infraestrutura durante recuperação de falhas.    |
 | **[ADR-HEIMDALL-09]** | **Chaves Regionais**           | Uso de pares de chaves distintos por região para conter Blast Radius.             | Comprometimento de chave afeta apenas uma região.          |
 | **[ADR-HEIMDALL-10]** | **Rotação sem Update**         | Mecanismo de Chain of Trust para rotacionar chaves sem atualizar binários do SDK. | Agilidade em resposta a incidentes de segurança.           |

@@ -113,10 +113,10 @@ status: Final
 | **Muninn**            | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados, roteamento (CSLB) e verificação de provas Merkle.                                                                                                                                                        |
 | **Yggdrasil**         | A "Árvore da Vida". Ledger distribuído e imutável. Mantém o **Bifrost Chain** (blockchain privada) e orquestra a sincronia de dados via provas criptográficas.                                                                                                                                                |
 | **Heimdall**          | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. Publica arquivos JSON em MinIO Global (Stamp‑MGMT), opcionalmente cacheados via CDN.                                                                                                                 |
-| **Sindri**            | O "Arquiteto". Operador Global que provisiona **Infrastructure Stamps** (Clusters Kubernetes + DB + VPC) quando a capacidade regional se esgota.                                                                                                                                                              |
+| **Sindri**            | O "Arquiteto". Operador Global que provisiona **Infrastructure Stamps** (Stamps Kubernetes + DB + VPC) quando a capacidade regional se esgota.                                                                                                                                                              |
 | **Brokkr**            | O "Ferreiro". Operador Local (por Stamp) que gerencia o ciclo de vida lógico das Células (Cells) dentro de um Stamp.                                                                                                                                                                                          |
 | **Vanir**             | O "Vidente". Hub Global de Master Data e Placement. Fonte única de verdade para dados cadastrais (Merchants, Devices) e regras de alocação (Home Stamp).                                                                                                                                                      |
-| **Stamp**             | Unidade física padrão composta por 1 Cluster Kubernetes, 1 Cluster de Dados YugabyteDB e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura do Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter N Stamps. |
+| **Stamp**             | Unidade física padrão composta por 1 Stamp Kubernetes, 1 Stamp de Dados YugabyteDB e 1 VPC, localizada em uma região específica. Representa o bloco fundamental de infraestrutura do Bifrost, definindo isolamento físico, blast radius e limites de escala horizontal. Cada região pode conter N Stamps. |
 | **Stamp‑MGMT**        | Stamp especial dedicado ao **Control Plane Global**, seguindo o mesmo modelo físico de um Stamp (Kubernetes + Yugabyte + VPC), mas onde residem os componentes globais stateful: Vanir, Yggdrasil Topology Store, Sindri, Heimdall Origin, Svalinn, MinIO Global, RabbitMQ Global e observabilidade.          |
 | **Survival Unit**     | Conceito arquitetural onde cada Cell é capaz de sobreviver sozinha (modo offline) mesmo se desconectada do resto do mundo.                                                                                                                                                                                    |
 | **Yggdrasil Sidecar** | Proxy de dados (Data Plane) acoplado ao Pod do Huginn. Resolve cache L1, mTLS com DB, localização de dados (topologia) e bufferização (SiP).                                                                                                                                                                  |
@@ -162,7 +162,7 @@ A solução entrega infraestrutura lógica dedicada (Single‑Tenant Logic) sobr
    Cada Cell é desenhada para processar vendas localmente (Offline/SiP) mesmo desconectada do backbone global, maximizando disponibilidade (AP) em cenários de partição de rede.
 
 4. **Infraestrutura Orgânica**  
-   O sistema escala via mitose em dois níveis: Cells (geridas pelo **Brokkr**) e Stamps (Clusters físicos, forjados pelo **Sindri**). A decisão de criar novos Stamps considera métricas agregadas via Thanos/Prometheus no Stamp‑MGMT.
+   O sistema escala via mitose em dois níveis: Cells (geridas pelo **Brokkr**) e Stamps (Stamps físicos, forjados pelo **Sindri**). A decisão de criar novos Stamps considera métricas agregadas via Thanos/Prometheus no Stamp‑MGMT.
 
 ---
 
@@ -172,7 +172,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 
 | Domínio           | Componente                  | Tecnologia / Padrão                               | Justificativa Arquitetural                                                                                        |
 | :---------------- | :-------------------------- | :------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**              | Kotlin, Swift, C++, Node.js, Go                   | Cobertura de POS, Mobile e Backend. SDK é "burro" em regras, mas "inteligente" em roteamento e resiliência.       |
+| **Client & Edge** | **Muninn SDK**              | Kotlin, Swift, C++, Node.js, Go                   | Cobertura de PoA, Mobile e Backend. SDK é "burro" em regras, mas "inteligente" em roteamento e resiliência.       |
 |                   | **Discovery**               | Heimdall Origin (MinIO/Stamp‑MGMT) + CDN opcional | Mapas estáticos JSON servidos a partir do Stamp‑MGMT; CDN é camada de cache, não dependência obrigatória.         |
 | **Compute**       | **Runtime**                 | Go 1.22+                                          | Runtime único para serviços core (Huginn, Yggdrasil Sidecar, Heimdall Publisher, Vanir, Sindri, Brokkr, Svalinn). |
 |                   | **Orquestração**            | Kubernetes 1.29.x                                 | Plano de computação universal, incluindo cargas stateful via Operators + StatefulSets.                            |
@@ -214,7 +214,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 A estratégia oficial é **"Everything on Kubernetes"**, aplicada de forma consistente:
 
 - todo serviço global roda em **Pods** no Stamp‑MGMT (incluindo bancos, filas, object storage e Vault),
-- todos os Stamps regionais são clusters Kubernetes geridos via **Cluster API**,
+- todos os Stamps regionais são clusters Kubernetes geridos via **Stamp API**,
 - qualquer dependência externa (cloud provider) é encapsulada via **Operators** ou Crossplane.
 
 Cargas stateful críticas (Yugabyte, RabbitMQ, MinIO, Vault) são executadas como **StatefulSets** com **Local PV** ou storage de alta performance, gerenciadas por Operators. O Stamp é tratado como um "computador único" com self‑healing.
@@ -391,8 +391,8 @@ graph TB
 
 **Stamp** é a "unidade física de impressão" da plataforma — um bloco repetível contendo:
 
-- 1 Cluster Kubernetes,
-- 1 Cluster YugabyteDB,
+- 1 Stamp Kubernetes,
+- 1 Stamp YugabyteDB,
 - 1 VPC isolada,
 - e um conjunto mínimo de _base apps_ (Brokkr, Ingress, observabilidade local).
 

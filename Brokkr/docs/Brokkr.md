@@ -36,7 +36,7 @@ status: Final
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | **Brokkr**                     | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Cells dentro de um Stamp.                                   |
 | **Mitose**                     | Processo automatizado de criação de uma nova Cell a partir de um modelo base, disparado por métricas de saturação.                  |
-| **Reconciliation Loop**        | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência.          |
+| **Reconciliation Loop**        | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Stamp) para garantir convergência.          |
 | **Cell Template**              | O "DNA" da cell. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
 | **The Forge** (`brokkr-forge`) | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova cell.                   |
 | **Stamp Cap**                  | Limite físico de cells que um cluster pode comportar. Uma trava de segurança para impedir _over-provisioning_.                      |
@@ -44,7 +44,7 @@ status: Final
 | **Sindri**                     | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Cells.                           |
 | **Heimdall**                   | O "Vigia". Serviço de descoberta que mantém o mapa global de topologia e roteamento.                                                |
 | **Huginn**                     | O "Cérebro". Unidade computacional (Compute Shard) onde roda a lógica de negócio.                                                   |
-| **Infrastructure Stamp**       | Unidade física de isolamento (Cluster K8s + Dados) gerenciada por um Brokkr.                                                        |
+| **Infrastructure Stamp**       | Unidade física de isolamento (Stamp K8s + Dados) gerenciada por um Brokkr.                                                        |
 | **Cool-down Period**           | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                         |
 | **Threshold**                  | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                             |
 | **Blast Radius**               | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                            |
@@ -64,7 +64,7 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 ### Pilares Estratégicos
 
 1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
-2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Cluster) coincidir com o desejo (Manifesto).
+2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Stamp) coincidir com o desejo (Manifesto).
 3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
@@ -128,7 +128,7 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 | Nome do Operador  | CRDs Gerenciados | Escopo     | Origem          | Descrição                                                                                                               |
 | :---------------- | :--------------- | :--------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------- |
 | `brokkr-operator` | `Cell`           | Namespaced | `ADR-BROKKR-09` | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
-| `brokkr-operator` | `CellAutoscaler` | Cluster    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
+| `brokkr-operator` | `CellAutoscaler` | Stamp    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
 
 ---
 
@@ -140,7 +140,7 @@ O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a 
 
 O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 
-- **Global:** O **Sindri** gerencia Stamps (Clusters Físicos).
+- **Global:** O **Sindri** gerencia Stamps (Stamps Físicos).
 - **Local:** O **Brokkr** gerencia Células (Unidades Lógicas) dentro de um Stamp.
 - **Isolamento:** O Brokkr A (no Stamp A) não tem visibilidade nem permissão sobre o Stamp B. Isso garante que um bug no operador não derrube a plataforma globalmente.
 
@@ -185,7 +185,7 @@ graph TB
         Manager --> Metrics
     end
 
-    subgraph External ["Cluster Components"]
+    subgraph External ["Stamp Components"]
         API["☸️ K8s API Server"]
         Prom["🔥 Prometheus"]
     end
@@ -201,7 +201,7 @@ O coração do Brokkr é o _Reconciliation Loop_. A cada alteração no cluster 
 
 ```mermaid
 graph TD
-    subgraph Local_Stamp ["Infrastructure Stamp (Cluster Scope)"]
+    subgraph Local_Stamp ["Infrastructure Stamp (Stamp Scope)"]
         style Local_Stamp fill:#f9f9f9,stroke:#333,stroke-width:2px
 
         M[Prometheus Server] -- "Metrics: TPS/CPU" --> B(🔨 Brokkr Operator)
@@ -445,7 +445,7 @@ Todas as ações do Brokkr são auditáveis para fins de compliance e troublesho
 As políticas que governam o Brokkr não são manuais.
 
 - **Versionamento:** Os CRDs `CellAutoscaler` são armazenados em repositórios Git.
-- **Aplicação:** O ArgoCD sincroniza as políticas do Git para o Cluster. O Brokkr então lê essas políticas para decidir quando escalar.
+- **Aplicação:** O ArgoCD sincroniza as políticas do Git para o Stamp. O Brokkr então lê essas políticas para decidir quando escalar.
 - **Imutabilidade:** Ninguém altera configurações diretamente no cluster ("ClickOps" é proibido). Mudanças devem passar por Pull Request e aprovação.
 
 ---
@@ -610,7 +610,7 @@ O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 | :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- | :-------------- |
 | **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. | `ADR-BROKKR-04` |
 | **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           | `ADR-BROKKR-05` |
-| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            | -               |
+| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Stamp).                                            | -               |
 | **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     | `ADR-BROKKR-05` |
 | **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  | `ADR-BROKKR-05` |
 
@@ -651,7 +651,7 @@ As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 
 | ID                  | Título                                | Resumo da Decisão                                                                           | Impacto neste Componente                                          |
 | :------------------ | :------------------------------------ | :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
-| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Cluster).                   | Requer múltiplos operadores rodando em paralelo (um por cluster). |
+| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Stamp).                   | Requer múltiplos operadores rodando em paralelo (um por cluster). |
 | **[ADR-BROKKR-02]** | **Pattern Kubernetes Operator**       | Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.                            | Self-Healing e integração nativa com K8s.                         |
 | **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          | Centraliza a segurança e controle de recursos.                    |
 | **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   | Dependência crítica do Prometheus.                                |

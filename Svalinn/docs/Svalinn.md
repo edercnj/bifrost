@@ -35,12 +35,12 @@ status: Final
 | **Svalinn**             | O "Escudo". Autoridade Certificadora (CA) que emite certificados digitais para proteger a comunicação.                                                                                  |
 | **mTLS**                | _Mutual TLS_. Protocolo onde Cliente e Servidor apresentam certificados X.509 para provar identidade antes de trocar dados.                                                             |
 | **CSR**                 | _Certificate Signing Request_. Arquivo gerado no dispositivo contendo a Chave Pública, enviado ao Svalinn para assinatura.                                                              |
-| **Secure Enclave**      | Área de hardware do dispositivo (Mobile/POS) onde a Chave Privada é gerada e nunca sai.                                                                                                 |
-| **SPIFFE ID**           | Identificador padronizado (URI) embutido no certificado (ex: `spiffe://bifrost.io/merchant/M-123/device/POS-01`).                                                                       |
+| **Secure Enclave**      | Área de hardware do dispositivo (Mobile/PoA) onde a Chave Privada é gerada e nunca sai.                                                                                                 |
+| **SPIFFE ID**           | Identificador padronizado (URI) embutido no certificado (ex: `spiffe://bifrost.io/merchant/M-123/device/PoA-01`).                                                                       |
 | **CRL / OCSP**          | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração.                                                                                                   |
 | **Shamir (SSS)**        | _Shamir's Secret Sharing_. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
 | **Offline Root CA**     | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima.                                                                                          |
-| **Stamp**               | Unidade de infraestrutura padronizada (Cluster K8s) onde rodam as aplicações.                                                                                                           |
+| **Stamp**               | Unidade de infraestrutura padronizada (Stamp K8s) onde rodam as aplicações.                                                                                                           |
 | **Heimdall**            | Serviço de descoberta global e roteamento inteligente do Bifrost.                                                                                                                       |
 | **Huginn**              | O "Pensamento". Backend transacional que processa as requisições de negócio validadas pelo Svalinn.                                                                                     |
 | **Vanir**               | Master Data Hub. Fonte da verdade sobre Merchants e suas permissões.                                                                                                                    |
@@ -132,7 +132,7 @@ C4Context
     title Diagrama de Contexto - Svalinn PKI
 
     Person(operator, "Security Operator", "Guardião dos fragmentos Shamir")
-    Person(merchant, "Lojista", "Solicita ativação de POS")
+    Person(merchant, "Lojista", "Solicita ativação de PoA")
 
     System_Boundary(bifrost_boundary, "Bifrost Platform") {
         System(svalinn, "Svalinn", "Global PKI Authority")
@@ -246,7 +246,7 @@ sequenceDiagram
 
 Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico distinguir onde cada peça do quebra-cabeça de segurança é executada.
 
-| Componente              | Escopo de Execução         | Local (Cluster)                  | Papel na Arquitetura                                                                        |
+| Componente              | Escopo de Execução         | Local (Stamp)                  | Papel na Arquitetura                                                                        |
 | :---------------------- | :------------------------- | :------------------------------- | :------------------------------------------------------------------------------------------ |
 | **Svalinn Core**        | **Global (Singleton)**     | `Stamp-MGMT`                     | Authority central. Único ponto de escrita no Vault. Valida políticas globais.               |
 | **HashiCorp Vault**     | **Global (Singleton)**     | `Stamp-MGMT`                     | Engine criptográfico (PKI). O "Cofre" onde as chaves privadas das CAs Intermediárias vivem. |
@@ -408,7 +408,7 @@ Em conformidade com a `US-SVA-11`, o Svalinn suporta um procedimento de emergên
 
 Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding), ele precisa conhecer previamente a Chave Pública da Root CA.
 
-- **SDK (Client-Side):** O certificado da Root CA (`ca.crt`) é **embarcado no binário** do aplicativo (Android/iOS/POS) como um Asset protegido. O _Certificate Pinning_ é feito contra este arquivo ou seu Hash.
+- **SDK (Client-Side):** O certificado da Root CA (`ca.crt`) é **embarcado no binário** do aplicativo (Android/iOS/PoA) como um Asset protegido. O _Certificate Pinning_ é feito contra este arquivo ou seu Hash.
 - **Atualização de Confiança:**
   - **Rotina:** Atualização do App via Store (Play Store / App Store / TMS).
   - **Emergência:** O SDK possui lógica para buscar novos Trust Anchors de uma URL pública segura (similar ao Heimdall Seed), verificado via Assinatura de Código (Code Signing) da plataforma, se suportado.

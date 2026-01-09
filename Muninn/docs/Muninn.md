@@ -8,7 +8,7 @@ tech_stack:
 [
   "Kotlin (Android)",
   "Swift (iOS)",
-  "C++ (POS)",
+  "C++ (PoA)",
   "Java",
   ".NET",
   "Node.js",
@@ -20,7 +20,7 @@ status: Final
 ---
 
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
-**Plataformas:** Mobile (Android/iOS), POS (Linux/Proprietário) e Backend.
+**Plataformas:** Mobile (Android/iOS), PoA (Linux/Proprietário) e Backend.
 **Status:** Final
 **Papel:** Smart SDK (cliente), com roteamento client-side, failover, idempotência e telemetria.
 
@@ -36,7 +36,7 @@ status: Final
 | **Idempotency‑Key** | Chave única (UUID v4) gerada no dispositivo para garantir "Exactly-Once Delivery" em caso de retries.                            |
 | **panToken**        | O envelope criptografado (E2EE) contendo os dados sensíveis do cartão. O SDK não tem a chave para abri-lo.                       |
 | **Svalinn**         | Serviço de PKI que emite o certificado digital do dispositivo durante o Onboarding.                                              |
-| **Secure Enclave**  | Hardware seguro do celular/POS onde a chave privada é gerada e armazenada.                                                       |
+| **Secure Enclave**  | Hardware seguro do celular/PoA onde a chave privada é gerada e armazenada.                                                       |
 | **UBC**             | **Unified Business Cell**. Unidade de infraestrutura isolada (Pod) que processa transações.                                      |
 | **Blind Reversal**  | Estorno "às cegas" enviado para uma Célula de Failover quando a Célula Home está offline.                                        |
 | **Panic Mode**      | Estado de erro crítico onde o SDK bloqueia operações por falta de segurança ou conectividade mínima.                             |
@@ -86,9 +86,9 @@ O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
 
 | Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR                 |
 | :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :--------------------------- |
-| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-android` | Kotlin     | Android (PoA/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`, `ADR-MUNINN-01` |
-| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-pos-cpp` | C++17      | Linux Embarcado (PoA) | SDK de alta performance para terminais PoA legados ou RTOS.               | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-MUNINN-01` |
 
@@ -181,7 +181,7 @@ Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os *
 
 ```mermaid
 flowchart LR
-    subgraph Physical_Layer ["Camada Física - POS/Pinpad"]
+    subgraph Physical_Layer ["Camada Física - PoA/Pinpad"]
         direction TB
         A["Chip EMV / NFC"] -- "Lê Tags & Criptografa" --> B("E2EE Block")
         C["Teclado"] -- "Digita Valor" --> D("Amount")
@@ -622,7 +622,7 @@ struct AuthorizeRequest {
 
 ### 9.4 Especificação do Campo panToken (E2EE Blob)
 
-O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/POS) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
+O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/PoA) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
 
 #### Estrutura Lógica (Conceitual)
 
@@ -790,7 +790,7 @@ O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para oper
 
 | ID                  | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
 | :------------------ | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| **[ADR-MUNINN-01]** | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/POS/Web) e centraliza a lógica no backend. |
+| **[ADR-MUNINN-01]** | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
 | **[ADR-MUNINN-02]** | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
 | **[ADR-MUNINN-03]** | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
 | **[ADR-MUNINN-04]** | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |

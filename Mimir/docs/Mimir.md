@@ -2,7 +2,8 @@
 id: mimir-system
 title: Mimir (Payment Protocols)
 type: System-Architecture
-status: Approved
+version: 3.0.0
+status: Final
 owner: Bifrost Payments Team
 ---
 

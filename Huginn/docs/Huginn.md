@@ -162,7 +162,7 @@ flowchart LR
         Buffer["💾 Disk Buffer"]
         Cell["📦 Cell"]
         Brokkr["🛠️ Brokkr Operator"]
-        YB_Cluster["🐘 YugabyteDB Cluster"]
+        YB_Cluster["🐘 YugabyteDB Stamp"]
     end
 
     ADR01 -- "Impõe" --> Huginn

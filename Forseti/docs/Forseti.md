@@ -1,4 +1,13 @@
-# Forseti (Financial Settlement Engine)
+---
+id: forseti-system
+title: Forseti (Financial Settlement Engine)
+type: System-Architecture
+version: 3.0.0
+status: Final
+owner: Bifrost Payments Team
+---
+
+## 1. Visão Geral
 
 **Nome Técnico:** `bifrost-forseti-worker`
 **Tipo:** Background Worker / Backoffice Service
