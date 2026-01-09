@@ -184,7 +184,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis no Control
 | `sindri-api`         | **Service** (Deployment)  | Java 21             | API de Gestão para SREs (CLI/Portal). Permite aplicar `InfrastructurePolicy` e forçar rotação de Stamps.                       | [sindri-api.md](./sindri-api.md)               |
 | `crossplane`         | **Operator**              | Crossplane          | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base.                    |                                                |
 | `cluster-api`        | **Operator**              | CAPI                | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps (`MachineDeployment`, `KubeadmControlPlane`).                      |                                                |
-| `yggdrasil-sidecar`  | **Data Agent** (Sidecar)  | Go 1.22             | Porta de entrada universal para persistência. O Sindri usa o Sidecar em modo Global para persistir estado no YugabyteDB.       |                                                |
+| `yggdrasil-sidecar`  | **Data Agent** (Sidecar)  | Java 21 / Quarkus   | Porta de entrada universal para persistência. O Sindri usa o Sidecar em modo Global para persistir estado no YugabyteDB.       |                                                |
 | `sindri-lease-table` | **Schema** (YB Table)     | YugabyteDB (Global) | Tabela para Leader Election (`sindri_leader_lease`) e metadados leves de Stamps. Acessada via Sidecar.                         |                                                |
 
 ### 3.2.1 Recursos Customizados (CRDs)
