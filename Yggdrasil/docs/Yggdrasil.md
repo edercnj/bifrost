@@ -351,15 +351,31 @@ message MerkleProof {
 
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
-| ID                      | Título                                  | Decisão Resumida                                           |
-| :---------------------- | :-------------------------------------- | :--------------------------------------------------------- |
-| **ADR‑YGGDRASIL‑01**    | Data Mesh com Sidecar                   | Acesso a dados sempre mediado pelo Sidecar.                |
-| **ADR‑YGGDRASIL‑20**    | **Tiered Caching (Otter+Dragonfly)**    | Estratégia de cache L1 (Local) e L2 (Regional).            |
-| **ADR‑YGGDRASIL‑21**    | **Topology Service Gateway**            | Gateway de leitura para proteger o banco global.           |
-| **ADR‑YGGDRASIL‑22**    | **Controller Pattern**                  | Centralização de escritas de topologia para consistência.  |
-| **ADR‑YGGDRASIL‑23**    | **Internal CDN (Nginx)**                | Uso de Proxy Cache para escalabilidade massiva de leitura. |
-| **ADR‑YGGDRASIL‑08**    | Operacionalização via Yugabyte Operator | Uso de K8s Operator para gestão de estado.                 |
-| **Legado (Deprecated)** | ADRs 14-18 (Rust/PoS)                   | **Substituídos** pela arquitetura atual (Go/Data Mesh).    |
+| ID                   | Título                     | Decisão Resumida                                        |
+| :------------------- | :------------------------- | :------------------------------------------------------ |
+| **ADR-YGGDRASIL-01** | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
+| **ADR-YGGDRASIL-02** | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
+| **ADR-YGGDRASIL-03** | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
+| **ADR-YGGDRASIL-04** | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
+| **ADR-YGGDRASIL-05** | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
+| **ADR-YGGDRASIL-06** | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
+| **ADR-YGGDRASIL-07** | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
+| **ADR-YGGDRASIL-08** | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
+| **ADR-YGGDRASIL-09** | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
+| **ADR-YGGDRASIL-10** | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
+| **ADR-YGGDRASIL-11** | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
+| **ADR-YGGDRASIL-12** | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
+| **ADR-YGGDRASIL-13** | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
+| **ADR-YGGDRASIL-14** | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
+| **ADR-YGGDRASIL-15** | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
+| **ADR-YGGDRASIL-16** | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
+| **ADR-YGGDRASIL-17** | [DEPRECATED] PoS Consensus | Substituído por PoA (Svalinn Authority).                |
+| **ADR-YGGDRASIL-18** | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
+| **ADR-YGGDRASIL-19** | Adoção de Go               | Unificação de Stack para o Core Node.                   |
+| **ADR-YGGDRASIL-20** | Tiered Caching             | Cache L1 (Ristretto/Otter) e L2 (Dragonfly).            |
+| **ADR-YGGDRASIL-21** | Topology Service           | Gateway de Leitura para proteger o banco global.        |
+| **ADR-YGGDRASIL-22** | Controller Pattern         | Centralização de escritas de topologia.                 |
+| **ADR-YGGDRASIL-23** | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
 
 ---
 

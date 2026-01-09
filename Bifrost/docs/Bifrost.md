@@ -753,16 +753,29 @@ _Tabela resumida (não exaustiva):_
 
 Lista (não exaustiva) dos ADRs referenciados:
 
-| ID             | Título                                               | Escopo                   |
-| :------------- | :--------------------------------------------------- | :----------------------- |
-| ADR-BIFROST-04 | YugabyteDB como banco distribuído padrão             | Dados                    |
-| ADR-BIFROST-06 | Alinhamento Event Sourcing + LSM‑Tree                | Dados                    |
-| ADR-BIFROST-07 | Everything on Kubernetes (Stamps + Stamp‑MGMT)       | Infra                    |
-| ADR-BIFROST-08 | Topologia Física em Stamps                           | Infra                    |
-| ADR-BIFROST-09 | Inteligência na Borda (CSLB + Heimdall + Muninn)     | Edge                     |
-| ADR-BIFROST-10 | Matriz de Autenticação Zero‑Trust                    | Segurança                |
-| ADR-BIFROST-11 | Fluxo de Leitura Otimizado (Query Side / CQRS)       | Dados                    |
-| ADR-BIFROST-21 | Dragonfly como Cache L2                              | Desempenho               |
-| ADR-BIFROST-23 | Uso de LocalStack em Dev/CI para mocks de provedores | Observabilidade / DevOps |
+| ID             | Título                                                                   | Escopo                   |
+| :------------- | :----------------------------------------------------------------------- | :----------------------- |
+| ADR-BIFROST-04 | YugabyteDB como banco distribuído padrão                                 | Dados                    |
+| ADR-BIFROST-06 | Alinhamento Event Sourcing + LSM‑Tree                                    | Dados                    |
+| ADR-BIFROST-07 | Everything on Kubernetes (Stamps + Stamp‑MGMT)                           | Infra                    |
+| ADR-BIFROST-08 | Topologia Física em Stamps                                               | Infra                    |
+| ADR-BIFROST-09 | Inteligência na Borda (CSLB + Heimdall + Muninn)                         | Edge                     |
+| ADR-BIFROST-10 | Matriz de Autenticação Zero‑Trust                                        | Segurança                |
+| ADR-BIFROST-11 | Fluxo de Leitura Otimizado (Query Side / CQRS)                           | Dados                    |
+| ADR-BIFROST-21 | Dragonfly como Cache L2                                                  | Desempenho               |
+| ADR-BIFROST-23 | Uso de LocalStack em Dev/CI para mocks de provedores                     | Observabilidade / DevOps |
+| ADR-BIFROST-01 | Arquitetura Locality-Aware com Geo-Partitioning por Home Region          | Arquitetura              |
+| ADR-BIFROST-02 | Arquitetura Celular com Survival Units (UBCs)                            | Resiliência              |
+| ADR-BIFROST-03 | Adoção de Event Sourcing e CQRS com Projeções                            | Dados                    |
+| ADR-BIFROST-05 | Modelo de Consistência Híbrido (CP para Eventos, AP para Master Data)    | Consistência             |
+| ADR-BIFROST-12 | Topologia de Dados Multi-Stamp: Hot Data Local, Master Data Replicado    | Dados                    |
+| ADR-BIFROST-13 | Abordagem Contract-First com gRPC/Protobuf para Pagamentos e Discovery   | Interfaces               |
+| ADR-BIFROST-14 | Stack de Observabilidade com OpenTelemetry e Prometheus                  | Observabilidade          |
+| ADR-BIFROST-17 | Adoção de Go como Linguagem Padrão                                       | Stack                    |
+| ADR-BIFROST-18 | YugabyteDB como Banco de Dados Global                                    | Dados                    |
+| ADR-BIFROST-19 | RabbitMQ para Mensageria Assíncrona                                      | Mensageria               |
+| ADR-BIFROST-20 | Mecanismo de Stand-in Processing (SiP)                                   | Resiliência              |
+| ADR-BIFROST-22 | Adoção de MinIO para Object Storage                                      | Storage                  |
+| ADR-BIFROST-24 | Estratégia de Provisionamento de Identidade e Segredos (Global vs Local) | Segurança                |
 
 > Para detalhes, ver diretório `./ADR/ADR-BIFROST-*.md` no repositório principal.
