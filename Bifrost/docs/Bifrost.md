@@ -2,17 +2,17 @@
 id: bifrost-platform
 title: Bifrost
 type: Solution-Architecture
-version: 2.4.0 (Stamp‑MGMT Canonical Model)
+version: 3.0.0 (Bifrost Chain Architecture)
 compatibility:
   [
-    "huginn-v2.2",
-    "yggdrasil-v2.2",
-    "muninn-v2.2",
-    "vanir-v2.2",
-    "svalinn-v2.2",
-    "heimdall-v2.3",
-    "sindri-v2.3",
-    "brokkr-v2.2",
+    "huginn-v3.0",
+    "yggdrasil-v3.0",
+    "muninn-v3.0",
+    "vanir-v3.0",
+    "svalinn-v3.0",
+    "heimdall-v3.0",
+    "sindri-v3.0",
+    "brokkr-v3.0",
   ]
 tech_stack:
   [
@@ -95,6 +95,7 @@ status: Draft
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                      |
 | ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 3.0.0  | 2026-01-09 | Architecture Team     | Evolução para **Bifrost Chain Architecture**. Introdução de Consenso PoA (Svalinn/Yggdrasil) e consistência baseada em provas criptográficas.                                  |
 | 2.4.0  | 2025-12-03 | Technical Writer (AI) | Introdução do conceito de **Stamp‑MGMT** como Control Plane Global único. Alinhamento de Bifrost com Sindri, Vanir, Yggdrasil, Heimdall e Svalinn para modelo Kubernetes‑only. |
 | 2.3.0  | 2025-11-28 | Technical Writer (AI) | Migração de Redis para Dragonfly (Cache L2). Atualização de diagramas e inclusão de ADR-BIFROST-21 (Cache L2).                                                                 |
 | 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correções de inconsistência arquitetural (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir. Namespacing de ADRs.        |
@@ -108,8 +109,8 @@ status: Draft
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Bifrost**           | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                                                                                                                                                                                       |
 | **Huginn**            | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                                                                                                                                                                               |
-| **Muninn**            | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados e roteamento (CSLB).                                                                                                                                                                                      |
-| **Yggdrasil**         | A "Árvore da Vida". Malha de dados distribuída (_Data Mesh_) que abstrai a complexidade de armazenamento global. Inclui o **Topology Store Global** no Stamp‑MGMT e os **Yggdrasil Sidecars** regionais.                                                                                                      |
+| **Muninn**            | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados, roteamento (CSLB) e verificação de provas Merkle.                                                                                                                                                        |
+| **Yggdrasil**         | A "Árvore da Vida". Ledger distribuído e imutável. Mantém o **Bifrost Chain** (blockchain privada) e orquestra a sincronia de dados via provas criptográficas.                                                                                                                                                |
 | **Heimdall**          | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. Publica arquivos JSON em MinIO Global (Stamp‑MGMT), opcionalmente cacheados via CDN.                                                                                                                 |
 | **Sindri**            | O "Arquiteto". Operador Global que provisiona **Infrastructure Stamps** (Clusters Kubernetes + DB + VPC) quando a capacidade regional se esgota.                                                                                                                                                              |
 | **Brokkr**            | O "Ferreiro". Operador Local (por Stamp) que gerencia o ciclo de vida lógico das Células (Cells) dentro de um Stamp.                                                                                                                                                                                          |
@@ -141,9 +142,9 @@ Na mitologia nórdica, Bifrost é a ponte arco‑íris que conecta Midgard (Terr
 Diferente de gateways monolíticos ou topologias de microsserviços centradas em grandes load balancers, o Bifrost opera como um organismo descentralizado, onde:
 
 - a **inteligência de roteamento** é empurrada para a borda (Muninn + Heimdall),
-- a **memória de dados** é coordenada globalmente (Yggdrasil + YugabyteDB),
+- a **memória de dados** é imutável e verificável (Yggdrasil Chain),
 - a **infraestrutura física** se auto‑organiza em Stamps (Sindri + Brokkr),
-- e a **segurança** é garantida por identidade criptográfica (Svalinn + mTLS).
+- e a **segurança** é garantida por consenso e identidade (Svalinn PoA).
 
 A solução entrega infraestrutura lógica dedicada (Single‑Tenant Logic) sobre um substrato físico compartilhado (Multi‑Tenant Physical), alicerçada em quatro pilares:
 
@@ -403,6 +404,16 @@ Stamps podem ser criados, drenados e destruídos **atomicamente** pelo Sindri, p
   - Services de entrada internos.
 
 No Stamp‑MGMT, todos os componentes globais seguem o mesmo padrão (Operators + StatefulSets) em namespaces como `bifrost-control-plane`, `bifrost-security`, `bifrost-observability`.
+
+### 3.5 Modelo de Consenso (Bifrost Chain)
+
+A plataforma evoluiu para uma arquitetura de **Consórcio Privado (Proof-of-Authority)**, onde a integridade dos dados não depende apenas de replicação de banco de dados, mas de provas criptográficas verificáveis.
+
+- **Authority (Svalinn):** Atua como Autoridade de Certificação e Consenso. Emite identidades de "Validator" para os Sidecars autorizados a selar blocos.
+- **Ledger (Yggdrasil):** Mantém a cadeia imutável de blocos selados (Block Headers) e o World State (Dados consultáveis).
+- **Proposer (Huginn/Sidecar):** O Sidecar agrupa transações em micro-blocos, calcula a Merkle Root e assina o header com sua chave privada (Validator Key).
+
+> **Benefício:** Isso garante que cada transação financeira seja parte de uma cadeia auditável e imutável. Um Stamp comprometido não consegue forjar histórico sem invalidar as assinaturas criptográficas verificadas globalmente.
 
 ---
 

@@ -2,14 +2,14 @@
 id: yggdrasil-topology-store
 title: Yggdrasil
 type: Component-Architecture
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["bifrost-v2.2", "vanir-v2.2", "sindri-v2.2"]
+version: 3.0.0 (Bifrost Chain Consensus)
+compatibility: ["bifrost-v3.0", "vanir-v3.0", "sindri-v3.0", "svalinn-v3.0"]
 tech_stack:
   [
     "Go 1.22",
     "YugabyteDB 2.20.x (World State)",
     "immuDB (Authenticated Ledger)",
-    "YugabyteDB Operator",
+    "Yugabyte Operator",
     "Kubernetes 1.29+",
     "Local PV",
     "gRPC",
@@ -50,6 +50,7 @@ status: Draft
 | **Global Root Hash**      | O hash criptográfico (SHA-256) que representa a assinatura única do estado global do sistema em um dado momento. Substitui o conceito de "Epoch" para validação de integridade. |
 | **Merkle Proof**          | Prova criptográfica que permite a um Sidecar verificar se um dado específico (ex: Tenant Placement) faz parte do Global Root Hash sem baixar o banco inteiro.                   |
 | **Yggdrasil Sidecar**     | Agente de dados verificado. Além de roteamento e cache, agora valida **Merkle Proofs** antes de aceitar uma nova topologia como verdadeira.                                     |
+| **Svalinn**               | Autoridade de Certificação e Consenso. Emite as identidades criptográficas (Validator IDs) que permitem a um Sidecar assinar blocos válidos.                                    |
 
 ---
 
@@ -124,12 +125,10 @@ O ecossistema é dividido em:
 
 ### 3.1 Drivers Arquiteturais
 
-### 3.1 Drivers Arquiteturais
-
-1.  **Block-Based Consistency:** A consistência não é mais baseada em tempo (Epoch), mas em altura de bloco (Block Height). Cada transação pertence a um bloco específico.
-2.  **Trustless Verification:** Um Stamp não confia em outro. Ele confia na **Merkle Proof** que o outro Stamp apresenta, validando-a contra o Global Ledger.
-3.  **Local Execution, Global Verification:** Execução de regras e armazenamento de dados brutos são locais para performance. Apenas o "Resumo Criptográfico" (Header) é global.
-4.  **Immutability by Default:** Uma vez selado em um bloco e aceito pelo Global Ledger, o histórico não pode ser reescrito sem quebrar a cadeia de hashes.
+1. **Block-Based Consistency:** A consistência não é mais baseada em tempo (Epoch), mas em altura de bloco (Block Height). Cada transação pertence a um bloco específico.
+2. **Trustless Verification:** Um Stamp não confia em outro. Ele confia na **Merkle Proof** que o outro Stamp apresenta, validando-a contra o Global Ledger.
+3. **Local Execution, Global Verification:** Execução de regras e armazenamento de dados brutos são locais para performance. Apenas o "Resumo Criptográfico" (Header) é global.
+4. **Immutability by Default:** Uma vez selado em um bloco e aceito pelo Global Ledger, o histórico não pode ser reescrito sem quebrar a cadeia de hashes.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -170,13 +169,13 @@ O Yggdrasil abandona o modelo de "Stream Contínuo" em favor de **Micro-Blocos**
 
 Produzido a cada **1 segundo** ou **100 transações** pelo Sidecar.
 
-| Campo               | Descrição                                                      |
-| :------------------ | :------------------------------------------------------------- |
-| `BlockHeight`       | Número sequencial do bloco neste Stamp.                        |
-| `PreviousHash`      | Hash do header do bloco anterior (elo da cadeia).              |
-| `MerkleRoot`        | Raiz da árvore de Merkle de todas as transações neste bloco.   |
-| `Timestamp`         | Hora do selamento.                                             |
-| `ProposerSignature` | Assinatura digital do Sidecar (Svalinn Key) validando o bloco. |
+| Campo               | Descrição                                                                                           |
+| :------------------ | :-------------------------------------------------------------------------------------------------- |
+| `BlockHeight`       | Número sequencial do bloco neste Stamp.                                                             |
+| `PreviousHash`      | Hash do header do bloco anterior (elo da cadeia).                                                   |
+| `MerkleRoot`        | Raiz da árvore de Merkle de todas as transações neste bloco.                                        |
+| `Timestamp`         | Hora do selamento.                                                                                  |
+| `ProposerSignature` | Assinatura digital do Sidecar (gerada via [Svalinn](../Svalinn/docs/Svalinn.md)) validando o bloco. |
 
 #### Global Ledger (Control Plane)
 
@@ -187,10 +186,10 @@ Armazena apenas a cadeia de headers.
 
 ### 3.4 Modelo de Replicação: "Data follows Proof"
 
-1.  **Seal:** O Sidecar acumula transações e sela o Bloco #N.
-2.  **Publish:** O Sidecar envia o **Header** do Bloco #N para o Global Ledger.
-3.  **Archive:** O Sidecar guarda o bloco completo (com transações) no Object Storage local (ou DB).
-4.  **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado + Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está no Global Ledger.
+1. **Seal:** O Sidecar acumula transações e sela o Bloco #N.
+2. **Publish:** O Sidecar envia o **Header** do Bloco #N para o Global Ledger.
+3. **Archive:** O Sidecar guarda o bloco completo (com transações) no Object Storage local (ou DB).
+4. **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado + Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está no Global Ledger.
 
 ---
 
