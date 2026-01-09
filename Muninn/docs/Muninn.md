@@ -2,8 +2,8 @@
 id: muninn-smart-sdk
 title: Muninn
 type: Client-SDK-Spec
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["huginn-v2.2", "heimdall-v2.2", "svalinn-v2.2"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["huginn-v3.0", "heimdall-v3.0", "svalinn-v3.0"]
 tech_stack:
 [
   "Kotlin (Android)",
@@ -53,7 +53,7 @@ A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost
 # 📦 Muninn
 
 **Tipo:** Biblioteca de Software (Smart SDK)
-**Versão:** 2.2.0 (Audit-Remediation)
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Plataformas:** Mobile (Android/iOS), POS (Linux/Proprietário) e Backend.
 **Status:** Draft
 **Papel:** Smart SDK (cliente), com roteamento client-side, failover, idempotência e telemetria.
@@ -110,9 +110,9 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 
 Muninn 2.2.0 é testado e suportado com a seguinte matriz de componentes da plataforma:
 
-- **Heimdall 2.3.0** (origin/CDN)
-- **Svalinn 2.3.0** (cert/CRL)
-- **Bifrost 2.4.0** (contrato 2.2+)
+- **Heimdall 3.0.0** (origin/CDN)
+- **Svalinn 3.0.0** (cert/CRL)
+- **Bifrost 3.0.0** (contrato 3.0+)
 
 Implementações fora dessa matriz são consideradas **best-effort** e podem não receber suporte pleno em produção.
 

@@ -27,8 +27,8 @@ A seguir está o conteúdo integral revisado, mantendo o formato original mas co
 id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
-version: 2.3.0 (Stamp-MGMT Origin & Optional CDN)
-compatibility: ["muninn-v2.2", "bifrost-v2.2", "brokkr-v2.2", "vanir-v2.2"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["muninn-v3.0", "bifrost-v3.0", "brokkr-v3.0", "vanir-v3.0"]
 tech_stack:
 ["Go 1.22", "MinIO Global (S3 Compatible, Kubernetes/Stamp‑MGMT)", "Cloudflare CDN (opcional)", "ECDSA P-256"]
 domain: Edge-Networking
@@ -40,7 +40,7 @@ status: Draft
 # 🦅 Heimdall
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.3.0 (Stamp-MGMT Origin & Optional CDN)
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Status:** Draft
 
 ---

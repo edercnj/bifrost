@@ -2,8 +2,8 @@
 id: huginn-orchestrator
 title: Huginn
 type: Component-Architecture
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["yggdrasil-v3.0", "muninn-v3.0", "vanir-v3.0", "svalinn-v3.0"]
 tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
@@ -13,7 +13,7 @@ status: Draft
 # 🐦 Huginn
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.2.0 (Audit-Remediation)
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Dependência:** Yggdrasil Sidecar (Localhost)
 **Status:** Draft
 
@@ -44,7 +44,7 @@ status: Draft
 | **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                                                   |
 | **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível.                       |
 | **Cell-01 / Cell-02** | **Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                                 |
-| **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS e tokens de identidade.                                                                    |
+| **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS, tokens de identidade e **Identidades de Validador** (para selagem de blocos).             |
 | **Keycloak**          | Identity Provider (IdP) federado usado para autenticação de operadores e serviços externos.                                                                      |
 | **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.                          |
 | **Write-Behind**      | Estratégia de escrita onde o dado é gravado na memória/disco local e sincronizado assincronamente com o banco de dados.                                          |
@@ -604,13 +604,14 @@ Huginn depende do **Yggdrasil Sidecar** (localhost) para qualquer acesso a dados
 
 O Huginn é um componente central, mas depende de serviços satélites para operar:
 
-| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                       | Origem          |
-| :--------- | :--------------------------- | :---------- | :------------------------------------ | :-------------------------------------------------------------- | :-------------- |
-| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             | `ADR-HUGINN-02` |
-| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    | `ADR-HUGINN-09` |
-| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
-| **Huginn** | **Vanir Master Data**        | **Alta**    | Falha no roteamento (BIN/Brand).      | **Cache L1 (Sidecar):** Dados quentes em RAM.                   | `Yggdrasil.md`  |
-| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
+| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                        | Origem          |
+| :--------- | :--------------------------- | :---------- | :------------------------------------ | :--------------------------------------------------------------- | :-------------- |
+| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.              | `ADR-HUGINN-02` |
+| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.     | `ADR-HUGINN-09` |
+| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period).  | -               |
+| **Huginn** | **Svalinn (Validator ID)**   | **Crítica** | Falha na assinatura de blocos (PoA).  | **SiP (Buffer):** Sidecar acumula blocos até renovar identidade. | `Svalinn.md`    |
+| **Huginn** | **Vanir Master Data**        | **Alta**    | Falha no roteamento (BIN/Brand).      | **Cache L1 (Sidecar):** Dados quentes em RAM.                    | `Yggdrasil.md`  |
+| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                       | `Brokkr.md`     |
 
 O particionamento de carga (sharding) é feito via **Business Cells**, não por chaves de
 banco tradicionais.

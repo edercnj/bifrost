@@ -2,8 +2,8 @@
 id: svalinn-pki-service
 title: Svalinn
 type: Security-Spec
-version: 2.3.0 (Stamp-MGMT CRL & Audit Storage)
-compatibility: ["muninn-v2.2", "huginn-v2.2", "bifrost-v2.2", "vanir-v2.2"]
+version: 3.0.0 (Bifrost Chain Authority)
+compatibility: ["muninn-v3.0", "huginn-v3.0", "bifrost-v3.0", "vanir-v3.0"]
 tech_stack:
   [
     "Go 1.22",

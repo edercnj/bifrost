@@ -2,8 +2,8 @@
 id: sindri-global-provisioner
 title: Sindri
 type: Infrastructure-Spec
-version: 2.3.0 (Stamp-MGMT State Store)
-compatibility: ["vanir-v2.2", "bifrost-v2.2", "heimdall-v2.2"]
+version: 3.0.0 (Bifrost Chain Provisioner)
+compatibility: ["vanir-v3.0", "bifrost-v3.0", "heimdall-v3.0"]
 tech_stack:
   [
     "Go 1.22",
@@ -25,11 +25,11 @@ status: Draft
 ## 🔥 Sindri
 
 **Tipo:** Global Infrastructure Provisioner / Multi-Cluster Orchestrator
-**Versão:** 2.3.0 (Stamp‑MGMT State Store)
+**Versão:** 3.0.0 (Bifrost Chain Provisioner)
 **Status:** Draft
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
-**Compatibilidade:** `["vanir-v2.2", "bifrost-v2.2", "heimdall-v2.2"]`
+**Compatibilidade:** `["vanir-v3.0", "bifrost-v3.0", "heimdall-v3.0"]`
 
 Esses rótulos referenciam o contrato de **Stamp/Topology v2.2+**, compatível com **Bifrost 2.4** e **Heimdall 2.3** enquanto os formatos de **CRDs** e dos eventos **CellUp/Stamp** não forem quebrados.
 

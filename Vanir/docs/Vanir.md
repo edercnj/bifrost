@@ -2,8 +2,8 @@
 id: vanir-master-data-hub
 title: Vanir
 type: Component-Architecture
-version: 2.3.0 (Stamp‑MGMT Global DB & Bus)
-compatibility: ["sindri-v2.3", "bifrost-v2.4"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["sindri-v3.0", "bifrost-v3.0"]
 tech_stack:
   [
     "Go 1.22",
@@ -21,7 +21,7 @@ status: Draft
 ## 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.3.0 (Placement Engine & Global Master Data)
+**Versão:** 3.0.0 (Bifrost Chain Oracle)
 **Status:** Draft
 
 ---
