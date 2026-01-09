@@ -51,9 +51,9 @@ Esses rótulos referenciam o contrato de **Stamp/Topology v2.2+**, compatível c
 | Termo                    | Definição                                                                                                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | **Sindri**               | O "Arquiteto". Operador global que gerencia o ciclo de vida da infraestrutura física (Cloud Resources).                        |
-| **Infrastructure Stamp** | Unidade física padronizada e isolada contendo: 1 Stamp K8s + 1 Stamp YugabyteDB + VPC.                                     |
+| **Infrastructure Stamp** | Unidade física padronizada e isolada contendo: 1 Stamp K8s + 1 Stamp YugabyteDB + VPC.                                         |
 | **Regional Capacity**    | A soma da capacidade de todos os Stamps ativos em uma região geográfica (ex: us-east-1).                                       |
-| **Stamp Rotation**       | Processo de criar um Stamp novo e destruir um antigo para atualizações de versão (Blue/Green de Stamps).                     |
+| **Stamp Rotation**       | Processo de criar um Stamp novo e destruir um antigo para atualizações de versão (Blue/Green de Stamps).                       |
 | **Bootstrap**            | O processo de inicializar um cluster virgem instalando os componentes base (Ingress, Prometheus e Brokkr).                     |
 | **Crossplane**           | Ferramenta de IaC que permite provisionar recursos de nuvem usando manifestos Kubernetes.                                      |
 | **CAPI**                 | _Cluster API_. Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.                    |
@@ -81,7 +81,7 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 | Domínio           | Componente              | Nome Técnico         | Tecnologia / Padrão                               | Justificativa Arquitetural                                                                                                                                      |
 | :---------------- | :---------------------- | :------------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Orchestration** | **Cloud Resources**     | `crossplane`         | **Crossplane v1.15+**                             | Gerenciamento de recursos de nuvem (AWS/Azure) via manifestos K8s, permitindo "Infra as Data".                                                                  |
-| **Lifecycle**     | **K8s Clusters**        | `cluster-api` (CAPI) | **Stamp API v1.7+**                             | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.                                                                    |
+| **Lifecycle**     | **K8s Clusters**        | `cluster-api` (CAPI) | **Stamp API v1.7+**                               | Padrão declarativo para criar, escalar e atualizar clusters Kubernetes de forma consistente.                                                                    |
 | **Control Loop**  | **Controller**          | `sindri-controller`  | **Go (Golang) 1.22**                              | Loop de controle global que monitora capacidade e orquestra pipelines de criação de Stamp.                                                                      |
 | **Management**    | **API / CLI**           | `sindri-api`         | **Go (Golang) 1.22**                              | API de Gestão para SREs aplicarem políticas e forçarem rotação de Stamps.                                                                                       |
 | **State**         | **State Store**         | `sindri-state-store` | **Kubernetes (YugabyteDB Global / MinIO Global)** | Camada de armazenamento de estado (Terraform/Crossplane, logs de execução) no Stamp‑MGMT; utiliza YugabyteDB Global e/ou MinIO Global conforme `ADR-SINDRI-08`. |
@@ -191,7 +191,7 @@ A arquitetura é materializada nos seguintes componentes deployáveis no Control
 | Nome do Operador     | CRDs Gerenciados                    | Escopo | Origem          | Descrição                                                                                                            |
 | :------------------- | :---------------------------------- | :----- | :-------------- | :------------------------------------------------------------------------------------------------------------------- |
 | `crossplane`         | `CompositeResourceDefinition` (XRD) | Global | `ADR-SINDRI-03` | Abstração de recursos de nuvem (VPC, Subnet, NAT). O Sindri aplica manifestos Crossplane para criar a base do Stamp. |
-| `cluster-api` (CAPI) | `Stamp`, `MachineDeployment`      | Global | `ADR-SINDRI-03` | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps.                                                         |
+| `cluster-api` (CAPI) | `Stamp`, `MachineDeployment`        | Global | `ADR-SINDRI-03` | Gerencia o ciclo de vida dos clusters Kubernetes dos Stamps.                                                         |
 | `sindri-operator`    | `InfrastructurePolicy`, `Stamp`     | Global | `ADR-SINDRI-09` | _Implícito:_ O próprio `sindri-controller` atua como operador desses CRDs customizados.                              |
 
 ### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
@@ -650,6 +650,101 @@ O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 | **Stamp M** | 10 Workers (m5.2xlarge) | 5 Nós YB (i3.2xlarge) | ~30 Cells       |
 | **Stamp L** | 50 Workers (m5.4xlarge) | 9 Nós YB (i3.4xlarge) | ~100 Cells      |
 
+### 6.4 Multi-Cloud Strategy
+
+> [!NOTE]
+> O Sindri suporta provisionamento em múltiplos provedores de cloud usando abstrações do Crossplane.
+
+#### 6.4.1 Providers Suportados
+
+| Provider    | Status        | Kubernetes         | Banco de Dados | Notas                    |
+| :---------- | :------------ | :----------------- | :------------- | :----------------------- |
+| **AWS**     | ✅ Production | EKS 1.29+          | YugabyteDB/RDS | Provider primário        |
+| **GCP**     | ⚠️ Beta       | GKE 1.29+          | YugabyteDB     | Sem RDS fallback         |
+| **Azure**   | ⚠️ Alpha      | AKS 1.29+          | YugabyteDB     | Testing in progress      |
+| **On-Prem** | 🔄 Roadmap    | Kubernetes vanilla | YugabyteDB     | Para clientes enterprise |
+
+#### 6.4.2 Abstração de Recursos
+
+```yaml
+# Exemplo: StampSpec agnóstica de cloud
+apiVersion: sindri.bifrost.io/v1
+kind: Stamp
+metadata:
+  name: stamp-br-east-01
+spec:
+  size: M
+  cloud:
+    provider: aws # aws | gcp | azure
+    region: sa-east-1
+  kubernetes:
+    version: "1.29"
+    nodeGroups:
+      - name: workers
+        instanceType: auto # Resolvido para m5.2xlarge (AWS) ou n2-standard-8 (GCP)
+        scaling:
+          min: 10
+          max: 50
+  database:
+    type: yugabytedb
+    nodes: 5
+```
+
+#### 6.4.3 Mapeamento de Instance Types
+
+| T-Shirt Size | AWS        | GCP            | Azure            |
+| :----------- | :--------- | :------------- | :--------------- |
+| **Small**    | m5.xlarge  | n2-standard-4  | Standard_D4s_v3  |
+| **Medium**   | m5.2xlarge | n2-standard-8  | Standard_D8s_v3  |
+| **Large**    | m5.4xlarge | n2-standard-16 | Standard_D16s_v3 |
+| **DB Node**  | i3.xlarge  | n2-highmem-4   | Standard_E4s_v3  |
+
+### 6.5 Rollback Procedures
+
+> [!CAUTION] > **Operação Destrutiva:** Rollback envolve destruição de recursos. Sempre execute com aprovação dupla.
+
+#### 6.5.1 Rollback de Stamp Provisioning
+
+Se o provisionamento de um novo Stamp falhar:
+
+```bash
+# 1. Identificar Stamp com falha
+kubectl get stamps -o wide | grep -E "Failed|Error"
+
+# 2. Iniciar rollback
+sindri rollback stamp stamp-br-east-01 --reason "Provisioning failed"
+
+# 3. Rollback executa em order reversa:
+#    - Remove DNS entries (Heimdall)
+#    - Destroy Kubernetes cluster
+#    - Destroy VPC/Network
+#    - Cleanup state store
+```
+
+#### 6.5.2 Rollback de Stamp Rotation
+
+Se a rotação Blue/Green falhar durante draining:
+
+```bash
+# 1. Verificar status da rotação
+sindri rotation status stamp-br-east-01
+
+# 2. Abortar rotação e reverter tráfego
+sindri rotation abort stamp-br-east-01 --restore-traffic
+
+# 3. Se necessário, forçar failback para Stamp original
+sindri failback stamp-br-east-01 --force
+```
+
+#### 6.5.3 Estados de Erro e Recuperação
+
+| Estado           | Descrição                    | Ação de Rollback                       |
+| :--------------- | :--------------------------- | :------------------------------------- |
+| `ProvisionError` | Falha na criação de recursos | `sindri rollback stamp <name>`         |
+| `RotationError`  | Falha durante rotação        | `sindri rotation abort <name>`         |
+| `DrainTimeout`   | Células não drenam em tempo  | `sindri drain force <stamp> --timeout` |
+| `HealthFailure`  | Health checks falhando       | `sindri stamp repair <name>`           |
+
 ---
 
 ## 7. Observabilidade e Telemetria
@@ -784,7 +879,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 | ID                  | Nome                      | Descrição                                                                             | Justificativa                                                                                    |
 | :------------------ | :------------------------ | :------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------- |
 | **[ADR-SINDRI-01]** | **Global Orchestrator**   | Define o Sindri como o ponto central de gestão de infraestrutura multi-cloud.         | Centraliza a decisão de onde e quando criar novos clusters.                                      |
-| **[ADR-SINDRI-02]** | **Infrastructure Stamp**  | Adota o Stamp (Stamp+Dados+Rede) como unidade atômica de capacidade.                | Padroniza a infraestrutura em blocos replicáveis e isolados.                                     |
+| **[ADR-SINDRI-02]** | **Infrastructure Stamp**  | Adota o Stamp (Stamp+Dados+Rede) como unidade atômica de capacidade.                  | Padroniza a infraestrutura em blocos replicáveis e isolados.                                     |
 | **[ADR-SINDRI-03]** | **Stack Declarativa**     | Uso de Crossplane, CAPI e Thanos para gestão de recursos e métricas.                  | Define a tecnologia base para orquestração multi-cloud e observabilidade global.                 |
 | **[ADR-SINDRI-04]** | **Auto-Scaling Global**   | Loop de controle que escala Stamps baseado na capacidade regional agregada.           | Automatiza a expansão da infraestrutura antes da saturação.                                      |
 | **[ADR-SINDRI-05]** | **Provisioning Pipeline** | Processo em 3 fases (Infra, Dados, Bootstrap) para criação de Stamps.                 | Garante observabilidade e robustez na criação de ambientes complexos.                            |

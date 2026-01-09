@@ -40,7 +40,7 @@ status: Final
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
 | **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Cells. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.             |
 | **Vanir**           | Master Data & Placement Hub. Define qual é o "Home Stamp" de cada Merchant.                                                                        |
-| **Control Plane**   | Stamp de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.       |
+| **Control Plane**   | Stamp de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.         |
 
 ---
 
@@ -535,6 +535,26 @@ O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da distri
 }
 ```
 
+### 7.4 SLIs/SLOs
+
+| Categoria           | SLI                                    | SLO         | Janela  |
+| :------------------ | :------------------------------------- | :---------- | :------ |
+| **Disponibilidade** | Taxa de requests de mapa com sucesso   | **99.99%**  | 30 dias |
+| **Latência CDN**    | Tempo de resposta do CDN (P95)         | **< 100ms** | 5 min   |
+| **Latência Seed**   | Tempo de resposta dos Seed Nodes (P95) | **< 500ms** | 5 min   |
+| **Freshness**       | Idade máxima do mapa na borda (TTL)    | **< 5min**  | 5 min   |
+| **Integridade**     | Taxa de assinaturas válidas            | **100%**    | 24h     |
+
+### 7.5 Alertas Críticos
+
+| Alerta                       | Severidade | Condição                              | Ação                      |
+| :--------------------------- | :--------- | :------------------------------------ | :------------------------ |
+| `HeimdallPublishFailed`      | **P1**     | Falha de publicação por > 5 min       | Verificar KMS, CDN, MinIO |
+| `HeimdallSignatureErrors`    | **P1**     | Erros de assinatura > 0               | Verificar chaves KMS      |
+| `HeimdallCDNLatencyHigh`     | **P2**     | Latência CDN P95 > 500ms por > 10 min | Escalar CDN / investigar  |
+| `HeimdallMapStale`           | **P2**     | Mapa não atualizado por > 15 min      | Verificar Publisher       |
+| `HeimdallSeedNodesUnhealthy` | **P2**     | < 50% dos Seed Nodes saudáveis        | Verificar disponibilidade |
+
 ---
 
 ## 8. Especificações de Interfaces (Contratos)
@@ -709,7 +729,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 | **[ADR-HEIMDALL-04]** | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
 | **[ADR-HEIMDALL-05]** | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |
 | **[ADR-HEIMDALL-06]** | **Cache State Machine**        | Define estados (COLD, WARM, IDLE, PANIC) e uso de ETag no SDK.                    | Comportamento previsível e eficiente de rede.              |
-| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Stamp de fallback com DNS rotativo para bootstrapping e mitigação de ataques.   | Resolve o problema do "Ovo e a Galinha".                   |
+| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Stamp de fallback com DNS rotativo para bootstrapping e mitigação de ataques.     | Resolve o problema do "Ovo e a Galinha".                   |
 | **[ADR-HEIMDALL-08]** | **Jitter & Backoff**           | Uso de atraso aleatório e exponencial em retries para evitar Thundering Herd.     | Protege a infraestrutura durante recuperação de falhas.    |
 | **[ADR-HEIMDALL-09]** | **Chaves Regionais**           | Uso de pares de chaves distintos por região para conter Blast Radius.             | Comprometimento de chave afeta apenas uma região.          |
 | **[ADR-HEIMDALL-10]** | **Rotação sem Update**         | Mecanismo de Chain of Trust para rotacionar chaves sem atualizar binários do SDK. | Agilidade em resposta a incidentes de segurança.           |

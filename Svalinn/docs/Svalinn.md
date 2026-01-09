@@ -40,7 +40,7 @@ status: Final
 | **CRL / OCSP**          | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração.                                                                                                   |
 | **Shamir (SSS)**        | _Shamir's Secret Sharing_. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
 | **Offline Root CA**     | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima.                                                                                          |
-| **Stamp**               | Unidade de infraestrutura padronizada (Stamp K8s) onde rodam as aplicações.                                                                                                           |
+| **Stamp**               | Unidade de infraestrutura padronizada (Stamp K8s) onde rodam as aplicações.                                                                                                             |
 | **Heimdall**            | Serviço de descoberta global e roteamento inteligente do Bifrost.                                                                                                                       |
 | **Huginn**              | O "Pensamento". Backend transacional que processa as requisições de negócio validadas pelo Svalinn.                                                                                     |
 | **Vanir**               | Master Data Hub. Fonte da verdade sobre Merchants e suas permissões.                                                                                                                    |
@@ -246,7 +246,7 @@ sequenceDiagram
 
 Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico distinguir onde cada peça do quebra-cabeça de segurança é executada.
 
-| Componente              | Escopo de Execução         | Local (Stamp)                  | Papel na Arquitetura                                                                        |
+| Componente              | Escopo de Execução         | Local (Stamp)                    | Papel na Arquitetura                                                                        |
 | :---------------------- | :------------------------- | :------------------------------- | :------------------------------------------------------------------------------------------ |
 | **Svalinn Core**        | **Global (Singleton)**     | `Stamp-MGMT`                     | Authority central. Único ponto de escrita no Vault. Valida políticas globais.               |
 | **HashiCorp Vault**     | **Global (Singleton)**     | `Stamp-MGMT`                     | Engine criptográfico (PKI). O "Cofre" onde as chaves privadas das CAs Intermediárias vivem. |
@@ -336,6 +336,102 @@ sequenceDiagram
     Huginn->>Huginn: Valida Assinatura do Payload (Integridade)
     Huginn-->>SDK: 200 OK (Authorized)
 ```
+
+---
+
+### 5.3 Resiliência e Continuidade
+
+#### 5.3.1 Failover do Vault
+
+| Cenário                     | Comportamento                                       | RTO           |
+| :-------------------------- | :-------------------------------------------------- | :------------ |
+| **Pod Vault Restart**       | Kubernetes reschedule. Raft quorum mantido.         | < 30 sec      |
+| **Node Failure**            | Raft elege novo leader. Estado preservado.          | < 60 sec      |
+| **Full Vault Cluster Down** | Operação degrada para "offline mode" via cache.     | N/A (degrade) |
+| **Unseal Required**         | 3 de 5 operadores disponibilizam shares via CLI/UI. | < 15 min      |
+
+#### 5.3.2 Validação Descentralizada
+
+Mesmo com Svalinn Core indisponível:
+
+1. **Sidecars continuam validando** — Usam CRLs cacheadas localmente
+2. **Novas conexões aceitas** — Certificados válidos não expirados funcionam
+3. **Emissão de novos certificados pausada** — SDK retenta até Svalinn voltar
+
+#### 5.3.3 Runbook: Unseal Ceremony
+
+> [!CAUTION] > **Procedimento Crítico:** O Unseal requer coordenação entre 3 operadores autorizados.
+
+**Pré-requisitos:**
+
+- 3 operadores com shares Shamir (de 5 distribuídos)
+- Acesso à rede do Control Plane
+- Ticket de mudança aprovado (P1/P2)
+
+**Procedimento:**
+
+```bash
+# Operador 1
+vault operator unseal <share-1>
+
+# Operador 2 (após sucesso do 1)
+vault operator unseal <share-2>
+
+# Operador 3 (após sucesso do 2)
+vault operator unseal <share-3>
+
+# Verificar status
+vault status
+
+# Expected output:
+# Sealed: false
+# HA Enabled: true
+# HA Mode: active/standby
+```
+
+**Validação Pós-Unseal:**
+
+- [ ] Vault status = Unsealed
+- [ ] Svalinn Core health check = OK
+- [ ] Emissão de certificado de teste bem-sucedida
+- [ ] Métricas Prometheus voltando ao normal
+
+---
+
+### 5.4 Observabilidade e Telemetria
+
+#### 5.4.1 Métricas Principais
+
+| Métrica                             | Tipo      | Descrição                                       | Alerta Threshold |
+| :---------------------------------- | :-------- | :---------------------------------------------- | :--------------- |
+| `svalinn_certs_issued_total`        | Counter   | Certificados emitidos. Labels: role, scheme     | —                |
+| `svalinn_certs_revoked_total`       | Counter   | Certificados revogados. Labels: reason          | —                |
+| `svalinn_cert_sign_latency_ms`      | Histogram | Latência de assinatura de certificado           | P99 > 500ms      |
+| `svalinn_crl_size_bytes`            | Gauge     | Tamanho atual da CRL                            | > 10MB           |
+| `svalinn_crl_entries_count`         | Gauge     | Número de entradas na CRL                       | > 100k           |
+| `svalinn_vault_seal_status`         | Gauge     | 0 = unsealed, 1 = sealed                        | = 1              |
+| `svalinn_active_certs`              | Gauge     | Certificados ativos não expirados. Labels: role | —                |
+| `svalinn_cert_expiry_days`          | Gauge     | Dias até expiração. Labels: cert_type           | < 7 dias         |
+| `svalinn_validation_failures_total` | Counter   | Falhas de validação de certificado              | > 0 por minuto   |
+
+#### 5.4.2 SLIs/SLOs
+
+| Categoria           | SLI                                       | SLO         | Janela  |
+| :------------------ | :---------------------------------------- | :---------- | :------ |
+| **Disponibilidade** | Taxa de requisições de sign com sucesso   | **99.95%**  | 30 dias |
+| **Latência**        | Tempo de assinatura de certificado (P99)  | **< 500ms** | 5 min   |
+| **Freshness**       | Idade da CRL distribuída                  | **< 1h**    | 1h      |
+| **Security**        | Taxa de validações bem-sucedidas na borda | **> 99.9%** | 24h     |
+
+#### 5.4.3 Alertas Críticos
+
+| Alerta                        | Severidade | Condição                            | Ação                      |
+| :---------------------------- | :--------- | :---------------------------------- | :------------------------ |
+| `SvalinnVaultSealed`          | **P1**     | Vault sealed por > 5 min            | Iniciar Unseal Ceremony   |
+| `SvalinnCertSignLatencyHigh`  | **P2**     | Latência P99 > 2s por > 10 min      | Escalar Vault/investigar  |
+| `SvalinnCRLStale`             | **P2**     | CRL não atualizada por > 2h         | Verificar CRL Distributor |
+| `SvalinnCertExpiringCA`       | **P1**     | CA Intermediate expira em < 30 dias | Iniciar rotação planejada |
+| `SvalinnBulkRevocationFailed` | **P2**     | Falha em revogação em massa         | Retry manual / investigar |
 
 ---
 

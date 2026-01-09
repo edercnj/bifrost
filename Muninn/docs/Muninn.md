@@ -786,7 +786,7 @@ O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para oper
 
 ---
 
-## 10. Registros de Decisão Arquitetural (ADRs)
+## 11. Registros de Decisão Arquitetural (ADRs)
 
 | ID                  | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
 | :------------------ | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |

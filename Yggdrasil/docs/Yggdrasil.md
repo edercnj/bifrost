@@ -1,5 +1,5 @@
 ---
-id: yggdrasil-topology-store
+id: yggdrasil-data-platform
 title: Yggdrasil
 type: Component-Architecture
 version: 3.0.0 (Bifrost Chain Consensus)
@@ -9,24 +9,26 @@ tech_stack:
     "Go 1.22",
     "YugabyteDB 2.20.x (World State)",
     "immuDB (Authenticated Ledger)",
+    "Dragonfly (Cache L2)",
+    "Ristretto (Cache L1)",
     "Yugabyte Operator",
     "Kubernetes 1.29+",
-    "Local PV",
     "gRPC",
   ]
 domain: Data-Plane
 owners: ["Bifrost Data Platform Team"]
 status: Final
+---
 
 # 🌳 Yggdrasil
 
-**Tipo:** Unified Data Platform / Global Database & Topology
-**Versão:** 2.2.0 (Unified Store)
+**Tipo:** Unified Data Platform / Verifiable State Consensus
+**Versão:** 3.0.0 (Bifrost Chain)
 **Escopo:** Global (Control Plane + Data Plane)
 **Responsabilidade:** Ser a **Source of Truth Verificável** (Authenticated Ledger) para todos os dados persistentes do ecossistema Bifrost. Garante integridade matemática via **Merkle Trees** e disponibiliza estado consultável via **World State**.
 
 > [!NOTE]
-> Yggdrasil 2.2.0 já incorpora o modelo de Stamp‑MGMT (ADR‑BIFROST‑07); a numeração 2.2.x se refere ao contrato da Topology, que permanece estável entre Bifrost 2.2 e 2.4.
+> Yggdrasil 3.0.0 incorpora o modelo de Bifrost Chain com Micro-Blocos e Merkle Proofs. O immuDB é usado como Authenticated Ledger e o YugabyteDB como World State materializado.
 
 ---
 
@@ -318,6 +320,130 @@ sequenceDiagram
 
 ---
 
+## 5. Resiliência e Continuidade
+
+### 5.1 Stand-in Processing (SiP)
+
+Quando o Global Ledger está indisponível, o Sidecar entra em modo SiP:
+
+1. **Buffer Local:** Transações são armazenadas em disco local (WAL)
+2. **Operação Continua:** Huginn continua processando normalmente
+3. **Sync Posterior:** Quando conectividade é restaurada, blocos são enviados ao Ledger
+4. **Validação:** Blocos são aceitos apenas se a cadeia de hashes for válida
+
+```mermaid
+stateDiagram-v2
+    [*] --> Online: Ledger Available
+    Online --> Buffering: Connection Lost
+    Buffering --> Syncing: Connection Restored
+    Syncing --> Online: Sync Complete
+    Syncing --> Buffering: Sync Failed
+
+    note right of Buffering
+        Transações armazenadas
+        em disco local (WAL)
+    end note
+```
+
+### 5.2 Estratégia de Cache
+
+| Camada | Tecnologia | TTL        | Propósito                                    |
+| :----- | :--------- | :--------- | :------------------------------------------- |
+| **L1** | Ristretto  | 5 min      | Cache in-memory no pod, ultra baixa latência |
+| **L2** | Dragonfly  | 1 hora     | Cache distribuído, sobrevive a restarts      |
+| **L3** | YugabyteDB | N/A        | World State persistente                      |
+| **L4** | immuDB     | Permanente | Ledger imutável, append-only                 |
+
+### 5.3 Failover e Recovery
+
+| Componente        | RPO      | RTO      | Estratégia                       |
+| :---------------- | :------- | :------- | :------------------------------- |
+| **immuDB Ledger** | 0 (sync) | < 30 sec | Multi-AZ, consensus-based        |
+| **YugabyteDB**    | < 1 min  | < 30 sec | Sync replication, tablet leaders |
+| **Sidecar**       | N/A      | < 5 sec  | Stateless, Kubernetes restart    |
+| **Cache L2**      | N/A      | < 10 sec | Reconstruct from L3              |
+
+### 5.4 Backpressure
+
+Quando o sistema está sobrecarregado:
+
+1. **Sidecar Queue:** Limita transações pendentes (max 10k)
+2. **Rate Limiting:** Aplica limite por tenant (1k TPS default)
+3. **Circuit Breaker:** Rejeita novas requisições se DB latency > threshold
+4. **Graceful Degradation:** Desabilita Merkle Proofs se Ledger indisponível
+
+---
+
+## 6. Governança e Operação
+
+### 6.1 Matriz de Autorização
+
+| Operação                | Role Mínima                | Aprovação Adicional    |
+| :---------------------- | :------------------------- | :--------------------- |
+| Consultar dados         | `yggdrasil:reader`         | —                      |
+| Consultar Merkle Proofs | `yggdrasil:reader`         | —                      |
+| Atualizar topologia     | `yggdrasil:topology-admin` | Sindri service account |
+| Forçar compaction       | `yggdrasil:operator`       | —                      |
+| Purge de cache          | `yggdrasil:operator`       | —                      |
+| Restore de backup       | `yggdrasil:admin`          | SRE + Ticket           |
+| Acesso direto ao immuDB | `yggdrasil:superadmin`     | 2 aprovadores          |
+
+### 6.2 Data Retention
+
+| Tipo de Dado         | Retenção   | Justificativa                 |
+| :------------------- | :--------- | :---------------------------- |
+| **Block Headers**    | Permanente | Integridade da cadeia         |
+| **Transaction Data** | 7 anos     | Compliance financeiro         |
+| **Topology History** | 2 anos     | Auditoria de mudanças         |
+| **Cache Entries**    | TTL-based  | Performance                   |
+| **SiP Buffers**      | 7 dias     | Após sync, dados são purgados |
+
+### 6.3 Compliance
+
+| Requisito                 | Implementação                                             |
+| :------------------------ | :-------------------------------------------------------- |
+| **LGPD**                  | Hashes de PII no Ledger; PII criptografado no World State |
+| **PCI-DSS**               | Dados de cartão nunca armazenados; apenas tokens          |
+| **SOC 2 Type II**         | Logs de auditoria imutáveis no Ledger                     |
+| **Right to be Forgotten** | Soft delete no World State; hash permanece no Ledger      |
+
+---
+
+## 7. Observabilidade e Telemetria
+
+### 7.1 Métricas Principais
+
+| Métrica                             | Tipo      | Descrição                             | Alerta Threshold   |
+| :---------------------------------- | :-------- | :------------------------------------ | :----------------- |
+| `yggdrasil_block_height`            | Gauge     | Altura atual do bloco por Stamp       | —                  |
+| `yggdrasil_block_seal_latency_ms`   | Histogram | Tempo para selar um bloco             | P99 > 500ms        |
+| `yggdrasil_merkle_proof_latency_ms` | Histogram | Tempo para gerar Merkle Proof         | P99 > 50ms         |
+| `yggdrasil_cache_hit_ratio`         | Gauge     | Taxa de hit por camada de cache       | L1 < 50%, L2 < 80% |
+| `yggdrasil_sip_buffer_size`         | Gauge     | Transações em buffer SiP              | > 1000             |
+| `yggdrasil_ledger_sync_lag_blocks`  | Gauge     | Blocos de atraso vs Global Ledger     | > 10               |
+| `yggdrasil_connection_pool_active`  | Gauge     | Conexões ativas com YugabyteDB        | > 80% capacity     |
+| `yggdrasil_verification_failures`   | Counter   | Falhas de verificação de Merkle Proof | > 0                |
+
+### 7.2 SLIs/SLOs
+
+| Categoria           | SLI                              | SLO        | Janela  |
+| :------------------ | :------------------------------- | :--------- | :------ |
+| **Disponibilidade** | Taxa de requisições com sucesso  | **99.99%** | 30 dias |
+| **Latência Read**   | Tempo de resposta para Get (P99) | **< 10ms** | 5 min   |
+| **Latência Write**  | Tempo de resposta para Put (P99) | **< 50ms** | 5 min   |
+| **Integridade**     | Taxa de Merkle Proofs válidas    | **100%**   | 24h     |
+| **Sync Lag**        | Atraso máximo vs Global Ledger   | **< 30s**  | 5 min   |
+
+### 7.3 Tracing
+
+Todas as operações são instrumentadas com OpenTelemetry:
+
+- **Span Root:** Requisição do Huginn ao Sidecar
+- **Child Spans:** Cache lookup, DB query, Merkle Proof generation, Ledger sync
+- **Baggage:** `tenant_id`, `stamp_id`, `block_height`
+
+---
+
 ## 8. Interfaces & Contratos (Protobuf)
 
 A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
@@ -386,6 +512,6 @@ Metadados de implantação do Yggdrasil Topology Store.
 | Campo                   | Valor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tech Stack**          | Go 1.22, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Stamp immuDB (3 nós) + Stamp YugabyteDB (3 nós).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Stamp immuDB (3 nós) + Stamp YugabyteDB (3 nós).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Data Residency**      | O Ledger é global e imutável. Cuidado extra com dados PII; preferir armazenar Hashes de PII no Ledger e o PII bruto no World State criptografado.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Backup Strategy**     | **Ledger (immuDB):** snapshots periódicos + replicação contínua para Cold Storage (S3 Immutability), com cluster distribuído em múltiplas zonas de disponibilidade (multi‑AZ) e opção de réplica assíncrona em região de DR. Em caso de indisponibilidade total do Ledger, o sistema continua operando em **modo somente‑leitura** utilizando apenas o World State (sem registrar novos eventos no Ledger) até o failover/restore. O throughput de escrita esperado para o Ledger é igual ou superior ao da arquitetura anterior, pois o caminho de escrita é append‑only e desacoplado do consenso de validação. **World State (YugabyteDB):** snapshots convencionais e replicação nativa multi‑AZ; o estado pode ser sempre reconstruído ("replayed") a partir do Ledger. |

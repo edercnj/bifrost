@@ -47,7 +47,7 @@ status: Final
 | **Master Data**       | Dados de referência com ciclo de vida longo e baixa volatilidade. Inclui entidades como Merchants, Devices, Products, BINs e Taxas. Diferem de dados transacionais por sua natureza estável e reutilizável. |
 | **Placement Rule**    | Regra de negócio que decide onde (em qual Cell) um Merchant deve ser alocado.                                                                                                                               |
 | **Home Stamp**        | O cluster físico (Infrastructure Stamp) onde os dados transacionais quentes (Hot Data) de um Merchant são gravados e processados. Representa o domicílio operacional do cliente.                            |
-| **Replica Stamp**     | Stamps adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                     |
+| **Replica Stamp**     | Stamps adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                       |
 | **Catalog Event**     | Evento de domínio publicado pelo Vanir para sincronizar o Master Data com os Stamps. Exemplos incluem `MerchantCreated`, `DeviceRevoked` e `MerchantSuspended`.                                             |
 | **Activation Policy** | Conjunto de regras que define quais produtos financeiros (Crédito, Débito, PIX, Voucher) estão habilitados para um determinado Merchant. Gerenciado centralmente no Vanir.                                  |
 | **Scope**             | O conjunto de Stamps onde um Merchant é conhecido e pode operar. Um Merchant pode ter Scope expandido para múltiplas regiões conforme necessidade de negócio.                                               |
@@ -358,11 +358,13 @@ message ConfigurationTransaction {
 
 O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
 
-| **Vanir** | **Yggdrasil Sidecar** | **Crítica** | Perda total de escrita. | `Failover automático.` | `ADR-VANIR-20` |
-| **Vanir** | **RabbitMQ (Transitivo)** | **Alta** | Replicado via Yggdrasil. Vanir não conecta direto. | `Buffer no Sidecar.` | `Data Mesh` |
-| **Vanir** | **Sindri** | **Média** | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps ativos (TTL 5min). | - |
-| **Vanir** | **Heimdall** | **Baixa** | Rotas não são atualizadas em tempo real. | Heimdall usa cache. Impacto limitado a novos Merchants. | - |
-| **Vanir** | **Legacy ERP** | **Baixa** | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes. | - |
+| Componente | Dependência               | Criticidade | Impacto da Falha                             | Mitigação                                  | Origem         |
+| :--------- | :------------------------ | :---------- | :------------------------------------------- | :----------------------------------------- | :------------- |
+| **Vanir**  | **Yggdrasil Sidecar**     | **Crítica** | Perda total de escrita.                      | Failover automático.                       | `ADR-VANIR-20` |
+| **Vanir**  | **RabbitMQ (Transitivo)** | **Alta**    | Replicado via Yggdrasil. Vanir não conecta.  | Buffer no Sidecar.                         | Data Mesh      |
+| **Vanir**  | **Sindri**                | **Média**   | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps (TTL 5min). | -              |
+| **Vanir**  | **Heimdall**              | **Baixa**   | Rotas não são atualizadas em tempo real.     | Heimdall usa cache. Impacto limitado.      | -              |
+| **Vanir**  | **Legacy ERP**            | **Baixa**   | CDC para de ingerir dados históricos.        | Operação continua com dados existentes.    | -              |
 
 ### 9.1 Ordem de Inicialização (Boot Order)
 

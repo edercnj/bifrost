@@ -182,6 +182,99 @@ flowchart LR
 3.  **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn busca o Contrato + Contexto em uma única chamada.
 4.  **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única.
 
+### 3.3 Smart Contract Specification
+
+> [!IMPORTANT] > **Decisão Arquitetural:** O formato oficial de Smart Contracts é **Lua 5.4** para regras simples (roteamento, validação) e **WebAssembly (Wasm)** para lógica complexa (cálculos de taxa, anti-fraude).
+
+#### 3.3.1 Formato de Contrato
+
+| Tipo     | Formato     | Casos de Uso                            | Limite de Execução |
+| :------- | :---------- | :-------------------------------------- | :----------------- |
+| **Lua**  | Script Text | Roteamento, validações simples, mapping | 10ms CPU, 1MB RAM  |
+| **Wasm** | Binary      | Cálculos complexos, anti-fraude, ML     | 50ms CPU, 10MB RAM |
+
+#### 3.3.2 Estrutura do Contrato
+
+```protobuf
+message SmartContract {
+  string contract_id = 1;          // Ex: "route-v1.5.0"
+  string version = 2;              // SemVer: "1.5.0"
+  ContractType type = 3;           // LUA, WASM
+  bytes code = 4;                  // Script Lua ou bytecode Wasm
+  bytes signature = 5;             // Ed25519 assinatura do código
+  string signer_id = 6;            // SPIFFE ID do engenheiro que assinou
+  int64 created_at = 7;            // Unix timestamp
+  Limits limits = 8;               // Limites de execução
+  repeated string required_inputs = 9; // Inputs obrigatórios
+}
+
+message Limits {
+  int32 max_cpu_ms = 1;            // Tempo máximo de CPU
+  int32 max_memory_mb = 2;         // Memória máxima
+  int32 max_io_calls = 3;          // Máximo de chamadas externas
+}
+
+enum ContractType {
+  UNKNOWN = 0;
+  LUA = 1;
+  WASM = 2;
+}
+```
+
+#### 3.3.3 Pipeline de Deployment
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as "👨‍💻 Engineer"
+    participant CI as "🔧 CI/CD"
+    participant Svalinn as "🛡️ Svalinn"
+    participant Ledger as "⛓️ Yggdrasil Ledger"
+    participant Huginn as "🐦 Huginn"
+
+    Note over Eng, CI: 1. Desenvolvimento
+    Eng->>CI: Push Contract (Lua/Wasm)
+    CI->>CI: Lint + Unit Tests
+
+    Note over CI, Svalinn: 2. Assinatura
+    CI->>Svalinn: RequestSignature(code_hash)
+    Svalinn->>Svalinn: Validate Engineer Identity
+    Svalinn->>Svalinn: Sign(code_hash, engineer_key)
+    Svalinn-->>CI: Signature
+
+    Note over CI, Ledger: 3. Publicação
+    CI->>Ledger: PublishContract(code + signature)
+    Ledger->>Ledger: Verify Signature
+    Ledger->>Ledger: Store in Block
+
+    Note over Huginn, Ledger: 4. Ativação
+    Huginn->>Ledger: FetchContract(contract_id)
+    Huginn->>Huginn: Verify Signature
+    Huginn->>Huginn: Load into Sandbox
+    Huginn-->>Huginn: Ready to Execute
+```
+
+#### 3.3.4 Versionamento e Rollback
+
+| Versão | Status     | Descrição                            |
+| :----- | :--------- | :----------------------------------- |
+| v1.5.0 | **ACTIVE** | Versão atual em produção             |
+| v1.4.2 | PREVIOUS   | Fallback automático se v1.5.0 falhar |
+| v1.4.1 | ARCHIVED   | Mantido para auditoria               |
+
+**Rollback Automático:**
+
+- Se um contrato causar > 5% de erros em 5 minutos, o Huginn reverte automaticamente para a versão PREVIOUS.
+
+#### 3.3.5 Sandbox de Execução
+
+O Huginn executa contratos em um ambiente sandboxed para segurança:
+
+1. **Isolamento de Memória:** Cada execução tem memória isolada
+2. **Timeout Enforcement:** CPU time é limitado (kill se exceder)
+3. **No Network Access:** Contratos não fazem I/O de rede
+4. **Read-Only Context:** Dados de contexto são imutáveis
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
