@@ -221,7 +221,7 @@ func (h *OnboardingHandler) Handle(ctx context.Context, cmd Command) error {
 
 O **Vanir Core** orquestra os processos de negócio críticos que envolvem interação com outros sistemas.
 
-### 4.1 Onboarding de Novo Merchant (Placement Flow) ([ADR-VANIR-21])
+### 4.1 Onboarding de Novo Merchant (Placement Flow) ()
 
 O fluxo de onboarding demonstra como um novo cliente é cadastrado no sistema e recebe uma "casa" (Home Stamp).
 

@@ -49,7 +49,7 @@ Para que **eu possa reconstruir o histórico exato de qualquer transação finan
 
 1.  **Schema:** Tabela `journal_events` particionada por data.
 2.  **Sequenciamento:** Garantir ordem cronológica dos eventos.
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-04` (Event Sourcing).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,4 +59,4 @@ Para que **eu possa reconstruir o histórico exato de qualquer transação finan
 
 ## Referências
 
-- [ADR-HUGINN-04] Event Sourcing
+

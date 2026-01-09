@@ -51,7 +51,7 @@ Para que **o Brokkr garanta que a infraestrutura exista e esteja saudável (Self
 
 1.  **Framework:** Operator SDK (Go).
 2.  **CRD:** `Cell` com campos `spec.region`, `spec.size`, `spec.imageVersion`.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-02` (Pattern Operator).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -61,5 +61,5 @@ Para que **o Brokkr garanta que a infraestrutura exista e esteja saudável (Self
 
 ## Referências
 
-- [ADR-BROKKR-02] Pattern Kubernetes Operator
-- [ADR-BROKKR-09] Contrato via CRDs
+
+

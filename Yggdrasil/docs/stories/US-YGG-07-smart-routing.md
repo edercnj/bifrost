@@ -51,7 +51,7 @@ Para que **a latência de rede seja reduzida ao eliminar saltos internos (hops) 
 
 1.  **Driver:** Utilizar driver Yugabyte Smart Client (fork do pgx ou driver nativo com suporte a topologia).
 2.  **Configuração:** Habilitar flag `UsePublicIP` ou `TopologyKeys` conforme configuração de rede do K8s.
-3.  **ADR Compliance:** Seguir `ADR-YGGDRASIL-06`.
+3.  **ADR Compliance:** Seguir .
 
 ---
 
@@ -62,4 +62,4 @@ Para que **a latência de rede seja reduzida ao eliminar saltos internos (hops) 
 
 ## Referências
 
-- [ADR-YGGDRASIL-06] Smart Routing
+

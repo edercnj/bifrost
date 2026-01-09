@@ -57,4 +57,4 @@ Para que **ele não seja morto por OOM (Out of Memory) durante picos de SiP**.
 
 ## Referências
 
-- [ADR-HUGINN-01] Stateless Core (Sidecar Pattern)
+

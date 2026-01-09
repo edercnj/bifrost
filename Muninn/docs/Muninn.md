@@ -86,11 +86,11 @@ O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
 
 | Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR                 |
 | :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :--------------------------- |
-| `muninn-android` | Kotlin     | Android (PoA/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-MUNINN-01` |
-| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`, `ADR-MUNINN-01` |
-| `muninn-pos-cpp` | C++17      | Linux Embarcado (PoA) | SDK de alta performance para terminais PoA legados ou RTOS.               | `Muninn.md`, `ADR-MUNINN-01` |
-| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-MUNINN-01` |
-| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-android` | Kotlin     | Android (PoA/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`,  |
+| `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`,  |
+| `muninn-pos-cpp` | C++17      | Linux Embarcado (PoA) | SDK de alta performance para terminais PoA legados ou RTOS.               | `Muninn.md`,  |
+| `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`,  |
+| `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`,  |
 
 ### 2.2 Detalhamento dos Componentes
 
@@ -128,7 +128,7 @@ Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em qua
 
 | Nome da Lib             | Linguagem | Propósito                                                              | Origem          |
 | :---------------------- | :-------- | :--------------------------------------------------------------------- | :-------------- |
-| `boringssl` / `openssl` | C/C++     | Primitivas criptográficas para mTLS e validação de assinatura do mapa. | `ADR-MUNINN-04` |
+| `boringssl` / `openssl` | C/C++     | Primitivas criptográficas para mTLS e validação de assinatura do mapa. |  |
 
 ---
 
@@ -138,9 +138,9 @@ Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em qua
 
 A construção do Muninn é guiada por decisões fundamentais (ADRs) que garantem segurança e disponibilidade na borda:
 
-1.  **Thin Client ([ADR-MUNINN-01]):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
-2.  **Client-Side Load Balancing ([ADR-MUNINN-02]):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
-3.  **Zero Trust na Borda ([ADR-MUNINN-03]):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+1.  **Thin Client ():** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
+2.  **Client-Side Load Balancing ():** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
+3.  **Zero Trust na Borda ():** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
 
 ### 3.1.1 Armazenamento Local (`muninn-journal`)
 
@@ -224,7 +224,7 @@ Antes de processar qualquer transação, o SDK deve estabelecer uma identidade s
 
 > [!NOTE] > **Fluxo Completo:** Para ver o fluxo de onboarding completo, incluindo a criação do Merchant no backoffice e o provisionamento da célula (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
 
-### 4.1 Arquitetura de Roteamento (Via Heimdall) ([ADR-MUNINN-05])
+### 4.1 Arquitetura de Roteamento (Via Heimdall) ()
 
 O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall (CDN) para obter um Mapa de Topologia assinado.
 
@@ -232,7 +232,7 @@ O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall 
 
 Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 
-1.  **Validação ([ADR-MUNINN-04]):** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
+1.  **Validação ():** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
 2.  **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
 3.  **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
 4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
@@ -273,7 +273,7 @@ Exemplo anotado do arquivo JSON baixado do Heimdall:
 }
 ```
 
-### 4.2 Fluxo de Inicialização e Segurança ([ADR-MUNINN-10])
+### 4.2 Fluxo de Inicialização e Segurança ()
 
 Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o endereço e a Identidade do Svalinn para abrir a porta.
 
@@ -313,7 +313,7 @@ sequenceDiagram
     UBC1-->>SDK: 200 OK (Approved)
 ```
 
-### 4.3 Ciclo de Vida da Identidade (Auto-Rotation) ([ADR-MUNINN-12])
+### 4.3 Ciclo de Vida da Identidade (Auto-Rotation) ()
 
 O SDK deve monitorar a validade do seu próprio certificado e renová-lo automaticamente.
 
@@ -362,13 +362,13 @@ sequenceDiagram
 
 ---
 
-## 5. Resiliência e Bootstrapping ([ADR-MUNINN-11])
+## 5. Resiliência e Bootstrapping ()
 
-### 5.1 Infraestrutura de Seed (DNS Rotativo) ([ADR-MUNINN-06])
+### 5.1 Infraestrutura de Seed (DNS Rotativo) ()
 
 O Muninn possui uma lista de **Root Hints** (DNS Records, ex: `seed.bifrost.io`) que apontam para a infraestrutura de emergência. Diferente da versão anterior, não usamos IPs fixos (Hardcoded) para permitir a mitigação de DDoS via troca de DNS (Sinkhole).
 
-### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório) ([ADR-MUNINN-07])
+### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório) ()
 
 Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes, o uso de Jitter é **obrigatório**.
 
@@ -503,11 +503,11 @@ stateDiagram-v2
 
 ## 7. Governança e Operação
 
-### 7.1 Tratamento de Dados Sensíveis (panToken) ([ADR-MUNINN-09])
+### 7.1 Tratamento de Dados Sensíveis (panToken) ()
 
 O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para abrir esse envelope e não deve tentar interpretá-lo. Isso reduz o escopo PCI-DSS da aplicação cliente.
 
-### 7.2 Idempotência ([ADR-MUNINN-08])
+### 7.2 Idempotência ()
 
 O SDK **DEVE** gerar uma `idempotency_key` (UUID v4) única para cada intenção de pagamento. Se houver um erro de rede e o SDK fizer um retry automático, a **mesma chave** deve ser enviada, garantindo que o backend processe a venda apenas uma vez (Exactly-Once Delivery).
 
@@ -790,18 +790,18 @@ O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para oper
 
 | ID                  | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
 | :------------------ | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| **[ADR-MUNINN-01]** | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
-| **[ADR-MUNINN-02]** | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
-| **[ADR-MUNINN-03]** | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
-| **[ADR-MUNINN-04]** | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
-| **[ADR-MUNINN-05]** | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
-| **[ADR-MUNINN-06]** | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
-| **[ADR-MUNINN-07]** | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
-| **[ADR-MUNINN-08]** | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
-| **[ADR-MUNINN-09]** | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
-| **[ADR-MUNINN-10]** | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
-| **[ADR-MUNINN-11]** | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
-| **[ADR-MUNINN-12]** | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
+| **** | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
+| **** | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
+| **** | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
+| **** | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
+| **** | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
+| **** | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
+| **** | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
+| **** | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
+| **** | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
+| **** | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
+| **** | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
+| **** | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
 
 ### Grafo de Dependências
 
@@ -839,15 +839,15 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
 
 | ID                  | Título                     | Impacto neste Componente                                               |
 | :------------------ | :------------------------- | :--------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| **[ADR-MUNINN-01]** | **Smart SDK Único**        | Definir o Muninn como única porta de entrada oficial da plataforma.    | Centraliza segurança e roteamento, evitando fragmentação.                       |
-| **[ADR-MUNINN-02]** | **Princípio Thin Client**  | SDK coleta apenas dados de jornada, sem regras de negócio locais.      | Facilita atualização de regras no backend sem deploy de app.                    |
-| **[ADR-MUNINN-03]** | **Uso de Heimdall e CSLB** | SDK decide roteamento baseado em mapa de topologia assinado.           | Remove SPOF de Load Balancers centrais e reduz latência.                        |
-| **[ADR-MUNINN-04]** | **Validação de Topologia** | Obrigatória verificação de assinatura e integridade do mapa.           | Protege contra envenenamento de rotas e ataques de redirecionamento.            |
-| **[ADR-MUNINN-05]** | **Estratégia de Cache**    | Boot bloqueante, uso de cache em transações e refresh assíncrono.      | Equilibra latência de inicialização com frescor da informação.                  |
-| **[ADR-MUNINN-06]** | **Seed Nodes (DNS)**       | Uso de nomes DNS rotativos para bootstrapping em vez de IPs fixos.     | Permite mitigação de ataques via DNS sem atualizar binário.                     |
-| **[ADR-MUNINN-07]** | **Jitter & Backoff**       | Atraso aleatório e exponencial em retries para evitar Thundering Herd. | Protege a infraestrutura de colapso em recuperações massivas.                   |
-| **[ADR-MUNINN-08]** | **Idempotency Key**        | Geração de UUID único por intenção de pagamento.                       | Garante Exactly-Once Delivery e previne duplicidade.                            |
-| **[ADR-MUNINN-09]** | **Opaque panToken**        | Tratamento do token de cartão como blob opaco, sem acesso à chave.     | Reduz escopo PCI-DSS e risco de vazamento no cliente.                           |
-| **[ADR-MUNINN-10]** | **Zero Trust (mTLS)**      | Autenticação mútua obrigatória com certificados de dispositivo.        | Garante identidade forte do dispositivo na borda.                               |
-| **[ADR-MUNINN-11]** | **Offline First Parcial**  | Store & Forward para confirmações/cancelamentos; Autorização online.   | Garante consistência eventual sem assumir risco de crédito offline.             |
-| **[ADR-MUNINN-12]** | **Auto-Rotation**          | SDK gerencia renovação automática de seu próprio certificado.          | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |
+| **** | **Smart SDK Único**        | Definir o Muninn como única porta de entrada oficial da plataforma.    | Centraliza segurança e roteamento, evitando fragmentação.                       |
+| **** | **Princípio Thin Client**  | SDK coleta apenas dados de jornada, sem regras de negócio locais.      | Facilita atualização de regras no backend sem deploy de app.                    |
+| **** | **Uso de Heimdall e CSLB** | SDK decide roteamento baseado em mapa de topologia assinado.           | Remove SPOF de Load Balancers centrais e reduz latência.                        |
+| **** | **Validação de Topologia** | Obrigatória verificação de assinatura e integridade do mapa.           | Protege contra envenenamento de rotas e ataques de redirecionamento.            |
+| **** | **Estratégia de Cache**    | Boot bloqueante, uso de cache em transações e refresh assíncrono.      | Equilibra latência de inicialização com frescor da informação.                  |
+| **** | **Seed Nodes (DNS)**       | Uso de nomes DNS rotativos para bootstrapping em vez de IPs fixos.     | Permite mitigação de ataques via DNS sem atualizar binário.                     |
+| **** | **Jitter & Backoff**       | Atraso aleatório e exponencial em retries para evitar Thundering Herd. | Protege a infraestrutura de colapso em recuperações massivas.                   |
+| **** | **Idempotency Key**        | Geração de UUID único por intenção de pagamento.                       | Garante Exactly-Once Delivery e previne duplicidade.                            |
+| **** | **Opaque panToken**        | Tratamento do token de cartão como blob opaco, sem acesso à chave.     | Reduz escopo PCI-DSS e risco de vazamento no cliente.                           |
+| **** | **Zero Trust (mTLS)**      | Autenticação mútua obrigatória com certificados de dispositivo.        | Garante identidade forte do dispositivo na borda.                               |
+| **** | **Offline First Parcial**  | Store & Forward para confirmações/cancelamentos; Autorização online.   | Garante consistência eventual sem assumir risco de crédito offline.             |
+| **** | **Auto-Rotation**          | SDK gerencia renovação automática de seu próprio certificado.          | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |

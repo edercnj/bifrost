@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Brokkr
 
-**Baseado em:** `docs/architecture/Brokkr/Brokkr.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Brokkr/Brokkr.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

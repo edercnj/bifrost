@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Heimdall
 
-**Baseado em:** `docs/architecture/Heimdall/Heimdall.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Heimdall/Heimdall.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

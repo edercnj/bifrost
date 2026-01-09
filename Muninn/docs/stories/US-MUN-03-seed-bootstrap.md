@@ -49,7 +49,7 @@ Para que **o aplicativo não fique inoperante durante falhas regionais de intern
 
 1.  **DNS:** Resolução de nomes padrão do sistema operacional.
 2.  **Jitter:** `Random(0, 5000ms)` obrigatório para evitar Thundering Herd.
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-06` (Seed Nodes) e `ADR-MUNINN-07` (Jitter).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,5 +59,5 @@ Para que **o aplicativo não fique inoperante durante falhas regionais de intern
 
 ## Referências
 
-- [ADR-MUNINN-06] Seed Nodes (DNS)
-- [ADR-MUNINN-07] Jitter & Backoff
+
+

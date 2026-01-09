@@ -50,7 +50,7 @@ Para que **as chaves privadas da CA Intermediária permaneçam protegidas e audi
 
 1.  **Auth:** O Svalinn deve se autenticar no Vault via Kubernetes Auth Method (Service Account).
 2.  **Policy:** O token do Svalinn deve ter permissão estrita apenas para `sign` na role `bifrost-devices`.
-3.  **ADR Compliance:** Seguir `ADR-SVALINN-02` (Vault + Shamir).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **as chaves privadas da CA Intermediária permaneçam protegidas e audi
 
 ## Referências
 
-- [ADR-SVALINN-02] Vault + Shamir
+

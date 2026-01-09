@@ -48,7 +48,7 @@ Para que **eu possa decidir quando criar novas Cells (Mitose) antes da saturaç�
 
 1.  **Fonte:** Prometheus Query API (PromQL).
 2.  **Frequência:** Loop de avaliação a cada 15-30 segundos.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-04` (Estratégia Baseada em Métricas).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -58,4 +58,4 @@ Para que **eu possa decidir quando criar novas Cells (Mitose) antes da saturaç�
 
 ## Referências
 
-- [ADR-BROKKR-04] Estratégia Baseada em Métricas
+

@@ -60,4 +60,4 @@ Para que **ele possa detectar quando precisamos de novos Stamps antes que a regi
 
 ## Referências
 
-- [ADR-SINDRI-04] Auto-Scaling Global
+

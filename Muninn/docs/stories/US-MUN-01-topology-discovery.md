@@ -51,7 +51,7 @@ Para que **eu saiba quais servidores (Cells) estão disponíveis sem risco de re
 
 1.  **Criptografia:** ECDSA P-256 (SHA-256) para verificação de assinatura.
 2.  **Cache:** Armazenar localmente (SQLite/File) para boot offline.
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-04` (Validação de Topologia).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -62,5 +62,5 @@ Para que **eu saiba quais servidores (Cells) estão disponíveis sem risco de re
 
 ## Referências
 
-- [ADR-MUNINN-03] Uso de Heimdall e CSLB
-- [ADR-MUNINN-04] Validação de Topologia
+
+

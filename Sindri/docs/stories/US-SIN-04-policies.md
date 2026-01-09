@@ -48,7 +48,7 @@ Para que **eu possa gerenciar a infraestrutura usando GitOps**.
 
 1.  **CRD:** Definir `InfrastructurePolicy` com OpenAPI Schema Validation.
 2.  **Controller:** Implementar Reconcile Loop usando Kubebuilder/Controller-Runtime.
-3.  **ADR Compliance:** Seguir `ADR-SINDRI-09` (CRDs de Contrato).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -58,4 +58,4 @@ Para que **eu possa gerenciar a infraestrutura usando GitOps**.
 
 ## Referências
 
-- [ADR-SINDRI-09] CRDs de Contrato
+

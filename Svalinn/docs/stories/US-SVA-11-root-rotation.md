@@ -59,4 +59,4 @@ Para que **eu possa restabelecer a confiança na plataforma**.
 
 ## Referências
 
-- [ADR-SVALINN-04] Rotação de Chaves
+

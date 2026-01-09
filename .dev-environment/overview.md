@@ -17,7 +17,7 @@ Este documento centraliza os ambientes do Bifrost e como eles se relacionam ao c
 - Código de aplicação: `src/<componente>/`.
 - Infraestrutura: `infra/terraform/modules/*` e ambientes em `infra/terraform/envs/<env>/`.
 - Documentação de arquitetura: `docs/architecture/<Componente>/`.
-- Catálogo de ADRs: `docs/architecture/<Componente>/ADR/`.
+- 
 - Backlog e requisitos: `docs/stories/<Domínio>/`.
 
 ## Ciclo de Promoção (sugerido)

@@ -68,4 +68,4 @@ Para que **a consistência do sistema seja restaurada sem intervenção manual**
 
 ## Referências
 
-- [ADR-YGGDRASIL-11] Stand-in Processing (SiP)
+

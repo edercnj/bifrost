@@ -50,7 +50,7 @@ Para que **o cliente não fique com o dinheiro preso se a infraestrutura princip
 
 1.  **Criptografia:** Validação de assinatura assimétrica (ECDSA/RSA) do Token.
 2.  **Stateless:** Não depender de consulta ao banco de dados (que pode estar fora).
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-07` (Blind Reversal).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **o cliente não fique com o dinheiro preso se a infraestrutura princip
 
 ## Referências
 
-- [ADR-HUGINN-07] Blind Reversal
+

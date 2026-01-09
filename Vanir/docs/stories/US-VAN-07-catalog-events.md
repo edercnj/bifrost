@@ -48,7 +48,7 @@ Para que **eu possa atualizar meu banco de dados local e servir transações com
 
 ## Requisitos Técnicos
 
-1.  **Formato:** CloudEvents JSON (`ADR-VANIR-22`).
+1.  **Formato:** CloudEvents JSON ().
 2.  **Exchange:** Tipo `Topic` (`bifrost.vanir.events`).
 3.  **Routing Key:** `merchant.created`, `merchant.updated`, etc.
 4.  **Pattern:** Transactional Outbox é recomendado para garantir atomicidade entre DB e Broker.
@@ -61,4 +61,4 @@ Para que **eu possa atualizar meu banco de dados local e servir transações com
 
 ## Referências
 
-- [ADR-VANIR-22] Event-Driven Replication
+

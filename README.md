@@ -35,7 +35,7 @@ O repositório foi reorganizado para garantir que cada sistema seja autocontido.
 
 Cada pasta de domínio (ex: `Brokkr/`, `Huginn/`) segue estritamente este layout:
 
-- `docs/`: Documentação de arquitetura, ADRs e manuais técnicos.
+- `docs/`: Documentação de arquitetura e manuais técnicos.
 - `stories/`: Histórias de usuário e Backlog funcional.
 - `src/`: Código fonte da aplicação (Backend, Frontend ou Mobile).
 - `infra/`: Código de infraestrutura específico (Terraform, Helm Charts, Dockerfiles).
@@ -67,16 +67,9 @@ Tudo que é compartilhado, global ou transversal reside na pasta `Bifrost/`:
 
 ## Biblioteca de Documentação
 
-- **Arquitetura (`[Componente]/docs/`):** cada domínio tem um SAD (ex.: `Brokkr/docs/Brokkr.md`), catálogo de ADRs (`Brokkr/docs/ADR/`) e Service Maps.
+- **Arquitetura (`[Componente]/docs/`):** cada domínio tem um SAD (ex.: `Brokkr/docs/Brokkr.md`) e Service Maps.
 - **Histórias (`[Componente]/stories/`):** backlog funcional e planos por domínio (`PLAN.md` + histórias US-\*).
 - **Global (`Bifrost/docs/`):** Arquitetura da Plataforma (`Bifrost.md`), Cyber Security (Threat Model, MITRE), e Templates.
-
-## ADRs e Histórias-chave (Exemplos Atualizados)
-
-- `Bifrost/docs/ADR/ADR-BIFROST-07.md`: Estratégia "Everything on Kubernetes".
-- `Bifrost/stories/US-BIF-01-vpc-provisioning.md`: Provisão de VPC base.
-- `Brokkr/docs/ADR/ADR-BROKKR-09-cell-crd.md`: Definição do CRD de Célula.
-- `Heimdall/docs/Heimdall.md`: Detalhamento do serviço de Discovery.
 
 ## Fluxo de Desenvolvimento
 

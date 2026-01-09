@@ -50,7 +50,7 @@ Para que **eu possa estornar a transação automaticamente e evitar divergência
 
 1.  **Context Cancellation:** Monitorar `ctx.Done()` no handler gRPC.
 2.  **Mensageria:** ISO 0400 (Reversal) ou 0202 (Void), dependendo da adquirente.
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-06` (Ghost Transactions).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **eu possa estornar a transação automaticamente e evitar divergência
 
 ## Referências
 
-- [ADR-HUGINN-06] Ghost Transactions
+

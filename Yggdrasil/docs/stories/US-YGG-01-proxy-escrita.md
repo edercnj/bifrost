@@ -59,8 +59,8 @@ Para que **minha aplicação permaneça stateless e desacoplada da topologia do 
 
 ## Requisitos Técnicos
 
-1.  **Interface gRPC:** Implementar o serviço `EventStore` conforme definido em `ADR-YGGDRASIL-13`.
-2.  **Schema de Banco:** Utilizar a tabela `payment_journal` com chave composta `((tenant_id, payment_id) HASH, sequence_id ASC)` conforme `ADR-YGGDRASIL-12`.
+1.  **Interface gRPC:** Implementar o serviço `EventStore` conforme definido em .
+2.  **Schema de Banco:** Utilizar a tabela `payment_journal` com chave composta `((tenant_id, payment_id) HASH, sequence_id ASC)` conforme .
 3.  **Driver YSQL:** Utilizar driver PostgreSQL (pgx) para comunicação com YugabyteDB.
 4.  **Idempotência:** Garantir que retentativas com o mesmo `stream_id` e `sequence_id` não dupliquem dados.
 
@@ -68,11 +68,11 @@ Para que **minha aplicação permaneça stateless e desacoplada da topologia do 
 
 ## Dependências
 
-- Cluster YugabyteDB operante (`ADR-YGGDRASIL-08`).
-- Definição do Protobuf `yggdrasil.events.v1` (`ADR-YGGDRASIL-13`).
+- Cluster YugabyteDB operante ().
+- Definição do Protobuf `yggdrasil.events.v1` ().
 
 ## Referências
 
-- [ADR-YGGDRASIL-01] Sidecar Data Plane
-- [ADR-YGGDRASIL-12] Schema Físico
-- [ADR-YGGDRASIL-13] Contratos gRPC
+
+
+

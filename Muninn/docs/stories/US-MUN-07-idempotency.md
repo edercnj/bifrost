@@ -48,7 +48,7 @@ Para que **o backend não cobre o cliente duas vezes em caso de retentativa auto
 
 1.  **Gerador:** UUID v4 criptograficamente seguro.
 2.  **Persistência:** A chave deve sobreviver a reinícios do app se a transação estiver pendente.
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-08` (Idempotency Key).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -58,4 +58,4 @@ Para que **o backend não cobre o cliente duas vezes em caso de retentativa auto
 
 ## Referências
 
-- [ADR-MUNINN-08] Idempotency Key
+

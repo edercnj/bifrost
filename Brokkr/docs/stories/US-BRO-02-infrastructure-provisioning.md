@@ -52,7 +52,7 @@ Para que **a Cell nasça totalmente funcional e isolada**.
 
 1.  **Atomicidade:** Ou tudo é criado, ou nada é (evitar estado zumbi).
 2.  **Database:** Uso de driver SQL ou Operator do Yugabyte para DDL.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-05` (Provisionamento Atômico).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -63,4 +63,4 @@ Para que **a Cell nasça totalmente funcional e isolada**.
 
 ## Referências
 
-- [ADR-BROKKR-05] Provisionamento Atômico
+

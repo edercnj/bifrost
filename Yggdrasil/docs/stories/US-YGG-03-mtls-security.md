@@ -59,7 +59,7 @@ Para que **apenas a aplicação legítima no mesmo Pod possa acessar os dados do
 1.  **SPIFFE Workload API:** Integrar com SPIRE Agent para obter certificados X.509.
 2.  **Validação de SAN:** Verificar se o SPIFFE ID do cliente corresponde à whitelist configurada para aquele Sidecar.
 3.  **Localhost Binding:** O listener gRPC deve escutar apenas em `127.0.0.1` ou Socket Unix, além de exigir mTLS.
-4.  **ADR Compliance:** Seguir `ADR-YGGDRASIL-05`.
+4.  **ADR Compliance:** Seguir .
 
 ---
 
@@ -70,5 +70,5 @@ Para que **apenas a aplicação legítima no mesmo Pod possa acessar os dados do
 
 ## Referências
 
-- [ADR-YGGDRASIL-05] Segurança Zero-Trust no Data Plane
+
 - [Svalinn.md] Global PKI Authority

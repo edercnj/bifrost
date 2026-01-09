@@ -57,4 +57,4 @@ Para que **não haja "Merchant Zumbi" (existe no global mas não na Cell)**.
 
 ## Referências
 
-- [ADR-VANIR-03] Consistência Eventual
+

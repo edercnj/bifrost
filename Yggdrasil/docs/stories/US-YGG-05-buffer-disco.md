@@ -70,4 +70,4 @@ Para que **eu não perca faturamento devido a falhas técnicas do Bifrost**.
 
 ## Referências
 
-- [ADR-YGGDRASIL-11] Stand-in Processing (SiP)
+

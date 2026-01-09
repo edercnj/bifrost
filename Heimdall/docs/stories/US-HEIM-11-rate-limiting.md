@@ -57,4 +57,4 @@ Para que **ele permaneça disponível para bootstrapping legítimo mesmo sob ata
 
 ## Referências
 
-- [ADR-HEIMDALL-07] Seed Nodes
+

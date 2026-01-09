@@ -50,7 +50,7 @@ Para que **meus dados trafeguem com confidencialidade e integridade garantidas**
 
 1.  **Stack:** OkHttp (Android), URLSession (iOS) configurados para mTLS.
 2.  **Pinning:** Public Key Pinning da CA Raiz do Bifrost.
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-10` (Zero Trust).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -61,4 +61,4 @@ Para que **meus dados trafeguem com confidencialidade e integridade garantidas**
 
 ## Referências
 
-- [ADR-MUNINN-10] Zero Trust (mTLS)
+

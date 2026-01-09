@@ -119,13 +119,13 @@ O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo 
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Separation of Concerns (ADR-MIMIR-01):** Mimir separa a complexidade técnica (EMV, criptografia) do domínio de negócio (Vanir). Isso permite que times especializados evoluam cada domínio independentemente.
+1. **Separation of Concerns :** Mimir separa a complexidade técnica (EMV, criptografia) do domínio de negócio (Vanir). Isso permite que times especializados evoluam cada domínio independentemente.
 
-2. **Global Deployment (ADR-MIMIR-02):** Dados de protocolo são globais — não existem "BINs regionais" na camada de abstração. O Mimir opera como singleton lógico, replicado globalmente via YugabyteDB.
+2. **Global Deployment :** Dados de protocolo são globais — não existem "BINs regionais" na camada de abstração. O Mimir opera como singleton lógico, replicado globalmente via YugabyteDB.
 
-3. **Low-Latency Lookup (ADR-MIMIR-03):** Consultas de BIN durante autorização devem ter latência < 5ms (P99). Implementado com cache L1 (in-memory) e L2 (Dragonfly).
+3. **Low-Latency Lookup :** Consultas de BIN durante autorização devem ter latência < 5ms (P99). Implementado com cache L1 (in-memory) e L2 (Dragonfly).
 
-4. **Mandate-Driven Updates (ADR-MIMIR-04):** Atualizações de bandeiras são tratadas como eventos críticos com auditoria completa e rollback automático em caso de falha.
+4. **Mandate-Driven Updates :** Atualizações de bandeiras são tratadas como eventos críticos com auditoria completa e rollback automático em caso de falha.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -576,13 +576,13 @@ flowchart LR
 
 | ID               | Título                         | Decisão Resumida                                                                     |
 | :--------------- | :----------------------------- | :----------------------------------------------------------------------------------- |
-| **ADR-MIMIR-01** | Separation of Concerns         | Mimir separado do Vanir para isolar volatilidade técnica da volatilidade de negócio. |
-| **ADR-MIMIR-02** | Global Deployment              | Dados de protocolo são globais. Replicação via YugabyteDB síncrono.                  |
-| **ADR-MIMIR-03** | Low-Latency BIN Lookup         | Cache L1/L2 obrigatório. Latência < 5ms (P99) para BIN lookup.                       |
-| **ADR-MIMIR-04** | Mandate-Driven Updates         | Atualizações de bandeiras tratadas como eventos críticos com auditoria completa.     |
-| **ADR-MIMIR-05** | Protobuf for Terminal Protocol | Terminais modernos usam Protobuf over gRPC. Legacy usa REST via TMS proxy.           |
-| **ADR-MIMIR-06** | Signed Table Packages          | Pacotes de tabelas assinados com Ed25519 (via Svalinn) para garantir integridade.    |
-| **ADR-MIMIR-07** | EMV Kernel Configuration       | Mimir gerencia configurações para todos os 8 kernels EMV padronizados.               |
+| **** | Separation of Concerns         | Mimir separado do Vanir para isolar volatilidade técnica da volatilidade de negócio. |
+| **** | Global Deployment              | Dados de protocolo são globais. Replicação via YugabyteDB síncrono.                  |
+| **** | Low-Latency BIN Lookup         | Cache L1/L2 obrigatório. Latência < 5ms (P99) para BIN lookup.                       |
+| **** | Mandate-Driven Updates         | Atualizações de bandeiras tratadas como eventos críticos com auditoria completa.     |
+| **** | Protobuf for Terminal Protocol | Terminais modernos usam Protobuf over gRPC. Legacy usa REST via TMS proxy.           |
+| **** | Signed Table Packages          | Pacotes de tabelas assinados com Ed25519 (via Svalinn) para garantir integridade.    |
+| **** | EMV Kernel Configuration       | Mimir gerencia configurações para todos os 8 kernels EMV padronizados.               |
 
 ---
 

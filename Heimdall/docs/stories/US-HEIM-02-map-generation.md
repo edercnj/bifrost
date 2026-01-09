@@ -48,7 +48,7 @@ Para que **o SDK possa consumir rotas seguras e validadas**.
 
 ## Requisitos Técnicos
 
-1.  **Formato:** JSON Schema v2 (definido na ADR-11).
+1.  **Formato:** JSON Schema v2.
 2.  **Criptografia:** ECDSA P-256 (SHA-256 digest).
 3.  **Performance:** A geração + assinatura deve levar < 500ms.
 
@@ -59,6 +59,3 @@ Para que **o SDK possa consumir rotas seguras e validadas**.
 - Vault configurado com chaves de assinatura (Transit Engine).
 
 ## Referências
-
-- [ADR-HEIMDALL-04] JSON Assinado via HTTP
-- [ADR-HEIMDALL-05] Integrity First

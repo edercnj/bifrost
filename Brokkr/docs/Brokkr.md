@@ -65,7 +65,7 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
 2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Stamp) coincidir com o desejo (Manifesto).
-3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
+3.  **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
 
@@ -86,10 +86,10 @@ O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossi
 
 O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
-| Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                               | Origem / ADR    |
-| :---------------------- | :------------------------ | :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :-------------- |
-| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `Cell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas Cells.     | `ADR-BROKKR-02` |
-| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus. | `ADR-BROKKR-04` |
+| Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                               | Origem / ADR |
+| :---------------------- | :------------------------ | :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :----------- |
+| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `Cell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas Cells.     | -            |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus. | -            |
 
 ### 2.2 Detalhamento dos Componentes
 
@@ -125,10 +125,10 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 
 ### 2.3 Recursos Customizados (CRDs)
 
-| Nome do Operador  | CRDs Gerenciados | Escopo     | Origem          | Descrição                                                                                                               |
-| :---------------- | :--------------- | :--------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------- |
-| `brokkr-operator` | `Cell`           | Namespaced | `ADR-BROKKR-09` | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
-| `brokkr-operator` | `CellAutoscaler` | Stamp      | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
+| Nome do Operador  | CRDs Gerenciados | Escopo     | Origem | Descrição                                                                                                               |
+| :---------------- | :--------------- | :--------- | :----- | :---------------------------------------------------------------------------------------------------------------------- |
+| `brokkr-operator` | `Cell`           | Namespaced | -      | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
+| `brokkr-operator` | `CellAutoscaler` | Stamp      | -      | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
 
 ---
 
@@ -136,7 +136,7 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 
 O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a autoridade local de infraestrutura.
 
-### 3.1 Escopo e Hierarquia ([ADR-BROKKR-01])
+### 3.1 Escopo e Hierarquia
 
 O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 
@@ -166,7 +166,7 @@ graph TD
     UBC -- "Contains" --> Huginn
 ```
 
-### 3.2 Anatomia do Operador ([ADR-BROKKR-02])
+### 3.2 Anatomia do Operador
 
 O Brokkr é composto por múltiplos loops de controle e servidores auxiliares rodando em um único Pod.
 
@@ -245,7 +245,7 @@ sequenceDiagram
 
 Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas Cells.
 
-### 4.1 Processo de Mitose - `brokkr-forge` (The Forge) ([ADR-BROKKR-04], [ADR-BROKKR-05])
+### 4.1 Processo de Mitose - `brokkr-forge` (The Forge)
 
 A criação de uma Cell é um processo transacional e atômico. Ou a Cell é criada completamente funcional, ou é revertida. Não existem "meias-cells".
 
@@ -280,7 +280,7 @@ flowchart TD
     Register --> End(("✅ Fim"))
 ```
 
-### 4.2 Estratégias de Dados ([ADR-BROKKR-06], [ADR-BROKKR-07])
+### 4.2 Estratégias de Dados
 
 Ao criar uma nova Cell, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
 
@@ -323,9 +323,9 @@ flowchart TD
 
 O Brokkr emite eventos de ciclo de vida para notificar sistemas globais (Sindri/Heimdall) sobre mudanças na topologia, complementando a chamada síncrona gRPC.
 
-| Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem          | Descrição                                                                 |
-| :------------------- | :-------- | :---------------- | :---------------------------------------- | :-------------- | :------------------------------------------------------------------------ |
-| `brokkr.cell.events` | **Event** | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | `ADR-BROKKR-05` | Notifica criação/remoção de células para atualização de topologia global. |
+| Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem | Descrição                                                                 |
+| :------------------- | :-------- | :---------------- | :---------------------------------------- | :----- | :------------------------------------------------------------------------ |
+| `brokkr.cell.events` | **Event** | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | -      | Notifica criação/remoção de células para atualização de topologia global. |
 
 ### 4.4 Diagrama de Sequência: Escala Automática
 
@@ -369,7 +369,7 @@ sequenceDiagram
 
 ---
 
-## 5. Resiliência e Proteção (Safety Rails) ([ADR-BROKKR-08])
+## 5. Resiliência e Proteção (Safety Rails)
 
 A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosas para evitar o efeito "Aprendiz de Feiticeiro" (criação infinita de recursos).
 
@@ -606,7 +606,7 @@ Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pe
 }
 ```
 
-### 7.3 Arquitetura de Observabilidade (HA & Scope) ([ADR-BROKKR-10])
+### 7.3 Arquitetura de Observabilidade (HA & Scope)
 
 Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um gargalo de escala, adotamos uma estratégia descentralizada:
 
@@ -618,7 +618,7 @@ Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um
 
 ---
 
-## 8. Especificações de Interfaces (CRDs e Protocolos) ([ADR-BROKKR-09])
+## 8. Especificações de Interfaces (CRDs e Protocolos)
 
 A interface do Brokkr são os Custom Resources e as chamadas gRPC para serviços externos.
 
@@ -726,13 +726,13 @@ message RegisterTopologyResponse {
 
 O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 
-| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          | Origem          |
-| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- | :-------------- |
-| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. | `ADR-BROKKR-04` |
-| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           | `ADR-BROKKR-05` |
-| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Stamp).                                              | -               |
-| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     | `ADR-BROKKR-05` |
-| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  | `ADR-BROKKR-05` |
+| Componente | Dependência             | Criticidade | Impacto da Falha                           | Mitigação                                                          |
+| :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- |
+| **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. |
+| **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           |
+| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Stamp).                                              |
+| **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     |
+| **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  |
 
 ### Mapa de Dependências
 
@@ -762,23 +762,3 @@ graph TD
     Brokkr -- "Provision DB" --> YB
     Brokkr -- "Register Topology" --> Heimdall
 ```
-
----
-
-## 10. Registros de Decisão Arquitetural (ADRs)
-
-As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
-
-| ID                  | Título                                | Resumo da Decisão                                                                           | Impacto neste Componente                                          |
-| :------------------ | :------------------------------------ | :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
-| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Stamp).                     | Requer múltiplos operadores rodando em paralelo (um por cluster). |
-| **[ADR-BROKKR-02]** | **Pattern Kubernetes Operator**       | Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.                            | Self-Healing e integração nativa com K8s.                         |
-| **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          | Centraliza a segurança e controle de recursos.                    |
-| **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   | Dependência crítica do Prometheus.                                |
-| **[ADR-BROKKR-05]** | **Provisionamento Atômico**           | O processo de criação (The Forge) deve ser transacional.                                    | Garante que toda célula ativa é funcional.                        |
-| **[ADR-BROKKR-06]** | **Estratégia Fresh Start**            | Define que novas células nascem vazias de dados (padrão).                                   | Simplifica a escala horizontal.                                   |
-| **[ADR-BROKKR-07]** | **Cell Splitting (Advanced)**         | Permite mover Tenants logicamente para novas células sem mover dados físicos.               | Permite lidar com "Vizinhos Barulhentos".                         |
-| **[ADR-BROKKR-08]** | **Safety Rails de Auto-Scaling**      | Implementar travas rígidas: _Stamp Cap_, _Cool-down_ e _Anti-Flapping_.                     | Protege o cluster contra exaustão de recursos.                    |
-| **[ADR-BROKKR-09]** | **Contrato via CRDs**                 | Define o uso de `CellAutoscaler` e `UnifiedBusinessCell` como fonte da verdade declarativa. | Interface clara para GitOps.                                      |
-| **[ADR-BROKKR-10]** | **Estratégia Fail-Static**            | Congela a escala em caso de falha do Prometheus, priorizando a estabilidade do Data Plane.  | Proteção contra ações destrutivas por cegueira de métricas.       |
-| **[ADR-BROKKR-11]** | **Guaranteed QoS & Isolation**        | Workloads de Cell devem usar `Requests=Limits` para garantir isolamento de recursos.        | Remove o risco de vizinhos barulhentos causando OOM.              |

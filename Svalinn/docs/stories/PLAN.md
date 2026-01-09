@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Svalinn
 
-**Baseado em:** `docs/architecture/Svalinn/Svalinn.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Svalinn/Svalinn.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Sindri
 
-**Baseado em:** `docs/architecture/Sindri/Sindri.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Sindri/Sindri.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

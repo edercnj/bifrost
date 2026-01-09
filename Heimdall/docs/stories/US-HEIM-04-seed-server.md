@@ -49,7 +49,7 @@ Para que **eu não fique inoperante durante outages globais de CDN**.
 
 1.  **Stack:** Nginx ou Go (leve e rápido).
 2.  **Escala:** Deve suportar picos repentinos de tráfego (Thundering Herd).
-3.  **ADR Compliance:** Seguir `ADR-HEIMDALL-07` (Seed Nodes).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,4 +59,4 @@ Para que **eu não fique inoperante durante outages globais de CDN**.
 
 ## Referências
 
-- [ADR-HEIMDALL-07] Seed Nodes (DNS)
+

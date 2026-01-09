@@ -56,7 +56,7 @@ Para que **o banco de dados não seja sobrecarregado por milhares de conexões e
 1.  **Biblioteca de Pool:** Utilizar `pgxpool` (Go) para gestão eficiente.
 2.  **Parâmetros de Tuning:** Expor `MaxOpenConns`, `MaxIdleConns`, `ConnMaxLifetime` via variáveis de ambiente.
 3.  **Observabilidade:** Expor métrica `yggdrasil_connection_pool_usage` (Gauge) conforme seção 7.1 do documento de arquitetura.
-4.  **ADR Compliance:** Seguir estritamente `ADR-YGGDRASIL-07`.
+4.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -66,4 +66,4 @@ Para que **o banco de dados não seja sobrecarregado por milhares de conexões e
 
 ## Referências
 
-- [ADR-YGGDRASIL-07] Connection Pooling Inteligente
+
