@@ -1,57 +1,32 @@
-# 🔨 Brokkr — Documento de Arquitetura Revisado (Full Version)
-
-## Sumário
-
-- [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
-- [1. Sumário Executivo](#1-sumário-executivo)
-- [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Proteção (Safety Rails)](#5-resiliência-e-proteção-safety-rails-adr-brokkr-08)
-- [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-- [8. Especificações de Interfaces (CRDs e Protocolos)](#8-especificações-de-interfaces-crds-e-protocolos-adr-brokkr-09)
-- [9. Dependências Explícitas](#9-dependências-explícitas)
-- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
-
 ---
-
-## Documento Revisado
-
-A seguir está o conteúdo integral revisado, organizado e expandido conforme o padrão do Prompt Universal.
-
----
-
----
-
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["heimdall-v2.2", "sindri-v2.2"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["heimdall-v3.0", "sindri-v3.0"]
 tech_stack:
-["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
+  ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
-status: Draft
-
+status: Final
 ---
 
 # 🔨 Brokkr
 
 **Tipo:** Especificação de Serviço (Operator)
-**Versão:** 2.2.0 (Audit-Remediation)
-**Status:** Draft
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
+**Status:** Final
 **Escopo:** Local (Infrastructure Stamp)
 
 ---
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor             | Descrição                                                      |
-| ------ | ---------- | ----------------- | -------------------------------------------------------------- |
-| 2.2.0  | 2025-11-28 | Antigravity       | Atualização de versão para alinhamento com Control Plane v2.2. |
-| 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.   |
+| Versão | Data       | Autor                 | Descrição                                                             |
+| ------ | ---------- | --------------------- | --------------------------------------------------------------------- |
+| 3.0.0  | 2026-01-08 | Architecture Dictator | Atualização para v3.0.0 (Bifrost Chain). Alinhamento de dependências. |
+| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.        |
+| 2.1.0  | 2025-11-27 | Bifrost Architect     | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.          |
 
 ---
 
@@ -61,7 +36,7 @@ status: Draft
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | **Brokkr**                     | Operador Local (Kubernetes Operator) responsável pelo ciclo de vida das Cells dentro de um Stamp.                                   |
 | **Mitose**                     | Processo automatizado de criação de uma nova Cell a partir de um modelo base, disparado por métricas de saturação.                  |
-| **Reconciliation Loop**        | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Cluster) para garantir convergência.          |
+| **Reconciliation Loop**        | Ciclo infinito onde o Brokkr compara o "Estado Desejado" (CRDs) com o "Estado Atual" (Stamp) para garantir convergência.            |
 | **Cell Template**              | O "DNA" da cell. Conjunto de manifestos (Deployment, Service, ConfigMap) que define a arquitetura padrão de uma unidade de negócio. |
 | **The Forge** (`brokkr-forge`) | O pipeline atômico de provisionamento que cria Namespace, Banco de Dados e Cargas de Trabalho para uma nova cell.                   |
 | **Stamp Cap**                  | Limite físico de cells que um cluster pode comportar. Uma trava de segurança para impedir _over-provisioning_.                      |
@@ -69,39 +44,10 @@ status: Draft
 | **Sindri**                     | O "Arquiteto". Operador Global ao qual o Brokkr é subordinado. O Sindri cria Stamps; o Brokkr cria Cells.                           |
 | **Heimdall**                   | O "Vigia". Serviço de descoberta que mantém o mapa global de topologia e roteamento.                                                |
 | **Huginn**                     | O "Cérebro". Unidade computacional (Compute Shard) onde roda a lógica de negócio.                                                   |
-| **Infrastructure Stamp**       | Unidade física de isolamento (Cluster K8s + Dados) gerenciada por um Brokkr.                                                        |
+| **Infrastructure Stamp**       | Unidade física de isolamento (Stamp K8s + Dados) gerenciada por um Brokkr.                                                          |
 | **Cool-down Period**           | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                         |
 | **Threshold**                  | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                             |
 | **Blast Radius**               | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                            |
-
-### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
-
-Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades com os demais artefatos da plataforma Bifrost e consolidar responsabilidades entre os sistemas.
-
-- **Brokkr.md (este arquivo)**
-
-  - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (cells) e emite sinais de hotspot.
-  - Atualizar o fluxo **Cell Splitting** para utilizar eventos `CellReady` + `HomeAssigned` em vez de um endpoint hipotético `Update_Tenant_Topology`.
-  - Alinhar o stack do `brokkr-operator` com o padrão **Go 1.22 / Operator SDK 1.31+**.
-  - Sincronizar o campo `spec.version` do CRD `Cell` com a linha 2.2.x do plano de controle.
-
-- **Heimdall.md**
-
-  - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma cell é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
-  - Deixar explícita a correlação entre os eventos `CellUp` (Brokkr) e `HomeAssigned` (Vanir) no recálculo de mapas de topologia.
-
-- **Vanir.md**
-
-  - Documentar que decisões de rebalancing (ex.: `HomeAssigned`) podem ser disparadas por sinais de hotspot vindos do Brokkr.
-  - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/Cell.
-
-- **Bifrost.md**
-
-  - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra cells (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
-  - Opcionalmente alinhar o nome lógico `RegisterCell` com o contrato baseado em evento (`CellUp`).
-
-- **Yggdrasil.md / Sindri.md / Huginn.md / Muninn.md / Svalinn.md**
-  - Nenhuma alteração estrutural obrigatória identificada. Quando relevante, referenciar que sinais de capacidade/hotspot são produzidos localmente pelo Brokkr e agregados globalmente pelo Sindri/Yggdrasil.
 
 ---
 
@@ -118,7 +64,7 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 ### Pilares Estratégicos
 
 1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
-2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Cluster) coincidir com o desejo (Manifesto).
+2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Stamp) coincidir com o desejo (Manifesto).
 3.  **Segurança por Design ([ADR-BROKKR-03]):** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
@@ -182,7 +128,7 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 | Nome do Operador  | CRDs Gerenciados | Escopo     | Origem          | Descrição                                                                                                               |
 | :---------------- | :--------------- | :--------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------- |
 | `brokkr-operator` | `Cell`           | Namespaced | `ADR-BROKKR-09` | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
-| `brokkr-operator` | `CellAutoscaler` | Cluster    | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
+| `brokkr-operator` | `CellAutoscaler` | Stamp      | `ADR-BROKKR-09` | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
 
 ---
 
@@ -194,7 +140,7 @@ O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a 
 
 O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 
-- **Global:** O **Sindri** gerencia Stamps (Clusters Físicos).
+- **Global:** O **Sindri** gerencia Stamps (Stamps Físicos).
 - **Local:** O **Brokkr** gerencia Células (Unidades Lógicas) dentro de um Stamp.
 - **Isolamento:** O Brokkr A (no Stamp A) não tem visibilidade nem permissão sobre o Stamp B. Isso garante que um bug no operador não derrube a plataforma globalmente.
 
@@ -239,7 +185,7 @@ graph TB
         Manager --> Metrics
     end
 
-    subgraph External ["Cluster Components"]
+    subgraph External ["Stamp Components"]
         API["☸️ K8s API Server"]
         Prom["🔥 Prometheus"]
     end
@@ -255,7 +201,7 @@ O coração do Brokkr é o _Reconciliation Loop_. A cada alteração no cluster 
 
 ```mermaid
 graph TD
-    subgraph Local_Stamp ["Infrastructure Stamp (Cluster Scope)"]
+    subgraph Local_Stamp ["Infrastructure Stamp (Stamp Scope)"]
         style Local_Stamp fill:#f9f9f9,stroke:#333,stroke-width:2px
 
         M[Prometheus Server] -- "Metrics: TPS/CPU" --> B(🔨 Brokkr Operator)
@@ -444,6 +390,34 @@ Além de escalar, o Brokkr protege a integridade. Se um operador humano deletar 
 - O _Reconciliation Loop_ detecta a ausência do recurso na próxima iteração.
 - O recurso é recriado imediatamente conforme a definição do `UBC Template`.
 
+### 5.3 Máquina de Estados de Segurança (Policy Check)
+
+Visualização do algoritmo de decisão de segurança antes de permitir uma escala.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Alerted : TPS > Threshold
+    Alerted --> PolicyCheck : Verify Rules
+
+    state "Policy Enforcement" as PolicyCheck {
+        [*] --> CheckCap : Count < MaxCells?
+        CheckCap --> CheckCool : Yes
+        CheckCap --> Deny : No (Full)
+
+        CheckCool --> CheckWindow : > 10min
+        CheckCool --> Deny : No (Too Fast)
+
+        CheckWindow --> Approve : Sustained > 60s
+        CheckWindow --> Deny : Flapping
+    }
+
+    Deny --> Idle : Log & Ignore
+    Approve --> Forge : Start Provisioning
+    Forge --> Cooldown : Success
+    Cooldown --> Idle : Timer Expired
+```
+
 ---
 
 ## 6. Governança e Operação
@@ -458,7 +432,127 @@ O Brokkr roda com uma ServiceAccount privilegiada (`ClusterRole`), permitindo:
 - Criar/Editar/Deletar Deployments, Services, Secrets, Ingresses.
 - Não possui acesso a dados sensíveis de negócio (conteúdo das tabelas), apenas DDL.
 
-### 6.2 Auditoria e Rastreabilidade
+#### 6.1.1 RBAC Manifests Completos
+
+```yaml
+# ServiceAccount para o Brokkr Operator
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: brokkr-operator
+  namespace: bifrost-system
+---
+# ClusterRole com permissões mínimas necessárias
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: brokkr-operator-role
+rules:
+  # CRDs do Brokkr
+  - apiGroups: ["bifrost.io"]
+    resources:
+      ["unifiedbusinesscells", "cellautoscalers", "cellautoscalers/status"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Namespaces (criação de células)
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # Workloads
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Configuração
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets", "services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Networking
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Eventos (auditoria)
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  # Leader Election
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: brokkr-operator-rolebinding
+subjects:
+  - kind: ServiceAccount
+    name: brokkr-operator
+    namespace: bifrost-system
+roleRef:
+  kind: ClusterRole
+  name: brokkr-operator-role
+  apiGroup: rbac.authorization.k8s.io
+```
+
+#### 6.1.2 Matriz de Autorização
+
+| Operação               | Role Mínima            | Aprovação Adicional |
+| :--------------------- | :--------------------- | :------------------ |
+| Visualizar Cells       | `brokkr:viewer`        | —                   |
+| Criar/Escalar Cell     | `brokkr:operator`      | —                   |
+| Alterar CellAutoscaler | `brokkr:config-editor` | GitOps PR           |
+| Forçar Drain           | `brokkr:admin`         | Ticket + SRE        |
+| Deletar Cell           | `brokkr:admin`         | 2 aprovadores       |
+
+### 6.2 Upgrade Guide
+
+> [!IMPORTANT] > **Procedimento de Upgrade:** A atualização do Brokkr Operator requer planejamento para evitar interrupção de Cells.
+
+#### 6.2.1 Compatibilidade de Versões
+
+| Versão Atual | Versão Destino | Compatível | Notas                        |
+| :----------- | :------------- | :--------- | :--------------------------- |
+| 2.x          | 3.0.x          | ⚠️ Manual  | Requer migração de CRDs      |
+| 3.0.x        | 3.1.x          | ✅ Auto    | Rolling update, sem downtime |
+| 3.1.x        | 3.2.x          | ✅ Auto    | Novos campos opcionais       |
+
+#### 6.2.2 Procedimento de Upgrade (2.x → 3.x)
+
+```bash
+# 1. Backup dos CRDs atuais
+kubectl get unifiedbusinesscells -A -o yaml > cells-backup.yaml
+kubectl get cellautoscalers -A -o yaml > autoscalers-backup.yaml
+
+# 2. Aplicar novos CRDs (com schema v3)
+kubectl apply -f https://bifrost.io/brokkr/crds/v3/
+
+# 3. Pausar reconciliação (evitar mudanças durante upgrade)
+kubectl annotate cellautoscaler --all brokkr.bifrost.io/paused=true -A
+
+# 4. Upgrade do Operator via Helm
+helm upgrade brokkr bifrost/brokkr-operator \
+  --namespace bifrost-system \
+  --version 3.0.0 \
+  --wait
+
+# 5. Verificar health do novo Operator
+kubectl -n bifrost-system rollout status deployment/brokkr-operator
+
+# 6. Retomar reconciliação
+kubectl annotate cellautoscaler --all brokkr.bifrost.io/paused- -A
+
+# 7. Validar status de todas as Cells
+kubectl get unifiedbusinesscells -A -o wide
+```
+
+#### 6.2.3 Breaking Changes (v2 → v3)
+
+| Campo Antigo           | Campo Novo                   | Ação Requerida  |
+| :--------------------- | :--------------------------- | :-------------- |
+| `spec.replicas`        | `spec.scaling.minReplicas`   | Migrar valor    |
+| `spec.dataStrategy`    | `spec.provisioning.strategy` | Renomear        |
+| `spec.tenantPlacement` | `spec.placement.rules`       | Converter array |
+| `status.phase`         | `status.conditions[]`        | Auto-convertido |
+
+### 6.3 Auditoria e Rastreabilidade
 
 Todas as ações do Brokkr são auditáveis para fins de compliance e troubleshooting.
 
@@ -471,7 +565,7 @@ Todas as ações do Brokkr são auditáveis para fins de compliance e troublesho
 As políticas que governam o Brokkr não são manuais.
 
 - **Versionamento:** Os CRDs `CellAutoscaler` são armazenados em repositórios Git.
-- **Aplicação:** O ArgoCD sincroniza as políticas do Git para o Cluster. O Brokkr então lê essas políticas para decidir quando escalar.
+- **Aplicação:** O ArgoCD sincroniza as políticas do Git para o Stamp. O Brokkr então lê essas políticas para decidir quando escalar.
 - **Imutabilidade:** Ninguém altera configurações diretamente no cluster ("ClickOps" é proibido). Mudanças devem passar por Pull Request e aprovação.
 
 ---
@@ -636,7 +730,7 @@ O funcionamento correto do Brokkr depende da saúde dos seguintes componentes:
 | :--------- | :---------------------- | :---------- | :----------------------------------------- | :----------------------------------------------------------------- | :-------------- |
 | **Brokkr** | **Prometheus Server**   | **Crítica** | Perda de Auto-Scaling (cegueira).          | **Fail-Static:** Congela Escala (Transações continuam). Alerta P1. | `ADR-BROKKR-04` |
 | **Brokkr** | **YugabyteDB Operator** | **Alta**    | Falha no provisionamento de novas células. | Retry automático no Reconciliation Loop.                           | `ADR-BROKKR-05` |
-| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Cluster).                                            | -               |
+| **Brokkr** | **K8s API Server**      | **Crítica** | Incapacidade total de gerenciar recursos.  | N/A (Falha de Stamp).                                              | -               |
 | **Brokkr** | **Heimdall**            | **Média**   | Nova célula fica invisível para clientes.  | Retry com backoff exponencial.                                     | `ADR-BROKKR-05` |
 | **Brokkr** | **Ingress Controller**  | **Alta**    | Falha na exposição de rotas de novas UBCs. | Retry automático.                                                  | `ADR-BROKKR-05` |
 
@@ -677,7 +771,7 @@ As decisões abaixo fundamentam o design e as responsabilidades do Brokkr.
 
 | ID                  | Título                                | Resumo da Decisão                                                                           | Impacto neste Componente                                          |
 | :------------------ | :------------------------------------ | :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
-| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Cluster).                   | Requer múltiplos operadores rodando em paralelo (um por cluster). |
+| **[ADR-BROKKR-01]** | **Escopo Local por Stamp**            | O Brokkr é limitado ao escopo de um único Infrastructure Stamp (Stamp).                     | Requer múltiplos operadores rodando em paralelo (um por cluster). |
 | **[ADR-BROKKR-02]** | **Pattern Kubernetes Operator**       | Utilizar o padrão Operator com _Reconciliation Loops_ contínuos.                            | Self-Healing e integração nativa com K8s.                         |
 | **[ADR-BROKKR-03]** | **Proibição de Auto-Provisionamento** | Retira da UBC a permissão de criar infra, centralizando no Brokkr.                          | Centraliza a segurança e controle de recursos.                    |
 | **[ADR-BROKKR-04]** | **Estratégia Baseada em Métricas**    | Estabelece o Prometheus e Thresholds declarativos como gatilho de escala.                   | Dependência crítica do Prometheus.                                |

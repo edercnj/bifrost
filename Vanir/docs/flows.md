@@ -2,7 +2,7 @@
 id: vanir-flows
 title: Fluxos de Negócio Detalhados
 type: Documentation
-version: 1.0
+version: 3.0.0
 ---
 
 ## Sobre os Fluxos

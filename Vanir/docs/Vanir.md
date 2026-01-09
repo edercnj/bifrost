@@ -2,8 +2,8 @@
 id: vanir-master-data-hub
 title: Vanir
 type: Component-Architecture
-version: 2.3.0 (Stamp‑MGMT Global DB & Bus)
-compatibility: ["sindri-v2.3", "bifrost-v2.4"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["sindri-v3.0", "bifrost-v3.0"]
 tech_stack:
   [
     "Go 1.22",
@@ -15,14 +15,14 @@ tech_stack:
   ]
 domain: Control-Plane
 owners: ["Bifrost Core Team"]
-status: Draft
+status: Final
 ---
 
 ## 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.3.0 (Placement Engine & Global Master Data)
-**Status:** Draft
+**Versão:** 3.0.0 (Bifrost Chain Oracle)
+**Status:** Final
 
 ---
 
@@ -47,7 +47,7 @@ status: Draft
 | **Master Data**       | Dados de referência com ciclo de vida longo e baixa volatilidade. Inclui entidades como Merchants, Devices, Products, BINs e Taxas. Diferem de dados transacionais por sua natureza estável e reutilizável. |
 | **Placement Rule**    | Regra de negócio que decide onde (em qual Cell) um Merchant deve ser alocado.                                                                                                                               |
 | **Home Stamp**        | O cluster físico (Infrastructure Stamp) onde os dados transacionais quentes (Hot Data) de um Merchant são gravados e processados. Representa o domicílio operacional do cliente.                            |
-| **Replica Stamp**     | Clusters adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                     |
+| **Replica Stamp**     | Stamps adicionais que recebem cópia somente-leitura do Master Data para cenários de Disaster Recovery, expansão geográfica ou acesso local otimizado.                                                       |
 | **Catalog Event**     | Evento de domínio publicado pelo Vanir para sincronizar o Master Data com os Stamps. Exemplos incluem `MerchantCreated`, `DeviceRevoked` e `MerchantSuspended`.                                             |
 | **Activation Policy** | Conjunto de regras que define quais produtos financeiros (Crédito, Débito, PIX, Voucher) estão habilitados para um determinado Merchant. Gerenciado centralmente no Vanir.                                  |
 | **Scope**             | O conjunto de Stamps onde um Merchant é conhecido e pode operar. Um Merchant pode ter Scope expandido para múltiplas regiões conforme necessidade de negócio.                                               |
@@ -57,11 +57,19 @@ status: Draft
 | **EMV AID**           | **Application Identifier**. Identifica a aplicação no chip do cartão (ex: Visa Electron, Mastercard Credit). O Vanir gerencia a lista global de AIDs suportados.                                            |
 | **CAPK**              | **Certification Authority Public Key**. Chaves públicas usadas pelo terminal para validar a autenticidade do cartão offline (SDA/DDA).                                                                      |
 
+O sistema opera sob o conceito de **Oracle Pattern**:
+
+1. **Entrada:** Vanir recebe dados do usuário/backoffice (input não-determinístico).
+2. **Processamento:** Converte esses dados em uma Transação de Configuração (`ConfigTx`) assinada.
+3. **Saída:** Injeta a transação na Blockchain Global (Yggdrasil Ledger), tornando-a determinística e imutável.
+
 ---
 
 ## 1. Sumário Executivo
 
-O **Vanir** é o hub centralizado de Master Data e Placement da plataforma Bifrost. Enquanto componentes como o **Sindri** cuidam do "Corpo" (infraestrutura física) e o **Huginn** orquestra a "Ação" (processamento de transações), o Vanir é responsável pela "Memória e Identidade" do ecossistema — mantendo a verdade autoritativa sobre quem são os clientes e onde eles devem operar.
+O **Vanir** é o **Oráculo (Oracle)** da Bifrost Chain. Componentes blockchain não podem acessar APIs externas (o mundo real) de forma determinística. O Vanir resolve isso sendo a ponte autorizada.
+
+Enquanto componentes como o **Sindri** cuidam do "Corpo" (infraestrutura física) e o **Huginn** orquestra a "Ação", o Vanir é responsável pela "Verdade Externa" — injetando na blockchain fatos como "Merchant X está ativo" ou "Limite Y é 1000".
 
 > **Nota Mitológica:** Na mitologia nórdica, os Vanir são uma tribo de deuses associada à sabedoria, fertilidade e capacidade de prever o futuro. Diferentemente dos Æsir (deuses guerreiros), os Vanir possuíam poderes de clarividência e eram guardiões de conhecimentos profundos. Analogamente, este componente "prevê" onde os recursos devem ser alocados através de suas Placement Rules, "conhece" profundamente cada entidade do sistema através do Master Data, e "fertiliza" os Stamps distribuídos com os dados cadastrais necessários para que operem de forma autônoma.
 
@@ -160,7 +168,7 @@ O Modelo de Domínio detalhado (Mermaid Class Diagram) foi movido para: **👉 [
 
 - **Corporation → Merchant:** Uma corporação (rede de franquias, holding) pode possuir múltiplos Merchants (CNPJs distintos). Cada Merchant é uma unidade de faturamento independente.
 - **Merchant → Store:** Um Merchant pode operar múltiplas lojas físicas, cada uma com seu próprio endereço e fuso horário.
-- **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (POS, PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo Svalinn.
+- **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (PoA, PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo Svalinn.
 - **ActivationPolicy:** Define quais produtos financeiros estão habilitados para cada Merchant, com suporte a janelas temporais (promoções, períodos de teste).
 
 ---
@@ -179,25 +187,36 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 | **Ciclo de Vida**          | Máquina de estados completa do Merchant (Pending -> Active -> Suspended -> Terminated).                | `vanir-core` §4.4       |
 | **Relocation**             | Migração transparente de um cliente de um Stamp para outro (Re-homing).                                | `vanir-core` §4.5       |
 
-### 4.1 Resumo do Fluxo de Replicação (Data Mesh)
+### 4.1 Resumo do Fluxo de Replicação (Oracle Injection)
 
-O Vanir **não** se conecta diretamente a filas de eventos. Ele delega a propagação de dados ao **Yggdrasil Sidecar**, que atua como agente de persistência e replicação.
+O Vanir **não** escreve diretamente no banco de dados dos Stamps. Ele **mina** uma transação de configuração no Ledger Global.
 
 ```mermaid
-flowchart LR
-    Vanir["Vanir (Write Intent)"]
-    Sidecar["Yggdrasil Sidecar"]
-    GlobalDB["Global Store (WAL)"]
-    Streamer["CDC Streamer"]
-    Rabbit["Internal Data Bus"]
+sequenceDiagram
+    autonumber
+    participant Operator as "👤 Operator"
+    participant Vanir as "👁 Vanir Core"
+    participant Keystore as "🔑 Vanir Keystore"
+    participant Ledger as "⛓️ Global Ledger"
+    participant Sidecar as "🧭 Sidecar (Stamp)"
 
-    Vanir -- "1. Save(Entity, Scope=[A, B])" --> Sidecar
-    Sidecar -- "2. Commit Transaction" --> GlobalDB
-    GlobalDB -- "3. Validates & Persists" --> GlobalDB
-    GlobalDB -. "4. Change Capture (CDC)" .-> Streamer
-    Streamer -- "5. Publish Event" --> Rabbit
+    Operator->>Vanir: CreateMerchant(Active)
+
+    Note over Vanir, Ledger: Oracle Injection Phase
+    Vanir->>Vanir: Validate Business Rules
+    Vanir->>Keystore: Sign(ConfigPayload)
+    Keystore-->>Vanir: Signature (Ed25519)
+    Vanir->>Ledger: Submit(ConfigTransaction)
+    Ledger-->>Vanir: Ack (Block Height #N)
+
+    Note over Ledger, Sidecar: Propagation Phase (Data Follows Proof)
+    Sidecar->>Ledger: StreamBlocks()
+    Ledger-->>Sidecar: Block #N (Verified)
+    Sidecar->>Sidecar: Apply(Merchant=Active)
 ```
 
+> **Determinismo:** A mudança de configuração (ex: Suspensão) só ocorre efetivamente quando o Bloco #N é processado pelos Stamps. Isso garante que todos os Stamps do mundo vejam a suspensão exatamente no mesmo instante lógico (Block Height), eliminando conditions de corrida.
+>
 > **Evolução Arquitetural:** O RabbitMQ torna-se um detalhe de implementação da infraestrutura de dados (Yggdrasil), invisível para a camada de aplicação (Vanir).
 
 ### 4.2 Re-homing (Orquestração via Metadados)
@@ -313,17 +332,39 @@ O Vanir expõe métricas, logs e traces seguindo o padrão OpenTelemetry definid
 - **API gRPC:** Detalhada em **👉 [vanir-core](./vanir-core.md)**.
 - **RabbitMQ Events:** Detalhados em **👉 [vanir-core](./vanir-core.md)**.
 
+### 8.2 Config Transaction (Oracle Protocol)
+
+Estrutura da transação assinada pelo Vanir para injetar configurações na Chain.
+
+```protobuf
+syntax = "proto3";
+package bifrost.vanir.chain.v1;
+
+message ConfigurationTransaction {
+  string oracle_id = 1;        // ID do Vanir (Public Key hash)
+  int64 timestamp = 2;
+  string operation = 3;        // "MERCHANT_UPDATE", "PLACEMENT_RULE", etc.
+  bytes payload_hash = 4;      // Hash do conteúdo (SHA-256)
+  bytes signature = 5;         // Assinatura da operação
+
+  // Opcional: Payload embutido ou referência externa (IPFS/CAS)
+  bytes payload = 6;
+}
+```
+
 ---
 
 ## 9. Dependências Explícitas
 
 O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
 
-| **Vanir** | **Yggdrasil Sidecar** | **Crítica** | Perda total de escrita. | `Failover automático.` | `ADR-VANIR-20` |
-| **Vanir** | **RabbitMQ (Transitivo)** | **Alta** | Replicado via Yggdrasil. Vanir não conecta direto. | `Buffer no Sidecar.` | `Data Mesh` |
-| **Vanir** | **Sindri** | **Média** | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps ativos (TTL 5min). | - |
-| **Vanir** | **Heimdall** | **Baixa** | Rotas não são atualizadas em tempo real. | Heimdall usa cache. Impacto limitado a novos Merchants. | - |
-| **Vanir** | **Legacy ERP** | **Baixa** | `vanir-cdc-connector` para de ingerir dados históricos. | Operação continua com dados cacheados/existentes. | - |
+| Componente | Dependência               | Criticidade | Impacto da Falha                             | Mitigação                                  | Origem         |
+| :--------- | :------------------------ | :---------- | :------------------------------------------- | :----------------------------------------- | :------------- |
+| **Vanir**  | **Yggdrasil Sidecar**     | **Crítica** | Perda total de escrita.                      | Failover automático.                       | `ADR-VANIR-20` |
+| **Vanir**  | **RabbitMQ (Transitivo)** | **Alta**    | Replicado via Yggdrasil. Vanir não conecta.  | Buffer no Sidecar.                         | Data Mesh      |
+| **Vanir**  | **Sindri**                | **Média**   | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps (TTL 5min). | -              |
+| **Vanir**  | **Heimdall**              | **Baixa**   | Rotas não são atualizadas em tempo real.     | Heimdall usa cache. Impacto limitado.      | -              |
+| **Vanir**  | **Legacy ERP**            | **Baixa**   | CDC para de ingerir dados históricos.        | Operação continua com dados existentes.    | -              |
 
 ### 9.1 Ordem de Inicialização (Boot Order)
 
@@ -420,13 +461,3 @@ As seguintes ADRs do ecossistema Bifrost não se aplicam diretamente ao Vanir:
 - (-) Janela de inconsistência: durante Re-homing, pode haver breve período de indisponibilidade
 
 ---
-
-## Apêndice B: Recomendações de Remoção
-
-Esta seção lista conteúdos do documento original que são candidatos a remoção em versões futuras, com justificativa técnica.
-
-| Conteúdo Original                             | Localização Original | Motivo da Recomendação                                                                                                 |
-| --------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| _(Nenhum conteúdo identificado para remoção)_ | N/A                  | O documento original estava bem estruturado. Todo o conteúdo foi preservado e reorganizado conforme o Golden Template. |
-
-**Nota:** O documento original (v1.1.0) não continha conteúdo duplicado, obsoleto ou irrelevante. Todas as informações foram preservadas integralmente e enriquecidas durante esta refatoração.

@@ -2,13 +2,13 @@
 id: muninn-smart-sdk
 title: Muninn
 type: Client-SDK-Spec
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["huginn-v2.2", "heimdall-v2.2", "svalinn-v2.2"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["huginn-v3.0", "heimdall-v3.0", "svalinn-v3.0"]
 tech_stack:
 [
   "Kotlin (Android)",
   "Swift (iOS)",
-  "C++ (POS)",
+  "C++ (PoA)",
   "Java",
   ".NET",
   "Node.js",
@@ -16,49 +16,13 @@ tech_stack:
 ]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
-status: Draft
+status: Final
 ---
 
-# 🪽 Muninn — Documento de Arquitetura Revisado (Full Version)
-
-## Sumário
-
-- [0. Glossário Ubíquo](#0-glossário-ubíquo-domain-dictionary)
-- [1. Sumário Executivo](#1-sumário-executivo)
-- [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Bootstrapping](#5-resiliência-e-bootstrapping-adr-muninn-11)
-- [6. Governança e Operação](#6-diagramas-dinâmicos-safe-mode)
-- [7. Observabilidade e Telemetria](#7-governança-e-operação)
-- [8. Interface Pública e Contrato](#8-observabilidade-e-telemetria)
-- [9. Dependências](#9-interface-pública-contrato)
-- [10. ADRs](#10-dependências-explícitas)
-
----
-
-## Documento Revisado
-
-A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost.
-
----
-
-## Histórico de Versões
-
-| Versão | Data       | Autor                 | Descrição                                                                                                                                              |
-| ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Definição de TTL padrão (Svalinn Policy). Padronização de ADRs.                                  |
-| 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-09. Inclusão de analogia mitológica. Preservação de tabelas EMV e detalhes de panToken. |
-
-# 📦 Muninn
-
-**Tipo:** Biblioteca de Software (Smart SDK)
-**Versão:** 2.2.0 (Audit-Remediation)
-**Plataformas:** Mobile (Android/iOS), POS (Linux/Proprietário) e Backend.
-**Status:** Draft
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
+**Plataformas:** Mobile (Android/iOS), PoA (Linux/Proprietário) e Backend.
+**Status:** Final
 **Papel:** Smart SDK (cliente), com roteamento client-side, failover, idempotência e telemetria.
-
----
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
@@ -72,7 +36,7 @@ A seguir está o conteúdo reorganizado e consolidado conforme o padrão Bifrost
 | **Idempotency‑Key** | Chave única (UUID v4) gerada no dispositivo para garantir "Exactly-Once Delivery" em caso de retries.                            |
 | **panToken**        | O envelope criptografado (E2EE) contendo os dados sensíveis do cartão. O SDK não tem a chave para abri-lo.                       |
 | **Svalinn**         | Serviço de PKI que emite o certificado digital do dispositivo durante o Onboarding.                                              |
-| **Secure Enclave**  | Hardware seguro do celular/POS onde a chave privada é gerada e armazenada.                                                       |
+| **Secure Enclave**  | Hardware seguro do celular/PoA onde a chave privada é gerada e armazenada.                                                       |
 | **UBC**             | **Unified Business Cell**. Unidade de infraestrutura isolada (Pod) que processa transações.                                      |
 | **Blind Reversal**  | Estorno "às cegas" enviado para uma Célula de Failover quando a Célula Home está offline.                                        |
 | **Panic Mode**      | Estado de erro crítico onde o SDK bloqueia operações por falta de segurança ou conectividade mínima.                             |
@@ -110,9 +74,9 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 
 Muninn 2.2.0 é testado e suportado com a seguinte matriz de componentes da plataforma:
 
-- **Heimdall 2.3.0** (origin/CDN)
-- **Svalinn 2.3.0** (cert/CRL)
-- **Bifrost 2.4.0** (contrato 2.2+)
+- **Heimdall 3.0.0** (origin/CDN)
+- **Svalinn 3.0.0** (cert/CRL)
+- **Bifrost 3.0.0** (contrato 3.0+)
 
 Implementações fora dessa matriz são consideradas **best-effort** e podem não receber suporte pleno em produção.
 
@@ -122,9 +86,9 @@ O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
 
 | Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR                 |
 | :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :--------------------------- |
-| `muninn-android` | Kotlin     | Android (POS/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-android` | Kotlin     | Android (PoA/Mobile)  | SDK nativo para terminais Android e Apps. Implementa CSLB, mTLS e Jitter. | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-ios`     | Swift      | iOS (Mobile)          | SDK nativo para iPhones/iPads (Tap to Pay).                               | `Muninn.md`, `ADR-MUNINN-01` |
-| `muninn-pos-cpp` | C++17      | Linux Embarcado (POS) | SDK de alta performance para terminais POS legados ou RTOS.               | `Muninn.md`, `ADR-MUNINN-01` |
+| `muninn-pos-cpp` | C++17      | Linux Embarcado (PoA) | SDK de alta performance para terminais PoA legados ou RTOS.               | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-node`    | TypeScript | Backend (Node.js)     | SDK para integrações Server-to-Server (E-commerce).                       | `Muninn.md`, `ADR-MUNINN-01` |
 | `muninn-go`      | Go         | Backend (Go)          | SDK para serviços internos ou parceiros Go.                               | `Muninn.md`, `ADR-MUNINN-01` |
 
@@ -156,9 +120,9 @@ Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em qua
 #### 4. Muninn Journal (The Safe)
 
 - **Nome Técnico:** `muninn-journal`
-- **Papel:** Persistência e Idempotência.
-- **Responsabilidade:** Garante que cada transação tenha um ID único (`idempotency_key`) e, em cenários avançados, armazena transações para envio posterior (Store & Forward).
-- **Por que existe:** Previne cobranças duplicadas em redes instáveis e permite operação parcial offline.
+- **Papel:** Persistência, Idempotência e **Verificação**.
+- **Responsabilidade:** Garante que cada transação tenha um ID único (`idempotency_key`) e armazena **Recibos Criptográficos (Merkle Proofs)** retornados pelo backend.
+- **Por que existe:** Previne cobranças duplicadas e permite que o cliente **prove** que pagou, mesmo se o Stamp original desaparecer.
 
 ### 2.3 Bibliotecas e SDKs Internos
 
@@ -217,7 +181,7 @@ Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os *
 
 ```mermaid
 flowchart LR
-    subgraph Physical_Layer ["Camada Física - POS/Pinpad"]
+    subgraph Physical_Layer ["Camada Física - PoA/Pinpad"]
         direction TB
         A["Chip EMV / NFC"] -- "Lê Tags & Criptografa" --> B("E2EE Block")
         C["Teclado"] -- "Digita Valor" --> D("Amount")
@@ -274,7 +238,7 @@ Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
 
 > [!NOTE]
-> Durante failover, a Spare Cell persiste no seu próprio Journal “fresh”. O Home Stamp não é acessado enquanto indisponível; a reconciliação ocorre depois via CDC/compensação.
+> Durante failover para uma Spare Cell, a transação original pode não estar lá. O SDK deve enviar o **Merkle Proof** armazenado no Journal junto com o pedido de estorno (Blind Reversal Verificado).
 
 #### Schema do Mapa de Topologia (`M123.json`)
 
@@ -486,22 +450,55 @@ sequenceDiagram
     Heimdall-->>SDK: CRL/Key updates (grace 24h)
 ```
 
-#### CSLB Failover com Journal Fresh
+#### CSLB Failover com Verificação Merkle (Verified Blind Reversal)
+
+Se o Stamp A morre após aprovar, mas antes de confirmar ao cliente, o SDK vai ao Stamp B.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant SDK as "Muninn SDK"
-    participant Home as "UBC-Home"
-    participant Spare as "UBC-Spare"
+    participant Home as "UBC-Home (Morta)"
+    participant Spare as "UBC-Spare (Viva)"
+    participant Ledger as "Global Ledger"
 
-    SDK->>Home: POST /authorize (mTLS)
-    alt Home ok
-        Home-->>SDK: 200 OK
-    else Timeout/5xx
-        SDK->>Spare: POST /authorize (header x-failover-origin)
-        Spare-->>SDK: 200 OK (journal fresh)
-    end
+    SDK->>Home: POST /authorize
+    Home-->>SDK: 200 OK (Proof={Hash: 0xAbc, Path: [...]})
+
+    Note over Home: Stamp Home Morre!
+
+    SDK->>Home: POST /cancel (Timeout)
+    Home--xSDK: 500 Connection Refused
+
+    SDK->>Spare: POST /cancel (SignedProof + FailoverHeader)
+
+    Spare->>Ledger: Verify(Proof.RootHash)
+    Ledger-->>Spare: Valid (Block #500)
+
+    Spare-->>SDK: 200 OK (Estornado com Segurança)
+```
+
+#### Store & Forward (Resiliência Offline)
+
+Mecanismo para garantir que transações capturadas offline sejam enviadas quando a conectividade retornar.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+
+    state "Captura Offline" as Offline {
+        Idle --> Authorizing : Sem Rede
+        Authorizing --> Queued : Store(Tx)
+    }
+
+    state "Sincronização" as Sync {
+        Queued --> Uploading : Rede Restaurada
+        Uploading --> Confirmed : 200 OK
+        Uploading --> Error : 5xx
+        Error --> Queued : Retry (Backoff)
+    }
+
+    Confirmed --> Idle : Remove from Queue
 ```
 
 ## 7. Governança e Operação
@@ -625,7 +622,7 @@ struct AuthorizeRequest {
 
 ### 9.4 Especificação do Campo panToken (E2EE Blob)
 
-O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/POS) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
+O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/PoA) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
 
 #### Estrutura Lógica (Conceitual)
 
@@ -743,6 +740,15 @@ message AuthorizeResponse {
 
   repeated string errors = 4;    // Lista de erros não-bloqueantes
   map<string, string> metadata = 5; // Dados extras (NSU, Data, etc)
+
+  // Prova criptográfica de inclusão no bloco
+  MerkleProof proof = 6;
+}
+
+message MerkleProof {
+    bytes root_hash = 1;
+    repeated bytes siblings = 2;
+    int64 block_height = 3;
 }
 ```
 
@@ -774,11 +780,28 @@ message ErrorResponse {
 
 O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para operar:
 
-| Componente | Dependência         | Criticidade | Impacto da Falha                    | Mitigação                                            | Origem          |
-| :--------- | :------------------ | :---------- | :---------------------------------- | :--------------------------------------------------- | :-------------- |
-| **Muninn** | **Heimdall**        | **Crítica** | Falha na descoberta de rotas.       | **Seed Nodes:** Fallback para DNS regional.          | `ADR-MUNINN-03` |
-| **Muninn** | **Svalinn**         | **Crítica** | Falha no Onboarding (Certificados). | **Cache Local:** Usa certificado antigo até expirar. | `ADR-MUNINN-10` |
-| **Muninn** | **Hardware Seguro** | **Crítica** | Falha na criptografia (Keystore).   | **Panic:** O App não inicia sem segurança.           | -               |
+| Componente | Dependência         | Criticidade | Impacto da Falha                  | Mitigação                                  | Origem |
+| :--------- | :------------------ | :---------- | :-------------------------------- | :----------------------------------------- | :----- |
+| **Muninn** | **Hardware Seguro** | **Crítica** | Falha na criptografia (Keystore). | **Panic:** O App não inicia sem segurança. | -      |
+
+---
+
+## 11. Registros de Decisão Arquitetural (ADRs)
+
+| ID                  | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
+| :------------------ | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| **[ADR-MUNINN-01]** | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
+| **[ADR-MUNINN-02]** | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
+| **[ADR-MUNINN-03]** | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
+| **[ADR-MUNINN-04]** | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
+| **[ADR-MUNINN-05]** | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
+| **[ADR-MUNINN-06]** | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
+| **[ADR-MUNINN-07]** | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
+| **[ADR-MUNINN-08]** | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
+| **[ADR-MUNINN-09]** | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
+| **[ADR-MUNINN-10]** | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
+| **[ADR-MUNINN-11]** | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
+| **[ADR-MUNINN-12]** | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
 
 ### Grafo de Dependências
 

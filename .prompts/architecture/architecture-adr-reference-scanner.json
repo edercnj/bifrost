@@ -16,7 +16,7 @@
     ]
   },
   "context": {
-    "business_context": "O ecossistema Conecta/Bifrost possui múltiplos sistemas altamente distribuídos, cada um com decisões arquiteturais formalizadas em ADRs. Para manter governança, rastreabilidade e coerência documental, é necessário garantir que todas as ADRs estejam referenciadas nos arquivos de arquitetura correspondentes.",
+    "business_context": "O ecossistema Bifrost possui múltiplos sistemas altamente distribuídos, cada um com decisões arquiteturais formalizadas em ADRs. Para manter governança, rastreabilidade e coerência documental, é necessário garantir que todas as ADRs estejam referenciadas nos arquivos de arquitetura correspondentes.",
     "system_context": "O usuário possui um conjunto de pastas contendo documentos de arquitetura e uma pasta `adrs/` contendo arquivos no padrão ADR-COMPONENTE-NN.md. O documento principal de arquitetura segue o Golden Template e deve ser enriquecido automaticamente quando ADRs órfãs forem encontradas.",
     "technical_stack": [
       "Markdown",

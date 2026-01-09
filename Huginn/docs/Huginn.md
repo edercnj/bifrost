@@ -2,20 +2,20 @@
 id: huginn-orchestrator
 title: Huginn
 type: Component-Architecture
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["yggdrasil-v2.2", "muninn-v2.2", "vanir-v2.1"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["yggdrasil-v3.0", "muninn-v3.0", "vanir-v3.0", "svalinn-v3.0"]
 tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
-status: Draft
+status: Final
 ---
 
 # 🐦 Huginn
 
-**Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.2.0 (Audit-Remediation)
+**Tipo:** Componente Core (Orquestrador)
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Dependência:** Yggdrasil Sidecar (Localhost)
-**Status:** Draft
+**Status:** Final
 
 ## Sumário
 
@@ -44,7 +44,7 @@ status: Draft
 | **Bulkhead**          | Padrão de isolamento onde falhas em um componente (ex: Conector Cielo) não derrubam o vizinho (Conector Rede).                                                   |
 | **SiP**               | _Stand-in Processing_. Modo de contingência onde transações são aceitas e bufferizadas localmente quando o banco global está indisponível.                       |
 | **Cell-01 / Cell-02** | **Cell**. Instâncias isoladas da infraestrutura (ex: Blue/Green ou Active/Active) para failover.                                                                 |
-| **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS e tokens de identidade.                                                                    |
+| **Svalinn**           | Componente de segurança responsável pela emissão de certificados mTLS, tokens de identidade e **Identidades de Validador** (para selagem de blocos).             |
 | **Keycloak**          | Identity Provider (IdP) federado usado para autenticação de operadores e serviços externos.                                                                      |
 | **CRL**               | **Certificate Revocation List**. Lista de certificados revogados usada pelo Sidecar para bloquear acessos de componentes comprometidos.                          |
 | **Write-Behind**      | Estratégia de escrita onde o dado é gravado na memória/disco local e sincronizado assincronamente com o banco de dados.                                          |
@@ -55,9 +55,15 @@ status: Draft
 
 ## 1. Sumário Executivo
 
-O **Huginn** representa o cérebro operacional do Bifrost. Na mitologia nórdica, Huginn é um dos corvos de Odin, representando o "Pensamento". Ele voa pelo mundo coletando informações e trazendo-as de volta ao deus. Analogamente, este componente é a unidade de computação pura, responsável por processar o "pensamento" do pagamento (regras, validações, decisões) de forma extremamente rápida e eficiente.
+O **Huginn** evoluiu de um simples "Orquestrador de Pagamentos" para um **Executor de Contratos Inteligentes (Smart Contract Executor)**. Na mitologia nórdica, Huginn é o "Pensamento", e nesta nova arquitetura, o pensamento é desconectado do corpo físico.
 
-Nesta versão 2.2.0, o Huginn adota uma arquitetura estritamente **stateless** e **Zero-Latency**. Ele opera em simbiose total com o **Yggdrasil Sidecar**, delegando a ele toda a complexidade de acesso a dados. O Huginn não sabe onde o banco de dados fica; ele conversa apenas com o `localhost`, eliminando a latência de rede e a necessidade de caches manuais no código da aplicação. Essa separação permite que o "Pensamento" (Lógica) evolua independentemente da "Memória" (Dados).
+Em vez de conter regras hardcoded (como if/else de roteamento), o Huginn agora baixa e executa **Scripts de Regras (Contracts)** assinados pela engenharia e armazenados no Yggdrasil. Isso garante que a lógica de negócio seja versionada, imutável e verificável na blockchain do Bifrost.
+
+Principais Mudanças:
+
+1.  **Code-as-Data**: A lógica de roteamento e decisão é um dado armazenado no ledger.
+2.  **Signed Execution**: O Huginn recusa-se a executar qualquer regra que não tenha uma assinatura criptográfica válida de um Engenheiro Autorizado (via Svalinn).
+3.  **Determinismo**: Dada a mesma entrada e o mesmo contrato, o resultado é matematicamente garantido e reproduzível.
 
 ---
 
@@ -156,7 +162,7 @@ flowchart LR
         Buffer["💾 Disk Buffer"]
         Cell["📦 Cell"]
         Brokkr["🛠️ Brokkr Operator"]
-        YB_Cluster["🐘 YugabyteDB Cluster"]
+        YB_Cluster["🐘 YugabyteDB Stamp"]
     end
 
     ADR01 -- "Impõe" --> Huginn
@@ -171,10 +177,103 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1. **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn faz uma única chamada `GetPaymentContext` ao Sidecar no início da transação. O Sidecar agrega Merchant, Device, Taxas e Rotas na RAM e retorna tudo de uma vez, evitando o problema de "N+1 Requests".
-2. **Event Sourcing ([ADR-HUGINN-04]):** O Huginn não atualiza registros (UPDATE). Ele emite fatos imutáveis (APPEND `AuthorizedEvent`). O status final é uma projeção calculada assincronamente (Extrato de Vendas).
-3. **Circuit Breaker de Negócio:** O Huginn implementa timeouts rígidos de negócio (Context Deadline) para não prender o cliente enquanto espera sistemas legados lentos.
-4. **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única para cada requisição, garantindo que retries de rede não gerem duplicidade de cobrança (Exactly-Once Processing).
+1.  **Smart Contracts Pattern:** Regras de negócio são scripts (Wasm ou Lua) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você faz deploy de um novo Contrato, não de um binário Go.
+2.  **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O binário do Huginn é apenas um "Runner" genérico de passos definidos contratualmente.
+3.  **Aggregated Context Fetch ([ADR-HUGINN-03]):** O Huginn busca o Contrato + Contexto em uma única chamada.
+4.  **Idempotência Estrita ([ADR-HUGINN-10]):** Exigimos uma chave de idempotência única.
+
+### 3.3 Smart Contract Specification
+
+> [!IMPORTANT] > **Decisão Arquitetural:** O formato oficial de Smart Contracts é **Lua 5.4** para regras simples (roteamento, validação) e **WebAssembly (Wasm)** para lógica complexa (cálculos de taxa, anti-fraude).
+
+#### 3.3.1 Formato de Contrato
+
+| Tipo     | Formato     | Casos de Uso                            | Limite de Execução |
+| :------- | :---------- | :-------------------------------------- | :----------------- |
+| **Lua**  | Script Text | Roteamento, validações simples, mapping | 10ms CPU, 1MB RAM  |
+| **Wasm** | Binary      | Cálculos complexos, anti-fraude, ML     | 50ms CPU, 10MB RAM |
+
+#### 3.3.2 Estrutura do Contrato
+
+```protobuf
+message SmartContract {
+  string contract_id = 1;          // Ex: "route-v1.5.0"
+  string version = 2;              // SemVer: "1.5.0"
+  ContractType type = 3;           // LUA, WASM
+  bytes code = 4;                  // Script Lua ou bytecode Wasm
+  bytes signature = 5;             // Ed25519 assinatura do código
+  string signer_id = 6;            // SPIFFE ID do engenheiro que assinou
+  int64 created_at = 7;            // Unix timestamp
+  Limits limits = 8;               // Limites de execução
+  repeated string required_inputs = 9; // Inputs obrigatórios
+}
+
+message Limits {
+  int32 max_cpu_ms = 1;            // Tempo máximo de CPU
+  int32 max_memory_mb = 2;         // Memória máxima
+  int32 max_io_calls = 3;          // Máximo de chamadas externas
+}
+
+enum ContractType {
+  UNKNOWN = 0;
+  LUA = 1;
+  WASM = 2;
+}
+```
+
+#### 3.3.3 Pipeline de Deployment
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as "👨‍💻 Engineer"
+    participant CI as "🔧 CI/CD"
+    participant Svalinn as "🛡️ Svalinn"
+    participant Ledger as "⛓️ Yggdrasil Ledger"
+    participant Huginn as "🐦 Huginn"
+
+    Note over Eng, CI: 1. Desenvolvimento
+    Eng->>CI: Push Contract (Lua/Wasm)
+    CI->>CI: Lint + Unit Tests
+
+    Note over CI, Svalinn: 2. Assinatura
+    CI->>Svalinn: RequestSignature(code_hash)
+    Svalinn->>Svalinn: Validate Engineer Identity
+    Svalinn->>Svalinn: Sign(code_hash, engineer_key)
+    Svalinn-->>CI: Signature
+
+    Note over CI, Ledger: 3. Publicação
+    CI->>Ledger: PublishContract(code + signature)
+    Ledger->>Ledger: Verify Signature
+    Ledger->>Ledger: Store in Block
+
+    Note over Huginn, Ledger: 4. Ativação
+    Huginn->>Ledger: FetchContract(contract_id)
+    Huginn->>Huginn: Verify Signature
+    Huginn->>Huginn: Load into Sandbox
+    Huginn-->>Huginn: Ready to Execute
+```
+
+#### 3.3.4 Versionamento e Rollback
+
+| Versão | Status     | Descrição                            |
+| :----- | :--------- | :----------------------------------- |
+| v1.5.0 | **ACTIVE** | Versão atual em produção             |
+| v1.4.2 | PREVIOUS   | Fallback automático se v1.5.0 falhar |
+| v1.4.1 | ARCHIVED   | Mantido para auditoria               |
+
+**Rollback Automático:**
+
+- Se um contrato causar > 5% de erros em 5 minutos, o Huginn reverte automaticamente para a versão PREVIOUS.
+
+#### 3.3.5 Sandbox de Execução
+
+O Huginn executa contratos em um ambiente sandboxed para segurança:
+
+1. **Isolamento de Memória:** Cada execução tem memória isolada
+2. **Timeout Enforcement:** CPU time é limitado (kill se exceder)
+3. **No Network Access:** Contratos não fazem I/O de rede
+4. **Read-Only Context:** Dados de contexto são imutáveis
 
 ---
 
@@ -258,54 +357,46 @@ flowchart LR
 > 2. **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
 > 3. **Regras de Roteamento:** Prioridades e bloqueios de BIN.
 
-### 4.3 Autorização de Pagamento (Happy Path) ([ADR-HUGINN-05])
+### 4.3 Autorização com Contratos Assinados
 
-> [!NOTE]
-> Este fluxo é a materialização, no domínio de pagamentos, do **Data Routing Path** descrito em [Bifrost §4.1](../Bifrost/Bifrost.md#4-1-o-caminho-do-dado-data-routing-path).
-> [!NOTE] > **Sobre o Cache L1:** O cache L1 no Yggdrasil Sidecar é populado via estratégia _Lazy Loading_ com TTL de 15 minutos. Em caso de _Cache Miss_, o Sidecar busca no banco global (YugabyteDB) e popula o cache. Se o banco estiver indisponível, entra em ação o mecanismo de SiP.
-
-O foco arquitetural é a baixa latência. O cliente recebe `200 OK` assim que o Sidecar aceita o evento (`202 Accepted`), sem esperar a escrita síncrona no disco global (Write-Behind), garantindo performance extrema.
+Neste fluxo, o Huginn valida a autenticidade do código que ele vai rodar antes de executá-lo.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant SDK as "📱 SDK"
-    participant Sidecar as "🧭 Ingress Sidecar"
-    participant Huginn as "🐦 Huginn (App Logic) <br/> via Yggdrasil Sidecar"
-    participant DB as "🐘 YugabyteDB (Journal)"
-    participant L2 as "🔴 Dragonfly (Cache L2)"
+    participant Sidecar as "🧭 Sidecar"
+    participant Huginn as "🐦 Huginn (VM)"
+    participant Contract as "📜 Contract (Wasm)"
+    participant ConnCielo as "🔌 Conn (Cielo)"
+    participant AcqCielo as "🏛️ Cielo (Bank)"
 
-    Note over SDK, Sidecar: Camada de Transporte (mTLS)
-    SDK->>Sidecar: POST /authorize (Certificado Svalinn)
+    SDK->>Sidecar: POST /authorize (Signed Payload)
 
-    Sidecar->>Sidecar: Valida Validade & Revogação (CRL)
-    Sidecar->>Huginn: gRPC Authorize(Ctx, Header: X-Merchant-ID)
+    Note over Sidecar, Huginn: Recuperação de Contexto e Regras
+    Sidecar->>Huginn: ExecuteTransaction(Payload, ContractID=v1.5)
 
-    Note over Huginn: Camada de Aplicação (Anti-Spoofing)
-    Huginn->>Huginn: Assert(Payload.id == Header.X-Merchant-ID)
+    Huginn->>Sidecar: LoadContract(v1.5)
+    Sidecar-->>Huginn: ContractBin + Signature (Svalinn)
 
-    alt Identidade Inconsistente
-        Huginn--xSDK: 403 Forbidden (Identity Mismatch)
-    else Identidade Confirmada
-        Huginn->>Sidecar: GetContext() (Leitura Rápida RAM)
-        Sidecar-->>Huginn: Contexto Agregado (L1)
-
-        Huginn->>Huginn: Valida Regras + Chama Adquirente
-
-        Note right of Huginn: Adquirente respondeu "OK".
-        Huginn->>Sidecar: AppendEvent(Type="AUTHORIZED")
-
-        par Write Path
-            Sidecar->>DB: INSERT INTO Journal
-        and Cache Update
-            Sidecar->>Sidecar: Atualiza Cache L1
-        and L2 Update
-            Sidecar-->>L2: Atualiza Cache L2/Projeções
-        and Response
-            Sidecar-->>Huginn: 202 Accepted
-            Huginn-->>SDK: 200 OK (Aprovado)
-        end
+    Note over Huginn: Validação de Segurança
+    Huginn->>Huginn: VerifySignature(Contract, PubKey)
+    alt Invalid Signature
+        Huginn--xSidecar: Panic! Code Tampered
     end
+
+    Note over Huginn: Execução
+    Huginn->>Contract: Exec(Payload)
+    Contract->>Contract: Apply Rules (Routing=Cielo)
+    Contract-->>Huginn: Intent: Call(Cielo)
+
+    Huginn->>ConnCielo: Send(ISO8583)
+    ConnCielo->>AcqCielo: TCP Send/Recv
+    AcqCielo-->>ConnCielo: 00 Approved
+    ConnCielo-->>Huginn: Response(Approved)
+
+    Huginn->>Sidecar: Commit(Transaction + Receipt)
+    Sidecar-->>SDK: 200 OK (Approved)
 ```
 
 ### 4.4 Gestão de Latência e "Ghost Transactions" ([ADR-HUGINN-06])
@@ -545,7 +636,11 @@ message PaymentContextResponse {
   bool is_active = 1;
   string acquirer_id = 2;
   map<string, string> feature_flags = 3;
-  // ... outros dados de contexto
+
+  // Dados de Verificação (Bifrost Chain)
+  bytes merkle_proof = 10;          // Prova de inclusão no Global Ledger
+  uint64 block_height = 11;         // Bloco de origem da configuração
+  bytes contract_signature = 12;    // Assinatura do Contrato de Regras (Svalinn)
 }
 ```
 
@@ -606,13 +701,14 @@ Huginn depende do **Yggdrasil Sidecar** (localhost) para qualquer acesso a dados
 
 O Huginn é um componente central, mas depende de serviços satélites para operar:
 
-| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                       | Origem          |
-| :--------- | :--------------------------- | :---------- | :------------------------------------ | :-------------------------------------------------------------- | :-------------- |
-| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.             | `ADR-HUGINN-02` |
-| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.    | `ADR-HUGINN-09` |
-| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period). | -               |
-| **Huginn** | **Vanir Master Data**        | **Alta**    | Falha no roteamento (BIN/Brand).      | **Cache L1 (Sidecar):** Dados quentes em RAM.                   | `Yggdrasil.md`  |
-| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                      | `Brokkr.md`     |
+| Componente | Dependência                  | Criticidade | Impacto da Falha                      | Mitigação                                                        | Origem          |
+| :--------- | :--------------------------- | :---------- | :------------------------------------ | :--------------------------------------------------------------- | :-------------- |
+| **Huginn** | **Yggdrasil Sidecar**        | **Crítica** | Falha total (Panic na inicialização). | **Crash Loop:** O Pod reinicia até o Sidecar subir.              | `ADR-HUGINN-02` |
+| **Huginn** | **Conectores (Adquirentes)** | **Alta**    | Falha na autorização (Erro 502/504).  | **Circuit Breaker:** Falha rápida para não represar threads.     | `ADR-HUGINN-09` |
+| **Huginn** | **Keycloak / Svalinn**       | **Média**   | Falha na rotação de chaves (JWKS).    | **Cache Local:** Usa chaves antigas até expirar (Grace Period).  | -               |
+| **Huginn** | **Svalinn (Validator ID)**   | **Crítica** | Falha na assinatura de blocos (PoA).  | **SiP (Buffer):** Sidecar acumula blocos até renovar identidade. | `Svalinn.md`    |
+| **Huginn** | **Vanir Master Data**        | **Alta**    | Falha no roteamento (BIN/Brand).      | **Cache L1 (Sidecar):** Dados quentes em RAM.                    | `Yggdrasil.md`  |
+| **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                       | `Brokkr.md`     |
 
 O particionamento de carga (sharding) é feito via **Business Cells**, não por chaves de
 banco tradicionais.

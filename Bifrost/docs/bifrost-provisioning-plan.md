@@ -1,3 +1,12 @@
+---
+id: bifrost-provisioning-plan
+title: Plano de Provisionamento Multi-Cloud do Bifrost
+type: Infrastructure-Plan
+version: 3.0.0
+status: Final
+owner: Platform Engineering
+---
+
 # Plano de Provisionamento Multi‑Cloud do Bifrost
 
 ## (Everything in Kubernetes + Terraform‑First)
@@ -18,7 +27,7 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
   - 1 cluster K8s + 1 cluster Yugabyte + rede + observabilidade local.
 - A nuvem (AWS/GCP/Azure) é usada para:
   - Rede (VPC/VNet, subnets, firewall/SG/NSG)
-  - Cluster gerenciado (EKS/GKE/AKS)
+  - Stamp gerenciado (EKS/GKE/AKS)
   - Storage (EBS/PD/Managed Disks, buckets)
   - DNS
   - IAM/KMS equivalentes
@@ -28,7 +37,7 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
 
 ## 2. Componentes em Kubernetes
 
-### 2.1 Control Plane Global (Cluster de Gestão)
+### 2.1 Control Plane Global (Stamp de Gestão)
 
 > 1+ clusters K8s que hospedam o _cérebro_ da plataforma.
 
@@ -53,7 +62,7 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
 - **Sindri**
 
   - Controlador global (CRDs de Stamp).
-  - Orquestra criação de clusters por Stamp via Crossplane / Cluster API.
+  - Orquestra criação de clusters por Stamp via Crossplane / Stamp API.
   - Integra com Terraform como “single source of infra” (estado versionado).
 
 - **Thanos / Prometheus Global**
@@ -81,11 +90,11 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
 
 ---
 
-### 2.2 Componentes por Stamp (Cluster de Dados / Pagamentos)
+### 2.2 Componentes por Stamp (Stamp de Dados / Pagamentos)
 
 Cada Stamp é um cluster K8s completo (EKS/GKE/AKS ou K8s self‑managed) com:
 
-**Infra do Cluster:**
+**Infra do Stamp:**
 
 - Ingress Controller (NGINX / Kong / Traefik).
 - CNI (Calico/Cilium ou do provedor).
@@ -96,7 +105,7 @@ Cada Stamp é um cluster K8s completo (EKS/GKE/AKS ou K8s self‑managed) com:
 
 - **YugabyteDB**
 
-  - Operator + Cluster (StatefulSets) por Stamp.
+  - Operator + Stamp (StatefulSets) por Stamp.
   - Schemas: journal, projeções, caches locais, metadata do Stamp.
 
 - **Dragonfly (L2 Cache / Redis‑compatible)**
@@ -156,7 +165,7 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 ### 3.1 AWS
 
-**Rede / Cluster (por Stamp):**
+**Rede / Stamp (por Stamp):**
 
 - `aws_vpc`
 - Subnets públicas/privadas (multi‑AZ se necessário).
@@ -208,11 +217,11 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 ### 3.2 GCP
 
-**Rede / Cluster (por Stamp):**
+**Rede / Stamp (por Stamp):**
 
 - VPC + Subnets regionais.
 - Firewall rules (ingress/egress).
-- **GKE Cluster** (regional/zonal).
+- **GKE Stamp** (regional/zonal).
 - Node Pools por perfil de workload.
 
 - Load Balancers:
@@ -246,12 +255,12 @@ Tudo abaixo é via **Terraform**, usando módulos por cloud.
 
 ### 3.3 Azure
 
-**Rede / Cluster (por Stamp):**
+**Rede / Stamp (por Stamp):**
 
 - Resource Groups (global e por Stamp).
 - Virtual Network + Subnets.
 - Network Security Groups (NSGs).
-- **AKS Cluster**.
+- **AKS Stamp**.
 - Node pools (System/User) configurados.
 
 - Azure Load Balancer / Application Gateway (para ingress/HTTP).

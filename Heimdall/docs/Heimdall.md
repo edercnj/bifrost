@@ -1,47 +1,26 @@
-# 🦅 Heimdall — Documento de Arquitetura Revisado (Full Version)
-
-## Sumário
-
-- [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
-- [1. Sumário Executivo](#1-sumário-executivo)
-- [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
-- [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-- [8. Especificações de Interfaces (Contratos)](#8-especificações-de-interfaces-contratos)
-- [9. Dependências Explícitas](#9-dependências-explícitas)
-- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
-
 ---
-
-## Documento Revisado
-
-A seguir está o conteúdo integral revisado, mantendo o formato original mas com estrutura reorganizada, sumário adicionado e consistência de navegação.
-
----
-
----
-
 id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
-version: 2.3.0 (Stamp-MGMT Origin & Optional CDN)
-compatibility: ["muninn-v2.2", "bifrost-v2.2", "brokkr-v2.2", "vanir-v2.2"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["muninn-v3.0", "bifrost-v3.0", "brokkr-v3.0", "vanir-v3.0"]
 tech_stack:
-["Go 1.22", "MinIO Global (S3 Compatible, Kubernetes/Stamp‑MGMT)", "Cloudflare CDN (opcional)", "ECDSA P-256"]
+  [
+    "Go 1.22",
+    "MinIO Global (S3 Compatible, Kubernetes/Stamp‑MGMT)",
+    "Cloudflare CDN (opcional)",
+    "ECDSA P-256",
+  ]
 domain: Edge-Networking
 owners: ["Bifrost Platform Team"]
-status: Draft
-
+status: Final
 ---
 
 # 🦅 Heimdall
 
-**Tipo:** Documento de Arquitetura de Componente (CAD)
-**Versão:** 2.3.0 (Stamp-MGMT Origin & Optional CDN)
-**Status:** Draft
+**Tipo:** Componente de Borda (Discovery)
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
+**Status:** Final
 
 ---
 
@@ -61,7 +40,7 @@ status: Draft
 | **Muninn SDK**      | Biblioteca cliente inteligente (disponível para iOS, Android e Web/JS) que implementa a lógica de descoberta e roteamento _client-side_.           |
 | **Brokkr**          | Operador Kubernetes responsável pelo ciclo de vida das Cells. Ele notifica o Heimdall sobre a criação ou destruição de infraestrutura.             |
 | **Vanir**           | Master Data & Placement Hub. Define qual é o "Home Stamp" de cada Merchant.                                                                        |
-| **Control Plane**   | Cluster de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.       |
+| **Control Plane**   | Stamp de gerenciamento centralizado onde rodam os componentes globais (Sindri, `heimdall-publisher`) e não processa transações de negócio.         |
 
 ---
 
@@ -122,7 +101,7 @@ Para clarificar as responsabilidades dentro do ecossistema Heimdall:
 
 - **Nome Técnico:** `heimdall-origin`
 - **Papel:** Fonte da Verdade HTTP.
-- **Responsabilidade:** Cluster MinIO + Ingress no Stamp‑MGMT. Armazena os mapas JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
+- **Responsabilidade:** Stamp MinIO + Ingress no Stamp‑MGMT. Armazena os mapas JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
 - **Por que existe:** Garante que haja um local centralizado e durável para buscar a topologia, independente de caches de borda.
 
 #### 3. Heimdall API (The Manager)
@@ -172,7 +151,7 @@ C4Context
         System(origin, "Heimdall Origin (Ingress + MinIO Global)", "Origem HTTP em Kubernetes no Stamp‑MGMT")
         System(cdn, "Global CDN (Opcional)", "Camada de cache na borda para mapas estáticos")
         System(publisher, "heimdall-publisher", "Gerador de Topologia")
-        System(seeds, "heimdall-seed-server", "DNS Fallback Cluster / Origin de Emergência")
+        System(seeds, "heimdall-seed-server", "DNS Fallback Stamp / Origin de Emergência")
     }
 
     System_Ext(brokkr, "Brokkr Operator", "Orquestrador de Infra")
@@ -424,7 +403,7 @@ stateDiagram-v2
     CDNGlobal --> SeedNodes : "5xx Error / Timeout"
     CDNGlobal --> [*] : "200 OK"
 
-    SeedNodes --> P2P_Gossip : "Cluster Down"
+    SeedNodes --> P2P_Gossip : "Stamp Down"
     SeedNodes --> [*] : "200 OK"
 
     P2P_Gossip --> Offline : "Network Partition"
@@ -447,7 +426,7 @@ flowchart LR
     CDN -- "5xx/Timeout" --> Seed
     CDN -- "200 OK" --> Cache
     Seed -- "Sucesso" --> Cache
-    Seed -- "Cluster Down" --> Panic
+    Seed -- "Stamp Down" --> Panic
 ```
 
 ---
@@ -556,6 +535,26 @@ O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da distri
 }
 ```
 
+### 7.4 SLIs/SLOs
+
+| Categoria           | SLI                                    | SLO         | Janela  |
+| :------------------ | :------------------------------------- | :---------- | :------ |
+| **Disponibilidade** | Taxa de requests de mapa com sucesso   | **99.99%**  | 30 dias |
+| **Latência CDN**    | Tempo de resposta do CDN (P95)         | **< 100ms** | 5 min   |
+| **Latência Seed**   | Tempo de resposta dos Seed Nodes (P95) | **< 500ms** | 5 min   |
+| **Freshness**       | Idade máxima do mapa na borda (TTL)    | **< 5min**  | 5 min   |
+| **Integridade**     | Taxa de assinaturas válidas            | **100%**    | 24h     |
+
+### 7.5 Alertas Críticos
+
+| Alerta                       | Severidade | Condição                              | Ação                      |
+| :--------------------------- | :--------- | :------------------------------------ | :------------------------ |
+| `HeimdallPublishFailed`      | **P1**     | Falha de publicação por > 5 min       | Verificar KMS, CDN, MinIO |
+| `HeimdallSignatureErrors`    | **P1**     | Erros de assinatura > 0               | Verificar chaves KMS      |
+| `HeimdallCDNLatencyHigh`     | **P2**     | Latência CDN P95 > 500ms por > 10 min | Escalar CDN / investigar  |
+| `HeimdallMapStale`           | **P2**     | Mapa não atualizado por > 15 min      | Verificar Publisher       |
+| `HeimdallSeedNodesUnhealthy` | **P2**     | < 50% dos Seed Nodes saudáveis        | Verificar disponibilidade |
+
 ---
 
 ## 8. Especificações de Interfaces (Contratos)
@@ -618,7 +617,7 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 - **Exemplo:** `https://seed-us.bifrost.io/topology?hint=br&merchant=M-12345`
 - **Status Codes:**
   - `200 OK`: Sucesso (retorna JSON idêntico à CDN).
-  - `503 Service Unavailable`: Cluster sobrecarregado.
+  - `503 Service Unavailable`: Stamp sobrecarregado.
 
 #### C. Topology Registry (gRPC)
 
@@ -626,6 +625,28 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 - **Service:** `TopologyRegistry`
 - **Clients:** Brokkr (Registration), Vanir (Placement).
 - **Protocol:** Protobuf (Internal).
+
+### 8.4 Topology Registry API (Protobuf)
+
+```protobuf
+syntax = "proto3";
+package bifrost.heimdall.registry.v1;
+
+service TopologyRegistry {
+  // Notifica o Heimdall que uma nova Cell está online (chamado pelo Brokkr)
+  rpc RegisterCell(CellUpEvent) returns (RegisterResponse);
+
+  // Notifica mudança de domicílio de um Merchant (chamado pelo Vanir)
+  rpc AssignHome(HomeAssignedEvent) returns (AssignResponse);
+}
+
+message CellUpEvent {
+  string cell_id = 1;
+  string region = 2;
+  string ingress_endpoint = 3; // "https://cell-01.bifrost.io"
+  map<string, string> capacity = 4;
+}
+```
 
 ### 8.4 APIs de Controle e Distribuição
 
@@ -675,7 +696,7 @@ graph LR
     %% Dependencies
     Brokkr["🔨 Brokkr Operator"]
     Vanir["🔮 Vanir"]
-    MinIO["💾 MinIO Cluster"]
+    MinIO["💾 MinIO Stamp"]
     Vault["🔑 HashiCorp Vault"]
     CDN["☁️ Cloudflare CDN (Opcional)"]
 
@@ -708,7 +729,7 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 | **[ADR-HEIMDALL-04]** | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
 | **[ADR-HEIMDALL-05]** | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |
 | **[ADR-HEIMDALL-06]** | **Cache State Machine**        | Define estados (COLD, WARM, IDLE, PANIC) e uso de ETag no SDK.                    | Comportamento previsível e eficiente de rede.              |
-| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Cluster de fallback com DNS rotativo para bootstrapping e mitigação de ataques.   | Resolve o problema do "Ovo e a Galinha".                   |
+| **[ADR-HEIMDALL-07]** | **Seed Nodes (DNS)**           | Stamp de fallback com DNS rotativo para bootstrapping e mitigação de ataques.     | Resolve o problema do "Ovo e a Galinha".                   |
 | **[ADR-HEIMDALL-08]** | **Jitter & Backoff**           | Uso de atraso aleatório e exponencial em retries para evitar Thundering Herd.     | Protege a infraestrutura durante recuperação de falhas.    |
 | **[ADR-HEIMDALL-09]** | **Chaves Regionais**           | Uso de pares de chaves distintos por região para conter Blast Radius.             | Comprometimento de chave afeta apenas uma região.          |
 | **[ADR-HEIMDALL-10]** | **Rotação sem Update**         | Mecanismo de Chain of Trust para rotacionar chaves sem atualizar binários do SDK. | Agilidade em resposta a incidentes de segurança.           |
