@@ -6,7 +6,8 @@ version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["bifrost-v3.0", "vanir-v3.0", "huginn-v3.0", "svalinn-v3.0"]
 tech_stack:
   [
-    "Go 1.22",
+    "Java 21",
+    "Quarkus 3.x",
     "YugabyteDB 2.20.x",
     "RabbitMQ 3.13.x",
     "gRPC",
@@ -102,16 +103,16 @@ O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo 
 
 ## 2. Stack Tecnológico
 
-| Domínio        | Componente          | Tecnologia           | Justificativa                                         |
-| :------------- | :------------------ | :------------------- | :---------------------------------------------------- |
-| **Core**       | `mimir-core`        | **Go 1.22**          | Alta performance, tipagem forte, concorrência nativa. |
-| **Gateway**    | `mimir-api`         | **Go 1.22**          | Gateway híbrido para gestão e consulta de terminais.  |
-| **Data**       | `yggdrasil-sidecar` | **Go 1.22**          | Acesso padronizado ao banco via sidecar.              |
-| **Storage**    | `YugabyteDB`        | **Distributed SQL**  | Banco global para dados de protocolo.                 |
-| **Messaging**  | `RabbitMQ`          | **AMQP 0-9-1**       | Eventos de atualização de tabelas.                    |
-| **Cache**      | `Dragonfly`         | **Redis-Compatible** | Cache de BINs para consultas de baixa latência.       |
-| **Protocols**  | `gRPC/Protobuf`     | **Protocol Buffers** | Comunicação interna e com terminais modernos.         |
-| **Management** | `REST/OpenAPI`      | **OpenAPI 3.0**      | API de backoffice para engenheiros de pagamento.      |
+| Domínio        | Componente          | Tecnologia            | Justificativa                                        |
+| :------------- | :------------------ | :-------------------- | :--------------------------------------------------- |
+| **Core**       | `mimir-core`        | **Java 21 / Quarkus** | Alta performance, tipagem forte, Virtual Threads.    |
+| **Gateway**    | `mimir-api`         | **Java 21 / Quarkus** | Gateway híbrido para gestão e consulta de terminais. |
+| **Data**       | `yggdrasil-sidecar` | **Java 21 / Quarkus** | Acesso padronizado ao banco via sidecar.             |
+| **Storage**    | `YugabyteDB`        | **Distributed SQL**   | Banco global para dados de protocolo.                |
+| **Messaging**  | `RabbitMQ`          | **AMQP 0-9-1**        | Eventos de atualização de tabelas.                   |
+| **Cache**      | `Dragonfly`         | **Redis-Compatible**  | Cache de BINs para consultas de baixa latência.      |
+| **Protocols**  | `gRPC/Protobuf`     | **Protocol Buffers**  | Comunicação interna e com terminais modernos.        |
+| **Management** | `REST/OpenAPI`      | **OpenAPI 3.0**       | API de backoffice para engenheiros de pagamento.     |
 
 ---
 
@@ -330,7 +331,7 @@ sequenceDiagram
     autonumber
     participant Huginn as "🐦 Huginn"
     participant API as "⚗️ Mimir API"
-    participant L1 as "💾 L1 Cache (Ristretto)"
+    participant L1 as "💾 L1 Cache (Caffeine)"
     participant L2 as "💾 L2 Cache (Dragonfly)"
     participant DB as "🐘 YugabyteDB"
 
@@ -363,7 +364,7 @@ sequenceDiagram
 
 | Camada | Tecnologia | TTL    | Propósito                                    |
 | :----- | :--------- | :----- | :------------------------------------------- |
-| **L1** | Ristretto  | 5 min  | Cache in-memory no pod, ultra baixa latência |
+| **L1** | Caffeine   | 5 min  | Cache in-memory no pod, ultra baixa latência |
 | **L2** | Dragonfly  | 1 hora | Cache distribuído, sobrevive a restarts      |
 | **L3** | YugabyteDB | ∞      | Fonte de verdade, sempre disponível          |
 
@@ -574,15 +575,15 @@ flowchart LR
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID               | Título                         | Decisão Resumida                                                                     |
-| :--------------- | :----------------------------- | :----------------------------------------------------------------------------------- |
-| **** | Separation of Concerns         | Mimir separado do Vanir para isolar volatilidade técnica da volatilidade de negócio. |
-| **** | Global Deployment              | Dados de protocolo são globais. Replicação via YugabyteDB síncrono.                  |
-| **** | Low-Latency BIN Lookup         | Cache L1/L2 obrigatório. Latência < 5ms (P99) para BIN lookup.                       |
-| **** | Mandate-Driven Updates         | Atualizações de bandeiras tratadas como eventos críticos com auditoria completa.     |
-| **** | Protobuf for Terminal Protocol | Terminais modernos usam Protobuf over gRPC. Legacy usa REST via TMS proxy.           |
-| **** | Signed Table Packages          | Pacotes de tabelas assinados com Ed25519 (via Svalinn) para garantir integridade.    |
-| **** | EMV Kernel Configuration       | Mimir gerencia configurações para todos os 8 kernels EMV padronizados.               |
+| ID       | Título                         | Decisão Resumida                                                                     |
+| :------- | :----------------------------- | :----------------------------------------------------------------------------------- |
+| \*\*\*\* | Separation of Concerns         | Mimir separado do Vanir para isolar volatilidade técnica da volatilidade de negócio. |
+| \*\*\*\* | Global Deployment              | Dados de protocolo são globais. Replicação via YugabyteDB síncrono.                  |
+| \*\*\*\* | Low-Latency BIN Lookup         | Cache L1/L2 obrigatório. Latência < 5ms (P99) para BIN lookup.                       |
+| \*\*\*\* | Mandate-Driven Updates         | Atualizações de bandeiras tratadas como eventos críticos com auditoria completa.     |
+| \*\*\*\* | Protobuf for Terminal Protocol | Terminais modernos usam Protobuf over gRPC. Legacy usa REST via TMS proxy.           |
+| \*\*\*\* | Signed Table Packages          | Pacotes de tabelas assinados com Ed25519 (via Svalinn) para garantir integridade.    |
+| \*\*\*\* | EMV Kernel Configuration       | Mimir gerencia configurações para todos os 8 kernels EMV padronizados.               |
 
 ---
 

@@ -6,7 +6,8 @@ version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["bifrost-v3.0", "huginn-v3.0", "vanir-v3.0", "yggdrasil-v3.0"]
 tech_stack:
   [
-    "Go 1.22",
+    "Java 21",
+    "Quarkus 3.x",
     "YugabyteDB 2.20.x",
     "RabbitMQ 3.13.x",
     "gRPC",
@@ -129,10 +130,10 @@ O Forseti resolve três problemas críticos:
 
 | Domínio       | Componente          | Tecnologia             | Justificativa                                          |
 | :------------ | :------------------ | :--------------------- | :----------------------------------------------------- |
-| **Core**      | `forseti-worker`    | **Go 1.22**            | Alta performance para processamento de eventos.        |
-| **Ledger**    | `forseti-ledger`    | **Go 1.22**            | Motor de double-entry bookkeeping.                     |
-| **Gateway**   | `forseti-api`       | **Go 1.22**            | API para backoffice e consultas.                       |
-| **Data**      | `yggdrasil-sidecar` | **Go 1.22**            | Acesso padronizado ao banco.                           |
+| **Core**      | `forseti-worker`    | **Java 21 / Quarkus**  | Alta performance para processamento de eventos.        |
+| **Ledger**    | `forseti-ledger`    | **Java 21 / Quarkus**  | Motor de double-entry bookkeeping.                     |
+| **Gateway**   | `forseti-api`       | **Java 21 / Quarkus**  | API para backoffice e consultas.                       |
+| **Data**      | `yggdrasil-sidecar` | **Java 21 / Quarkus**  | Acesso padronizado ao banco.                           |
 | **Storage**   | `YugabyteDB`        | **Distributed SQL**    | Banco transacional com suporte a SERIALIZABLE.         |
 | **Messaging** | `RabbitMQ`          | **AMQP 0-9-1**         | Ingestão de eventos do Huginn.                         |
 | **Files**     | `MinIO`             | **S3-Compatible**      | Armazenamento de arquivos de clearing e remessa.       |
@@ -605,15 +606,15 @@ message SettlementEntry {
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID                 | Título                    | Decisão Resumida                                                                        |
-| :----------------- | :------------------------ | :-------------------------------------------------------------------------------------- |
-| **** | Double-Entry Bookkeeping  | Todo lançamento financeiro usa débito/crédito balanceados para garantir integridade.    |
-| **** | Immutable Ledger          | Ledger é append-only. Correções via ajustes, nunca UPDATE/DELETE.                       |
-| **** | Event Sourcing for Ingest | Eventos do Huginn são fonte de verdade. Permite replay e reconciliação.                 |
-| **** | Hot/Warm/Cold Separation  | Processamento separado por latência para proteger hot path.                             |
-| **** | BIGINT for Money          | Valores monetários em centavos/milésimos (BIGINT) para evitar erros de ponto flutuante. |
-| **** | CNAB for Payout           | Padrão CNAB 240 para compatibilidade com sistema bancário brasileiro.                   |
-| **** | Idempotent Processing     | Todas as operações são idempotentes baseadas em chaves de evento.                       |
+| ID       | Título                    | Decisão Resumida                                                                        |
+| :------- | :------------------------ | :-------------------------------------------------------------------------------------- |
+| \*\*\*\* | Double-Entry Bookkeeping  | Todo lançamento financeiro usa débito/crédito balanceados para garantir integridade.    |
+| \*\*\*\* | Immutable Ledger          | Ledger é append-only. Correções via ajustes, nunca UPDATE/DELETE.                       |
+| \*\*\*\* | Event Sourcing for Ingest | Eventos do Huginn são fonte de verdade. Permite replay e reconciliação.                 |
+| \*\*\*\* | Hot/Warm/Cold Separation  | Processamento separado por latência para proteger hot path.                             |
+| \*\*\*\* | BIGINT for Money          | Valores monetários em centavos/milésimos (BIGINT) para evitar erros de ponto flutuante. |
+| \*\*\*\* | CNAB for Payout           | Padrão CNAB 240 para compatibilidade com sistema bancário brasileiro.                   |
+| \*\*\*\* | Idempotent Processing     | Todas as operações são idempotentes baseadas em chaves de evento.                       |
 
 ---
 

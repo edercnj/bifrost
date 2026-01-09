@@ -4,7 +4,7 @@ title: Svalinn Core (Trust Broker)
 type: Component-Architecture
 version: 2.3.0
 compatibility: ["muninn-v2.2", "hashicorp-vault-v1.15"]
-tech_stack: ["Go 1.22", "gRPC", "Protobuf", "Keycloak"]
+tech_stack: ["Java 21", "Quarkus 3.x", "gRPC", "Protobuf", "Keycloak"]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
 status: Draft

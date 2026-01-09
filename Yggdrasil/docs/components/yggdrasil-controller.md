@@ -2,7 +2,7 @@
 
 **Nome Técnico:** `yggdrasil-controller`
 **Tipo:** Control Plane Orchestrator / Block Producer
-**Tech Stack:** Go 1.22, Leader Election (K8s), gRPC, **Svalinn Client (Signing)**
+**Tech Stack:** Java 21 / Quarkus, Leader Election (K8s), gRPC, **Svalinn Client (Signing)**
 
 ## 1. Visão Geral
 

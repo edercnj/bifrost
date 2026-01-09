@@ -3,7 +3,7 @@ id: yggdrasil-streamer
 title: Yggdrasil Streamer (CDC Engine)
 type: Component-Architecture
 version: 1.0.0
-tech_stack: ["Go 1.22", "Debezium Engine", "Protobuf", "RabbitMQ"]
+tech_stack: ["Java 21", "Quarkus 3.x", "Debezium Engine", "Protobuf", "RabbitMQ"]
 domain: Data-Plane
 owners: ["Bifrost Data Platform Team"]
 status: Draft

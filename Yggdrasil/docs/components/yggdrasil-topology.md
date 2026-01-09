@@ -2,7 +2,7 @@
 
 **Nome Técnico:** `yggdrasil-topology`
 **Tipo:** Gateway Service / Trust Distributor
-**Tech Stack:** Go 1.22, gRPC (Internal), HTTP/2, **Nginx (Sidecar/CDN)**
+**Tech Stack:** Java 21 / Quarkus, gRPC (Internal), HTTP/2, **Nginx (Sidecar/CDN)**
 
 ## 1. Visão Geral
 

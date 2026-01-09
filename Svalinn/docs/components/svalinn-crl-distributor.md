@@ -4,7 +4,7 @@ title: Svalinn CRL Distributor (The Town Crier)
 type: Component-Architecture
 version: 2.3.0
 compatibility: ["svalinn-v2.3", "heimdall-v2"]
-tech_stack: ["Go 1.22", "MinIO (S3)", "HashiCorp Vault"]
+tech_stack: ["Java 21", "Quarkus 3.x", "MinIO (S3)", "HashiCorp Vault"]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
 status: Draft

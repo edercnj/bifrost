@@ -6,7 +6,8 @@ version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["sindri-v3.0", "bifrost-v3.0"]
 tech_stack:
   [
-    "Go 1.22",
+    "Java 21",
+    "Quarkus 3.x",
     "YugabyteDB 2.20.x",
     "RabbitMQ 3.13.x",
     "gRPC",
@@ -32,7 +33,7 @@ status: Final
 | :----- | :--------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2.3.0  | 2025-12-04 | Technical Writer (AI) | Amarração explícita do vanir-db-global e Event Bus ao Stamp‑MGMT em Kubernetes (StatefulSet/Operator).                                                                                                         |
 | 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2 (Audit-Remediation).                                                                                                                             |
-| 2.1.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22.                                                                        |
+| 2.1.0  | 2025-11-28 | Technical Writer (AI) | Correção de inconsistências arquiteturais (Audit V2). Migração para YugabyteDB e RabbitMQ. Padronização de Go 1.22.                                                                                            |
 | 2.0.0  | 2025-11-28 | Technical Writer (AI) | Refatoração completa para o Golden Template. Reorganização estrutural das seções. Enriquecimento de conteúdo técnico. Adição de Nota Mitológica. Sanitização de diagramas Mermaid. Mapeamento de ADRs 20 e 21. |
 | 1.1.0  | 2025-11-27 | Bifrost Architect     | Refinamento para modelo de Placement Hub e Event-Driven Replication para Catalog Services.                                                                                                                     |
 | 1.0.0  | 2025-11-27 | Bifrost Architect     | Criação inicial seguindo o Golden Template. Definição de Master Data, Placement e Integração com Multi-Stamps.                                                                                                 |
@@ -100,13 +101,13 @@ O Vanir é composto por microviços especializados que garantem a integridade do
 
 ### 2.1 Stack Tecnológico
 
-| Domínio       | Componente          | Tecnologia          | Justificativa                                        |
-| :------------ | :------------------ | :------------------ | :--------------------------------------------------- |
-| **Core**      | `vanir-core`        | **Go 1.22**         | Alta performance e tipagem forte.                    |
-| **Gateway**   | `vanir-api`         | **Go 1.22**         | Service Gateway para Console BFF e Integrações.      |
-| **Data**      | `yggdrasil-sidecar` | **Go 1.22**         | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
-| **Storage**   | `YugabyteDB`        | **Distributed SQL** | Banco de dados global para Master Data e Topologia.  |
-| **Messaging** | `RabbitMQ`          | **AMQP 0-9-1**      | Barramento de eventos para replicação (Data Mesh).   |
+| Domínio       | Componente          | Tecnologia            | Justificativa                                        |
+| :------------ | :------------------ | :-------------------- | :--------------------------------------------------- |
+| **Core**      | `vanir-core`        | **Java 21 / Quarkus** | Alta performance e tipagem forte.                    |
+| **Gateway**   | `vanir-api`         | **Java 21 / Quarkus** | Service Gateway para Console BFF e Integrações.      |
+| **Data**      | `yggdrasil-sidecar` | **Java 21 / Quarkus** | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
+| **Storage**   | `YugabyteDB`        | **Distributed SQL**   | Banco de dados global para Master Data e Topologia.  |
+| **Messaging** | `RabbitMQ`          | **AMQP 0-9-1**        | Barramento de eventos para replicação (Data Mesh).   |
 
 ---
 
@@ -358,13 +359,13 @@ message ConfigurationTransaction {
 
 O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
 
-| Componente | Dependência               | Criticidade | Impacto da Falha                             | Mitigação                                  | Origem         |
-| :--------- | :------------------------ | :---------- | :------------------------------------------- | :----------------------------------------- | :------------- |
-| **Vanir**  | **Yggdrasil Sidecar**     | **Crítica** | Perda total de escrita.                      | Failover automático.                       |  |
-| **Vanir**  | **RabbitMQ (Transitivo)** | **Alta**    | Replicado via Yggdrasil. Vanir não conecta.  | Buffer no Sidecar.                         | Data Mesh      |
-| **Vanir**  | **Sindri**                | **Média**   | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps (TTL 5min). | -              |
-| **Vanir**  | **Heimdall**              | **Baixa**   | Rotas não são atualizadas em tempo real.     | Heimdall usa cache. Impacto limitado.      | -              |
-| **Vanir**  | **Legacy ERP**            | **Baixa**   | CDC para de ingerir dados históricos.        | Operação continua com dados existentes.    | -              |
+| Componente | Dependência               | Criticidade | Impacto da Falha                             | Mitigação                                  | Origem    |
+| :--------- | :------------------------ | :---------- | :------------------------------------------- | :----------------------------------------- | :-------- |
+| **Vanir**  | **Yggdrasil Sidecar**     | **Crítica** | Perda total de escrita.                      | Failover automático.                       |           |
+| **Vanir**  | **RabbitMQ (Transitivo)** | **Alta**    | Replicado via Yggdrasil. Vanir não conecta.  | Buffer no Sidecar.                         | Data Mesh |
+| **Vanir**  | **Sindri**                | **Média**   | Não consegue verificar capacidade de Stamps. | Cache local da lista de Stamps (TTL 5min). | -         |
+| **Vanir**  | **Heimdall**              | **Baixa**   | Rotas não são atualizadas em tempo real.     | Heimdall usa cache. Impacto limitado.      | -         |
+| **Vanir**  | **Legacy ERP**            | **Baixa**   | CDC para de ingerir dados históricos.        | Operação continua com dados existentes.    | -         |
 
 ### 9.1 Ordem de Inicialização (Boot Order)
 
@@ -401,26 +402,26 @@ flowchart LR
 
 A arquitetura do Vanir é fundamentada nas seguintes decisões formalmente registradas:
 
-| ID                   | Título                             | Impacto neste Componente                                                                                                                                               |
-| :------------------- | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ****   | **Centralized Master Data Hub**    | Define o Vanir como fonte única de verdade para dados cadastrais. Stamps são leitores (réplicas), nunca escritores. Simplifica governança mas cria SPOF para cadastro. |
-| ****   | **Placement Decoupling**           | Estabelece que o Home Stamp é um atributo dinâmico gerenciado pelo Vanir, não uma propriedade imutável. Habilita Re-homing transparente e elasticidade de clientes.    |
-| ****   | **Event-Driven Replication**       | Define o uso de eventos (RabbitMQ) para propagar Master Data aos Stamps, garantindo desacoplamento e resiliência com consistência eventual.                            |
-| ****  | **Infrastructure Stamps**          | Contexto: Define a topologia física de Stamps que o Vanir deve gerenciar. Impacto: Vanir precisa conhecer todos os Stamps ativos para decisões de placement.           |
-| **** | **Topologia de Dados Multi-Stamp** | Contexto: Dados quentes não são replicados entre Stamps. Impacto: Vanir deve garantir que Master Data seja replicado para todos os Stamps no Scope do Merchant.        |
-| **** | **Observabilidade Padrão**         | Impõe OpenTelemetry como stack de observabilidade. Vanir deve expor métricas, logs e traces no formato padronizado.                                                    |
+| ID       | Título                             | Impacto neste Componente                                                                                                                                               |
+| :------- | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| \*\*\*\* | **Centralized Master Data Hub**    | Define o Vanir como fonte única de verdade para dados cadastrais. Stamps são leitores (réplicas), nunca escritores. Simplifica governança mas cria SPOF para cadastro. |
+| \*\*\*\* | **Placement Decoupling**           | Estabelece que o Home Stamp é um atributo dinâmico gerenciado pelo Vanir, não uma propriedade imutável. Habilita Re-homing transparente e elasticidade de clientes.    |
+| \*\*\*\* | **Event-Driven Replication**       | Define o uso de eventos (RabbitMQ) para propagar Master Data aos Stamps, garantindo desacoplamento e resiliência com consistência eventual.                            |
+| \*\*\*\* | **Infrastructure Stamps**          | Contexto: Define a topologia física de Stamps que o Vanir deve gerenciar. Impacto: Vanir precisa conhecer todos os Stamps ativos para decisões de placement.           |
+| \*\*\*\* | **Topologia de Dados Multi-Stamp** | Contexto: Dados quentes não são replicados entre Stamps. Impacto: Vanir deve garantir que Master Data seja replicado para todos os Stamps no Scope do Merchant.        |
+| \*\*\*\* | **Observabilidade Padrão**         | Impõe OpenTelemetry como stack de observabilidade. Vanir deve expor métricas, logs e traces no formato padronizado.                                                    |
 
 ### 10.1 Justificativa de Exclusão de ADRs
 
 As seguintes ADRs do ecossistema Bifrost não se aplicam diretamente ao Vanir:
 
-| ADR            | Título                       | Motivo da Exclusão                                                                                  |
-| -------------- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
-|  | Arquitetura Locality-Aware   | Aplica-se ao roteamento de transações (Huginn/Muninn), não à gestão de Master Data.                 |
-|  | Arquitetura Celular (UBCs)   | Define isolamento no Data Plane. Vanir opera no Control Plane como singleton.                       |
-|  | Event Sourcing + CQRS        | Vanir usa modelo CRUD tradicional para Master Data. Event Sourcing aplica-se a dados transacionais. |
-|  | Consistência Híbrida (CP/AP) | Vanir é estritamente CP (consistente). Não opera em modo AP.                                        |
-|   | Edge-First (CSLB)            | Aplica-se ao Muninn SDK e roteamento de borda. Vanir é acessado apenas por componentes internos.    |
+| ADR | Título                       | Motivo da Exclusão                                                                                  |
+| --- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
+|     | Arquitetura Locality-Aware   | Aplica-se ao roteamento de transações (Huginn/Muninn), não à gestão de Master Data.                 |
+|     | Arquitetura Celular (UBCs)   | Define isolamento no Data Plane. Vanir opera no Control Plane como singleton.                       |
+|     | Event Sourcing + CQRS        | Vanir usa modelo CRUD tradicional para Master Data. Event Sourcing aplica-se a dados transacionais. |
+|     | Consistência Híbrida (CP/AP) | Vanir é estritamente CP (consistente). Não opera em modo AP.                                        |
+|     | Edge-First (CSLB)            | Aplica-se ao Muninn SDK e roteamento de borda. Vanir é acessado apenas por componentes internos.    |
 
 ---
 

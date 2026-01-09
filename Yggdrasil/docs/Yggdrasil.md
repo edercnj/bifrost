@@ -6,11 +6,12 @@ version: 3.0.0 (Bifrost Chain Consensus)
 compatibility: ["bifrost-v3.0", "vanir-v3.0", "sindri-v3.0", "svalinn-v3.0"]
 tech_stack:
   [
-    "Go 1.22",
+    "Java 21",
+    "Quarkus 3.x",
     "YugabyteDB 2.20.x (World State)",
     "immuDB (Authenticated Ledger)",
     "Dragonfly (Cache L2)",
-    "Ristretto (Cache L1)",
+    "Caffeine (Cache L1)",
     "Yugabyte Operator",
     "Kubernetes 1.29+",
     "gRPC",
@@ -349,7 +350,7 @@ stateDiagram-v2
 
 | Camada | Tecnologia | TTL        | Propósito                                    |
 | :----- | :--------- | :--------- | :------------------------------------------- |
-| **L1** | Ristretto  | 5 min      | Cache in-memory no pod, ultra baixa latência |
+| **L1** | Caffeine   | 5 min      | Cache in-memory no pod, ultra baixa latência |
 | **L2** | Dragonfly  | 1 hora     | Cache distribuído, sobrevive a restarts      |
 | **L3** | YugabyteDB | N/A        | World State persistente                      |
 | **L4** | immuDB     | Permanente | Ledger imutável, append-only                 |
@@ -477,31 +478,31 @@ message MerkleProof {
 
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
-| ID                   | Título                     | Decisão Resumida                                        |
-| :------------------- | :------------------------- | :------------------------------------------------------ |
-| **** | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
-| **** | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
-| **** | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
-| **** | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
-| **** | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
-| **** | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
-| **** | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
-| **** | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
-| **** | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
-| **** | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
-| **** | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
-| **** | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
-| **** | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
-| **** | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
-| **** | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
-| **** | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
-| **** | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
-| **** | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
-| **** | Adoção de Go               | Unificação de Stack para o Core Node.                   |
-| **** | Tiered Caching             | Cache L1 (Ristretto/Otter) e L2 (Dragonfly).            |
-| **** | Topology Service           | Gateway de Leitura para proteger o banco global.        |
-| **** | Controller Pattern         | Centralização de escritas de topologia.                 |
-| **** | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
+| ID       | Título                     | Decisão Resumida                                        |
+| :------- | :------------------------- | :------------------------------------------------------ |
+| \*\*\*\* | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
+| \*\*\*\* | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
+| \*\*\*\* | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
+| \*\*\*\* | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
+| \*\*\*\* | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
+| \*\*\*\* | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
+| \*\*\*\* | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
+| \*\*\*\* | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
+| \*\*\*\* | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
+| \*\*\*\* | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
+| \*\*\*\* | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
+| \*\*\*\* | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
+| \*\*\*\* | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
+| \*\*\*\* | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
+| \*\*\*\* | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
+| \*\*\*\* | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
+| \*\*\*\* | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
+| \*\*\*\* | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
+| \*\*\*\* | Adoção de Go               | Unificação de Stack para o Core Node.                   |
+| \*\*\*\* | Tiered Caching             | Cache L1 (Caffeine/Otter) e L2 (Dragonfly).             |
+| \*\*\*\* | Topology Service           | Gateway de Leitura para proteger o banco global.        |
+| \*\*\*\* | Controller Pattern         | Centralização de escritas de topologia.                 |
+| \*\*\*\* | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
 
 ---
 
@@ -511,7 +512,7 @@ Metadados de implantação do Yggdrasil Topology Store.
 
 | Campo                   | Valor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tech Stack**          | Go 1.22, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Tech Stack**          | Java 21 / Quarkus, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Stamp immuDB (3 nós) + Stamp YugabyteDB (3 nós).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Data Residency**      | O Ledger é global e imutável. Cuidado extra com dados PII; preferir armazenar Hashes de PII no Ledger e o PII bruto no World State criptografado.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Backup Strategy**     | **Ledger (immuDB):** snapshots periódicos + replicação contínua para Cold Storage (S3 Immutability), com cluster distribuído em múltiplas zonas de disponibilidade (multi‑AZ) e opção de réplica assíncrona em região de DR. Em caso de indisponibilidade total do Ledger, o sistema continua operando em **modo somente‑leitura** utilizando apenas o World State (sem registrar novos eventos no Ledger) até o failover/restore. O throughput de escrita esperado para o Ledger é igual ou superior ao da arquitetura anterior, pois o caminho de escrita é append‑only e desacoplado do consenso de validação. **World State (YugabyteDB):** snapshots convencionais e replicação nativa multi‑AZ; o estado pode ser sempre reconstruído ("replayed") a partir do Ledger. |

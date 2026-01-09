@@ -4,7 +4,7 @@ title: Svalinn Issuer (Workload Identity Service)
 type: Component-Architecture
 version: 1.0.0
 compatibility: ["svalinn-v2.3", "cert-manager-v1.12"]
-tech_stack: ["Go 1.22", "Cert-Manager", "K8s Webhook"]
+tech_stack: ["Java 21", "Quarkus 3.x", "Cert-Manager", "K8s Webhook"]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
 status: Draft
