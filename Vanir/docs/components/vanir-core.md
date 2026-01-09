@@ -4,7 +4,7 @@ title: Vanir Core
 type: Component-Architecture
 version: 2.3.0
 compatibility: ["vanir-v2.3"]
-tech_stack: ["Go 1.22", "gRPC", "GraphQL"]
+tech_stack: ["Java 21", "Quarkus 3.x", "gRPC", "GraphQL"]
 domain: Control-Plane
 owners: ["Bifrost Core Team"]
 status: Draft
@@ -31,7 +31,7 @@ C4Container
     ContainerQueue(command_bus, "Command Bus", "RabbitMQ", "Fila de Comandos (Persistence-First)")
 
     Container_Boundary(core_boundary, "Vanir Core Service") {
-        Container(consumer, "Command Consumer", "Go 1.22", "Lê e deserializa comandos")
+        Container(consumer, "Command Consumer", "Java 21 / Quarkus 3.x", "Lê e deserializa comandos")
         Container(domain_logic, "Domain Engine", "Go Domain", "Executa regras (ex: Valida CNPJ)")
         Container(placement, "Placement Engine", "Algorithm", "Decide em qual Stamp o dado vive")
     }

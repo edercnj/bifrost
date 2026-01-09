@@ -2,7 +2,7 @@
 
 **Nome Técnico:** `yggdrasil-sidecar`
 **Tipo:** Universal Data Agent / Zero-Trust Light Client
-**Tech Stack:** Go 1.22, Otter (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client), **Merkle Prover Client**
+**Tech Stack:** Java 21 / Quarkus, Caffeine (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client), **Merkle Prover Client**
 
 ## 1. Visão Geral
 
@@ -223,7 +223,7 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
 | Camada | Tecnologia     | Escopo de Dados                  | TTL & Eviction                            |
 | :----- | :------------- | :------------------------------- | :---------------------------------------- |
-| **L1** | **Otter (Go)** | Hot State (Topologia Verificada) | **60s**. Armazena `{Val, Proof, Height}`. |
+| **L1** | **Caffeine** | Hot State (Topologia Verificada) | **60s**. Armazena `{Val, Proof, Height}`. |
 | **L2** | **Dragonfly**  | Warm State (Sessões)             | **1h**. LRU Global.                       |
 | **L3** | **YugabyteDB** | Cold State (Histórico)           | **Permanente**.                           |
 
