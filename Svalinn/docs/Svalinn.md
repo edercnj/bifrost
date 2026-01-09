@@ -15,14 +15,14 @@ tech_stack:
   ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
-status: Draft
+status: Final
 ---
 
 ## 🛡️ Svalinn
 
 **Tipo:** Global PKI Authority / Consensus Authority (PoA)
 **Versão:** 3.0.0 (Bifrost Chain Authority)
-**Status:** Draft
+**Status:** Final
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Gerenciar identidades (mTLS), Autoridade de Consenso (Proof-of-Authority) para validação de blocos, e assinatura de Smart Contracts.
 
@@ -30,24 +30,25 @@ status: Draft
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo               | Definição                                                                                                                                                                               |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Svalinn**         | O "Escudo". Autoridade Certificadora (CA) que emite certificados digitais para proteger a comunicação.                                                                                  |
-| **mTLS**            | _Mutual TLS_. Protocolo onde Cliente e Servidor apresentam certificados X.509 para provar identidade antes de trocar dados.                                                             |
-| **CSR**             | _Certificate Signing Request_. Arquivo gerado no dispositivo contendo a Chave Pública, enviado ao Svalinn para assinatura.                                                              |
-| **Secure Enclave**  | Área de hardware do dispositivo (Mobile/POS) onde a Chave Privada é gerada e nunca sai.                                                                                                 |
-| **SPIFFE ID**       | Identificador padronizado (URI) embutido no certificado (ex: `spiffe://bifrost.io/merchant/M-123/device/POS-01`).                                                                       |
-| **CRL / OCSP**      | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração.                                                                                                   |
-| **Shamir (SSS)**    | _Shamir's Secret Sharing_. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
-| **Offline Root CA** | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima.                                                                                          |
-| **Stamp**           | Unidade de infraestrutura padronizada (Cluster K8s) onde rodam as aplicações.                                                                                                           |
-| **Heimdall**        | Serviço de descoberta global e roteamento inteligente do Bifrost.                                                                                                                       |
-| **Huginn**          | O "Pensamento". Backend transacional que processa as requisições de negócio validadas pelo Svalinn.                                                                                     |
-| **Vanir**           | Master Data Hub. Fonte da verdade sobre Merchants e suas permissões.                                                                                                                    |
-| **SPIFFE/SPIRE**    | _Secure Production Identity Framework for Everyone_. Padrão e Runtime para identidade de cargas de trabalho (Workload Identity) em ambientes dinâmicos, usado para mTLS entre serviços. |
-| **Cell ID**         | Identificador único de uma célula de negócio (ex: `cell-br-01`), embarcado no certificado como parte do SPIFFE ID.                                                                      |
-| **Validator ID**    | Identidade especial emitida para um Stamp (Yggdrasil Sidecar) que lhe dá o direito de selar blocos na rede.                                                                             |
-| **Engineering Key** | Chave criptográfica física (YubiKey) mantida por engenheiros seniores, usada para assinar Smart Contracts antes do deploy.                                                              |
+| Termo                   | Definição                                                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Svalinn**             | O "Escudo". Autoridade Certificadora (CA) que emite certificados digitais para proteger a comunicação.                                                                                  |
+| **mTLS**                | _Mutual TLS_. Protocolo onde Cliente e Servidor apresentam certificados X.509 para provar identidade antes de trocar dados.                                                             |
+| **CSR**                 | _Certificate Signing Request_. Arquivo gerado no dispositivo contendo a Chave Pública, enviado ao Svalinn para assinatura.                                                              |
+| **Secure Enclave**      | Área de hardware do dispositivo (Mobile/POS) onde a Chave Privada é gerada e nunca sai.                                                                                                 |
+| **SPIFFE ID**           | Identificador padronizado (URI) embutido no certificado (ex: `spiffe://bifrost.io/merchant/M-123/device/POS-01`).                                                                       |
+| **CRL / OCSP**          | Mecanismos de revogação para invalidar certificados comprometidos antes da expiração.                                                                                                   |
+| **Shamir (SSS)**        | _Shamir's Secret Sharing_. Algoritmo criptográfico que divide um segredo (ex: Chave Mestra) em múltiplas partes distribuídas, exigindo um quórum mínimo para reconstrução (ex: 3 de 5). |
+| **Offline Root CA**     | Autoridade Certificadora Raiz mantida desconectada da rede (air-gapped) para segurança máxima.                                                                                          |
+| **Stamp**               | Unidade de infraestrutura padronizada (Cluster K8s) onde rodam as aplicações.                                                                                                           |
+| **Heimdall**            | Serviço de descoberta global e roteamento inteligente do Bifrost.                                                                                                                       |
+| **Huginn**              | O "Pensamento". Backend transacional que processa as requisições de negócio validadas pelo Svalinn.                                                                                     |
+| **Vanir**               | Master Data Hub. Fonte da verdade sobre Merchants e suas permissões.                                                                                                                    |
+| **SPIFFE/SPIRE**        | _Secure Production Identity Framework for Everyone_. Padrão e Runtime para identidade de cargas de trabalho (Workload Identity) em ambientes dinâmicos, usado para mTLS entre serviços. |
+| **Cell ID**             | Identificador único de uma célula de negócio (ex: `cell-br-01`), embarcado no certificado como parte do SPIFFE ID.                                                                      |
+| **Validator ID**        | Identidade especial emitida para um Stamp (Yggdrasil Sidecar) que lhe dá o direito de selar blocos na rede.                                                                             |
+| **Engineering Key**     | Chave criptográfica física (YubiKey) mantida por engenheiros seniores, usada para assinar Smart Contracts antes do deploy.                                                              |
+| **Consensus Authority** | Papel do Svalinn na arquitetura PoA, garantindo que apenas validadores legítimos participem da rede.                                                                                    |
 
 ---
 
@@ -210,6 +211,30 @@ O Bifrost não usa mineração (Proof-of-Work). O consenso é determinístico ba
 2.  **Regra de Aceite Global:**
 
     - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a assinatura do remetente não corresponder a um certificado válido e não revogado com a flag `VALIDATOR`.
+
+#### 4.3.1 Fluxo de Emissão de Validator ID
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sindri as "🔥 Sindri (Provisioner)"
+    participant Sidecar as "🧭 New Sidecar"
+    participant Svalinn as "🛡️ Svalinn Core"
+    participant Vault as "🔐 Vault (CA)"
+
+    Note over Sindri, Sidecar: Provisionamento de Novo Stamp
+    Sindri->>Sidecar: Boot(JoinToken)
+    Sidecar->>Sidecar: Generate KeyPair (Ed25519)
+    Sidecar->>Svalinn: CSR(CN=stamp-br-01, Role=VALIDATOR)
+
+    Note over Svalinn: Validação de Autoridade
+    Svalinn->>Svalinn: ValidateJoinToken(JoinToken)
+    Svalinn->>Vault: Sign(CSR, Extensions=[OID_VALIDATOR])
+    Vault-->>Svalinn: Certificate (X.509)
+
+    Svalinn-->>Sidecar: Validator Certificate
+    Sidecar->>Sidecar: Ready to Seal Blocks
+```
 
 3.  **Governance & Revogação de Validators:**
     - Se um Stamp for comprometido, sua identidade é revogada na CRL.
@@ -416,3 +441,34 @@ Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding),
 | **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Combinação de mTLS e assinatura de payload para segurança total.             | Elimina a necessidade de tokens de sessão no fluxo transacional.         |
 | **[ADR-SVALINN-08]** | **Governança e Revogação**    | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido.        | Permite revogar dispositivos comprometidos em tempo hábil.               |
 | **[ADR-SVALINN-09]** | **API gRPC**                  | Contrato de serviço via gRPC/Protobuf para gestão de certificados.           | Define interfaces estritas e eficientes para automação e integração.     |
+
+---
+
+## 9. Interfaces & Contratos (Protobuf)
+
+### 9.1 Certificate Authority API
+
+```protobuf
+syntax = "proto3";
+package bifrost.svalinn.ca.v1;
+
+service AuthorityService {
+  // Solicita assinatura de um CSR (Certificate Signing Request)
+  rpc SignCertificate(SignCertificateRequest) returns (SignCertificateResponse);
+
+  // Solicita revogação de um certificado
+  rpc RevokeCertificate(RevokeCertificateRequest) returns (RevokeCertificateResponse);
+}
+
+message SignCertificateRequest {
+  bytes csr = 1;                // PKCS#10 CSR (PEM/DER)
+  string role = 2;              // Ex: "MERCHANT", "VALIDATOR", "WORKLOAD"
+  map<string, string> metadata = 3; // ActivationCode, CellID, etc.
+}
+
+message SignCertificateResponse {
+  bytes certificate = 1;        // X.509 Certificate (PEM)
+  bytes ca_chain = 2;           // Cadeia completa de confiança
+  int64 expires_at = 3;         // Timestamp de expiração
+}
+```

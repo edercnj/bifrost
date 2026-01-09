@@ -19,14 +19,14 @@ tech_stack:
   ]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
-status: Draft
+status: Final
 ---
 
 ## 🔥 Sindri
 
 **Tipo:** Global Infrastructure Provisioner / Multi-Cluster Orchestrator
 **Versão:** 3.0.0 (Bifrost Chain Provisioner)
-**Status:** Draft
+**Status:** Final
 **Escopo:** Global (Control Plane)
 **Responsabilidade:** Provisionar Clusters Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
 **Compatibilidade:** `["vanir-v3.0", "bifrost-v3.0", "heimdall-v3.0"]`
@@ -739,10 +739,30 @@ status:
   totalStamps: 3
   totalCapacity: 150 Cells
   usedCapacity: 112 Cells (74%)
-  health:
-    stamp-br-01: Healthy (v1.29)
-    stamp-br-02: Healthy (v1.29)
     stamp-br-03: Provisioning (v1.30)
+```
+
+### 8.3 Management API (Protobuf)
+
+Interface utilizada pela CLI e Portal de SRE para governança.
+
+```protobuf
+syntax = "proto3";
+package bifrost.sindri.management.v1;
+
+service ManagementService {
+  // Força o início do processo de rotação (Blue/Green) para um Stamp
+  rpc ForceRotation(ForceRotationRequest) returns (ForceRotationResponse);
+
+  // Aplica ou atualiza uma política de infraestrutura
+  rpc ApplyPolicy(ApplyPolicyRequest) returns (ApplyPolicyResponse);
+}
+
+message ForceRotationRequest {
+  string stamp_id = 1;
+  string reason = 2;
+  bool immediate = 3; // True = Skip Draining (Emergency Only)
+}
 ```
 
 ---
@@ -774,12 +794,6 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 | **[ADR-SINDRI-09]** | **CRDs de Contrato**      | Uso de InfrastructurePolicy e StampStatus como interface declarativa.                 | Integra a operação do Sindri ao modelo Kubernetes (GitOps).                                      |
 
 ---
-
-## Apêndice: Recomendações de Remoção
-
-| Seção Original                      | Motivo da Recomendação                                      | Ação Tomada                                                   |
-| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
-| Scripts de Lock no YugabyteDB (SQL) | Detalhe de implementação de baixo nível sujeito a mudanças. | Mantido como referência no Anexo A (abaixo) para preservação. |
 
 ## Anexo A: Persistência e Schema
 

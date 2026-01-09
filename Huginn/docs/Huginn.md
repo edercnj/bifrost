@@ -7,15 +7,15 @@ compatibility: ["yggdrasil-v3.0", "muninn-v3.0", "vanir-v3.0", "svalinn-v3.0"]
 tech_stack: ["Go 1.22", "gRPC", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
-status: Draft
+status: Final
 ---
 
 # 🐦 Huginn
 
-**Tipo:** Documento de Arquitetura de Componente (CAD)
+**Tipo:** Componente Core (Orquestrador)
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Dependência:** Yggdrasil Sidecar (Localhost)
-**Status:** Draft
+**Status:** Final
 
 ## Sumário
 
@@ -543,7 +543,11 @@ message PaymentContextResponse {
   bool is_active = 1;
   string acquirer_id = 2;
   map<string, string> feature_flags = 3;
-  // ... outros dados de contexto
+
+  // Dados de Verificação (Bifrost Chain)
+  bytes merkle_proof = 10;          // Prova de inclusão no Global Ledger
+  uint64 block_height = 11;         // Bloco de origem da configuração
+  bytes contract_signature = 12;    // Assinatura do Contrato de Regras (Svalinn)
 }
 ```
 

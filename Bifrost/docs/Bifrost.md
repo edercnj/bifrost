@@ -29,7 +29,7 @@ tech_stack:
   ]
 domain: Payments-PaaS
 owners: ["Bifrost Platform Team"]
-status: Draft
+status: Final
 ---
 
 # 🌈 Bifrost
@@ -54,8 +54,9 @@ status: Draft
     - [3.4 Topologia de Deployment (Kubernetes)](#34-topologia-de-deployment-kubernetes)
   - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
     - [4.1 O Caminho do Dado (Data Routing Path)](#41-o-caminho-do-dado-data-routing-path)
-    - [4.2 Fluxo de Onboarding (Merchant + Device)](#42-fluxo-de-onboarding-merchant--device)
-    - [4.3 Fluxo de Leitura Otimizado (Query) (ADR-BIFROST-11)](#43-fluxo-de-leitura-otimizado-query-adr-bifrost-11)
+    - [4.2 Ciclo de Selagem de Bloco (Consenso PoA)](#42-ciclo-de-selagem-de-bloco-consenso-poa)
+    - [4.3 Fluxo de Onboarding (Merchant + Device)](#43-fluxo-de-onboarding-merchant--device)
+    - [4.4 Fluxo de Leitura Otimizado (Query) (ADR-BIFROST-11)](#44-fluxo-de-leitura-otimizado-query-adr-bifrost-11)
   - [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
     - [5.1 Survival Units (Unidades de Sobrevivência)](#51-survival-units-unidades-de-sobrevivência)
     - [5.2 Stand-in Processing (SiP)](#52-stand-in-processing-sip)
@@ -86,8 +87,8 @@ status: Draft
   - [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
 
 **Tipo:** Documento de Arquitetura de Solução (SAD)  
-**Versão:** 2.4.0 (Stamp‑MGMT Canonical Model)  
-**Status:** Draft
+**Versão:** 3.0.0 (Bifrost Chain Architecture)  
+**Status:** Final
 
 ---
 
@@ -130,6 +131,9 @@ status: Draft
 | **Query**             | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                                                                                                                                                                                         |
 | **Projection**        | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                                                                                                                                                                               |
 | **Event**             | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                                                                                                                                                                                   |
+| **Epoch**             | Janela de tempo determinística (ex: 1 hora) onde um conjunto fixo de validadores é autorizado a assinar blocos.                                                                                                                                                                                               |
+| **Validator ID**      | Identidade criptográfica (X.509 SVID) emitida pelo Svalinn que autoriza um Sidecar a atuar como Proposer na rede.                                                                                                                                                                                             |
+| **Merkle Root**       | Hash raiz de uma Merkle Tree que resume criptograficamente um lote de transações (Bloco), permitindo verificação leve de inclusão.                                                                                                                                                                            |
 
 ---
 
@@ -410,8 +414,8 @@ No Stamp‑MGMT, todos os componentes globais seguem o mesmo padrão (Operators 
 A plataforma evoluiu para uma arquitetura de **Consórcio Privado (Proof-of-Authority)**, onde a integridade dos dados não depende apenas de replicação de banco de dados, mas de provas criptográficas verificáveis.
 
 - **Authority (Svalinn):** Atua como Autoridade de Certificação e Consenso. Emite identidades de "Validator" para os Sidecars autorizados a selar blocos.
-- **Ledger (Yggdrasil):** Mantém a cadeia imutável de blocos selados (Block Headers) e o World State (Dados consultáveis).
-- **Proposer (Huginn/Sidecar):** O Sidecar agrupa transações em micro-blocos, calcula a Merkle Root e assina o header com sua chave privada (Validator Key).
+- **Ledger (Yggdrasil):** Mantém a cadeia imutável de blocos selados (`BlockHeader`) e o World State (Dados consultáveis).
+- **Proposer (Huginn/Sidecar):** O Sidecar agrupa transações em micro-blocos, calcula a Merkle Root e assina o header com sua chave privada (Validator Key), criando uma prova irrefutável de autoria.
 
 > **Benefício:** Isso garante que cada transação financeira seja parte de uma cadeia auditável e imutável. Um Stamp comprometido não consegue forjar histórico sem invalidar as assinaturas criptográficas verificadas globalmente.
 
@@ -464,7 +468,36 @@ sequenceDiagram
     Huginn-->>SDK: 200 OK (Approved)
 ```
 
-### 4.2 Fluxo de Onboarding (Merchant + Device)
+### 4.2 Ciclo de Selagem de Bloco (Consenso PoA)
+
+Enquanto a resposta síncrona é enviada ao cliente, o Sidecar trabalha em background para garantir a imutabilidade do dado na chain:
+
+```mermaid
+sequenceDiagram
+    participant Proposer as 🥡 Sidecar (Proposer)
+    participant Svalinn as 🛡️ Svalinn (Authority)
+    participant Ygg as 🌳 Yggdrasil (Ledger)
+    participant Verifiers as 🔦 Other Sidecars
+
+    Note over Proposer: 1. Acumulação (Buffer)
+    Proposer->>Proposer: Agrupa N transações (Micro-Batch)
+    Proposer->>Proposer: Calcula Merkle Root
+
+    Note over Proposer: 2. Assinatura (Validator ID)
+    Proposer->>Proposer: Sign(BlockHeader) com Chave Privada
+
+    Note over Proposer: 3. Publicação
+    Proposer->>Ygg: PublishBlock(Header + Signature)
+
+    Note over Ygg: 4. Validação
+    Ygg->>Svalinn: Verify(ValidatorID, Signature)
+    Svalinn-->>Ygg: OK (Valid & Active)
+
+    Ygg->>Ygg: Append to Chain (Block N+1)
+    Ygg-->>Verifiers: Broadcast(NewBlock)
+```
+
+### 4.3 Fluxo de Onboarding (Merchant + Device)
 
 Fluxo completo consolida Vanir, Sindri, Brokkr, Heimdall e Svalinn:
 
@@ -486,7 +519,7 @@ Fluxo completo consolida Vanir, Sindri, Brokkr, Heimdall e Svalinn:
 6. **Primeira Transação**  
    Muninn baixa mapa do Heimdall, estabelece mTLS com a Home Cell no Stamp e começa a transacionar.
 
-### 4.3 Fluxo de Leitura Otimizado (Query) (ADR-BIFROST-11)
+### 4.4 Fluxo de Leitura Otimizado (Query) (ADR-BIFROST-11)
 
 Leituras de portais e relatórios são servidas via projeções otimizadas:
 
@@ -650,6 +683,40 @@ Exemplos de SLOs:
 - **Sindri API (gRPC/REST):** políticas de infraestrutura, rotação de Stamps, inspeção de capacidade.
 - **Heimdall API:** rebuild de mapas, operação sobre Seed Nodes.
 - **Svalinn API:** emissão, rotação e revogação de certificados.
+
+### 8.5 Estruturas da Cadeia (Protobuf)
+
+Os contratos abaixo definem a estrutura fundamental da **Bifrost Chain**, garantindo interoperabilidade no consenso.
+
+```protobuf
+syntax = "proto3";
+package bifrost.chain.v1;
+
+// O Cabeçalho do Bloco é a única parte mantida em memória por todos os nós
+message BlockHeader {
+  string previous_hash = 1;   // Hash do bloco anterior (Chain Link)
+  bytes merkle_root = 2;      // Raiz da árvore de transações
+  int64 timestamp = 3;        // Unix Timestamp (ms)
+  string proposer_id = 4;     // ID do Validador que propôs o bloco
+  int64 epoch = 5;            // Janela de tempo do consenso
+  int64 block_height = 6;     // Número sequencial do bloco
+}
+
+// A assinatura que prova a autoria e validade do bloco
+message BlockSignature {
+  string validator_id = 1;    // Identificador X.509 (SVID)
+  bytes signature = 2;        // Assinatura digital (Ed25519)
+  int64 signed_at = 3;        // Carimbo de tempo da assinatura
+  string algorithm = 4;       // Algoritmo usado (ex: "ed25519")
+}
+
+// O Bloco completo (Header + Dados)
+message Block {
+  BlockHeader header = 1;
+  BlockSignature signature = 2;
+  repeated bytes transactions = 3; // Payloads opacos (Eventos serializados)
+}
+```
 
 ### 8.4 Matriz de Interfaces e SLAs
 

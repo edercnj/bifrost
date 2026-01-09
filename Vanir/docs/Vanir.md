@@ -15,14 +15,14 @@ tech_stack:
   ]
 domain: Control-Plane
 owners: ["Bifrost Core Team"]
-status: Draft
+status: Final
 ---
 
 ## 👁 Vanir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
 **Versão:** 3.0.0 (Bifrost Chain Oracle)
-**Status:** Draft
+**Status:** Final
 
 ---
 
@@ -192,15 +192,27 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 O Vanir **não** escreve diretamente no banco de dados dos Stamps. Ele **mina** uma transação de configuração no Ledger Global.
 
 ```mermaid
-flowchart LR
-    Vanir["Vanir (Oracle)"]
-    GlobalLedger["⛓️ Global Ledger"]
-    Sidecar["🧭 Sidecar (Evaluator)"]
-    LocalDB["🐘 Local DB"]
+sequenceDiagram
+    autonumber
+    participant Operator as "👤 Operator"
+    participant Vanir as "👁 Vanir Core"
+    participant Keystore as "🔑 Vanir Keystore"
+    participant Ledger as "⛓️ Global Ledger"
+    participant Sidecar as "🧭 Sidecar (Stamp)"
 
-    Vanir -- "1. Sign ConfigTx" --> GlobalLedger
-    GlobalLedger -- "2. Block #N Included" --> Sidecar
-    Sidecar -- "3. Apply Config Change" --> LocalDB
+    Operator->>Vanir: CreateMerchant(Active)
+
+    Note over Vanir, Ledger: Oracle Injection Phase
+    Vanir->>Vanir: Validate Business Rules
+    Vanir->>Keystore: Sign(ConfigPayload)
+    Keystore-->>Vanir: Signature (Ed25519)
+    Vanir->>Ledger: Submit(ConfigTransaction)
+    Ledger-->>Vanir: Ack (Block Height #N)
+
+    Note over Ledger, Sidecar: Propagation Phase (Data Follows Proof)
+    Sidecar->>Ledger: StreamBlocks()
+    Ledger-->>Sidecar: Block #N (Verified)
+    Sidecar->>Sidecar: Apply(Merchant=Active)
 ```
 
 > **Determinismo:** A mudança de configuração (ex: Suspensão) só ocorre efetivamente quando o Bloco #N é processado pelos Stamps. Isso garante que todos os Stamps do mundo vejam a suspensão exatamente no mesmo instante lógico (Block Height), eliminando conditions de corrida.
@@ -320,6 +332,26 @@ O Vanir expõe métricas, logs e traces seguindo o padrão OpenTelemetry definid
 - **API gRPC:** Detalhada em **👉 [vanir-core](./vanir-core.md)**.
 - **RabbitMQ Events:** Detalhados em **👉 [vanir-core](./vanir-core.md)**.
 
+### 8.2 Config Transaction (Oracle Protocol)
+
+Estrutura da transação assinada pelo Vanir para injetar configurações na Chain.
+
+```protobuf
+syntax = "proto3";
+package bifrost.vanir.chain.v1;
+
+message ConfigurationTransaction {
+  string oracle_id = 1;        // ID do Vanir (Public Key hash)
+  int64 timestamp = 2;
+  string operation = 3;        // "MERCHANT_UPDATE", "PLACEMENT_RULE", etc.
+  bytes payload_hash = 4;      // Hash do conteúdo (SHA-256)
+  bytes signature = 5;         // Assinatura da operação
+
+  // Opcional: Payload embutido ou referência externa (IPFS/CAS)
+  bytes payload = 6;
+}
+```
+
 ---
 
 ## 9. Dependências Explícitas
@@ -427,13 +459,3 @@ As seguintes ADRs do ecossistema Bifrost não se aplicam diretamente ao Vanir:
 - (-) Janela de inconsistência: durante Re-homing, pode haver breve período de indisponibilidade
 
 ---
-
-## Apêndice B: Recomendações de Remoção
-
-Esta seção lista conteúdos do documento original que são candidatos a remoção em versões futuras, com justificativa técnica.
-
-| Conteúdo Original                             | Localização Original | Motivo da Recomendação                                                                                                 |
-| --------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| _(Nenhum conteúdo identificado para remoção)_ | N/A                  | O documento original estava bem estruturado. Todo o conteúdo foi preservado e reorganizado conforme o Golden Template. |
-
-**Nota:** O documento original (v1.1.0) não continha conteúdo duplicado, obsoleto ou irrelevante. Todas as informações foram preservadas integralmente e enriquecidas durante esta refatoração.

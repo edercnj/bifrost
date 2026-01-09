@@ -1,47 +1,26 @@
-# 🦅 Heimdall — Documento de Arquitetura Revisado (Full Version)
-
-## Sumário
-
-- [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
-- [1. Sumário Executivo](#1-sumário-executivo)
-- [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
-- [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-- [8. Especificações de Interfaces (Contratos)](#8-especificações-de-interfaces-contratos)
-- [9. Dependências Explícitas](#9-dependências-explícitas)
-- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
-
 ---
-
-## Documento Revisado
-
-A seguir está o conteúdo integral revisado, mantendo o formato original mas com estrutura reorganizada, sumário adicionado e consistência de navegação.
-
----
-
----
-
 id: heimdall-discovery
 title: Heimdall
 type: Component-Architecture
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["muninn-v3.0", "bifrost-v3.0", "brokkr-v3.0", "vanir-v3.0"]
 tech_stack:
-["Go 1.22", "MinIO Global (S3 Compatible, Kubernetes/Stamp‑MGMT)", "Cloudflare CDN (opcional)", "ECDSA P-256"]
+  [
+    "Go 1.22",
+    "MinIO Global (S3 Compatible, Kubernetes/Stamp‑MGMT)",
+    "Cloudflare CDN (opcional)",
+    "ECDSA P-256",
+  ]
 domain: Edge-Networking
 owners: ["Bifrost Platform Team"]
-status: Draft
-
+status: Final
 ---
 
 # 🦅 Heimdall
 
-**Tipo:** Documento de Arquitetura de Componente (CAD)
+**Tipo:** Componente de Borda (Discovery)
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
-**Status:** Draft
+**Status:** Final
 
 ---
 
@@ -626,6 +605,28 @@ O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibi
 - **Service:** `TopologyRegistry`
 - **Clients:** Brokkr (Registration), Vanir (Placement).
 - **Protocol:** Protobuf (Internal).
+
+### 8.4 Topology Registry API (Protobuf)
+
+```protobuf
+syntax = "proto3";
+package bifrost.heimdall.registry.v1;
+
+service TopologyRegistry {
+  // Notifica o Heimdall que uma nova Cell está online (chamado pelo Brokkr)
+  rpc RegisterCell(CellUpEvent) returns (RegisterResponse);
+
+  // Notifica mudança de domicílio de um Merchant (chamado pelo Vanir)
+  rpc AssignHome(HomeAssignedEvent) returns (AssignResponse);
+}
+
+message CellUpEvent {
+  string cell_id = 1;
+  string region = 2;
+  string ingress_endpoint = 3; // "https://cell-01.bifrost.io"
+  map<string, string> capacity = 4;
+}
+```
 
 ### 8.4 APIs de Controle e Distribuição
 

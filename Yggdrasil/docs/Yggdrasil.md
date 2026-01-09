@@ -16,7 +16,7 @@ tech_stack:
   ]
 domain: Data-Plane
 owners: ["Bifrost Data Platform Team"]
-status: Draft
+status: Final
 
 # 🌳 Yggdrasil
 
@@ -45,7 +45,7 @@ status: Draft
 
 | Termo                     | Definição                                                                                                                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Yggdrasil Ledger**      | O "Coração Imutável". Banco de dados criptográfico (immuDB) que armazena o histórico auditável de todas as transações e a Raiz de Merkle Global.                                |
+| **Yggdrasil Ledger**      | O "Coração Imutável". Banco de dados criptográfico (immuDB) que armazena o histórico auditável de `BlockHeaders` (ver Seção 8.1) e a Raiz de Merkle Global.                     |
 | **Yggdrasil World State** | A representação consultável do estado atual ("SQL View"). Implementado sobre o YugabyteDB, mas derivado matematicamente do Ledger.                                              |
 | **Global Root Hash**      | O hash criptográfico (SHA-256) que representa a assinatura única do estado global do sistema em um dado momento. Substitui o conceito de "Epoch" para validação de integridade. |
 | **Merkle Proof**          | Prova criptográfica que permite a um Sidecar verificar se um dado específico (ex: Tenant Placement) faz parte do Global Root Hash sem baixar o banco inteiro.                   |
@@ -284,6 +284,67 @@ sequenceDiagram
     Heimdall->>TopoSVC: GetTopologySnapshot()
     TopoSVC-->>Heimdall: Mapa + topology_epoch
     Heimdall-->>Heimdall: Publica novos Topology Maps para SDKs
+```
+
+### 4.3 Leitura Verificável (Verifiable Read)
+
+Diferente de bancos de dados tradicionais, no Bifrost Chain o cliente (SDK no Huginn) pode verificar matematicamente se o dado recebido é autêntico.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as "🐦 Huginn SDK"
+    participant Sidecar as "🧭 Sidecar"
+    participant Ledger as "⛓️ Global Ledger"
+
+    Note over Client, Sidecar: 1. Request de Dados
+    Client->>Sidecar: Get(Key="merchant:123")
+
+    Note over Sidecar: 2. Local Lookup + Prova
+    Sidecar->>Sidecar: Fetch Value + Construct Merkle Proof
+    Sidecar-->>Client: Response { Value, Proof, BlockHeader }
+
+    Note over Client: 3. Trustless Verification
+    Client->>Client: CalcHash(Value) + Proof -> RootHash
+    Client->>Ledger: GetHeader(BlockHeight) [Cacheable]
+    Ledger-->>Client: Trusted BlockHeader
+
+    alt RootHash Matches?
+        Client->>Client: ✅ Accept Data
+    else Mismatch
+        Client->>Client: ❌ Reject Data (Tampering Detected)
+    end
+```
+
+---
+
+## 8. Interfaces & Contratos (Protobuf)
+
+A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
+
+### 8.1 Estrutura do Bloco (Chain)
+
+```protobuf
+syntax = "proto3";
+package bifrost.yggdrasil.chain.v1;
+
+// O Micro-Bloco selado pelo Sidecar
+message MicroBlock {
+  uint64 height = 1;                // Altura do bloco na cadeia local
+  bytes previous_hash = 2;          // Hash do bloco anterior (SHA-256)
+  bytes merkle_root = 3;            // Raiz da árvore de Merkle das transações
+  int64 timestamp = 4;              // Unix Timestamp (nanossegundos)
+  string proposer_id = 5;           // ID do Sidecar que selou (Validator ID)
+  bytes signature = 6;              // Assinatura digital (Ed25519) do header
+  repeated bytes transactions = 7;  // Dados brutos (opcional no header global)
+}
+
+// A Prova de Inclusão para Verificação no Cliente
+message MerkleProof {
+  bytes target_hash = 1;            // Hash do dado sendo verificado
+  repeated bytes sibling_hashes = 2;// Caminho da árvore até a raiz
+  uint64 block_height = 3;          // Bloco onde o dado reside
+}
 ```
 
 ---

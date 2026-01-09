@@ -1,47 +1,21 @@
-# 🔨 Brokkr — Documento de Arquitetura Revisado (Full Version)
-
-## Sumário
-
-- [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
-- [1. Sumário Executivo](#1-sumário-executivo)
-- [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-- [5. Resiliência e Proteção (Safety Rails)](#5-resiliência-e-proteção-safety-rails-adr-brokkr-08)
-- [6. Governança e Operação](#6-governança-e-operação)
-- [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-- [8. Especificações de Interfaces (CRDs e Protocolos)](#8-especificações-de-interfaces-crds-e-protocolos-adr-brokkr-09)
-- [9. Dependências Explícitas](#9-dependências-explícitas)
-- [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
-
 ---
-
-## Documento Revisado
-
-A seguir está o conteúdo integral revisado, organizado e expandido conforme o padrão do Prompt Universal.
-
----
-
----
-
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["heimdall-v3.0", "sindri-v3.0"]
 tech_stack:
-["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
+  ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
-status: Draft
-
+status: Final
 ---
 
 # 🔨 Brokkr
 
 **Tipo:** Especificação de Serviço (Operator)
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
-**Status:** Draft
+**Status:** Final
 **Escopo:** Local (Infrastructure Stamp)
 
 ---
@@ -74,35 +48,6 @@ status: Draft
 | **Cool-down Period**           | Janela de tempo de silêncio após uma ação de escala para evitar oscilações.                                                         |
 | **Threshold**                  | Limite métrico (ex: TPS, CPU) que dispara o gatilho de escala (Mitose).                                                             |
 | **Blast Radius**               | O raio de impacto de uma falha. O Brokkr limita isso ao escopo do Stamp.                                                            |
-
-### 0.1 Plano de Alinhamento Inter-Sistemas (Resumo das Mudanças)
-
-Esta versão do documento do **Brokkr** foi ajustada para remover ambiguidades com os demais artefatos da plataforma Bifrost e consolidar responsabilidades entre os sistemas.
-
-- **Brokkr.md (este arquivo)**
-
-  - Clarificar que o Brokkr não decide a "Home Cell" de tenants; ele apenas provisiona capacidade local (cells) e emite sinais de hotspot.
-  - Atualizar o fluxo **Cell Splitting** para utilizar eventos `CellReady` + `HomeAssigned` em vez de um endpoint hipotético `Update_Tenant_Topology`.
-  - Alinhar o stack do `brokkr-operator` com o padrão **Go 1.22 / Operator SDK 1.31+**.
-  - Sincronizar o campo `spec.version` do CRD `Cell` com a linha 2.2.x do plano de controle.
-
-- **Heimdall.md**
-
-  - Reforçar que o evento consumido pelo Publisher quando o Brokkr cria uma cell é `CellUp` / `CellReady` no tópico `brokkr.cell.events`.
-  - Deixar explícita a correlação entre os eventos `CellUp` (Brokkr) e `HomeAssigned` (Vanir) no recálculo de mapas de topologia.
-
-- **Vanir.md**
-
-  - Documentar que decisões de rebalancing (ex.: `HomeAssigned`) podem ser disparadas por sinais de hotspot vindos do Brokkr.
-  - Especificar o worker/consumidor de `brokkr.cell.events` que alimenta o Placement Engine com capacidade disponível por Stamp/Cell.
-
-- **Bifrost.md**
-
-  - Ajustar descrições textuais dos fluxos de onboarding e mitose para deixar explícito que o Brokkr apenas registra cells (`CellUp`) na topologia, enquanto o Vanir permanece como fonte de verdade para `Home Stamp`/`Home Cell`.
-  - Opcionalmente alinhar o nome lógico `RegisterCell` com o contrato baseado em evento (`CellUp`).
-
-- **Yggdrasil.md / Sindri.md / Huginn.md / Muninn.md / Svalinn.md**
-  - Nenhuma alteração estrutural obrigatória identificada. Quando relevante, referenciar que sinais de capacidade/hotspot são produzidos localmente pelo Brokkr e agregados globalmente pelo Sindri/Yggdrasil.
 
 ---
 
@@ -444,6 +389,34 @@ Além de escalar, o Brokkr protege a integridade. Se um operador humano deletar 
 
 - O _Reconciliation Loop_ detecta a ausência do recurso na próxima iteração.
 - O recurso é recriado imediatamente conforme a definição do `UBC Template`.
+
+### 5.3 Máquina de Estados de Segurança (Policy Check)
+
+Visualização do algoritmo de decisão de segurança antes de permitir uma escala.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Alerted : TPS > Threshold
+    Alerted --> PolicyCheck : Verify Rules
+
+    state "Policy Enforcement" as PolicyCheck {
+        [*] --> CheckCap : Count < MaxCells?
+        CheckCap --> CheckCool : Yes
+        CheckCap --> Deny : No (Full)
+
+        CheckCool --> CheckWindow : > 10min
+        CheckCool --> Deny : No (Too Fast)
+
+        CheckWindow --> Approve : Sustained > 60s
+        CheckWindow --> Deny : Flapping
+    }
+
+    Deny --> Idle : Log & Ignore
+    Approve --> Forge : Start Provisioning
+    Forge --> Cooldown : Success
+    Cooldown --> Idle : Timer Expired
+```
 
 ---
 
