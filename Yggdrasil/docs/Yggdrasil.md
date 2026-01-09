@@ -499,7 +499,7 @@ message MerkleProof {
 | \*\*\*\* | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
 | \*\*\*\* | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
 | \*\*\*\* | Adoção de Go               | Unificação de Stack para o Core Node.                   |
-| \*\*\*\* | Tiered Caching             | Cache L1 (Caffeine/Otter) e L2 (Dragonfly).             |
+| \*\*\*\* | Tiered Caching             | Cache L1 (Caffeine) e L2 (Dragonfly).                   |
 | \*\*\*\* | Topology Service           | Gateway de Leitura para proteger o banco global.        |
 | \*\*\*\* | Controller Pattern         | Centralização de escritas de topologia.                 |
 | \*\*\*\* | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
