@@ -51,7 +51,7 @@ Para que **eu possa enviá-las depois e garantir que o dinheiro seja capturado**
 
 1.  **Storage:** Banco de dados local criptografado (ex: Room/Realm com SQLCipher).
 2.  **Background Job:** WorkManager (Android) / BGTaskScheduler (iOS).
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-11` (Offline First Parcial).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -61,4 +61,4 @@ Para que **eu possa enviá-las depois e garantir que o dinheiro seja capturado**
 
 ## Referências
 
-- [ADR-MUNINN-11] Offline First Parcial
+

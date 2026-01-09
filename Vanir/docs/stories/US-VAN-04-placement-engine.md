@@ -49,7 +49,7 @@ Para que **eu possa otimizar a latência e cumprir requisitos de residência de 
 
 1.  **Engine:** Implementar avaliador de regras (pode ser hardcoded no MVP ou usar motor leve como CEL - Common Expression Language).
 2.  **Persistência:** O `home_stamp_id` deve ser armazenado na tabela `merchants`.
-3.  **ADR Compliance:** Seguir `ADR-VANIR-21` (Placement Decoupling).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,4 +59,4 @@ Para que **eu possa otimizar a latência e cumprir requisitos de residência de 
 
 ## Referências
 
-- [ADR-VANIR-21] Placement Decoupling
+

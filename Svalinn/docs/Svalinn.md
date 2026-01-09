@@ -67,17 +67,17 @@ O sistema opera sob dois princípios:
 
 ---
 
-## 2. Stack Tecnológico ([ADR-SVALINN-02])
+## 2. Stack Tecnológico ()
 
 A arquitetura de segurança utiliza componentes de mercado robustos para gestão de chaves e segredos, evitando implementações criptográficas proprietárias ("Don't roll your own crypto").
 
 | Domínio              | Componente           | Nome Técnico              | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                  | Origem / ADR     |
 | :------------------- | :------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------------------------------------------------------- | :--------------- |
-| **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.        | `ADR-SVALINN-02` |
-| **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático para "Unseal" (início) do Vault sem dependência de hardware para disponibilidade.      | `ADR-SVALINN-02` |
-| **Proteção Raiz**    | **Root Key Storage** | `vault-internal`          | **Vault (AES-256-GCM)**     | A chave Root CA fica dentro do Vault, protegida pela _Encryption Barrier_ e só acessível após Unseal.       | `ADR-SVALINN-02` |
-| **Intermediate CA**  | **Service Layer**    | `svalinn-core`            | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar. | `ADR-SVALINN-09` |
-| **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go 1.22 (Worker)**        | Gera periodicamente a CRL a partir de Vault/DB e publica em MinIO Global (Stamp‑MGMT).                      | `ADR-SVALINN-08` |
+| **Core PKI**         | **PKI Engine**       | `hashicorp-vault`         | **HashiCorp Vault v1.15+**  | Engine de segredos open-source que armazena as chaves privadas intermediárias e assina certificados.        |  |
+| **Segurança Mestra** | **Unseal Mechanism** | N/A                       | **Shamir's Secret Sharing** | Mecanismo matemático para "Unseal" (início) do Vault sem dependência de hardware para disponibilidade.      |  |
+| **Proteção Raiz**    | **Root Key Storage** | `vault-internal`          | **Vault (AES-256-GCM)**     | A chave Root CA fica dentro do Vault, protegida pela _Encryption Barrier_ e só acessível após Unseal.       |  |
+| **Intermediate CA**  | **Service Layer**    | `svalinn-core`            | **Go (Golang) 1.22**        | Interface de negócio que valida regras (Activation Code, Fingerprint) antes de pedir ao Vault para assinar. |  |
+| **Revogação**        | **Distributor**      | `svalinn-crl-distributor` | **Go 1.22 (Worker)**        | Gera periodicamente a CRL a partir de Vault/DB e publica em MinIO Global (Stamp‑MGMT).                      |  |
 | **Workload ID**      | **K8s Integration**  | `cert-manager`            | **K8s Operator**            | Automação de certificados para Pods internos (mTLS) integrando K8s com Vault.                               | -                |
 | **Storage**          | **Audit Log**        | `svalinn-audit-db`        | **YugabyteDB 2.20.x**       | Armazena metadados de auditoria e logs de emissão com replicação multi-regional.                            | -                |
 | **Protocolo**        | **Automation**       | N/A                       | **ACME v2 / SCEP RFC8894**  | Padrões de automação para renovação de certificados sem intervenção humana.                                 | -                |
@@ -117,7 +117,7 @@ Esta seção detalha a estrutura de confiança e os componentes que compõem o s
 
 ### 4.1 Drivers Arquiteturais
 
-1. **Zero Trust Networking ([ADR-SVALINN-01]):** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
+1. **Zero Trust Networking ():** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
 2. **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
 3. **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
 
@@ -263,7 +263,7 @@ Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico dist
 
 ## 5. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-### 5.1 Onboarding (Ativação de Dispositivo) ([ADR-SVALINN-05])
+### 5.1 Onboarding (Ativação de Dispositivo) ()
 
 Este é o único momento em que a autenticação humana (Activation Code) é necessária para "bootstrapar" a confiança.
 
@@ -307,7 +307,7 @@ sequenceDiagram
     SDK->>SDK: SaveToKeychain(Cert + PrivKey)
 ```
 
-### 5.2 Fluxo Transacional Seguro (Zero Trust) ([ADR-SVALINN-07])
+### 5.2 Fluxo Transacional Seguro (Zero Trust) ()
 
 Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e assinatura de payload.
 
@@ -516,10 +516,10 @@ Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding),
 
 | Componente  | Dependência         | Criticidade | Impacto da Falha                                | Mitigação                                      | Origem           |
 | :---------- | :------------------ | :---------- | :---------------------------------------------- | :--------------------------------------------- | :--------------- |
-| **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  | `ADR-SVALINN-02` |
-| **Svalinn** | **Core**            | **Crítica** | Falha na emissão/rotação de certificados.       | **Failover:** Instância secundária assume.     | `ADR-SVALINN-03` |
+| **Svalinn** | **HashiCorp Vault** | **Crítica** | Incapacidade total de assinar certificados.     | **Unseal Manual:** Operador restaura serviço.  |  |
+| **Svalinn** | **Core**            | **Crítica** | Falha na emissão/rotação de certificados.       | **Failover:** Instância secundária assume.     |  |
 | **Svalinn** | **Vanir**           | **Alta**    | Falha na validação de status do Merchant.       | **Retry:** Lojista tenta novamente.            | -                |
-| **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        | `ADR-SVALINN-08` |
+| **Svalinn** | **YugabyteDB**      | **Média**   | Perda de logs de auditoria (não para operação). | **Queue:** Logs em disco até DB voltar.        |  |
 | **Svalinn** | **Heimdall**        | **Média**   | CRLs desatualizadas na borda.                   | **Cache:** Sidecars usam última CRL conhecida. | -                |
 
 ---
@@ -528,15 +528,15 @@ Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding),
 
 | ID                   | Título                        | Decisão                                                                      | Impacto                                                                  |
 | :------------------- | :---------------------------- | :--------------------------------------------------------------------------- | :----------------------------------------------------------------------- |
-| **[ADR-SVALINN-01]** | **Svalinn como PKI Global**   | Define o Svalinn como a autoridade central de identidade Zero Trust.         | Centraliza a emissão de identidades fortes para dispositivos e serviços. |
-| **[ADR-SVALINN-02]** | **Vault + Shamir**            | Uso de HashiCorp Vault e Shamir's Secret Sharing para proteção de chaves.    | Garante segurança da chave mestra sem dependência de HSM proprietário.   |
-| **[ADR-SVALINN-03]** | **Offline Root CA**           | Hierarquia de confiança com Root CA desconectada (Air-Gapped).               | Protege a raiz da confiança contra comprometimento online.               |
-| **[ADR-SVALINN-04]** | **Validação Descentralizada** | Sidecars validam certificados localmente sem depender do Svalinn online.     | Garante baixa latência e resiliência em falhas de rede.                  |
-| **[ADR-SVALINN-05]** | **Onboarding via CSR**        | Geração de chaves no Secure Enclave do dispositivo e assinatura via CSR.     | Garante que a chave privada nunca saia do hardware do usuário.           |
-| **[ADR-SVALINN-06]** | **Renovação Automática**      | Processo de rotação iniciado pelo SDK para evitar expiração de certificados. | Mantém a continuidade do serviço sem intervenção manual.                 |
-| **[ADR-SVALINN-07]** | **Fluxo Zero Trust**          | Combinação de mTLS e assinatura de payload para segurança total.             | Elimina a necessidade de tokens de sessão no fluxo transacional.         |
-| **[ADR-SVALINN-08]** | **Governança e Revogação**    | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido.        | Permite revogar dispositivos comprometidos em tempo hábil.               |
-| **[ADR-SVALINN-09]** | **API gRPC**                  | Contrato de serviço via gRPC/Protobuf para gestão de certificados.           | Define interfaces estritas e eficientes para automação e integração.     |
+| **** | **Svalinn como PKI Global**   | Define o Svalinn como a autoridade central de identidade Zero Trust.         | Centraliza a emissão de identidades fortes para dispositivos e serviços. |
+| **** | **Vault + Shamir**            | Uso de HashiCorp Vault e Shamir's Secret Sharing para proteção de chaves.    | Garante segurança da chave mestra sem dependência de HSM proprietário.   |
+| **** | **Offline Root CA**           | Hierarquia de confiança com Root CA desconectada (Air-Gapped).               | Protege a raiz da confiança contra comprometimento online.               |
+| **** | **Validação Descentralizada** | Sidecars validam certificados localmente sem depender do Svalinn online.     | Garante baixa latência e resiliência em falhas de rede.                  |
+| **** | **Onboarding via CSR**        | Geração de chaves no Secure Enclave do dispositivo e assinatura via CSR.     | Garante que a chave privada nunca saia do hardware do usuário.           |
+| **** | **Renovação Automática**      | Processo de rotação iniciado pelo SDK para evitar expiração de certificados. | Mantém a continuidade do serviço sem intervenção manual.                 |
+| **** | **Fluxo Zero Trust**          | Combinação de mTLS e assinatura de payload para segurança total.             | Elimina a necessidade de tokens de sessão no fluxo transacional.         |
+| **** | **Governança e Revogação**    | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido.        | Permite revogar dispositivos comprometidos em tempo hábil.               |
+| **** | **API gRPC**                  | Contrato de serviço via gRPC/Protobuf para gestão de certificados.           | Define interfaces estritas e eficientes para automação e integração.     |
 
 ---
 

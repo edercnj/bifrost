@@ -50,7 +50,7 @@ Para que **eu possa começar a vender sem configurações técnicas complexas**.
 
 1.  **Hardware:** Android Keystore / iOS Secure Enclave / Linux TPM.
 2.  **Protocolo:** HTTP/1.1 ou HTTP/2 sobre TLS público (para o primeiro acesso).
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-10` (Zero Trust).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -61,4 +61,4 @@ Para que **eu possa começar a vender sem configurações técnicas complexas**.
 
 ## Referências
 
-- [ADR-MUNINN-10] Zero Trust (mTLS)
+

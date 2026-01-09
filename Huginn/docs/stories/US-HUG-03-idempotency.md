@@ -50,7 +50,7 @@ Para que **o cliente não seja cobrado em duplicidade se a internet falhar e ele
 
 1.  **Chave:** UUID v4 no header `X-Idempotency-Key`.
 2.  **Storage:** O Sidecar deve gerenciar o armazenamento e lookup das chaves.
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-10` (Idempotência Estrita).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **o cliente não seja cobrado em duplicidade se a internet falhar e ele
 
 ## Referências
 
-- [ADR-HUGINN-10] Idempotência Estrita
+

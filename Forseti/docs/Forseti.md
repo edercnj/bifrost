@@ -144,13 +144,13 @@ O Forseti resolve três problemas críticos:
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Double-Entry Bookkeeping (ADR-FORSETI-01):** Toda transação financeira gera lançamentos contábeis balanceados (débito = crédito). Isso garante que o sistema seja matematicamente consistente e auditável.
+1. **Double-Entry Bookkeeping :** Toda transação financeira gera lançamentos contábeis balanceados (débito = crédito). Isso garante que o sistema seja matematicamente consistente e auditável.
 
-2. **Immutable Ledger (ADR-FORSETI-02):** O ledger é append-only. Correções são feitas via transações de ajuste, nunca por UPDATE/DELETE. Isso garante trilha de auditoria completa.
+2. **Immutable Ledger :** O ledger é append-only. Correções são feitas via transações de ajuste, nunca por UPDATE/DELETE. Isso garante trilha de auditoria completa.
 
-3. **Event Sourcing for Ingest (ADR-FORSETI-03):** Eventos do Huginn são a fonte de verdade. O Forseti reconstrói estado a partir desses eventos, permitindo replay e reconciliação.
+3. **Event Sourcing for Ingest :** Eventos do Huginn são a fonte de verdade. O Forseti reconstrói estado a partir desses eventos, permitindo replay e reconciliação.
 
-4. **Separation of Hot/Warm/Cold (ADR-FORSETI-04):** O processamento é claramente separado por latência:
+4. **Separation of Hot/Warm/Cold :** O processamento é claramente separado por latência:
    - Hot Path (Huginn): < 100ms
    - Warm Path (Forseti Ingest): segundos
    - Cold Path (Clearing/Payout): horas/dias
@@ -607,13 +607,13 @@ message SettlementEntry {
 
 | ID                 | Título                    | Decisão Resumida                                                                        |
 | :----------------- | :------------------------ | :-------------------------------------------------------------------------------------- |
-| **ADR-FORSETI-01** | Double-Entry Bookkeeping  | Todo lançamento financeiro usa débito/crédito balanceados para garantir integridade.    |
-| **ADR-FORSETI-02** | Immutable Ledger          | Ledger é append-only. Correções via ajustes, nunca UPDATE/DELETE.                       |
-| **ADR-FORSETI-03** | Event Sourcing for Ingest | Eventos do Huginn são fonte de verdade. Permite replay e reconciliação.                 |
-| **ADR-FORSETI-04** | Hot/Warm/Cold Separation  | Processamento separado por latência para proteger hot path.                             |
-| **ADR-FORSETI-05** | BIGINT for Money          | Valores monetários em centavos/milésimos (BIGINT) para evitar erros de ponto flutuante. |
-| **ADR-FORSETI-06** | CNAB for Payout           | Padrão CNAB 240 para compatibilidade com sistema bancário brasileiro.                   |
-| **ADR-FORSETI-07** | Idempotent Processing     | Todas as operações são idempotentes baseadas em chaves de evento.                       |
+| **** | Double-Entry Bookkeeping  | Todo lançamento financeiro usa débito/crédito balanceados para garantir integridade.    |
+| **** | Immutable Ledger          | Ledger é append-only. Correções via ajustes, nunca UPDATE/DELETE.                       |
+| **** | Event Sourcing for Ingest | Eventos do Huginn são fonte de verdade. Permite replay e reconciliação.                 |
+| **** | Hot/Warm/Cold Separation  | Processamento separado por latência para proteger hot path.                             |
+| **** | BIGINT for Money          | Valores monetários em centavos/milésimos (BIGINT) para evitar erros de ponto flutuante. |
+| **** | CNAB for Payout           | Padrão CNAB 240 para compatibilidade com sistema bancário brasileiro.                   |
+| **** | Idempotent Processing     | Todas as operações são idempotentes baseadas em chaves de evento.                       |
 
 ---
 

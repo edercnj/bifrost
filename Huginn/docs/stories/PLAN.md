@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Huginn
 
-**Baseado em:** `docs/architecture/Huginn/Huginn.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Huginn/Huginn.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

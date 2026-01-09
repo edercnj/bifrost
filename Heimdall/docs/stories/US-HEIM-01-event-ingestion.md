@@ -61,4 +61,4 @@ Para que **eu possa manter o estado da topologia atualizado em tempo real**.
 
 ## Referências
 
-- [ADR-HEIMDALL-03] Automated Publishing
+

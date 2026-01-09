@@ -50,7 +50,7 @@ Para que **eu possa versionar, auditar e replicar configurações entre ambiente
 
 1.  **CRD:** Definição OpenAPI v3 com validações (Min/Max).
 2.  **Webhook:** ValidatingAdmissionWebhook para regras complexas.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-09` (Contrato via CRDs).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **eu possa versionar, auditar e replicar configurações entre ambiente
 
 ## Referências
 
-- [ADR-BROKKR-09] Contrato via CRDs
+

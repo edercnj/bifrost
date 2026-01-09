@@ -58,7 +58,7 @@ Para que **eu possa gerenciar a base de clientes de forma centralizada e autorit
 
 1.  **Database:** Tabela `merchants` no YugabyteDB com constraint UNIQUE no CNPJ.
 2.  **Transação:** Todas as operações devem ser ACID (`SERIALIZABLE`).
-3.  **ADR Compliance:** Seguir `ADR-VANIR-20` (Centralized Master Data).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -68,4 +68,4 @@ Para que **eu possa gerenciar a base de clientes de forma centralizada e autorit
 
 ## Referências
 
-- [ADR-VANIR-20] Centralized Master Data Hub
+

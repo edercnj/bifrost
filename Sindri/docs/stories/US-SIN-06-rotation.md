@@ -50,7 +50,7 @@ Para que **eu possa manter a infraestrutura segura e suportada**.
 
 1.  **Estratégia:** Blue/Green Deployment aplicado a Clusters inteiros.
 2.  **Coordenação:** O Sindri deve orquestrar os passos: Provision -> Bootstrap -> Switch -> Drain -> Destroy.
-3.  **ADR Compliance:** Seguir `ADR-SINDRI-06` (Stamp Rotation).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **eu possa manter a infraestrutura segura e suportada**.
 
 ## Referências
 
-- [ADR-SINDRI-06] Stamp Rotation
+

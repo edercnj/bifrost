@@ -59,4 +59,4 @@ Para que **o dispositivo ou serviço associado perca o acesso à rede Bifrost**.
 
 ## Referências
 
-- [ADR-SVALINN-08] Governança e Revogação
+

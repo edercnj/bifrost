@@ -50,7 +50,7 @@ Para que **o varejo não pare de vender**.
 
 1.  **Segurança:** O buffer em disco deve ser criptografado.
 2.  **Rate Limit:** A drenagem não pode derrubar o banco novamente (Throttling).
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-08` (SiP).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **o varejo não pare de vender**.
 
 ## Referências
 
-- [ADR-HUGINN-08] Stand-in Processing (SiP)
+

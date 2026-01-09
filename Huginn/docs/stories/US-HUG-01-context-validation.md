@@ -50,7 +50,7 @@ Para que **eu possa rejeitar transações inválidas em < 5ms e evitar chamadas 
 
 1.  **Performance:** A chamada ao Sidecar deve ser via gRPC Localhost (< 1ms).
 2.  **Anti-Spoofing:** Validar se o `merchant_id` do Token bate com o da requisição.
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-03` (Aggregated Context).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **eu possa rejeitar transações inválidas em < 5ms e evitar chamadas 
 
 ## Referências
 
-- [ADR-HUGINN-03] Aggregated Context
+

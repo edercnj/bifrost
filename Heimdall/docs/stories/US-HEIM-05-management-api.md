@@ -57,4 +57,4 @@ Para que **eu possa corrigir problemas de corrupção ou rotas presas rapidament
 
 ## Referências
 
-- [ADR-HEIMDALL-10] Comandos de Emergência
+

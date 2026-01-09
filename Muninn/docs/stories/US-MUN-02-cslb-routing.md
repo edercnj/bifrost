@@ -49,7 +49,7 @@ Para que **eu maximize a taxa de sucesso e reduza a latência**.
 
 1.  **Algoritmo:** Sticky Primary (Tenta Home, se falhar, tenta lista de Spares sequencialmente).
 2.  **Headers:** Injeção de metadados de roteamento para Blind Reversal no backend.
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-02` (Client-Side Load Balancing).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,4 +59,4 @@ Para que **eu maximize a taxa de sucesso e reduza a latência**.
 
 ## Referências
 
-- [ADR-MUNINN-02] Princípio Thin Client
+

@@ -50,7 +50,7 @@ Para que **ela comece a receber tráfego de clientes**.
 
 1.  **Protocolo:** gRPC (Service `TopologyRegistry`).
 2.  **Payload:** ID da Cell, Região, Endpoint de Ingress.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-05` (Fase de Publicação).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **ela comece a receber tráfego de clientes**.
 
 ## Referências
 
-- [ADR-BROKKR-05] Provisionamento Atômico
+

@@ -43,20 +43,20 @@ status: Final
   - [2. Stack Tecnológico](#2-stack-tecnológico)
     - [2.1 Componentes Globais & Ferramentas](#21-componentes-globais--ferramentas)
     - [2.2 Bibliotecas e SDKs Internos](#22-bibliotecas-e-sdks-internos)
-    - [2.3 Estratégia de Computação (ADR-BIFROST-07)](#23-estratégia-de-computação-adr-bifrost-07)
+    - [2.3 Estratégia de Computação ](#23-estratégia-de-computação-adr-bifrost-07)
     - [2.4 Configurações de Infraestrutura](#24-configurações-de-infraestrutura)
   - [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
     - [3.1 Drivers Arquiteturais](#31-drivers-arquiteturais)
-    - [3.1.1 Otimização de Storage LSM (ADR-BIFROST-06)](#311-otimização-de-storage-lsm-adr-bifrost-06)
+    - [3.1.1 Otimização de Storage LSM ](#311-otimização-de-storage-lsm-adr-bifrost-06)
     - [3.2 Visão C4 (Contexto e Containers)](#32-visão-c4-contexto-e-containers)
-    - [3.3 Topologia de Infraestrutura Física (ADR-BIFROST-08)](#33-topologia-de-infraestrutura-física-adr-bifrost-08)
+    - [3.3 Topologia de Infraestrutura Física ](#33-topologia-de-infraestrutura-física-adr-bifrost-08)
     - [3.3.1 Origem do Nome — Stamp](#331-origem-do-nome--stamp)
     - [3.4 Topologia de Deployment (Kubernetes)](#34-topologia-de-deployment-kubernetes)
   - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
     - [4.1 O Caminho do Dado (Data Routing Path)](#41-o-caminho-do-dado-data-routing-path)
     - [4.2 Ciclo de Selagem de Bloco (Consenso PoA)](#42-ciclo-de-selagem-de-bloco-consenso-poa)
     - [4.3 Fluxo de Onboarding (Merchant + Device)](#43-fluxo-de-onboarding-merchant--device)
-    - [4.4 Fluxo de Leitura Otimizado (Query) (ADR-BIFROST-11)](#44-fluxo-de-leitura-otimizado-query-adr-bifrost-11)
+    - [4.4 Fluxo de Leitura Otimizado (Query) ](#44-fluxo-de-leitura-otimizado-query-adr-bifrost-11)
   - [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
     - [5.1 Survival Units (Unidades de Sobrevivência)](#51-survival-units-unidades-de-sobrevivência)
     - [5.2 Stand-in Processing (SiP)](#52-stand-in-processing-sip)
@@ -69,7 +69,7 @@ status: Final
     - [5.9 Ciclo de Vida de Entidades (State Machine)](#59-ciclo-de-vida-de-entidades-state-machine)
   - [6. Governança e Operação](#6-governança-e-operação)
     - [6.0 Visão do Control Plane Global (Stamp‑MGMT)](#60-visão-do-control-plane-global-stampmgmt)
-    - [6.1 Matriz de Autenticação (Zero Trust) (ADR-BIFROST-10)](#61-matriz-de-autenticação-zero-trust-adr-bifrost-10)
+    - [6.1 Matriz de Autenticação (Zero Trust) ](#61-matriz-de-autenticação-zero-trust-adr-bifrost-10)
     - [6.2 Governança de Tenants](#62-governança-de-tenants)
     - [6.3 Estratégia de Deployment Zero-Downtime](#63-estratégia-de-deployment-zero-downtime)
   - [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
@@ -98,8 +98,8 @@ status: Final
 | ------ | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 3.0.0  | 2026-01-09 | Architecture Team     | Evolução para **Bifrost Chain Architecture**. Introdução de Consenso PoA (Svalinn/Yggdrasil) e consistência baseada em provas criptográficas.                                  |
 | 2.4.0  | 2025-12-03 | Technical Writer (AI) | Introdução do conceito de **Stamp‑MGMT** como Control Plane Global único. Alinhamento de Bifrost com Sindri, Vanir, Yggdrasil, Heimdall e Svalinn para modelo Kubernetes‑only. |
-| 2.3.0  | 2025-11-28 | Technical Writer (AI) | Migração de Redis para Dragonfly (Cache L2). Atualização de diagramas e inclusão de ADR-BIFROST-21 (Cache L2).                                                                 |
-| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correções de inconsistência arquitetural (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir. Namespacing de ADRs.        |
+| 2.3.0  | 2025-11-28 | Technical Writer (AI) | Migração de Redis para Dragonfly (Cache L2). Atualização de diagramas e inclusão de  (Cache L2).                                                                 |
+| 2.2.0  | 2025-11-28 | Technical Writer (AI) | Correções de inconsistência arquitetural (Audit V2). Atualização para Go 1.22. Remoção de Memcached. Atualização do fluxo de Onboarding via Vanir.         |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Refatoração completa para o Golden Template. Adição de ADRs 01-14. Inclusão de analogia mitológica. Preservação de diagramas C4 e contratos Protobuf.                          |
 
 ---
@@ -152,7 +152,7 @@ Diferente de gateways monolíticos ou topologias de microsserviços centradas em
 
 A solução entrega infraestrutura lógica dedicada (Single‑Tenant Logic) sobre um substrato físico compartilhado (Multi‑Tenant Physical), alicerçada em quatro pilares:
 
-1. **Inteligência na Borda (Edge‑First) (ADR-BIFROST-09)**  
+1. **Inteligência na Borda (Edge‑First) **  
    Eliminamos Load Balancers centralizados como SPOF. O roteamento é resolvido no dispositivo pelo **Muninn SDK** (CSLB), guiado por mapas estáticos assinados do **Heimdall**. Isso remove gargalos de rede e reduz o tempo do primeiro salto.
 
 2. **Gravidade de Dados (Locality‑Aware)**  
@@ -210,7 +210,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 |                   | **Object Storage**          | MinIO (Stamp‑MGMT)                                | Armazenamento S3‑compatível para Topology Maps, CRLs, artefatos do Sindri e backups.                              |
 | **Observability** | **Stack Global**            | Prometheus, Thanos, Loki, Tempo/Jaeger            | Telemetria unificada com retenção e consulta global via Stamp‑MGMT.                                               |
 
-> **Dev/CI:** serviços que dependem de APIs AWS (ex.: S3, STS) devem usar **LocalStack** como backend simulado, conforme `ADR-BIFROST-23`. Em **staging/prod**, todos os componentes globais utilizam apenas recursos Kubernetes‑native no Stamp‑MGMT (Yugabyte, MinIO, Vault).
+> **Dev/CI:** serviços que dependem de APIs AWS (ex.: S3, STS) devem usar **LocalStack** como backend simulado, conforme . Em **staging/prod**, todos os componentes globais utilizam apenas recursos Kubernetes‑native no Stamp‑MGMT (Yugabyte, MinIO, Vault).
 
 ### 2.1 Componentes Globais & Ferramentas
 
@@ -229,7 +229,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 | `bifrost-go-common` | Go        | Logging (Zap), tracing (OTEL), métricas (Prometheus) e interceptors gRPC padrão.                             |
 | `bifrost-proto`     | Protobuf  | Repositório central de contratos `.proto` de toda a plataforma (Huginn, Muninn, Heimdall, Vanir, Yggdrasil). |
 
-### 2.3 Estratégia de Computação (ADR-BIFROST-07)
+### 2.3 Estratégia de Computação 
 
 A estratégia oficial é **"Everything on Kubernetes"**, aplicada de forma consistente:
 
@@ -265,7 +265,7 @@ Cargas stateful críticas (Yugabyte, RabbitMQ, MinIO, Vault) são executadas com
 3. **Universal Compute Plane (Kubernetes)**  
    Nenhum componente crítico depende de bancos ou filas gerenciadas externos. Tudo é orquestrado via Kubernetes (Stamps + Stamp‑MGMT).
 
-### 3.1.1 Otimização de Storage LSM (ADR-BIFROST-06)
+### 3.1.1 Otimização de Storage LSM 
 
 O modelo de persistência alinha **Event Sourcing** com a estrutura **LSM‑Tree** do YugabyteDB:
 
@@ -350,7 +350,7 @@ C4Container
     Rel(sdk, gateway, "Transações mTLS", "HTTP/2 + Protobuf")
 ```
 
-### 3.3 Topologia de Infraestrutura Física (ADR-BIFROST-08)
+### 3.3 Topologia de Infraestrutura Física 
 
 Topologia em "camadas concêntricas":
 
@@ -539,7 +539,7 @@ Fluxo completo consolida Vanir, Sindri, Brokkr, Heimdall e Svalinn:
 6. **Primeira Transação**  
    Muninn baixa mapa do Heimdall, estabelece mTLS com a Home Cell no Stamp e começa a transacionar.
 
-### 4.4 Fluxo de Leitura Otimizado (Query) (ADR-BIFROST-11)
+### 4.4 Fluxo de Leitura Otimizado (Query) 
 
 Leituras de portais e relatórios são servidas via projeções otimizadas:
 
@@ -627,7 +627,7 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 - **RabbitMQ Global:** barramento de eventos cross‑Stamp.
 - **Observabilidade Global:** Thanos, Loki, Tempo/Jaeger.
 
-### 6.1 Matriz de Autenticação (Zero Trust) (ADR-BIFROST-10)
+### 6.1 Matriz de Autenticação (Zero Trust) 
 
 - **Dispositivos (Muninn) → Bifrost:** mTLS com certificados emitidos pelo Svalinn (Device Identity).
 - **Workloads → Workloads:** mTLS via SPIFFE/SPIRE + cert‑manager (Workload Identity).
@@ -695,7 +695,7 @@ Exemplos de SLOs:
   - `home_cell`, `spare_cells`, `ttl_seconds`, `strategy`, `integrity` (alg, kid, signature, issued_at, expires_at).
 - SDK:
   - valida assinatura com chave pública embarcada,
-  - aplica algoritmo de CSLB descrito em `ADR-MUNINN-05`.
+  - aplica algoritmo de CSLB descrito em .
 
 ### 8.3 APIs de Gestão (REST/OpenAPI/GraphQL)
 
@@ -775,27 +775,27 @@ Lista (não exaustiva) dos ADRs referenciados:
 
 | ID             | Título                                                                   | Escopo                   |
 | :------------- | :----------------------------------------------------------------------- | :----------------------- |
-| ADR-BIFROST-04 | YugabyteDB como banco distribuído padrão                                 | Dados                    |
-| ADR-BIFROST-06 | Alinhamento Event Sourcing + LSM‑Tree                                    | Dados                    |
-| ADR-BIFROST-07 | Everything on Kubernetes (Stamps + Stamp‑MGMT)                           | Infra                    |
-| ADR-BIFROST-08 | Topologia Física em Stamps                                               | Infra                    |
-| ADR-BIFROST-09 | Inteligência na Borda (CSLB + Heimdall + Muninn)                         | Edge                     |
-| ADR-BIFROST-10 | Matriz de Autenticação Zero‑Trust                                        | Segurança                |
-| ADR-BIFROST-11 | Fluxo de Leitura Otimizado (Query Side / CQRS)                           | Dados                    |
-| ADR-BIFROST-21 | Dragonfly como Cache L2                                                  | Desempenho               |
-| ADR-BIFROST-23 | Uso de LocalStack em Dev/CI para mocks de provedores                     | Observabilidade / DevOps |
-| ADR-BIFROST-01 | Arquitetura Locality-Aware com Geo-Partitioning por Home Region          | Arquitetura              |
-| ADR-BIFROST-02 | Arquitetura Celular com Survival Units (UBCs)                            | Resiliência              |
-| ADR-BIFROST-03 | Adoção de Event Sourcing e CQRS com Projeções                            | Dados                    |
-| ADR-BIFROST-05 | Modelo de Consistência Híbrido (CP para Eventos, AP para Master Data)    | Consistência             |
-| ADR-BIFROST-12 | Topologia de Dados Multi-Stamp: Hot Data Local, Master Data Replicado    | Dados                    |
-| ADR-BIFROST-13 | Abordagem Contract-First com gRPC/Protobuf para Pagamentos e Discovery   | Interfaces               |
-| ADR-BIFROST-14 | Stack de Observabilidade com OpenTelemetry e Prometheus                  | Observabilidade          |
-| ADR-BIFROST-17 | Adoção de Go como Linguagem Padrão                                       | Stack                    |
-| ADR-BIFROST-18 | YugabyteDB como Banco de Dados Global                                    | Dados                    |
-| ADR-BIFROST-19 | RabbitMQ para Mensageria Assíncrona                                      | Mensageria               |
-| ADR-BIFROST-20 | Mecanismo de Stand-in Processing (SiP)                                   | Resiliência              |
-| ADR-BIFROST-22 | Adoção de MinIO para Object Storage                                      | Storage                  |
-| ADR-BIFROST-24 | Estratégia de Provisionamento de Identidade e Segredos (Global vs Local) | Segurança                |
+|  | YugabyteDB como banco distribuído padrão                                 | Dados                    |
+|  | Alinhamento Event Sourcing + LSM‑Tree                                    | Dados                    |
+|  | Everything on Kubernetes (Stamps + Stamp‑MGMT)                           | Infra                    |
+|  | Topologia Física em Stamps                                               | Infra                    |
+|  | Inteligência na Borda (CSLB + Heimdall + Muninn)                         | Edge                     |
+|  | Matriz de Autenticação Zero‑Trust                                        | Segurança                |
+|  | Fluxo de Leitura Otimizado (Query Side / CQRS)                           | Dados                    |
+|  | Dragonfly como Cache L2                                                  | Desempenho               |
+|  | Uso de LocalStack em Dev/CI para mocks de provedores                     | Observabilidade / DevOps |
+|  | Arquitetura Locality-Aware com Geo-Partitioning por Home Region          | Arquitetura              |
+|  | Arquitetura Celular com Survival Units (UBCs)                            | Resiliência              |
+|  | Adoção de Event Sourcing e CQRS com Projeções                            | Dados                    |
+|  | Modelo de Consistência Híbrido (CP para Eventos, AP para Master Data)    | Consistência             |
+|  | Topologia de Dados Multi-Stamp: Hot Data Local, Master Data Replicado    | Dados                    |
+|  | Abordagem Contract-First com gRPC/Protobuf para Pagamentos e Discovery   | Interfaces               |
+|  | Stack de Observabilidade com OpenTelemetry e Prometheus                  | Observabilidade          |
+|  | Adoção de Go como Linguagem Padrão                                       | Stack                    |
+|  | YugabyteDB como Banco de Dados Global                                    | Dados                    |
+|  | RabbitMQ para Mensageria Assíncrona                                      | Mensageria               |
+|  | Mecanismo de Stand-in Processing (SiP)                                   | Resiliência              |
+|  | Adoção de MinIO para Object Storage                                      | Storage                  |
+|  | Estratégia de Provisionamento de Identidade e Segredos (Global vs Local) | Segurança                |
 
-> Para detalhes, ver diretório `./ADR/ADR-BIFROST-*.md` no repositório principal.
+

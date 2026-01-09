@@ -60,4 +60,4 @@ Para que **eu tenha consistência global e resiliência a falhas de região**.
 
 ## Referências
 
-- [ADR-BIFROST-04] YugabyteDB como Banco Global
+

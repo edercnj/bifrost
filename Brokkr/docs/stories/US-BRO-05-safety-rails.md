@@ -50,7 +50,7 @@ Para que **o operador não consuma todos os recursos do cluster ou oscile (flapp
 
 1.  **Configuração:** Ler limites do CRD `CellAutoscaler`.
 2.  **Estado:** Manter timestamp da última escala em memória ou no Status do CRD.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-08` (Safety Rails).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **o operador não consuma todos os recursos do cluster ou oscile (flapp
 
 ## Referências
 
-- [ADR-BROKKR-08] Safety Rails de Auto-Scaling
+

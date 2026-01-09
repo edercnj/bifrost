@@ -50,7 +50,7 @@ Para que **eu possa responder a incidentes de segurança em horas, não semanas*
 
 1.  **KDC:** Endpoint estático servindo chaves públicas e suas assinaturas cruzadas.
 2.  **Formato:** JSON Web Key (JWK) ou PEM assinado.
-3.  **ADR Compliance:** Seguir `ADR-HEIMDALL-10` (Rotação sem Update).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **eu possa responder a incidentes de segurança em horas, não semanas*
 
 ## Referências
 
-- [ADR-HEIMDALL-10] Rotação sem Update
+

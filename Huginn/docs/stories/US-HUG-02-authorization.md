@@ -51,7 +51,7 @@ Para que **eu possa liberar o produto para o cliente com segurança**.
 
 1.  **Timeout:** Deadline rígido de 15s para todo o fluxo.
 2.  **Protocolo:** gRPC para Conectores; HTTP/JSON para SDK.
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-05` (Zero-Latency).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -62,4 +62,4 @@ Para que **eu possa liberar o produto para o cliente com segurança**.
 
 ## Referências
 
-- [ADR-HUGINN-05] Zero-Latency (Write-Behind)
+

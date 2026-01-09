@@ -48,7 +48,7 @@ Para que **eu evite condições de corrida e custos duplicados (Split-Brain)**.
 
 1.  **Mecanismo:** Tabela `sindri_leader_lease` com coluna `expires_at`.
 2.  **Query:** `UPDATE ... WHERE expires_at < NOW()`.
-3.  **ADR Compliance:** Seguir `ADR-SINDRI-08` (HA & Leader Election).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -58,4 +58,4 @@ Para que **eu evite condições de corrida e custos duplicados (Split-Brain)**.
 
 ## Referências
 
-- [ADR-SINDRI-08] HA & Leader Election
+

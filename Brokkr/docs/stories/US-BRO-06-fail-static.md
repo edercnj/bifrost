@@ -49,7 +49,7 @@ Para que **eu não tome decisões destrutivas baseadas em dados vazios**.
 
 1.  **Tratamento de Erro:** Diferenciar "Zero Carga" de "Erro de Consulta".
 2.  **Alerta:** Disparar evento Kubernetes de Warning.
-3.  **ADR Compliance:** Seguir `ADR-BROKKR-10` (Fail-Static).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,4 +59,4 @@ Para que **eu não tome decisões destrutivas baseadas em dados vazios**.
 
 ## Referências
 
-- [ADR-BROKKR-10] Estratégia Fail-Static
+

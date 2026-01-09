@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Vanir
 
-**Baseado em:** `docs/architecture/Vanir/Vanir.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Vanir/Vanir.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

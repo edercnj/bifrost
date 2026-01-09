@@ -59,4 +59,4 @@ Para que **eu possa rejeitar conexões de dispositivos comprometidos na borda**.
 
 ## Referências
 
-- [ADR-SVALINN-08] Governança e Revogação
+

@@ -51,7 +51,7 @@ Para que **eu continue operando sem interrupção e sem precisar de intervençã
 
 1.  **Auth:** A autenticação é puramente mTLS. O Svalinn deve extrair a identidade do peer certificate da conexão gRPC.
 2.  **Continuidade:** O novo certificado deve manter o mesmo `Subject` (MerchantID, DeviceID) do anterior.
-3.  **ADR Compliance:** Seguir `ADR-SVALINN-06` (Renovação Automática).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -61,4 +61,4 @@ Para que **eu continue operando sem interrupção e sem precisar de intervençã
 
 ## Referências
 
-- [ADR-SVALINN-06] Renovação Automática
+

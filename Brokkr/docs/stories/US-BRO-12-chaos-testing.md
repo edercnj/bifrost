@@ -59,4 +59,4 @@ Para que **eu possa verificar se o Brokkr entra corretamente em modo Fail-Static
 
 ## Referências
 
-- [ADR-BROKKR-10] Estratégia Fail-Static
+

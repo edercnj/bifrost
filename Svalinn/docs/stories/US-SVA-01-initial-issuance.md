@@ -57,7 +57,7 @@ Para que **eu possa me autenticar na rede Bifrost sem usar senhas estáticas**.
 
 1.  **Protocolo:** gRPC (`SignIdentity`).
 2.  **Criptografia:** Aceitar apenas chaves ECDSA P-256 (Devices) ou P-384.
-3.  **ADR Compliance:** Seguir `ADR-SVALINN-05` (Onboarding via CSR).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -68,4 +68,4 @@ Para que **eu possa me autenticar na rede Bifrost sem usar senhas estáticas**.
 
 ## Referências
 
-- [ADR-SVALINN-05] Onboarding via CSR
+

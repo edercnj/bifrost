@@ -26,7 +26,7 @@ O Sidecar é composto por módulos desacoplados de Roteamento, Cache e Persistê
 
 ### 3.1 Mecânica de Roteamento (Routing Engine)
 
-Baseado no [ADR-YGGDRASIL-06], o Sidecar mantém um mapa de topologia em memória.
+Baseado no , o Sidecar mantém um mapa de topologia em memória.
 **Importante:** O mapa em memória agora é uma estrutura imutável linkada a um `BlockHeight`.
 
 **Gestão do Mapa de Partições:**

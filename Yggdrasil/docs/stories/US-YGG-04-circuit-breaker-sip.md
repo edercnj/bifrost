@@ -62,7 +62,7 @@ Para que **o sistema pare de tentar conexões falhas e ative o modo de proteçã
     - `Timeout`: 100ms.
     - `ResetTimeout`: 30s.
 3.  **Integração SiP:** A mudança de estado para `OPEN` deve disparar o evento interno `EnableSiPMode`.
-4.  **ADR Compliance:** Seguir `ADR-YGGDRASIL-11`.
+4.  **ADR Compliance:** Seguir .
 
 ---
 
@@ -72,4 +72,4 @@ Para que **o sistema pare de tentar conexões falhas e ative o modo de proteçã
 
 ## Referências
 
-- [ADR-YGGDRASIL-11] Stand-in Processing (SiP)
+

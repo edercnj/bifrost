@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Yggdrasil
 
-**Baseado em:** `docs/architecture/Yggdrasil/Yggdrasil.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Yggdrasil/Yggdrasil.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

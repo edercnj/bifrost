@@ -1,6 +1,6 @@
 # Planejamento de Histórias de Usuário: Muninn
 
-**Baseado em:** `docs/architecture/Muninn/Muninn.md` e ADRs associadas.
+**Baseado em:** `docs/architecture/Muninn/Muninn.md` .
 **Versão da Arquitetura:** 2.2.0 (Audit-Remediation)
 
 ---

@@ -50,7 +50,7 @@ Para que **eu seja agnóstico às especificidades do protocolo ISO8583 de cada p
 
 1.  **Protobuf:** Contrato definido em `huginn-grpc-contracts`.
 2.  **Load Balancing:** gRPC Round-Robin (client-side) para distribuir entre réplicas do conector.
-3.  **ADR Compliance:** Seguir `ADR-HUGINN-09` (Bulkhead).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **eu seja agnóstico às especificidades do protocolo ISO8583 de cada p
 
 ## Referências
 
-- [ADR-HUGINN-09] Bulkhead de Conectores
+

@@ -59,4 +59,4 @@ Para que **um pico de tráfego na Cielo não afete a performance da Rede**.
 
 ## Referências
 
-- [ADR-HUGINN-09] Bulkhead de Conectores
+

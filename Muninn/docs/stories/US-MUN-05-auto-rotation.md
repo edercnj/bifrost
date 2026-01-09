@@ -49,7 +49,7 @@ Para que **o lojista não tenha interrupção no serviço**.
 
 1.  **Autenticação:** Usar o certificado _antigo_ (ainda válido) para assinar a requisição de renovação (mTLS).
 2.  **Resiliência:** Se falhar, tentar novamente no próximo boot ou agendar retry (WorkManager).
-3.  **ADR Compliance:** Seguir `ADR-MUNINN-12` (Auto-Rotation).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -60,4 +60,4 @@ Para que **o lojista não tenha interrupção no serviço**.
 
 ## Referências
 
-- [ADR-MUNINN-12] Auto-Rotation
+

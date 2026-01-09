@@ -239,7 +239,7 @@ sequenceDiagram
 > 2. **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
 > 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código Go do serviço.
 >
-> **Decisão Formal:** Veja **[ADR-YGGDRASIL-23: Internal CDN](./ADR/ADR-YGGDRASIL-23-Internal-CDN.md)**.
+> **Decisão Formal:** Veja **[: Internal CDN](./ADR/-Internal-CDN.md)**.
 >
 > ```mermaid
 > sequenceDiagram
@@ -479,29 +479,29 @@ message MerkleProof {
 
 | ID                   | Título                     | Decisão Resumida                                        |
 | :------------------- | :------------------------- | :------------------------------------------------------ |
-| **ADR-YGGDRASIL-01** | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
-| **ADR-YGGDRASIL-02** | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
-| **ADR-YGGDRASIL-03** | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
-| **ADR-YGGDRASIL-04** | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
-| **ADR-YGGDRASIL-05** | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
-| **ADR-YGGDRASIL-06** | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
-| **ADR-YGGDRASIL-07** | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
-| **ADR-YGGDRASIL-08** | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
-| **ADR-YGGDRASIL-09** | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
-| **ADR-YGGDRASIL-10** | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
-| **ADR-YGGDRASIL-11** | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
-| **ADR-YGGDRASIL-12** | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
-| **ADR-YGGDRASIL-13** | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
-| **ADR-YGGDRASIL-14** | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
-| **ADR-YGGDRASIL-15** | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
-| **ADR-YGGDRASIL-16** | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
-| **ADR-YGGDRASIL-17** | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
-| **ADR-YGGDRASIL-18** | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
-| **ADR-YGGDRASIL-19** | Adoção de Go               | Unificação de Stack para o Core Node.                   |
-| **ADR-YGGDRASIL-20** | Tiered Caching             | Cache L1 (Ristretto/Otter) e L2 (Dragonfly).            |
-| **ADR-YGGDRASIL-21** | Topology Service           | Gateway de Leitura para proteger o banco global.        |
-| **ADR-YGGDRASIL-22** | Controller Pattern         | Centralização de escritas de topologia.                 |
-| **ADR-YGGDRASIL-23** | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
+| **** | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
+| **** | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
+| **** | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
+| **** | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
+| **** | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
+| **** | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
+| **** | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
+| **** | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
+| **** | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
+| **** | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
+| **** | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
+| **** | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
+| **** | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
+| **** | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
+| **** | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
+| **** | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
+| **** | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
+| **** | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
+| **** | Adoção de Go               | Unificação de Stack para o Core Node.                   |
+| **** | Tiered Caching             | Cache L1 (Ristretto/Otter) e L2 (Dragonfly).            |
+| **** | Topology Service           | Gateway de Leitura para proteger o banco global.        |
+| **** | Controller Pattern         | Centralização de escritas de topologia.                 |
+| **** | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
 
 ---
 

@@ -49,7 +49,7 @@ Para que **eu possa escalar a capacidade física da plataforma horizontalmente**
 
 1.  **Versão:** Kubernetes 1.29.x.
 2.  **Nodes:** Spot Instances para stateless, On-Demand para stateful (DB).
-3.  **ADR Compliance:** Seguir `ADR-BIFROST-07` (Everything on Kubernetes).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -59,4 +59,4 @@ Para que **eu possa escalar a capacidade física da plataforma horizontalmente**
 
 ## Referências
 
-- [ADR-BIFROST-07] Everything on Kubernetes
+

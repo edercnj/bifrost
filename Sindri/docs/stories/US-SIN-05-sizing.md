@@ -57,4 +57,4 @@ Para que **eu possa prever e controlar os custos de infraestrutura**.
 
 ## Referências
 
-- [ADR-SINDRI-07] Governança e Sizing
+

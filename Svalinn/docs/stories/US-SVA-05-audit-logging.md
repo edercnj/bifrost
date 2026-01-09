@@ -44,7 +44,7 @@ Para que **eu possa investigar incidentes e provar compliance (PCI-DSS)**.
 
 1.  **Storage:** Tabela `certificate_audit_log` no YugabyteDB.
 2.  **Assincronismo:** A gravação do log não deve bloquear a resposta ao cliente, mas deve ser garantida (Queue/Outbox se necessário).
-3.  **ADR Compliance:** Seguir `ADR-SVALINN-08` (Auditoria Multi-Regional).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -54,4 +54,4 @@ Para que **eu possa investigar incidentes e provar compliance (PCI-DSS)**.
 
 ## Referências
 
-- [ADR-SVALINN-08] Governança e Auditoria
+

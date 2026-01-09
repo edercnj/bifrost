@@ -48,7 +48,7 @@ Para que **o vazamento de uma chave não comprometa a segurança global (Blast R
 
 1.  **Vault:** Configurar Transit Engine com chaves nomeadas por região.
 2.  **Metadados:** O JSON deve incluir o campo `kid` (ex: `br-v1`) para o SDK saber qual chave usar.
-3.  **ADR Compliance:** Seguir `ADR-HEIMDALL-09` (Chaves Regionais).
+3.  **ADR Compliance:** Seguir diretrizes documentadas.
 
 ---
 
@@ -58,4 +58,4 @@ Para que **o vazamento de uma chave não comprometa a segurança global (Blast R
 
 ## Referências
 
-- [ADR-HEIMDALL-09] Chaves Regionais
+

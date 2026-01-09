@@ -58,7 +58,7 @@ Para que **eu possa garantir a consistência "Read-Your-Own-Writes" mesmo em um 
 1.  **Biblioteca:** Utilizar `Ristretto` (Go) ou similar para cache in-process de alta performance.
 2.  **Política:** LRU (Least Recently Used) com TTL configurável (ex: 10 minutos).
 3.  **Consistência:** O cache é populado na escrita (Write-Through/Write-Around otimizado).
-4.  **ADR Compliance:** Seguir `ADR-YGGDRASIL-04`.
+4.  **ADR Compliance:** Seguir .
 
 ---
 
@@ -68,4 +68,4 @@ Para que **eu possa garantir a consistência "Read-Your-Own-Writes" mesmo em um 
 
 ## Referências
 
-- [ADR-YGGDRASIL-04] Read-Your-Own-Writes via Sidecar Projector
+
