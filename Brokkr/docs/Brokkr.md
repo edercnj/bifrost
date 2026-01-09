@@ -27,8 +27,8 @@ A seguir está o conteúdo integral revisado, organizado e expandido conforme o 
 id: brokkr
 title: Brokkr
 type: Service-Spec (Operator)
-version: 2.2.0 (Audit-Remediation)
-compatibility: ["heimdall-v2.2", "sindri-v2.2"]
+version: 3.0.0 (Bifrost Chain Architecture)
+compatibility: ["heimdall-v3.0", "sindri-v3.0"]
 tech_stack:
 ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
 domain: Infrastructure-Core
@@ -40,7 +40,7 @@ status: Draft
 # 🔨 Brokkr
 
 **Tipo:** Especificação de Serviço (Operator)
-**Versão:** 2.2.0 (Audit-Remediation)
+**Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Status:** Draft
 **Escopo:** Local (Infrastructure Stamp)
 
@@ -48,10 +48,11 @@ status: Draft
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor             | Descrição                                                      |
-| ------ | ---------- | ----------------- | -------------------------------------------------------------- |
-| 2.2.0  | 2025-11-28 | Antigravity       | Atualização de versão para alinhamento com Control Plane v2.2. |
-| 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.   |
+| Versão | Data       | Autor                 | Descrição                                                             |
+| ------ | ---------- | --------------------- | --------------------------------------------------------------------- |
+| 3.0.0  | 2026-01-08 | Architecture Dictator | Atualização para v3.0.0 (Bifrost Chain). Alinhamento de dependências. |
+| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.        |
+| 2.1.0  | 2025-11-27 | Bifrost Architect     | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.          |
 
 ---
 
