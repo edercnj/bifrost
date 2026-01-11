@@ -1,5 +1,15 @@
-# MITRE ATT&CK Matrix
+---
+id: mimir-mitre-matrix
+title: Mimir MITRE ATT&CK Matrix
+version: 1.0.0
+generated_at: 2026-01-11
+status: Complete
+---
 
-Generated: 2025-11-25
+# 🎯 Mimir MITRE ATT&CK Matrix
 
-Esta matriz mapeia técnicas MITRE ATT&CK relevantes para cada componente da arquitetura.
+| Técnica              | ID    | Relevância | Mitigação     |
+| :------------------- | :---- | :--------- | :------------ |
+| Valid Accounts       | T1078 | Alta       | mTLS + SPIFFE |
+| Data Manipulation    | T1565 | Alta       | Hash chains   |
+| Account Manipulation | T1098 | Média      | Audit logs    |
