@@ -1,42 +1,75 @@
 ---
 id: forseti-controller
-title: Forseti Controller
+title: Forseti Controller (Batch Scheduler)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["forseti-v3.0"]
-tech_stack: ["Java 21", "Quarkus 3.x", "RabbitMQ"]
-domain: Settlement-Controller
-owners: ["Bifrost Platform Team"]
-status: Draft
+tech_stack: ["Java 21", "Spring Batch", "Quartz"]
+domain: Finance-Controller
+owners: ["Bifrost Finance Team"]
+status: Final
 ---
 
-# Forseti Controller
+# Forseti Controller (Batch Scheduler)
 
-## 1. Papel e Responsabilidade
+**Forseti Controller** gerencia Jobs agendados críticos para a operação financeira, como geraão de arquivos de remessa bancária e conciliação.
 
-O **Forseti Controller** orquestra os processos de liquidação.
+## 1. Arquitetura Interna
 
-### 1.1 Responsabilidades
+### 1.1 Visão Modular
 
-| Responsabilidade        | Descrição                     |
-| :---------------------- | :---------------------------- |
-| **Schedule Management** | Gerencia agenda de liquidação |
-| **Bank Integration**    | Coordena integração bancária  |
-| **Retry Logic**         | Gerencia retentativas         |
-| **Notifications**       | Envia notificações de status  |
+```mermaid
+graph TD
+    subgraph Forseti_Scheduler ["Forseti Scheduler"]
+        Quartz[Quartz Trigger]
+        JobLauncher[Spring Batch Launcher]
+
+        subgraph Jobs
+            PayoutJob[Payout Job]
+            ReconJob[Reconciliation Job]
+        end
+
+        Quartz -- "Cron: 04:00" --> JobLauncher
+        JobLauncher --> PayoutJob
+
+        PayoutJob -- "Select Due" --> DB[(YugabyteDB)]
+        PayoutJob -- "Gen CNAB" --> BankSync
+    end
+```
 
 ---
 
-## 2. Jobs Agendados
+## 2. Jobs Críticos
 
-| Job                     | Frequência   | Descrição                   |
-| :---------------------- | :----------- | :-------------------------- |
-| `calculate-receivables` | Diário 00:00 | Calcula recebíveis T+N      |
-| `process-settlements`   | Diário 06:00 | Processa liquidações do dia |
-| `reconcile`             | Diário 22:00 | Reconcilia com adquirentes  |
+### 2.1 Payout Job (Pagamento)
+
+1.  **Selection**: Busca todos `Prevision` com `Date <= Today` e `Status = OPEN`.
+2.  **Grouping**: Agrupa por conta bancária.
+3.  **File Gen**: Gera arquivo CNAB 240.
+4.  **Transfer**: Envia para SFTP do Banco (Itaú/Bradesco).
+5.  **Update**: Marca como `PROCESSING`.
+
+### 2.2 Reconciliation Job (Retorno)
+
+1.  **Watch**: Monitora diretório SFTP por arquivos de retorno.
+2.  **Parse**: Lê CNAB de Retorno.
+3.  **Match**: Cruza com lançamentos `PROCESSING`.
+4.  **Finalize**: Marca como `PAID` ou `REJECTED` (gera estorno).
 
 ---
 
-## 3. Referências
+## 3. Configuração
 
-- [Forseti.md](../Forseti.md)
+| Variável         | Tipo | Padrão  | Descrição           |
+| :--------------- | :--- | :------ | :------------------ |
+| `BANK_SFTP_HOST` | Host | -       | Servidor do Banco   |
+| `PAYOUT_CRON`    | Cron | `0 4 *` | Horário de execução |
+
+---
+
+## 4. Observabilidade
+
+| Nome da Métrica        | Tipo    | Descrição               |
+| :--------------------- | :------ | :---------------------- |
+| `forseti_payout_total` | Gauge   | Valor total pago no dia |
+| `forseti_job_failure`  | Counter | Falhas de Batch         |

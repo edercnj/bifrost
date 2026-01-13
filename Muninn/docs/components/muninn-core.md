@@ -1,50 +1,87 @@
 ---
 id: muninn-core
-title: Muninn Core
+title: Muninn Core (SDK Engine)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["muninn-v3.0"]
-tech_stack: ["Kotlin", "Swift", "C++"]
-domain: Client-Core
-owners: ["Bifrost Platform Team"]
-status: Draft
+tech_stack: ["Kotlin (Android)", "Swift (iOS)", "C++ (POS)"]
+domain: Edge-Core
+owners: ["Bifrost Mobile Team"]
+status: Final
 ---
 
-# Muninn Core
+# Muninn Core (SDK Engine)
 
-## 1. Papel e Responsabilidade
+**Muninn Core** é a biblioteca interna que roda embarcada no dispositivo. Ela contém algoritmos proprietários de roteamento e segurança que não devem ser reimplementados pela App.
 
-O **Muninn Core** é a biblioteca central do SDK.
+## 1. Arquitetura Interna
 
-### 1.1 Responsabilidades
+O Core é projetado para minimizar o consumo de bateria e dados móveis.
 
-| Responsabilidade     | Descrição                         |
-| :------------------- | :-------------------------------- |
-| **CSLB**             | Client-Side Load Balancing        |
-| **Map Verification** | Verifica assinatura de mapas      |
-| **Key Management**   | Gerencia chaves no Secure Enclave |
-| **Merkle Proof**     | Armazena e verifica provas        |
-
----
-
-## 2. Arquitetura
+### 1.1 Visão Modular
 
 ```mermaid
-C4Component
-    title Muninn Core Internals
+graph TD
+    subgraph Muninn_SDK ["Muninn SDK (Lib)"]
+        Router[Smart Router]
+        Queue[Offline Queue]
+        Crypto[Crypto Engine]
 
-    Component(cslb, "CSLB Engine", "Logic", "Roteamento inteligente")
-    Component(crypto, "Crypto Module", "Native", "Secure Enclave")
-    Component(network, "Network Layer", "gRPC", "Comunicação")
-    Component(cache, "Local Cache", "SQLite", "Mapas e provas")
+        App --> Router
+        Router -- "Online" --> Net[Network Client]
+        Router -- "Offline" --> Queue
 
-    Rel(cslb, cache, "Reads maps")
-    Rel(cslb, network, "Routes requests")
-    Rel(crypto, cache, "Signs/verifies")
+        Queue -- "Retry" --> Net
+        Net -- "Sign" --> Crypto
+    end
 ```
 
 ---
 
-## 3. Referências
+## 2. Algoritmos
 
-- [Muninn.md](../Muninn.md)
+### 2.1 CSLB (Client-Side Load Balancing)
+
+Ao contrário de apps web que usam DNS, o Muninn decide para qual IP conectar.
+
+1. **Baixa Mapa**: Obtém `topology.json` do CDN (assinado).
+2. **Verifica Assinatura**: Usa chave pública da região.
+3. **Selection**:
+   - Randomiza entre células disponíveis.
+   - Evita células marcadas como `drain`.
+4. **Fallback**: Se falhar, tenta `FailoverStamp`.
+
+### 2.2 Merkle Verification
+
+Para dados críticos (ex: Taxas), o Muninn exige uma prova Merkle.
+Se `Hash(Dado) + Prova != RootHash`, o dado é descartado como corrompido/ataque.
+
+---
+
+## 3. Armazenamento Local
+
+- **Android**: Room (SQLite Encrypted).
+- **iOS**: CoreData + Keychain.
+- **POS**: Arquivos binários cifrados.
+
+---
+
+## 4. Configuração
+
+Configurado via `MuninnConfig` no momento da inicialização.
+
+| Parâmetro        | Padrão | Descrição                     |
+| :--------------- | :----- | :---------------------------- |
+| `offline_mode`   | `true` | Permite enfileirar transações |
+| `max_queue_size` | `1000` | Limite de persistência local  |
+
+---
+
+## 5. Observabilidade
+
+O SDK envia telemetria em lotes compactados.
+
+| Nome da Métrica           | Tipo      | Descrição                   |
+| :------------------------ | :-------- | :-------------------------- |
+| `sdk_transaction_time_ms` | Histogram | Latência vista pelo client  |
+| `sdk_connectivity_errors` | Counter   | Erros de rede (timeout/dns) |

@@ -1,187 +1,166 @@
 ---
 id: bifrost-core
-title: Bifrost Core
+title: Bifrost Core & Common Libs
 type: Component-Architecture
-version: 3.0.0 (Bifrost Chain Architecture)
-compatibility: ["bifrost-v3.0", "huginn-v3.0", "yggdrasil-v3.0", "vanir-v3.0"]
-tech_stack: ["Java 21", "Quarkus 3.x", "gRPC/Protobuf", "Kubernetes 1.29+"]
+version: 3.0.0
+compatibility: ["bifrost-v3.0"]
+tech_stack: ["Go 1.22", "Java 21", "Protobuf"]
 domain: Platform-Core
 owners: ["Bifrost Core Team"]
-status: Draft
+status: Final
 ---
 
-# Bifrost Core
+# Bifrost Core & Common Libs
 
-## 1. Papel e Responsabilidade
+**Bifrost Core** não é um serviço implantável, mas a **Standard Library** (shared kernel) e as **Definições de Protocolo** que unem o ecossistema. Ele garante consistência em logging, tratamento de erros, concorrência e segurança através de todos os microsserviços Poliglotas (Go e Java).
 
-O **Bifrost Core** é a abstração conceitual que representa o conjunto integrado de componentes que formam o núcleo da plataforma de pagamentos. Diferente de um microsserviço específico, o "Core" é a união orquestrada de:
+## 1. Arquitetura Interna (Common Libs)
 
-- **Huginn** (Orquestrador de Transações)
-- **Yggdrasil Sidecar** (Data Plane)
-- **Vanir** (Master Data)
-- **Svalinn** (Segurança/mTLS)
-- **Heimdall** (Discovery)
+A biblioteca `bifrost-common` implementa interesses transversais padronizados para a plataforma.
 
-### 1.1 Responsabilidades Principais
-
-| Responsabilidade               | Descrição                                                              |
-| :----------------------------- | :--------------------------------------------------------------------- |
-| **Orquestração de Pagamentos** | Coordena o fluxo de autorização, captura, cancelamento e estorno       |
-| **Gestão de Identidade**       | Emissão e validação de certificados mTLS para dispositivos e workloads |
-| **Roteamento Inteligente**     | CSLB (Client-Side Load Balancing) via Muninn SDK                       |
-| **Persistência Verificável**   | Event sourcing com provas criptográficas (Merkle)                      |
-| **Resiliência Autônoma**       | Survival Units com Stand-in Processing                                 |
-
----
-
-## 2. Arquitetura (Visão de Container)
-
-```mermaid
-C4Container
-    title Bifrost Core - Arquitetura de Containers
-
-    Person(sdk, "Muninn SDK", "Cliente com CSLB")
-
-    System_Boundary(stamp, "Infrastructure Stamp (Região)") {
-        Container(gateway, "Ingress / Cell Gateway", "Envoy/gRPC", "Termina mTLS e encaminha para Huginn")
-        Container(huginn, "Huginn Core", "Java 21 / gRPC", "Orquestração de pagamentos; stateless")
-        Container(sidecar, "Yggdrasil Sidecar", "Java 21 / gRPC", "Data Plane local; cache L1; SiP buffer")
-        ContainerDb(dragonfly, "Dragonfly", "In-Memory", "Cache L2 e projeções")
-        ContainerDb(yugabyte, "YugabyteDB Regional", "YSQL", "Journal / Event Store")
-    }
-
-    System_Boundary(mgmt, "Stamp-MGMT (Control Plane)") {
-        Container(vanir, "Vanir", "Java 21 / Quarkus", "Master Data Hub")
-        Container(heimdall, "Heimdall", "Java 21 / Quarkus", "Discovery Service")
-        Container(svalinn, "Svalinn", "Java 21 / Quarkus", "PKI / mTLS Authority")
-    }
-
-    Rel(sdk, gateway, "Transações mTLS", "HTTP/2 + Protobuf")
-    Rel(gateway, huginn, "Roteia", "gRPC")
-    Rel(huginn, sidecar, "I/O de Dados", "gRPC localhost")
-    Rel(sidecar, yugabyte, "Read/Write", "YSQL")
-    Rel(sidecar, dragonfly, "Cache", "RESP")
-```
-
----
-
-## 3. Interfaces
-
-### 3.1 APIs Expostas
-
-| Endpoint     | Protocolo     | Descrição                |
-| :----------- | :------------ | :----------------------- |
-| `/authorize` | gRPC/Protobuf | Autorização de transação |
-| `/capture`   | gRPC/Protobuf | Captura de transação     |
-| `/cancel`    | gRPC/Protobuf | Cancelamento/Estorno     |
-| `/refund`    | gRPC/Protobuf | Devolução parcial/total  |
-
-### 3.2 Eventos Produzidos
-
-| Evento               | Exchange           | Descrição            |
-| :------------------- | :----------------- | :------------------- |
-| `payment.authorized` | `bifrost.payments` | Transação autorizada |
-| `payment.captured`   | `bifrost.payments` | Transação capturada  |
-| `payment.cancelled`  | `bifrost.payments` | Transação cancelada  |
-| `payment.refunded`   | `bifrost.payments` | Transação estornada  |
-
-### 3.3 Eventos Consumidos
-
-| Evento                | Origem   | Descrição                    |
-| :-------------------- | :------- | :--------------------------- |
-| `merchant.created`    | Vanir    | Novo merchant cadastrado     |
-| `merchant.suspended`  | Vanir    | Merchant suspenso            |
-| `certificate.revoked` | Svalinn  | Certificado revogado         |
-| `topology.updated`    | Heimdall | Mapa de topologia atualizado |
-
----
-
-## 4. Fluxos Principais
-
-### 4.1 Fluxo de Autorização
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant SDK as 📱 Muninn SDK
-    participant Gateway as 🚪 Gateway
-    participant Huginn as 🐦 Huginn
-    participant Sidecar as 🧭 Sidecar
-    participant YB as 🐘 YugabyteDB
-
-    SDK->>Gateway: POST /authorize (mTLS)
-    Gateway->>Huginn: gRPC Authorize()
-    Huginn->>Sidecar: GetContext(merchant_id)
-    Sidecar->>YB: SELECT FROM master_data
-    YB-->>Sidecar: Context
-    Sidecar-->>Huginn: Context
-    Huginn->>Huginn: Valida + Executa Regras
-    Huginn->>Sidecar: AppendEvent(PaymentAuthorized)
-    Sidecar->>YB: INSERT INTO payment_events
-    Sidecar-->>Huginn: ACK
-    Huginn-->>SDK: 200 OK (Approved)
-```
-
----
-
-## 5. Configuração
-
-### 5.1 Variáveis de Ambiente
-
-| Variável           | Descrição              | Valor Padrão      |
-| :----------------- | :--------------------- | :---------------- |
-| `BIFROST_STAMP_ID` | Identificador do Stamp | -                 |
-| `BIFROST_REGION`   | Região geográfica      | -                 |
-| `YUGABYTE_HOST`    | Host do YugabyteDB     | `yugabyte.local`  |
-| `DRAGONFLY_HOST`   | Host do cache L2       | `dragonfly.local` |
-| `RABBITMQ_HOST`    | Host do message broker | `rabbitmq.local`  |
-
----
-
-## 6. Dependências
+### 1.1 Visão Modular (Go & Java)
 
 ```mermaid
 graph TD
-    BifrostCore[Bifrost Core] --> Huginn
-    BifrostCore --> Yggdrasil[Yggdrasil Sidecar]
-    BifrostCore --> Vanir
-    BifrostCore --> Svalinn
-    BifrostCore --> Heimdall
+    subgraph Bifrost_Common ["bifrost-common (Lib)"]
 
-    Huginn --> YugabyteDB
-    Huginn --> Dragonfly
-    Huginn --> RabbitMQ
+        subgraph Interceptors [gRPC Interceptors]
+            Auth["AuthInterceptor (SPIFFE)"]
+            Log["LogInterceptor (Zap/Slf4j)"]
+            Metric["MetricInterceptor (Prometheus)"]
+            Trace["TraceInterceptor (OTEL)"]
+        end
 
-    Yggdrasil --> YugabyteDB
-    Yggdrasil --> Dragonfly
+        subgraph Utils
+            Crypto["CryptoUtils (ECDSA/AES)"]
+            Time["TimeUtils (NTP Sync)"]
+        end
+
+        subgraph Protocol
+            Err["ErrorFactory (RFC 7807)"]
+            Env[EnvelopeFactory]
+        end
+
+        Interceptors --> Context[Context Propagation]
+        Context --> Trace
+
+        Crypto --> Vault[HashiCorp Vault]
+    end
 ```
 
 ---
 
-## 7. Observabilidade
+## 2. Especificações da API (Protocolo)
 
-### 7.1 Métricas Principais
+### 2.1 Envelope de Resposta Padrão
 
-| Métrica                               | Tipo      | Descrição                              |
-| :------------------------------------ | :-------- | :------------------------------------- |
-| `bifrost_transactions_total`          | Counter   | Total de transações processadas        |
-| `bifrost_transaction_latency_seconds` | Histogram | Latência de transações (p50, p95, p99) |
-| `bifrost_errors_total`                | Counter   | Total de erros por tipo                |
-| `bifrost_sip_buffer_size`             | Gauge     | Tamanho do buffer SiP                  |
+Todos os métodos gRPC unários geralmente retornam entidades, mas para gateways REST/GraphQL, envelopes encapsulados são usados.
 
-### 7.2 Logs
+**Estrutura de Envelope JSON:**
 
-Logs estruturados em JSON com campos padronizados:
+```json
+{
+  "data": { ... },
+  "meta": {
+    "requestId": "req-123-abc",
+    "timestamp": "2026-01-01T10:00:00Z",
+    "server": "huginn-br-1"
+  },
+  "errors": [] // Vazio em sucesso
+}
+```
 
-- `trace_id`, `span_id` (W3C Trace Context)
-- `merchant_id`, `device_id`, `transaction_id`
-- `stamp_id`, `cell_id`
+### 2.2 Modelo de Erro Padrão (Protobuf)
+
+Mapeamos RFC 7807 para o `google.rpc.Status` do Protobuf.
+
+```protobuf
+syntax = "proto3";
+package bifrost.common.v1;
+
+message ErrorDetail {
+  string domain = 1;       // ex: "Payment", "Identity"
+  string reason = 2;       // ex: "INSUFFICIENT_FUNDS"
+  string message = 3;      // Legível por humanos
+  map<string, string> metadata = 4; // Contexto Extra
+}
+
+// Mapeia para códigos HTTP 400-500
+enum ErrorCode {
+  OK = 0;
+  INVALID_ARGUMENT = 400;
+  UNAUTHENTICATED = 401;
+  PERMISSION_DENIED = 403;
+  NOT_FOUND = 404;
+  INTERNAL = 500;
+  UNAVAILABLE = 503;
+}
+```
 
 ---
 
-## 8. Referências
+## 3. Lógica de Dados (Shared Kernel)
 
-- [Bifrost.md](../Bifrost.md) - Documento principal da plataforma
-- [Huginn.md](../../../Huginn/docs/Huginn.md) - Orquestrador de transações
-- [Yggdrasil.md](../../../Yggdrasil/docs/Yggdrasil.md) - Data Platform
-- [Vanir.md](../../../Vanir/docs/Vanir.md) - Master Data Hub
+### 3.1 Tratamento de Chave de Idempotência
+
+Lógica compartilhada para deduplicação usando Redis/Dragonfly.
+
+**Algoritmo:**
+
+1. Hash `(ClientId, IdempotencyKey)` -> `LockID`.
+2. `SETNX LockID "PROCESSING" EX 30s`.
+3. Se existe e valor é "PROCESSING" -> Retorna `409 Conflict`.
+4. Se existe e é Resultado -> Retorna Resultado Salvo.
+5. Processa -> Salva Resultado -> `TTL 24h`.
+
+### 3.2 Utilitários Criptográficos (ECDSA)
+
+Wrapper padrão para assinar/verificar payloads (usado por Heimdall, Svalinn, Muninn).
+
+- **Curva**: NIST P-256 (secp256r1).
+- **Formato**: ASN.1 DER para assinaturas.
+- **Hashing**: SHA-256 antes da assinatura.
+
+---
+
+## 4. Configuração
+
+A biblioteca `bifrost-common` lê estas variáveis para se configurar automaticamente na inicialização.
+
+| Variável                 | Tipo   | Padrão | Descrição                        |
+| :----------------------- | :----- | :----- | :------------------------------- |
+| `LOG_LEVEL`              | Enum   | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
+| `BIFROST_REGION`         | String | -      | Injeta tag de Região em métricas |
+| `BIFROST_ENV`            | String | `dev`  | `dev`, `staging`, `prod`         |
+| `OTEL_EXPORTER_Endpoint` | URL    | -      | Endpoint Jaeger/Tempo            |
+| `VAULT_ADDR`             | URL    | -      | Endereço HashiCorp Vault         |
+
+---
+
+## 5. Padrões de Observabilidade
+
+### 5.1 Métricas Padrão
+
+Todo serviço importando `bifrost-common` exporta automaticamente:
+
+| Nome da Métrica                 | Tipo      | Descrição                 |
+| :------------------------------ | :-------- | :------------------------ |
+| `grpc_server_handled_total`     | Counter   | Total RPCs por cód/método |
+| `grpc_server_handling_seconds`  | Histogram | Latência por método       |
+| `go_goroutines` / `jvm_threads` | Gauge     | Concorrência Runtime      |
+| `process_uptime_seconds`        | Counter   | Uptime do Serviço         |
+
+### 5.2 Formato de Log (JSON)
+
+```json
+{
+  "level": "info",
+  "ts": 1672569600.0,
+  "logger": "bifrost.payment",
+  "msg": "Transaction processed",
+  "traceId": "1234567890abcdef",
+  "spanId": "abcdef1234567890",
+  "merchantId": "M-123",
+  "amount": 100.5
+}
+```

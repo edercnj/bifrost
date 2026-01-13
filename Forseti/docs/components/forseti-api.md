@@ -1,51 +1,79 @@
 ---
 id: forseti-api
-title: Forseti API
+title: Forseti API (Financial Gateway)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["forseti-v3.0"]
-tech_stack: ["Java 21", "Quarkus 3.x", "gRPC", "GraphQL"]
-domain: Settlement-API
-owners: ["Bifrost Platform Team"]
-status: Draft
+tech_stack: ["Java 21", "Spring Boot", "GraphQL"]
+domain: Finance-API
+owners: ["Bifrost Finance Team"]
+status: Final
 ---
 
-# Forseti API
+# Forseti API (Financial Gateway)
 
-## 1. Papel e Responsabilidade
+**Forseti API** provê acesso aos dados financeiros para o Portal do Lojista e sistemas internos de Backoffice. Foca em consultas analíticas e agregação.
 
-O **Forseti API** expõe operações de liquidação e reconciliação financeira.
+## 1. Arquitetura Interna
 
-### 1.1 Responsabilidades
+### 1.1 Visão Modular
 
-| Responsabilidade       | Descrição               |
-| :--------------------- | :---------------------- |
-| **Settlement Queries** | Consultas de liquidação |
-| **Reconciliation**     | APIs de reconciliação   |
-| **Report Generation**  | Geração de relatórios   |
-| **Adjustment APIs**    | APIs de ajustes         |
+```mermaid
+graph TD
+    subgraph Forseti_API ["Forseti API (Spring)"]
+        GQL[GraphQL Controller]
+        Export[CSV Exporter]
 
----
+        GQL --> Service[Finance Service]
+        Export --> Service
 
-## 2. Interfaces
+        Service --> ReadModel[Read Model Projection]
+    end
 
-### 2.1 GraphQL
-
-```graphql
-type Query {
-  settlements(filter: SettlementFilter): SettlementConnection!
-  receivables(merchantId: ID!): ReceivableConnection!
-  reconciliationReport(date: Date!): Report!
-}
-
-type Mutation {
-  createAdjustment(input: AdjustmentInput!): Adjustment!
-  approveSettlement(id: ID!): Settlement!
-}
+    API -- "Read Aggregations" --> DB[(YugabyteDB)]
 ```
 
 ---
 
-## 3. Referências
+## 2. Especificações da API (GraphQL)
 
-- [Forseti.md](../Forseti.md)
+### 2.1 Schema
+
+```graphql
+type Query {
+  # Extrato Financeiro
+  statement(merchantId: ID!, range: DateRange!): Statement!
+
+  # Lançamentos Futuros
+  receivables(merchantId: ID!): [Receivable!]!
+}
+
+type Mutation {
+  # Antecipação de Recebíveis
+  requestPrepayment(amount: Money!): PrepaymentOffer!
+
+  # Ajuste Manual (Suporte)
+  createAdjustment(input: AdjustmentInput!): Adjustment!
+}
+```
+
+### 2.2 Lógica de Dados
+
+Leituras são feitas com nível de isolamento `Read Committed` para evitar leituras sujas, mas sem bloqueio.
+
+---
+
+## 3. Configuração
+
+| Variável          | Tipo | Padrão | Descrição           |
+| :---------------- | :--- | :----- | :------------------ |
+| `EXPORT_MAX_ROWS` | Int  | `5000` | Limite CSV Síncrono |
+
+---
+
+## 4. Observabilidade
+
+| Nome da Métrica             | Tipo      | Descrição           |
+| :-------------------------- | :-------- | :------------------ |
+| `forseti_reports_generated` | Counter   | Relatórios baixados |
+| `forseti_api_latency_ms`    | Histogram | Latência de GQL     |

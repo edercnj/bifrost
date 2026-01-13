@@ -1,252 +1,106 @@
 ---
 id: vanir-api
-title: Vanir API (Gateway & BFF)
+title: Vanir API (Gateway)
 type: Component-Architecture
-version: 1.1.0
-owner: Bifrost Core Team
-status: Approved
+version: 3.0.0
+compatibility: ["vanir-v3.0"]
+tech_stack: ["Go 1.22", "Gin", "GraphQL", "gRPC"]
+domain: MasterData-API
+owners: ["Bifrost Core Team"]
+status: Final
 ---
 
-**Tipo:** Componente (Service Gateway)
-**Responsabilidade:** Ponto único de entrada para todas as operações do Control Plane. Atua como **Service Gateway** para integrações e para o BFF do Portal (`bifrost-console-bff`).
+# Vanir API
 
----
+**Vanir API** é a implementação do padrão Gateway para Dados Mestres. Ele separa o "Caminho de Escrita" (Comandos) do "Caminho de Leitura" (Queries).
 
-## 1. Visão Geral
+## 1. Arquitetura Interna
 
-O **Vanir API** é a interface pública do Vanir. Ele implementa o padrão **Gateway Offloader**, desacoplando clientes externos (Integradores e Portais) da complexidade de processamento do Core.
-
-> **Filosofia:** "Fast Accept, Async Process."
-> A API deve validar a intenção e liberar o cliente em milissegundos, delegando a execução pesada para o Core.
-
-### 1.1 Responsabilidades
-
-1. **Public Gateway (External):**
-
-   - Autenticação e Autorização (OIDC/API Key).
-   - Rate Limiting e Throttling.
-   - Validação de Schema (JSON Schema).
-
-2. **Service Gateway - Internal (via Console BFF):**
-
-   - Serviços de domínio para o Portal Backoffice.
-   - Conversão de protocolos (REST -> gRPC).
-
-3. **Command Router (Write Path):**
-
-   - Transforma requisições HTTP em **Comandos**.
-   - Publica no **Cortex Bus** (RabbitMQ) para processamento assíncrono.
-
-4. **Query Delegator (Read Path):**
-
-   - Para leituras, consulta diretamente o **Yggdrasil Sidecar**, garantindo acesso unificado aos dados sem duplicar lógica de conexão.
-
----
-
-## 2. Arquitetura
+### 1.1 Visão Modular
 
 ```mermaid
-C4Container
-    title Arquitetura Vanir API (Hybrid Gateway)
+graph TD
+    subgraph Vanir_API ["Vanir API (Go)"]
+        Router[HTTP Router]
+        GQL[GraphQL Resolver]
 
-    Person(user, "Backoffice User", "Portal Web")
-    System_Ext(partner, "Integrated Partner", "ERP / CRM")
+        CmdProducer[Command Producer]
+        QueryClient[Sidecar Query Client]
 
-    Container_Boundary(api_layer, "Vanir API Service") {
-        Container(http_server, "HTTP Server", "Gin/Go", "REST & GraphQL")
-        Container(grpc_server, "gRPC Server", "gRPC/Go", "Serviços Internos")
-        Container(cmd_producer, "Command Producer", "AMQP", "Write Path (Async)")
-        Container(query_client, "Query Client", "gRPC Client", "Read Path (Sync / Sidecar)")
-    }
+        Router -- "POST /onboard" --> CmdProducer
+        Router -- "GET /merchant" --> QueryClient
 
-    ContainerQueue(msg_bus, "Command Bus", "RabbitMQ", "Fila de Comandos Persistentes")
-    System_Ext(sidecar, "Yggdrasil Sidecar", "Unified Data Access")
+        GQL -- Mutation --> CmdProducer
+        GQL -- Query --> QueryClient
 
-    Rel(user, http_server, "HTTPS / GraphQL", "Read/Write")
-    Rel(partner, http_server, "HTTPS / REST", "Integration")
-
-    Rel(http_server, cmd_producer, "1. Dispatch Command", "Struct")
-    Rel(cmd_producer, msg_bus, "2. Publish", "AMQP")
-
-    Rel(http_server, query_client, "1. Query Data", "gRPC")
-    Rel(query_client, sidecar, "2. Fetch (Unified)", "gRPC")
+        CmdProducer --> Rabbit["RabbitMQ (Commands)"]
+        QueryClient --> Sidecar[Yggdrasil Sidecar]
+    end
 ```
-
-> **Para ver os detalhes de execução passo-a-passo (Sequence Diagrams), consulte: [Fluxos de Negócio Detalhados](flows.md)**
 
 ---
 
-## 3. Contratos REST (External)
+## 2. Especificações da API
 
-A API REST segue o padrão **Resource-Oriented**.
+### 2.1 Caminho de Escrita (Async)
 
-### 3.1 Envelope Padrão
+Todas as mutações seguem o **Command Pattern**. Elas retornam `202 Accepted`.
 
-Todas as respostas seguem um envelope comum para garantir consistência no tratamento de erros pelo cliente.
+**Endpoint**: `POST /v1/merchants/onboarding/pj`
+**Payload**:
 
 ```json
 {
-  "meta": {
-    "request_id": "req-123-abc",
-    "timestamp": "2025-10-10T10:00:00Z",
-    "status": 200
-  },
-  "data": { ... }, // Payload real em caso de sucesso
-  "errors": [ ... ] // Lista de erros em caso de falha
+  "cnpj": "12345678000199",
+  "trade_name": "Acme Corp",
+  "address": { ... }
 }
 ```
 
-### 3.2 Endpoints de Intenção (Rich Domain Actions)
-
-A API do Vanir foge do padrão CRUD anêmico (`PUT /merchants/{id}`). Cada endpoint representa uma **Intenção de Negócio** clara, com validações e efeitos colaterais específicos.
-
-> **Nota:** Para a definição completa dos schemas de Request/Response, consulte a especificação [OpenAPI v3](../api/openapi.yaml).
-
-| Intenção            | Rota                               | Descrição                                                           |
-| :------------------ | :--------------------------------- | :------------------------------------------------------------------ |
-| **Pessoa Jurídica** | `POST /v1/merchants/onboarding/pj` | Cria Merchant do tipo CORPORATE. Valida CNPJ na Receita via broker. |
-| **Pessoa Física**   | `POST /v1/merchants/onboarding/pf` | Cria Merchant do tipo INDIVIDUAL. Valida CPF e regras de idade.     |
-
-#### **Ciclo de Vida e Manutenção**
-
-| Intenção                                  | Rota                                         | Descrição                                                                                                             |
-| :---------------------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
-| **Relocation (Mudança de Endereço)**      | `POST /v1/merchants/{id}/relocation`         | Altera endereço legal/físico. **Efeito:** Pode acionar troca de Stamp se mudar de região (Processo de **Re-homing**). |
-| **Ownership Transfer (Troca de Titular)** | `POST /v1/merchants/{id}/ownership-transfer` | Altera quadro societário ou representante legal. **Efeito:** Dispara novo KYC e bloqueia antecipação até aprovação.   |
-| **Business Update (Dados Cadastrais)**    | `POST /v1/merchants/{id}/business-profile`   | Atualiza MCC, Nome Fantasia ou Site. **Efeito:** Revalida enquadramento de risco (Risk Profile).                      |
-
-### 3.3 Tratamento Assíncrono (Write Path)
-
-Para operações de escrita, a API retorna `202 Accepted` indicando que o comando foi enfileirado.
-
-**Request:**
-
-```http
-POST /v1/merchants/onboarding/pj
-Content-Type: application/json
-
-{ ... (Ver Contratos de Mensageria abaixo) ... }
-```
-
-**Response (202 Accepted):**
+**Resposta**:
 
 ```json
 {
-  "meta": {
-    "status": 202,
-    "request_id": "req-xyz"
-  },
-  "data": {
-    "command_id": "cmd-uuid-999",
-    "status": "QUEUED",
-    "estimated_completion": "500ms"
+  "command_id": "cmd-123",
+  "status": "QUEUED",
+  "eta": "500ms"
+}
+```
+
+### 2.2 Caminho de Leitura (Sync)
+
+Queries vão diretamente para o Plano de Dados via Sidecar.
+
+**GraphQL Query**:
+
+```graphql
+query {
+  merchant(id: "123") {
+    tradeName
+    status
+    homeStamp {
+      region
+      provider
+    }
   }
 }
 ```
 
 ---
 
-## 4. Messaging & Production (Full Contracts)
+## 3. Configuração
 
-O **Vanir API** atua como Producer. Abaixo detalhamos a estrutura exata das mensagens enviadas ao **RabbitMQ**.
-
-### 4.1 Envelope Padrão (Command Wrapper)
-
-Todas as mensagens seguem este envelope para garantir rastreabilidade.
-
-```json
-{
-  "metadata": {
-    "command_id": "uuid-v4",
-    "correlation_id": "uuid-v4 (propagated)",
-    "timestamp": "2025-10-10T10:00:00Z",
-    "source": "vanir-api",
-    "version": "1.0",
-    "trace_context": { "trace_id": "...", "span_id": "..." }
-  },
-  "intent": "string (ex: onboarding_pj)",
-  "payload": { ... }
-}
-```
-
-### 4.2 Contratos de Comando (Payloads)
-
-> **Nota:** Para a definição completa das mensagens e filas, consulte a especificação [AsyncAPI](../api/asyncapi.yaml).
-
-Os comandos seguem a estrutura definida nos schemas do AsyncAPI.
-
-_O cliente deve usar o `command_id` para consultar o status do processamento via WebSocket ou Polling, se necessário._
+| Variável       | Tipo | Padrão            | Descrição      |
+| :------------- | :--- | :---------------- | :------------- |
+| `HTTP_PORT`    | Port | `8080`            | Porta REST/GQL |
+| `RABBITMQ_URL` | URL  | -                 | Command Bus    |
+| `SIDECAR_GRPC` | Host | `localhost:50051` | Acesso a Dados |
 
 ---
 
-## 5. Contratos gRPC (Internal)
+## 4. Observabilidade
 
-Utilizado para comunicação de alta performance entre serviços do Control Plane.
-
-```protobuf
-syntax = "proto3";
-package bifrost.vanir.v1;
-
-import "google/protobuf/timestamp.proto";
-
-// Service Definition
-service VanirGateway {
-  // --- Write Operations (Command Submission) ---
-
-  // Submete criação. Retorna Ack assim que estiver na fila.
-  rpc SubmitCreateMerchant(CreateMerchantCmd) returns (CommandAck);
-
-  // Submete atualização.
-  rpc SubmitUpdateMerchant(UpdateMerchantCmd) returns (CommandAck);
-
-  // --- Read Operations (Direct Query) ---
-
-  // Busca síncrona otimizada (Read-Through Cache via Sidecar)
-  rpc GetMerchant(GetMerchantRequest) returns (MerchantView);
-}
-
-// Messages
-message CommandAck {
-  string command_id = 1;
-  string correlation_id = 2;
-  CommandStatus status = 3; // QUEUED, REJECTED
-}
-
-message MerchantView {
-  string id = 1;
-  string document = 2;
-  string status = 3;
-  string home_stamp_id = 4;
-  google.protobuf.Timestamp created_at = 5;
-}
-```
-
----
-
-## 5. Integração com Dados (Hybrid Data Access)
-
-O Vanir API é "poliglota" em termos de acesso a dados, usando o melhor caminho para cada operação:
-
-### 5.1 Writes (RabbitMQ)
-
-Nenhuma escrita toca o banco de dados diretamente. Tudo é convertido em **Command Message** e enviado ao RabbitMQ.
-
-- **Por quê?** Garante desacoplamento, permite Throttling (o Core consome na velocidade que aguenta) e habilita Event Sourcing se necessário no futuro.
-
-### 5.2 Reads (Yggdrasil Sidecar)
-
-Leituras usam o canal gRPC do **Yggdrasil Sidecar**.
-
-- **Por quê?** Aproveita o **Smart Routing** e **Caching** do Sidecar. Se o banco principal estiver lento, o Sidecar pode servir dados do cache (Stale-While-Revalidate), mantendo o Portal responsivo mesmo sob stress.
-
----
-
-## 6. Observabilidade
-
-A API deve ser " transparente". Se ela falha, ninguém entra no sistema.
-
-| Métrica                         | Descrição                                   | Alerta (Threshold) |
-| :------------------------------ | :------------------------------------------ | :----------------- |
-| `http_request_duration_seconds` | Latência percebida pelo cliente.            | P99 > 200ms        |
-| `command_publish_errors_total`  | Falhas ao postar no RabbitMQ.               | > 0 (Crítico)      |
-| `schema_validation_failures`    | Erros de validação de input (Client Error). | Anomalia (> 20%)   |
+| Nome da Métrica                      | Tipo      | Descrição                   |
+| :----------------------------------- | :-------- | :-------------------------- |
+| `vanir_api_commands_published_total` | Counter   | Comandos enviados ao bus    |
+| `vanir_api_query_latency_seconds`    | Histogram | Latência de leitura Sidecar |

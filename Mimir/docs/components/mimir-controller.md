@@ -1,42 +1,73 @@
 ---
 id: mimir-controller
-title: Mimir Controller
+title: Mimir Controller (Ingester)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["mimir-v3.0"]
-tech_stack: ["Java 21", "Quarkus 3.x", "RabbitMQ"]
-domain: Protocol-Controller
-owners: ["Bifrost Platform Team"]
-status: Draft
+tech_stack: ["Python 3.11", "Pandas", "Airflow"]
+domain: Config-Controller
+owners: ["Bifrost Mobile Team"]
+status: Final
 ---
 
-# Mimir Controller
+# Mimir Controller (Ingester)
 
-## 1. Papel e Responsabilidade
+**Mimir Controller** é responsável por ingerir e normalizar dados de configuração externos (Bandeiras).
 
-O **Mimir Controller** gerencia o ciclo de vida dos protocolos de pagamento.
+## 1. Arquitetura Interna
 
-### 1.1 Responsabilidades
+Pipeline ETL (Extract, Transform, Load).
 
-| Responsabilidade    | Descrição                           |
-| :------------------ | :---------------------------------- |
-| **Protocol Sync**   | Sincroniza protocolos com bandeiras |
-| **BIN Updates**     | Atualiza tabelas de BIN             |
-| **CAPK Management** | Gerencia chaves públicas            |
-| **TAC Updates**     | Atualiza Terminal Action Codes      |
+### 1.1 Visão Modular
+
+```mermaid
+graph TD
+    subgraph Mimir_Ingester ["Mimir Ingester (Python)"]
+        Fetcher[File Fetcher]
+        Parser[Brand Parser]
+        DiffEngine[Diff Engine]
+
+        Fetcher -- "Download RAW" --> LocalFS
+        LocalFS -- "Parse" --> Parser
+        Parser -- "Normalize" --> DiffEngine
+
+        DiffEngine -- "Update SQL" --> DB[(YugabyteDB)]
+    end
+```
 
 ---
 
-## 2. Jobs
+## 2. Processos de Ingestão
 
-| Job                 | Frequência | Descrição            |
-| :------------------ | :--------- | :------------------- |
-| `sync-bin-tables`   | Diário     | Sincroniza BINs      |
-| `update-capk`       | Semanal    | Atualiza CAPKs       |
-| `refresh-protocols` | Mensal     | Recarrega protocolos |
+### 2.1 Atualização de Tabelas de Marca (Brand)
+
+Bandeiras (Visa/Master) publicam CSVs/XMLs periodicamente com novas faixas de BIN.
+
+1.  **Visa**: Baixa do Visa Global Registry (VGR).
+2.  **Mastercard**: Baixa do Mastercard Connect (MC).
+3.  **Elo**: Arquivo via SFTP.
+
+### 2.2 Validação de Regras
+
+Antes de aplicar uma atualização de BIN:
+
+- Checa sobreposição (BIN Collision).
+- Checa formatação (ISO 7812).
 
 ---
 
-## 3. Referências
+## 3. Configuração
 
-- [Mimir.md](../Mimir.md)
+| Variável          | Tipo | Padrão  | Descrição       |
+| :---------------- | :--- | :------ | :-------------- |
+| `VISA_VGR_USER`   | Str  | -       | Credencial Visa |
+| `INGEST_SCHEDULE` | Cron | `Daily` | Periodicidade   |
+
+---
+
+## 4. Observabilidade
+
+| Nome da Métrica       | Tipo    | Descrição             |
+| :-------------------- | :------ | :-------------------- |
+| `mimir_ingested_rows` | Counter | Registros processados |
+| `mimir_ingest_errors` | Counter | Falhas de parse       |

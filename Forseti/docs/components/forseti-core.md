@@ -1,73 +1,65 @@
 ---
 id: forseti-core
-title: Forseti Core
+title: Forseti Core (Settlement Engine)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["forseti-v3.0"]
-tech_stack: ["Java 21", "Quarkus 3.x", "YugabyteDB"]
-domain: Settlement-Core
-owners: ["Bifrost Platform Team"]
-status: Draft
+tech_stack: ["Java 21", "Quarkus 3.x", "Drools"]
+domain: Finance-Core
+owners: ["Bifrost Finance Team"]
+status: Final
 ---
 
-# Forseti Core
+# Forseti Core (Settlement Engine)
 
-## 1. Papel e Responsabilidade
+**Forseti Core** é o motor de cálculo financeiro. Ele pega os dados brutos de transações (do Yggdrasil/Huginn) e calcula **O Que**, **Quanto** e **Quando** pagar.
 
-O **Forseti Core** é o engine de liquidação financeira.
+## 1. Arquitetura Interna
 
-### 1.1 Responsabilidades
+Usa um motor de regras (Drools) para flexibilidade contratual.
 
-| Responsabilidade           | Descrição                        |
-| :------------------------- | :------------------------------- |
-| **Receivable Calculation** | Calcula recebíveis               |
-| **Settlement Processing**  | Processa liquidações             |
-| **Clearing**               | Executa clearing com adquirentes |
-| **Ledger Management**      | Gerencia ledger imutável         |
-
----
-
-## 2. Modelo de Dados
+### 1.1 Visão Modular
 
 ```mermaid
-erDiagram
-    RECEIVABLE ||--o{ SETTLEMENT : contains
-    SETTLEMENT ||--o{ ADJUSTMENT : has
-    MERCHANT ||--o{ RECEIVABLE : owns
+graph TD
+    subgraph Forseti_Core ["Forseti Core (Engine)"]
+        Consumer[Event Consumer]
+        Pricing[Pricing Engine]
+        LedgerMgr[Ledger Manager]
 
-    RECEIVABLE {
-        uuid id
-        decimal amount
-        date due_date
-        string status
-    }
-
-    SETTLEMENT {
-        uuid id
-        date settlement_date
-        decimal total_amount
-        string status
-    }
+        Consumer -- "Tx Capturada" --> Pricing
+        Pricing -- "Calcula Líquido" --> LedgerMgr
+        LedgerMgr -- "Post Entry" --> DB[(YugabyteDB)]
+    end
 ```
+
+### 1.2 Lógica de Negócio
+
+1. **Precificação (Net Settlement)**:
+
+   - `Valor Bruto`: R$ 100,00
+   - `MDR (2%)`: - R$ 2,00
+   - `Taxa Antecipação`: - R$ 1,50
+   - `Valor Líquido`: R$ 96,50
+
+2. **Agendamento (Payment Schedule)**:
+   - Se `D+1`: Data Pagamento = Amanhã.
+   - Se Feriado: Próximo dia útil (lógica configurável por calendário).
 
 ---
 
-## 3. Fluxos
+## 2. Configuração
 
-### 3.1 Ciclo de Liquidação
-
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: Transaction Captured
-    Pending --> Scheduled: T+N Calculated
-    Scheduled --> Processing: Settlement Date
-    Processing --> Settled: Bank Confirmed
-    Processing --> Failed: Bank Rejected
-    Failed --> Scheduled: Retry
-```
+| Variável            | Tipo | Padrão | Descrição          |
+| :------------------ | :--- | :----- | :----------------- |
+| `CALENDAR_API_URL`  | URL  | -      | Fonte de Feriados  |
+| `DROOLS_RULES_PATH` | Path | `/drl` | Arquivos de Regras |
 
 ---
 
-## 4. Referências
+## 3. Observabilidade
 
-- [Forseti.md](../Forseti.md)
+| Nome da Métrica          | Tipo    | Descrição                   |
+| :----------------------- | :------ | :-------------------------- |
+| `forseti_settled_amount` | Counter | Volume financeiro calculado |
+| `forseti_pricing_errors` | Counter | Falhas de contrato/regra    |
