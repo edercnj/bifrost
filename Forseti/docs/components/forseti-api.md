@@ -4,7 +4,7 @@ title: Forseti API (Financial Gateway)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["forseti-v3.0"]
-tech_stack: ["Java 21", "Spring Boot", "GraphQL"]
+tech_stack: ["Java 21", "Quarkus 3.x", "SmallRye GraphQL"]
 domain: Finance-API
 owners: ["Bifrost Finance Team"]
 status: Final
@@ -20,7 +20,7 @@ status: Final
 
 ```mermaid
 graph TD
-    subgraph Forseti_API ["Forseti API (Spring)"]
+    subgraph Forseti_API ["Forseti API (Quarkus)"]
         GQL[GraphQL Controller]
         Export[CSV Exporter]
 

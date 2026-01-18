@@ -10,9 +10,16 @@ owners: ["Bifrost Mobile Team"]
 status: Final
 ---
 
-# Heimdall Controller (Fallback Seed)
+## 1. Visão Geral
 
 **Heimdall Controller**, neste contexto, atua como o **Seed Server** e Autoridade de Fallback. Embora a maioria dos clientes use o CDN, em uma falha catastrófica de CDN, este componente serve como a fonte de verdade de último recurso.
+
+> [!NOTE] > **Terminologia**: Apesar do sufixo "Controller", este componente não é um Operador Kubernetes que reconcilia CRDs. O nome é uma herança histórica; sua função real é **Seed Server** e **Edge Node** para bootstrapping.
+
+> [!IMPORTANT] > **Dual Socket Architecture**: Este componente expõe dois sockets distintos:
+>
+> 1. **UDP :53**: DNS Listener (baseado em `miekg/dns` ou CoreDNS Plugin).
+> 2. **TCP :80**: HTTP Listener (Go `net/http`) para endpoints `/bootstrap`.
 
 ## 1. Arquitetura Interna
 
@@ -21,18 +28,26 @@ Ele é um servidor HTTP/DNS leve, altamente cacheado.
 ### 1.1 Visão Modular
 
 ```mermaid
-graph TD
-    subgraph Seed_Server ["Heimdall Seed (Go)"]
-        SyncAgent[Sync Agent]
-        GeoDNS[GeoIP DNS Logic]
-        StaticServ[Static File Server]
+graph LR
+    Client((Client))
 
-        SyncAgent -- "Pull" --> MinIO[MinIO Bucket]
-        SyncAgent -- "Cache" --> LocalDisk[Local SSD]
+    subgraph Heimdall_Seed ["Heimdall Seed Node"]
+        DNS_List[(":53 UDP (DNS)")]
+        HTTP_List[(":80 TCP (HTTP)")]
 
-        GeoDNS -- "Resolve" --> LocalDisk
-        StaticServ -- "Serve" --> LocalDisk
+        DiskCache[("Local SSD Cache")]
+        GeoIP[("MaxMind GeoIP DB")]
+
+        DNS_List -- Read --> DiskCache & GeoIP
+        HTTP_List -- Read --> DiskCache
     end
+
+    MinIO[("MinIO (Global)")]
+
+    Client -- "Resolve seed.bifrost.io" --> DNS_List
+    Client -- "GET /bootstrap" --> HTTP_List
+
+    Heimdall_Seed -- "Sync Interval" --> MinIO
 ```
 
 ### 1.2 Lógica & Comportamento
@@ -63,10 +78,10 @@ Retorna a lista de CDNs raiz.
 
 ## 3. Configuração
 
-| Variável        | Tipo     | Padrão  | Descrição                 |
-| :-------------- | :------- | :------ | :------------------------ |
-| `SYNC_INTERVAL` | Duration | `60s`   | Frequência de atualização |
-| `GEOIP_DB_PATH` | Path     | `/data` | Caminho do BD MaxMind     |
+| Variável        | Tipo     | Padrão  | Descrição                                  |
+| :-------------- | :------- | :------ | :----------------------------------------- |
+| `SYNC_INTERVAL` | Duration | `60s`   | Frequência de atualização                  |
+| `GEOIP_DB_PATH` | Path     | `/data` | Caminho do BD MaxMind (Montado via Volume) |
 
 ---
 

@@ -10,7 +10,7 @@ owners: ["Bifrost DevOps Team"]
 status: Final
 ---
 
-# Sindri Controller (Architect)
+## 1. Visão Geral
 
 **Sindri Controller** é o "Arquiteto". Enquanto o Core sabe "como" criar, o Controller decide "quando" e "onde" criar ou destruir Stamps, baseando-se em métricas de capacidade global.
 
@@ -21,7 +21,7 @@ O Controller roda um loop de controle infinito monitorando a saturação global.
 ### 1.1 Visão Modular
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph Sindri_Arch ["Sindri Controller"]
         Watcher[Capacity Watcher]
         Scaler[Scale Decision Engine]
@@ -32,6 +32,8 @@ graph TD
 
         Scaler -- "Trigger: Create Stamp" --> SindriAPI
         Rebalancer -- "Trigger: Drain Stamp" --> BifrostOps
+
+        Scaler -.-> WorkQueue[("WorkQueue\n(Rate Limited)")]
     end
 ```
 
@@ -39,12 +41,34 @@ graph TD
 
 O Controller gerencia o ciclo de vida macro dos Stamps:
 
-1.  **Provisioning**: Criando recursos de nuvem (via Core).
-2.  **Bootstrapping**: Instalando serviços base (Yugabyte, Kafka).
-3.  **Ready**: Aceitando Células (Brokkr pode agendar aqui).
-4.  **Capped**: Cheio (mas saudável). Não aceita novas Células.
-5.  **Draining**: Evacuando workload.
-6.  **Terminated**: Destruído.
+1. **Provisioning**: Criando recursos de nuvem (via Core).
+2. **Bootstrapping**: Instalando serviços base (Yugabyte, Kafka).
+3. **Ready**: Aceitando Células (Brokkr pode agendar aqui).
+4. **Capped**: Cheio (mas saudável). Não aceita novas Células.
+5. **Draining**: Evacuando workload.
+6. **Terminated**: Destruído.
+
+### 1.3 Leader Election Distribuída
+
+Para evitar condições de corrida (split-brain) ao gerenciar infraestrutura, o Sindri Controller usa um **Lock Distribuído** baseado em Banco de Dados (devido à natureza multi-região/multi-cluster):
+
+- **Tabela**: `sindri_leader_lease` (Global YugabyteDB).
+- **Mecanismo**: `SELECT ... FOR UPDATE` com heartbeat a cada 5s.
+- **Failover**: Se o líder não renovar em 15s, um secundário assume.
+
+### 1.4 Loop de Reconciliação
+
+```mermaid
+flowchart LR
+    Metrics[Watch Metrics] --> Diff{Diff State}
+    Diff -- "Needs Scale" --> Plan[Plan Action]
+    Plan --> Exec[Execute Terraform/K8s]
+    Exec --> Verify[Verify Health]
+    Verify --> Sleep[Sleep 30s]
+    Sleep --> Metrics
+
+    Diff -- "Balanced" --> Sleep
+```
 
 ---
 

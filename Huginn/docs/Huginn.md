@@ -10,7 +10,7 @@ owners: ["Bifrost Platform Team"]
 status: Final
 ---
 
-# 🐦 Huginn
+## 🐦 Huginn
 
 **Tipo:** Componente Core (Orquestrador)
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
@@ -61,9 +61,9 @@ Em vez de conter regras hardcoded (como if/else de roteamento), o Huginn agora b
 
 Principais Mudanças:
 
-1.  **Code-as-Data**: A lógica de roteamento e decisão é um dado armazenado no ledger.
-2.  **Signed Execution**: O Huginn recusa-se a executar qualquer regra que não tenha uma assinatura criptográfica válida de um Engenheiro Autorizado (via Svalinn).
-3.  **Determinismo**: Dada a mesma entrada e o mesmo contrato, o resultado é matematicamente garantido e reproduzível.
+1. **Code-as-Data**: A lógica de roteamento e decisão é um dado armazenado no ledger.
+2. **Signed Execution**: O Huginn recusa-se a executar qualquer regra que não tenha uma assinatura criptográfica válida de um Engenheiro Autorizado (via Svalinn).
+3. **Determinismo**: Dada a mesma entrada e o mesmo contrato, o resultado é matematicamente garantido e reproduzível.
 
 ---
 
@@ -89,10 +89,10 @@ A arquitetura lógica é materializada nos seguintes artefatos Kubernetes:
 | :----------------------- | :------------------------ | :---------------- | :------------------------------------------------------------------------------------------------------------------------------ | :----------- |
 | `huginn-gateway`         | **Service** (Deployment)  | Java 21 / gRPC    | **Ingress Gateway**. Terminação mTLS com terminais, validação de segurança e conversão de protocolo (ISO/JSON -> gRPC interno). |              |
 | `huginn-core`            | **Service** (StatefulSet) | Java 21 / gRPC    | **Core Orchestrator**. Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless.      |              |
-| `huginn-connector-cielo` | **Service** (Deployment)  | Java 21 / ISO8583 | Gateway específico para Cielo. Mantém túnel TCP persistente e isolamento de falha.                                              |              |
-| `huginn-connector-rede`  | **Service** (Deployment)  | Java 21 / ISO8583 | Gateway específico para Rede.                                                                                                   |              |
-| `huginn-connector-stone` | **Service** (Deployment)  | Java 21 / ISO8583 | Gateway específico para Stone.                                                                                                  |              |
-| `yggdrasil-sidecar`      | **Sidecar** (Container)   | Java 21           | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).           |              |
+| `huginn-connector-cielo` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Cielo. Mantém túnel TCP persistente e isolamento de falha.                                              |              |
+| `huginn-connector-rede`  | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Rede.                                                                                                   |              |
+| `huginn-connector-stone` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Stone.                                                                                                  |              |
+| `yggdrasil-sidecar`      | **Sidecar** (Container)   | Go 1.22           | Proxy de dados injetado no Pod do `huginn-core`. Gerencia cache, acesso ao banco e buffer offline (`sip-buffer-pvc`).           |              |
 
 ### 2.2 Detalhamento dos Componentes
 
@@ -110,6 +110,7 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 
 - **Papel:** Orquestrador Stateless.
 - **Responsabilidade:** É a unidade de computação pura. Executa regras de negócio, cálculos de taxas e roteamento inteligente (decide para qual adquirente enviar). Gerencia o ciclo de vida da transação (Timeouts, Reversals).
+- **Fronteira com Forseti:** O Huginn foca em "Autorização/Captura" (garantir a venda). O "Fechamento de Lote" (Batch Close) no contexto do Huginn refere-se apenas ao envio do arquivo técnico para a Adquirente. A liquidação financeira (pagamento ao lojista) é responsabilidade exclusiva do **Forseti**.
 - **Por que existe:** Centraliza a lógica de decisão de forma agnóstica a bancos de dados ou protocolos de adquirentes, permitindo evolução rápida do negócio.
 
 #### 3. Yggdrasil Sidecar (The Memory)
@@ -177,10 +178,10 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1.  **Smart Contracts Pattern:** Regras de negócio são scripts (Wasm ou Lua) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você faz deploy de um novo Contrato, não de um binário Go.
-2.  **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O binário do Huginn é apenas um "Runner" genérico de passos definidos contratualmente.
-3.  **Aggregated Context Fetch ():** O Huginn busca o Contrato + Contexto em uma única chamada.
-4.  **Idempotência Estrita ():** Exigimos uma chave de idempotência única.
+1. **Smart Contracts Pattern:** Regras de negócio são scripts (Wasm ou Lua) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você faz deploy de um novo Contrato, não de um binário Go.
+2. **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O binário do Huginn é apenas um "Runner" genérico de passos definidos contratualmente.
+3. **Aggregated Context Fetch ():** O Huginn busca o Contrato + Contexto em uma única chamada.
+4. **Idempotência Estrita ():** Exigimos uma chave de idempotência única.
 
 ### 3.3 Smart Contract Specification
 
@@ -497,10 +498,8 @@ stateDiagram-v2
 
     HEALTHY --> DEGRADED : Error > Threshold (3)
     DEGRADED --> DEGRADED : Grava no PVC (Offline)
-
     DEGRADED --> DRAINING : Probe Success (DB Up)
     DRAINING --> DRAINING : Processa Batch (Rate Limit)
-
     DRAINING --> HEALTHY : Queue Empty
     DRAINING --> DEGRADED : DB Error (Flapping)
 ```
@@ -761,19 +760,19 @@ flowchart TD
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Huginn.
 
-| ID       | Título                          | Resumo da Decisão                                                               | Impacto neste Componente                                                     |
-| :------- | :------------------------------ | :------------------------------------------------------------------------------ | :--------------------------------------------------------------------------- |
-| \*\*\*\* | **Statelessness Puro**          | Adotar arquitetura sem estado local, delegando persistência ao Sidecar.         | Define que o Huginn não pode ter estado local.                               |
-| \*\*\*\* | **Go, gRPC & ISO8583**          | Stack com Go 1.21, gRPC interno e ISO8583/TCP para adquirentes.                 | Define a tecnologia base e protocolos de comunicação.                        |
-| \*\*\*\* | **Aggregated Context**          | Buscar todos os dados necessários em uma única chamada RPC inicial.             | Otimiza a busca de dados reduzindo round-trips (N+1).                        |
-| \*\*\*\* | **Event Sourcing**              | Usar log de eventos imutáveis como fonte da verdade primária.                   | Define o modelo de escrita (Append-Only) e auditoria.                        |
-| \*\*\*\* | **Zero-Latency (Write-Behind)** | Responder ao cliente assim que o Sidecar aceita (202), sem esperar DB.          | Prioriza UX e baixa latência sobre durabilidade síncrona imediata.           |
-| \*\*\*\* | **Ghost Transactions**          | Implementar estorno automático para respostas que chegam após o timeout.        | Define o protocolo de tratamento para respostas tardias de adquirentes.      |
-| \*\*\*\* | **Blind Reversal**              | Permitir estorno baseado em prova criptográfica sem consultar o banco original. | Estabelece o mecanismo de estorno sem consulta ao banco em caso de failover. |
-| \*\*\*\* | **Stand-in Processing (SiP)**   | Ativar buffer local e processamento assíncrono quando o banco cai.              | Define o comportamento de contingência offline e recuperação.                |
-| \*\*\*\* | **Bulkhead de Conectores**      | Isolar conectores instáveis em processos/pods separados.                        | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583.      |
-| \*\*\*\* | **Idempotência Estrita**        | Exigir chave única de requisição para garantir exactly-once processing.         | Protege contra duplicidade de cobrança em retries.                           |
-| \*\*\*\* | **Ingress Gateway Pattern**     | Utilizar um Gateway dedicado para terminação TLS e validação de protocolo.      | Define a existência do `huginn-gateway` antes do Core.                       |
+| ID          | Título                          | Resumo da Decisão                                                               | Impacto neste Componente                                                     |
+| :---------- | :------------------------------ | :------------------------------------------------------------------------------ | :--------------------------------------------------------------------------- |
+| ADR-PAY-001 | **Statelessness Puro**          | Adotar arquitetura sem estado local, delegando persistência ao Sidecar.         | Define que o Huginn não pode ter estado local.                               |
+| ADR-PAY-002 | **Go, gRPC & ISO8583**          | Stack com Go 1.22 (Connectors), gRPC interno e ISO8583/TCP para adquirentes.    | Define a tecnologia base e protocolos de comunicação.                        |
+| ADR-PAY-003 | **Aggregated Context**          | Buscar todos os dados necessários em uma única chamada RPC inicial.             | Otimiza a busca de dados reduzindo round-trips (N+1).                        |
+| ADR-PAY-004 | **Event Sourcing**              | Usar log de eventos imutáveis como fonte da verdade primária.                   | Define o modelo de escrita (Append-Only) e auditoria.                        |
+| ADR-PAY-005 | **Zero-Latency (Write-Behind)** | Responder ao cliente assim que o Sidecar aceita (202), sem esperar DB.          | Prioriza UX e baixa latência sobre durabilidade síncrona imediata.           |
+| ADR-PAY-006 | **Ghost Transactions**          | Implementar estorno automático para respostas que chegam após o timeout.        | Define o protocolo de tratamento para respostas tardias de adquirentes.      |
+| ADR-PAY-007 | **Blind Reversal**              | Permitir estorno baseado em prova criptográfica sem consultar o banco original. | Estabelece o mecanismo de estorno sem consulta ao banco em caso de failover. |
+| ADR-PAY-008 | **Stand-in Processing (SiP)**   | Ativar buffer local e processamento assíncrono quando o banco cai.              | Define o comportamento de contingência offline e recuperação.                |
+| ADR-PAY-009 | **Bulkhead de Conectores**      | Isolar conectores instáveis em processos/pods separados.                        | Impõe a separação física (Pods) entre o Huginn e os Conectores ISO8583.      |
+| ADR-PAY-010 | **Idempotência Estrita**        | Exigir chave única de requisição para garantir exactly-once processing.         | Protege contra duplicidade de cobrança em retries.                           |
+| ADR-PAY-011 | **Ingress Gateway Pattern**     | Utilizar um Gateway dedicado para terminação TLS e validação de protocolo.      | Define a existência do `huginn-gateway` antes do Core.                       |
 
 ---
 

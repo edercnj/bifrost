@@ -12,6 +12,8 @@ status: Final
 
 # Bifrost API (BFF)
 
+> [!NOTE] > **Component Alias**: Na arquitetura global, este componente é frequentemente referenciado como `bifrost-console-bff`. Ambos os nomes referem-se ao mesmo serviço Node.js responsável pela agregação de dados para o Web Console e CLI.
+
 A **Bifrost API** atua como o **Backend-for-Frontend (BFF)** para o Portal Bifrost (Web Console) e como ponto de entrada para o `bifrost-cli`. Ela agrega dados de todos os componentes globais do plano de controle (Sindri, Vanir, Heimdall, Svalinn, Yggdrasil) e os expõe através de interfaces uniformes.
 
 ## 1. Arquitetura Interna
@@ -21,40 +23,49 @@ O BFF é projetado como uma **Camada de Agregação Stateless**. Ele não possui
 ### 1.1 Visão Modular
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph Bifrost_API ["Bifrost API (Node.js)"]
         Router[Express Router]
         Auth["Auth Middleware (Keycloak)"]
 
-        subgraph GraphLayer [GraphQL Layer]
-            GQL_Schema[Schema Defs]
-            GQL_Resolvers[Resolvers]
-            GQL_DataSources[Data Sources]
-        end
+        %% GraphQL Layer
+        GQL_Schema[Schema Defs]
+        GQL_Resolvers[Resolvers]
+        GQL_DataSources[Data Sources]
 
-        subgraph gRPCLayer [gRPC Layer]
-            CLI_Service[CLI gRPC Service]
-            Proto_Loader[Proto Loader]
-        end
+        %% gRPC Layer
+        CLI_Service[CLI gRPC Service]
 
-        subgraph Adapters [Client Adapters]
-            SindriClient[Sindri gRPC Client]
-            VanirClient[Vanir gRPC Client]
-            HeimdallClient[Heimdall gRPC Client]
-            YggdrasilClient[Yggdrasil gRPC Client]
-        end
+        %% Clients
+        SindriClient[Sindri gRPC Client]
+        VanirClient[Vanir gRPC Client]
+        HeimdallClient[Heimdall gRPC Client]
+        YggdrasilClient[Yggdrasil gRPC Client]
 
         Router --> Auth
         Auth --> GQL_Schema
         Auth --> CLI_Service
 
         GQL_Resolvers --> GQL_DataSources
-        GQL_DataSources --> Adapters
-        CLI_Service --> Adapters
+        GQL_DataSources --> SindriClient
+        GQL_DataSources --> VanirClient
+        GQL_DataSources --> HeimdallClient
+        GQL_DataSources --> YggdrasilClient
 
-        Adapters --> Sindri["External: Sindri"]
-        Adapters --> Vanir["External: Vanir"]
+        CLI_Service --> SindriClient & VanirClient & HeimdallClient & YggdrasilClient
     end
+
+    subgraph External ["External Services"]
+        Sindri["🔥 Sindri"]
+        Vanir["👁 Vanir"]
+        Heimdall["👁‍🗨 Heimdall"]
+        Yggdrasil["🌳 Yggdrasil"]
+    end
+
+    SindriClient --> Sindri
+    VanirClient --> Vanir
+    HeimdallClient --> Heimdall
+    YggdrasilClient --> Yggdrasil
 ```
 
 ### 1.2 Autenticação & Concorrência
@@ -62,6 +73,18 @@ graph TD
 - **Autenticação**: Validação JWT via Keycloak OIDC Middleware.
 - **Concorrência**: Node.js Event Loop. Todas as chamadas gRPC são assíncronas (Promises).
 - **Caching**: Cache de requisição em memória de curta duração (DataLoader) para evitar problemas N+1 no GraphQL.
+
+#### 1.2.1 Matriz de Roles (RBAC)
+
+Operações críticas exigem roles específicas no token JWT (Keycloak Realm Roles).
+
+| Operação GraphQL/gRPC | Role Necessária      | Descrição                                          |
+| :-------------------- | :------------------- | :------------------------------------------------- |
+| `platformStatus`      | `bifrost:viewer`     | Acesso somente leitura a dashboards básicos.       |
+| `merchants` (list)    | `bifrost:operator`   | Visualizar dados de tenantes e suporte N1.         |
+| `createMerchant`      | `bifrost:admin`      | Onboarding de novos clientes.                      |
+| `provisionStamp`      | `bifrost:superadmin` | Operações de infraestrutura crítica (Destructive). |
+| `revokeCertificate`   | `bifrost:secops`     | Acesso privilegiado a operações de PKI.            |
 
 ---
 
@@ -165,6 +188,31 @@ message RebuildRequest {
 }
 ```
 
+#### 2.2.1 Exemplo Operacional (grpcurl)
+
+Para verificar a saúde do sistema via linha de comando:
+
+```bash
+# 1. Obter Token (Exemplo com Client Credentials)
+export TOKEN=$(curl -s -d "grant_type=client_credentials" ... | jq -r .access_token)
+
+# 2. Executar Chamada gRPC
+grpcurl -H "Authorization: Bearer $TOKEN" \
+  -d '{}' \
+  bifrost-api.bifrost-ops.svc.cluster.local:4000 \
+  bifrost.api.v1.ConsoleService/GetSystemStatus
+
+# Resposta:
+# {
+#   "healthy": true,
+#   "active_stamps": 12,
+#   "component_versions": {
+#     "sindri": "v1.2.0",
+#     "vanir": "v3.0.1"
+#   }
+# }
+```
+
 ---
 
 ## 3. Lógica de Dados
@@ -177,6 +225,37 @@ _Exemplo: query `platformStatus`_
 1. **Busca Paralela**: Chama `Sindri.GetStats()`, `Vanir.GetTenantCount()`, `Heimdall.GetMapCount()`, `Svalinn.GetCertCount()`.
 2. **Agregação**: Combina resultados no objeto `PlatformHealth`.
 3. **Tratamento de Erro**: Falhas parciais (ex: Sindri fora) retornam status `DEGRADED` com detalhes do erro na lista `components`.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant BFF as Bifrost API
+    participant Sindri
+    participant Vanir
+    participant Heimdall
+
+    Client->>BFF: query { platformStatus }
+
+    rect rgb(240, 248, 255)
+        note right of BFF: Scatter (Parallel)
+        par Get Infrastructure Stats
+            BFF->>Sindri: GetStampStats()
+        and Get Business Stats
+            BFF->>Vanir: GetTenantCount()
+        and Get Network Stats
+            BFF->>Heimdall: GetTopologySummary()
+        end
+    end
+
+    Sindri-->>BFF: { stamps: 12, capacity: 85% }
+    Vanir-->>BFF: { merchants: 50k }
+    Heimdall-->>BFF: { routes: 1.2M }
+
+    note right of BFF: Gather (Aggregation)
+    BFF->>BFF: Compute Health Score
+
+    BFF-->>Client: { status: HEALTHY, totalMerchants: 50k... }
+```
 
 ### 3.2 Tratamento de Erro (RFC 7807)
 
@@ -228,3 +307,21 @@ Erros GraphQL são formatados para incluir códigos de erro padrão.
 
 - **OpenTelemetry**: Todas as requisições iniciam um Trace span.
 - **Propagação de Contexto**: TraceID é propagado nos metadados gRPC.
+
+## 6. Dependências
+
+- **Upstream**: Web Console (público), CLI (ops).
+- **Downstream**:
+  - **Sindri**: Para provisionamento e status de infra.
+  - **Vanir**: Para dados mestres de clientes.
+  - **Svalinn**: Para operações de segurança.
+  - **Heimdall**: Para visualização de topologia.
+
+## 7. Registros de Decisão Arquitetural (ADRs)
+
+| ID          | Título               | Decisão Resumida                                                        |
+| :---------- | :------------------- | :---------------------------------------------------------------------- |
+| ADR-BFF-001 | BFF Pattern          | Camada de agregação dedicada para desacoplar frontend de microserviços. |
+| ADR-BFF-002 | GraphQL para Leitura | Uso de GraphQL para evitar over-fetching no console.                    |
+| ADR-BFF-003 | gRPC para Comandos   | Uso de gRPC para CLI para tipagem forte e streaming.                    |
+| ADR-BFF-004 | Statelessness        | BFF não persiste dados; delega tudo para downstream.                    |

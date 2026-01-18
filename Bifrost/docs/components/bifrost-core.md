@@ -14,6 +14,10 @@ status: Final
 
 **Bifrost Core** não é um serviço implantável, mas a **Standard Library** (shared kernel) e as **Definições de Protocolo** que unem o ecossistema. Ele garante consistência em logging, tratamento de erros, concorrência e segurança através de todos os microsserviços Poliglotas (Go e Java).
 
+> [!NOTE] > **Versioning**: A versão `3.0.0` da lib `bifrost-core` deve ser compatível com a release `3.0.x` da Plataforma. Mudanças na lib que quebrem contratos (Protobuf) forçam um bump de versão major na plataforma.
+
+> [!NOTE] > **Versioning**: A versão `3.0.0` da lib `bifrost-core` deve ser compatível com a release `3.0.x` da Plataforma. Mudanças na lib que quebrem contratos (Protobuf) forçam um bump de versão major na plataforma.
+
 ## 1. Arquitetura Interna (Common Libs)
 
 A biblioteca `bifrost-common` implementa interesses transversais padronizados para a plataforma.
@@ -21,31 +25,45 @@ A biblioteca `bifrost-common` implementa interesses transversais padronizados pa
 ### 1.1 Visão Modular (Go & Java)
 
 ```mermaid
-graph TD
-    subgraph Bifrost_Common ["bifrost-common (Lib)"]
+classDiagram
+    namespace Interceptors {
+        class AuthInterceptor {
+            +ValidateToken(ctx)
+            +ExtractClaims(ctx)
+        }
+        class LogInterceptor {
+            +LogRequest(ctx)
+            +LogResponse(ctx)
+        }
+        class MetricInterceptor {
+            +RecordLatency()
+            +IncCounter()
+        }
+    }
 
-        subgraph Interceptors [gRPC Interceptors]
-            Auth["AuthInterceptor (SPIFFE)"]
-            Log["LogInterceptor (Zap/Slf4j)"]
-            Metric["MetricInterceptor (Prometheus)"]
-            Trace["TraceInterceptor (OTEL)"]
-        end
+    namespace Utils {
+        class CryptoUtils {
+            +Sign(payload)
+            +Verify(sig, cert)
+        }
+        class ContextUtils {
+            +FromMetadata(ctx)
+            +ToMetadata(ctx)
+        }
+    }
 
-        subgraph Utils
-            Crypto["CryptoUtils (ECDSA/AES)"]
-            Time["TimeUtils (NTP Sync)"]
-        end
+    namespace Protocol {
+        class ErrorFactory {
+            +New(code, msg)
+            +Wrap(err)
+        }
+    }
 
-        subgraph Protocol
-            Err["ErrorFactory (RFC 7807)"]
-            Env[EnvelopeFactory]
-        end
-
-        Interceptors --> Context[Context Propagation]
-        Context --> Trace
-
-        Crypto --> Vault[HashiCorp Vault]
-    end
+    AuthInterceptor --> ContextUtils : Uses
+    LogInterceptor --> ContextUtils : Uses
+    CryptoUtils ..> Vault : Reads Secrets
+    Service ..> AuthInterceptor : Injects
+    Service ..> ErrorFactory : Returns
 ```
 
 ---
@@ -137,7 +155,53 @@ A biblioteca `bifrost-common` lê estas variáveis para se configurar automatica
 
 ---
 
-## 5. Padrões de Observabilidade
+## 5. Exemplos de Implementação
+
+### 5.1 Injeção de Interceptors (Go)
+
+```go
+import (
+    "google.golang.org/grpc"
+    "github.com/bifrost/core/interceptors"
+)
+
+func main() {
+    // Chain padrão: Context -> Log -> Metrics -> Auth -> Trace
+    opts := []grpc.ServerOption{
+        grpc.ChainUnaryInterceptor(
+            interceptors.ContextIDInterceptor(),
+            interceptors.ZapLoggerInterceptor(),
+            interceptors.PrometheusInterceptor(),
+            interceptors.SpiffeAuthInterceptor(),
+        ),
+    }
+
+    srv := grpc.NewServer(opts...)
+    // ... registro dos serviços
+}
+```
+
+### 5.2 Tratamento de Erro Conformant (Java)
+
+```java
+import io.bifrost.core.exception.BifrostException;
+import io.bifrost.core.proto.ErrorCode;
+
+public void processPayment(PaymentRequest req) {
+    if (req.getAmount() <= 0) {
+        throw new BifrostException(
+            ErrorCode.INVALID_ARGUMENT,
+            "Payment",
+            "INVALID_AMOUNT",
+            "O valor da transação deve ser positivo."
+        );
+    }
+}
+```
+
+---
+
+## 6. Padrões de Observabilidade
 
 ### 5.1 Métricas Padrão
 

@@ -117,6 +117,7 @@ Para clarificar as responsabilidades dentro do ecossistema Heimdall:
 - **Nome Técnico:** `heimdall-seed-server`
 - **Papel:** Infraestrutura de Último Recurso.
 - **Responsabilidade:** Servidor HTTP minimalista deployado globalmente via GeoDNS. Serve uma cópia da topologia quando a CDN falha.
+- **GeoDNS Strategy:** Utiliza políticas de roteamento baseadas em latência (AWS Route53 / NS1) para direcionar o cliente ao Seed Node mais próximo.
 - **Por que existe:** Resolve o problema do "Ovo e a Galinha" (Bootstrapping) e garante resiliência catastrófica.
 
 ### 2.3 Bibliotecas e SDKs Internos
@@ -278,8 +279,8 @@ sequenceDiagram
     par Publicação e Invalidação
         Pub->>MinIO: PUT /maps/M1.json
     and
-        Pub->>CDN: Purge Cache /maps/M1.json
-        Note right of CDN: Cache invalidado.<br/>Próximo request buscará do MinIO.
+        Pub->>CDN: Purge Cache /maps/M1.json (via Surrogate Key)
+        Note right of CDN: Cache invalidado por Tag (ex: merchant-id-M1).<br/>Próximo request buscará do MinIO.
     end
 ```
 
@@ -722,16 +723,16 @@ graph LR
 
 Abaixo estão as decisões formais que fundamentam a arquitetura do Heimdall.
 
-| ID       | Título                         | Resumo da Decisão                                                                 | Impacto neste Componente                                   |
-| :------- | :----------------------------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------- |
-| \*\*\*\* | **Client-Side Load Balancing** | Heimdall atua como Discovery, delegando o roteamento ao Muninn SDK (CSLB).        | Elimina SPOF de Load Balancers centrais.                   |
-| \*\*\*\* | **Arquitetura Híbrida**        | Combina CDN (Static First) para escala e P2P/Cells para fallback.                 | Garante disponibilidade mesmo sem CDN.                     |
-| \*\*\*\* | **Automated Publishing**       | Publisher reage a eventos do Brokkr/Vanir para gerar mapas automaticamente.       | Mantém topologia sempre atualizada sem intervenção humana. |
-| \*\*\*\* | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
-| \*\*\*\* | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |
-| \*\*\*\* | **Cache State Machine**        | Define estados (COLD, WARM, IDLE, PANIC) e uso de ETag no SDK.                    | Comportamento previsível e eficiente de rede.              |
-| \*\*\*\* | **Seed Nodes (DNS)**           | Stamp de fallback com DNS rotativo para bootstrapping e mitigação de ataques.     | Resolve o problema do "Ovo e a Galinha".                   |
-| \*\*\*\* | **Jitter & Backoff**           | Uso de atraso aleatório e exponencial em retries para evitar Thundering Herd.     | Protege a infraestrutura durante recuperação de falhas.    |
-| \*\*\*\* | **Chaves Regionais**           | Uso de pares de chaves distintos por região para conter Blast Radius.             | Comprometimento de chave afeta apenas uma região.          |
-| \*\*\*\* | **Rotação sem Update**         | Mecanismo de Chain of Trust para rotacionar chaves sem atualizar binários do SDK. | Agilidade em resposta a incidentes de segurança.           |
-| \*\*\*\* | **Sticky Strategy**            | Priorizar sempre a "Home Cell" do merchant para maximizar cache hit e localidade. | Melhora performance e reduz latência de dados.             |
+| ID               | Título                         | Resumo da Decisão                                                                 | Impacto neste Componente                                   |
+| :--------------- | :----------------------------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------- |
+| ADR-HEIMDALL-001 | **Client-Side Load Balancing** | Heimdall atua como Discovery, delegando o roteamento ao Muninn SDK (CSLB).        | Elimina SPOF de Load Balancers centrais.                   |
+| ADR-HEIMDALL-002 | **Arquitetura Híbrida**        | Combina CDN (Static First) para escala e P2P/Cells para fallback.                 | Garante disponibilidade mesmo sem CDN.                     |
+| ADR-HEIMDALL-003 | **Automated Publishing**       | Publisher reage a eventos do Brokkr/Vanir para gerar mapas automaticamente.       | Mantém topologia sempre atualizada sem intervenção humana. |
+| ADR-HEIMDALL-004 | **JSON Assinado via HTTP**     | Topologia distribuída como documento JSON estático consumido via GET.             | Facilita cache em CDN e consumo por múltiplos SDKs.        |
+| ADR-HEIMDALL-005 | **Integrity First**            | Validação criptográfica obrigatória da assinatura do mapa no SDK.                 | Protege contra adulteração de rotas (tampering).           |
+| ADR-HEIMDALL-006 | **Cache State Machine**        | Define estados (COLD, WARM, IDLE, PANIC) e uso de ETag no SDK.                    | Comportamento previsível e eficiente de rede.              |
+| ADR-HEIMDALL-007 | **Seed Nodes (DNS)**           | Stamp de fallback com DNS rotativo para bootstrapping e mitigação de ataques.     | Resolve o problema do "Ovo e a Galinha".                   |
+| ADR-HEIMDALL-008 | **Jitter & Backoff**           | Uso de atraso aleatório e exponencial em retries para evitar Thundering Herd.     | Protege a infraestrutura durante recuperação de falhas.    |
+| ADR-HEIMDALL-009 | **Chaves Regionais**           | Uso de pares de chaves distintos por região para conter Blast Radius.             | Comprometimento de chave afeta apenas uma região.          |
+| ADR-HEIMDALL-010 | **Rotação sem Update**         | Mecanismo de Chain of Trust para rotacionar chaves sem atualizar binários do SDK. | Agilidade em resposta a incidentes de segurança.           |
+| ADR-HEIMDALL-011 | **Sticky Strategy**            | Priorizar sempre a "Home Cell" do merchant para maximizar cache hit e localidade. | Melhora performance e reduz latência de dados.             |

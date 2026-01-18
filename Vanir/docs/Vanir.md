@@ -101,13 +101,14 @@ O Vanir é composto por microviços especializados que garantem a integridade do
 
 ### 2.1 Stack Tecnológico
 
-| Domínio       | Componente          | Tecnologia            | Justificativa                                        |
-| :------------ | :------------------ | :-------------------- | :--------------------------------------------------- |
-| **Core**      | `vanir-core`        | **Java 21 / Quarkus** | Alta performance e tipagem forte.                    |
-| **Gateway**   | `vanir-api`         | **Java 21 / Quarkus** | Service Gateway para Console BFF e Integrações.      |
-| **Data**      | `yggdrasil-sidecar` | **Java 21 / Quarkus** | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
-| **Storage**   | `YugabyteDB`        | **Distributed SQL**   | Banco de dados global para Master Data e Topologia.  |
-| **Messaging** | `RabbitMQ`          | **AMQP 0-9-1**        | Barramento de eventos para replicação (Data Mesh).   |
+| Domínio        | Componente          | Tecnologia             | Justificativa                                        |
+| :------------- | :------------------ | :--------------------- | :--------------------------------------------------- |
+| **Core**       | `vanir-core`        | **Java 21 / Quarkus**  | Alta performance e tipagem forte.                    |
+| **Gateway**    | `vanir-api`         | **Java 21 / Quarkus**  | Service Gateway para Console BFF e Integrações.      |
+| **Controller** | `vanir-controller`  | **Java 21 / Debezium** | CDC Engine para Outbox Pattern (Transactional).      |
+| **Data**       | `yggdrasil-sidecar` | **Java 21 / Quarkus**  | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
+| **Storage**    | `YugabyteDB`        | **Distributed SQL**    | Banco de dados global para Master Data e Topologia.  |
+| **Messaging**  | `RabbitMQ`          | **AMQP 0-9-1**         | Barramento de eventos para replicação (Data Mesh).   |
 
 ---
 
@@ -402,14 +403,14 @@ flowchart LR
 
 A arquitetura do Vanir é fundamentada nas seguintes decisões formalmente registradas:
 
-| ID       | Título                             | Impacto neste Componente                                                                                                                                               |
-| :------- | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| \*\*\*\* | **Centralized Master Data Hub**    | Define o Vanir como fonte única de verdade para dados cadastrais. Stamps são leitores (réplicas), nunca escritores. Simplifica governança mas cria SPOF para cadastro. |
-| \*\*\*\* | **Placement Decoupling**           | Estabelece que o Home Stamp é um atributo dinâmico gerenciado pelo Vanir, não uma propriedade imutável. Habilita Re-homing transparente e elasticidade de clientes.    |
-| \*\*\*\* | **Event-Driven Replication**       | Define o uso de eventos (RabbitMQ) para propagar Master Data aos Stamps, garantindo desacoplamento e resiliência com consistência eventual.                            |
-| \*\*\*\* | **Infrastructure Stamps**          | Contexto: Define a topologia física de Stamps que o Vanir deve gerenciar. Impacto: Vanir precisa conhecer todos os Stamps ativos para decisões de placement.           |
-| \*\*\*\* | **Topologia de Dados Multi-Stamp** | Contexto: Dados quentes não são replicados entre Stamps. Impacto: Vanir deve garantir que Master Data seja replicado para todos os Stamps no Scope do Merchant.        |
-| \*\*\*\* | **Observabilidade Padrão**         | Impõe OpenTelemetry como stack de observabilidade. Vanir deve expor métricas, logs e traces no formato padronizado.                                                    |
+| ID          | Título                             | Impacto neste Componente                                                                                                                                               |
+| :---------- | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADR-MDM-001 | **Centralized Master Data Hub**    | Define o Vanir como fonte única de verdade para dados cadastrais. Stamps são leitores (réplicas), nunca escritores. Simplifica governança mas cria SPOF para cadastro. |
+| ADR-MDM-002 | **Placement Decoupling**           | Estabelece que o Home Stamp é um atributo dinâmico gerenciado pelo Vanir, não uma propriedade imutável. Habilita Re-homing transparente e elasticidade de clientes.    |
+| ADR-MDM-003 | **Event-Driven Replication**       | Define o uso de eventos (RabbitMQ) para propagar Master Data aos Stamps, garantindo desacoplamento e resiliência com consistência eventual.                            |
+| ADR-MDM-004 | **Infrastructure Stamps**          | Contexto: Define a topologia física de Stamps que o Vanir deve gerenciar. Impacto: Vanir precisa conhecer todos os Stamps ativos para decisões de placement.           |
+| ADR-MDM-005 | **Topologia de Dados Multi-Stamp** | Contexto: Dados quentes não são replicados entre Stamps. Impacto: Vanir deve garantir que Master Data seja replicado para todos os Stamps no Scope do Merchant.        |
+| ADR-MDM-006 | **Observabilidade Padrão**         | Impõe OpenTelemetry como stack de observabilidade. Vanir deve expor métricas, logs e traces no formato padronizado.                                                    |
 
 ### 10.1 Justificativa de Exclusão de ADRs
 

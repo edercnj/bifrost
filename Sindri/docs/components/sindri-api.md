@@ -4,7 +4,7 @@ title: Sindri API (Provisioner)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["sindri-v3.0"]
-tech_stack: ["gRPC", "Protobuf", "Go 1.22"]
+tech_stack: ["Java 21", "Quarkus", "gRPC", "Protobuf"]
 domain: Infrastructure-API
 owners: ["Bifrost DevOps Team"]
 status: Final
@@ -79,10 +79,10 @@ Provisionar infraestrutura leva minutos (ou horas). A API nunca bloqueia.
 
 ## 4. Configuração
 
-| Variável     | Tipo | Padrão | Descrição        |
-| :----------- | :--- | :----- | :--------------- |
-| `GRPC_PORT`  | Port | `9090` | Porta do Serviço |
-| `REDIS_ADDR` | Host | -      | Fila de Jobs     |
+| Variável     | Tipo | Padrão | Descrição                           |
+| :----------- | :--- | :----- | :---------------------------------- |
+| `GRPC_PORT`  | Port | `9090` | Porta do Serviço (Netty)            |
+| `REDIS_ADDR` | Host | -      | Fila de Jobs (Quarkus Redis Client) |
 
 ---
 

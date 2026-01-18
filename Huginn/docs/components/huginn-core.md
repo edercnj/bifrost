@@ -10,7 +10,7 @@ owners: ["Bifrost Payment Team"]
 status: Final
 ---
 
-# Huginn Core (Orchestrator)
+## Huginn Core (Orchestrator)
 
 **Huginn Core** é o coração transacional. Ele orquestra o fluxo de autorização síncrono, garantindo atomicidade, isolamento e durabilidade (via Yggdrasil).
 

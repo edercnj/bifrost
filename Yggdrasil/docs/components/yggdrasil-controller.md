@@ -1,69 +1,81 @@
 ---
 id: yggdrasil-controller
-title: Yggdrasil Controller (Streamer)
+title: Yggdrasil Controller (Consensus Orchestrator)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["yggdrasil-v3.0"]
-tech_stack: ["Go 1.22", "Debezium", "Kafka/RabbitMQ"]
-domain: DataPlane-Controller
-owners: ["Bifrost Data Team"]
+tech_stack: ["Java 21", "Quarkus 3.x", "Kubernetes Operator SDK"]
+domain: Control-Plane
+owners: ["Bifrost Data Platform Team"]
 status: Final
 ---
 
-# Yggdrasil Controller (Replicator)
+# Yggdrasil Controller (Consensus Orchestrator)
 
-**Yggdrasil Controller** (comumente chamado de **Streamer**) é responsável pela replicação de dados entre Regiões e entre Camadas (Hot -> Cold).
+**Yggdrasil Controller** é o "Cérebro" do Consenso Global. Ele não move dados (isso é o Streamer), ele **move estados**. Ele é responsável por registrar Stamps, orquestrar a eleição de líderes de shards e comitar os headers de blocos no Global Ledger.
 
-## 1. Arquitetura Interna
+## 1. Responsabilidades
 
-Ele age como uma ponte "Store-and-Forward" de alta confiabilidade.
+1.  **Stamp Registration (Onboarding):**
+    - Recebe solicitações do **Sindri** para registrar novos Stamps.
+    - Aloca IDs de Stamp únicos e faixas de Shard (VNodes).
+2.  **Topology Updates:**
+    - Quando um novo Stamp entra online, o Controller atualiza o Mapa Global de Topologia.
+    - Propaga a nova epoch de topologia para o **Topology Service**.
+3.  **Global Ledger Commit:**
+    - Recebe os Block Headers dos Sidecars (via Streamer ou direto).
+    - Ordena e insere os headers no **immuDB** (Global Ledger), garantindo uma timeline linear e imutável.
 
-### 1.1 Visão Modular
+## 2. Arquitetura
 
 ```mermaid
 graph TD
-    subgraph Yggdrasil_Streamer ["Yggdrasil Streamer"]
-        CDCReader[CDC Reader]
-        Router[Stream Router]
-        Publisher[Cross-Region Publisher]
+    subgraph Yggdrasil_Controller ["Yggdrasil Controller"]
+        RegMgr[Registration Manager]
+        TopoOrch[Topology Orchestrator]
+        LedgerWriter[Ledger Writer]
 
-        CDCReader -- "Lê Log" --> Router
-        Router -- "Local" --> Analytics[Data Lake]
-        Router -- "Remoto" --> Publisher
-
-        Publisher -- "gRPC" --> RemoteReg[Remote Yggdrasil]
+        RegMgr -- "New Stamp?" --> TopoOrch
+        TopoOrch -- "Update Map" --> DB[(YugabyteDB World State)]
+        LedgerWriter -- "Commit Header" --> ImmuDB[(immuDB Ledger)]
     end
+
+    Sindri -- "RegisterStamp()" --> RegMgr
+    Sidecar -- "PublishHeader()" --> LedgerWriter
 ```
 
-### 1.2 Lógica de Replicação
+## 3. Fluxos Críticos
 
-1.  **Captura**: Escuta `pgoutput` do PostgreSQL/Yugabyte.
-2.  **Filtra**: Descarta tabelas temporárias.
-3.  **Transforma**: Converte para CloudEvents.
-4.  **Envia**:
-    - Se tabela é `GLOBAL` (ex: Merchants), replica para todas as regiões.
-    - Se tabela é `REGIONAL` (ex: Transactions), envia apenas para Data Lake (Forseti).
+### 3.1 Registro de Stamp
 
----
+1.  **Sindri** provisiona recursos físicos (K8s) e chama `Controller.RegisterStamp(Region, Config)`.
+2.  **Controller** valida a requisição e gera um `StampID`.
+3.  **Controller** calcula os VNodes (Shards) para o novo Stamp.
+4.  **Controller** atualiza o `global_topology_map` no YugabyteDB.
+5.  **Controller** incrementa o `TopologyEpoch`.
 
-## 2. Cross-Region Sync
+### 3.2 Commit de Bloco (Consenso)
 
-Para resolver conflitos de escrita multi-região (Active-Active), o Streamer implementa **Last-Writer-Wins (LWW)** baseado em vetor de relógios híbridos (HLC), embora o padrão Bifrost prefira "Home Region" (Active-Passive por Entidade) para evitar conflitos.
+1.  **Sidecar** sela um bloco e envia o Header assinado.
+2.  **Controller** verifica a assinatura do Sidecar (usando chave pública do Svalinn).
+3.  **Sidecar** sela um bloco e envia o Header assinado.
+4.  **Controller** verifica a assinatura do Sidecar (usando chave pública do Svalinn).
+5.  **Controller** verifica se o `PreviousHash` bate com o último head conhecido para aquele Stamp.
+6.  **Controller** escreve no immuDB.
+7.  **Controller** emite Ack.
 
----
+## 4. Configuração
 
-## 3. Configuração
+| Variável                | Tipo     | Descrição                                |
+| :---------------------- | :------- | :--------------------------------------- |
+| `LEDGER_GRPC_URL`       | Host     | Endpoint do immuDB                       |
+| `WORLD_STATE_JDBC`      | JDBC     | Conexão YugabyteDB                       |
+| `TOPOLOGY_REFRESH_RATE` | Duration | Intervalo de broadcast de nova topologia |
 
-| Variável         | Tipo | Padrão | Descrição                   |
-| :--------------- | :--- | :----- | :-------------------------- |
-| `SOURCE_DB_HOST` | Host | -      | Banco Origem                |
-| `TARGET_REGIONS` | List | -      | Regiões destino (ex: us-e1) |
+## 5. Observabilidade
 
----
-
-## 4. Observabilidade
-
-| Nome da Métrica               | Tipo    | Descrição            |
-| :---------------------------- | :------ | :------------------- |
-| `streamer_replication_lag_ms` | Gauge   | Atraso da réplica    |
-| `streamer_events_processed`   | Counter | Volume de throughput |
+| Métrica                         | Tipo    | Descrição                     |
+| :------------------------------ | :------ | :---------------------------- |
+| `ygg_controller_stamps_active`  | Gauge   | Total de Stamps gerenciados   |
+| `ygg_controller_ledger_commits` | Counter | Headers comitados com sucesso |
+| `ygg_controller_topology_epoch` | Gauge   | Versão atual do mapa global   |

@@ -5,14 +5,11 @@ type: Client-SDK-Spec
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["huginn-v3.0", "heimdall-v3.0", "svalinn-v3.0"]
 tech_stack:
-[
   "Kotlin (Android)",
   "Swift (iOS)",
-  "C++ (PoA)",
-  "Java",
-  ".NET",
-  "Node.js",
-  "Java 21 (Backend)",
+  "C++17 (Shared Core)",
+  "TypeScript (Node.js SDK)",
+  "Go (Backend SDK)"
 ]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
@@ -130,7 +127,14 @@ Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em qua
 | :---------------------- | :-------- | :--------------------------------------------------------------------- | :----- |
 | `boringssl` / `openssl` | C/C++     | Primitivas criptográficas para mTLS e validação de assinatura do mapa. |        |
 
----
+### 2.4 Mobile Integrity & Attestation
+
+Para garantir que o SDK rode apenas em ambientes seguros, utilizamos mecanismos nativos de **Remote Attestation**.
+
+- **Android:** Integração com **Play Integrity API**. O SDK valida o `integrityToken` antes do handshake. Dispositivos com root, bootloader desbloqueado ou emuladores não-assinados são rejeitados (`REJECT_RISK`).
+- **iOS:** Uso de **DeviceCheck / App Attest**. Garante que o App é autêntico e foi assinado pela Apple, prevenindo versões "re-signed" rodando em jailbreak.
+
+> [!SECURITY] > **Chaves de Hardware:** A chave privada mTLS é gerada dentro do **Android Keystore (StrongBox)** ou **Secure Enclave (iOS)** com a flag `setUserAuthenticationRequired(true)`. Isso torna a exportação da chave matematicamente impossível.
 
 ## 3. Princípios e Arquitetura (Visão Estática)
 
@@ -788,20 +792,22 @@ O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para oper
 
 ## 11. Registros de Decisão Arquitetural (ADRs)
 
-| ID       | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
-| :------- | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| \*\*\*\* | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
-| \*\*\*\* | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
-| \*\*\*\* | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
-| \*\*\*\* | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
-| \*\*\*\* | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
-| \*\*\*\* | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
-| \*\*\*\* | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
-| \*\*\*\* | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
-| \*\*\*\* | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
-| \*\*\*\* | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
-| \*\*\*\* | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
-| \*\*\*\* | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
+| ID          | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
+| :---------- | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| ID          | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
+| :---------- | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| ADR-SDK-001 | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
+| ADR-SDK-002 | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
+| ADR-SDK-003 | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
+| ADR-SDK-004 | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
+| ADR-SDK-005 | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
+| ADR-SDK-006 | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
+| ADR-SDK-007 | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
+| ADR-SDK-008 | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
+| \*\*\*\*    | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
+| \*\*\*\*    | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
+| \*\*\*\*    | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
+| \*\*\*\*    | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
 
 ### Grafo de Dependências
 

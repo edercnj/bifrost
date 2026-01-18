@@ -45,6 +45,33 @@ classDiagram
     MuninnClient ..> Result
 ```
 
+### 1.2 Diagrama de Integração (App Lifecycle)
+
+O fluxo típico de integração do App Host com o SDK segue o ciclo de vida do aplicativo.
+
+```mermaid
+sequenceDiagram
+    participant App as "Host App"
+    participant SDK as "Muninn SDK"
+    participant Callback as "App Callback"
+
+    Note over App: App Startup (Application.onCreate)
+    App->>SDK: initialize(Config)
+    SDK-->>App: (Async) Return
+
+    Note over SDK: Background Init (Load Map, Keys)
+    SDK->>Callback: onReady()
+
+    Note over App: User Clicks "Pay"
+    App->>SDK: process(Transaction)
+
+    activate SDK
+    SDK->>SDK: UI Flow / Pinpad Interaction
+    SDK->>SDK: Server Communication
+    SDK-->>App: TransactionResult (APPROVED)
+    deactivate SDK
+```
+
 ---
 
 ## 2. Especificação da Interface
@@ -59,7 +86,28 @@ val client = Muninn.Builder()
     .environment(Environment.PROD)
     .offlineEnabled(true)
     .build(context)
+
+/// Interface para monitorar estado de conectividade e inicialização
+interface StateListener {
+    fun onConnectionStateChanged(isConnected: Boolean)
+    fun onInitializationError(error: Throwable)
+}
+
+client.addListener(object : StateListener { ... })
 ```
+
+### 2.2 Deep Linking (App-to-App)
+
+O SDK suporta ser acordado por Deep Link para fluxos de pagamento iniciados por outros Apps (ex: Carteira Digital chamando App do Lojista).
+
+**Android Intent:**
+
+```xml
+<action android:name="io.bifrost.action.PAY" />
+<data android:scheme="muninn" android:host="pay" />
+```
+
+**Payload (Uri):** `muninn://pay?amount=100&ref=ORDER_123`
 
 ### 2.2 Processamento de Transação
 

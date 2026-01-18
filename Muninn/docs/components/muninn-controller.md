@@ -10,7 +10,7 @@ owners: ["Bifrost Mobile Team"]
 status: Final
 ---
 
-# Muninn Controller (Daemon)
+## 1. Visão Geral
 
 **Muninn Controller** refere-se aos **Jobs em Background** que o SDK agenda no sistema operacional. Eles garantem que tarefas de manutenção ocorram mesmo que o usuário não abra o App por dias.
 
@@ -59,9 +59,39 @@ graph TD
 - **Objetivo**: Checar se certificado mTLS está próximo da expiração (< 7 dias).
 - **Ação**: Se sim, gera novo par de chaves, cria CSR, envia para Svalinn, instala novo certificado.
 
+### 2.4 Ciclo de Vida do Job
+
+```mermaid
+stateDiagram-v2
+    [*] --> Scheduled
+    Scheduled --> Running : OS Trigger
+    Running --> Success : Task Complete
+    Running --> Retry : Network Error
+    Running --> Preempted : OS Kill (Battery/Timeout)
+    Preempted --> Scheduled : Reschedule
+    Retry --> Scheduled : Backoff
+    Success --> [*]
+```
+
 ---
 
-## 3. Configuração
+## 3. Restrições de Sistema Operacional (OS Constraints)
+
+Mobile OS mata processos agressivamente. O Controller deve ser defensivo.
+
+### 3.1 iOS (BGTaskScheduler)
+
+No iOS, não há garantia de execução exata. O `BGProcessingTask` pode demorar horas para rodar.
+
+- **Estratégia**: Se o job crítico (Upload) não rodar em 6h, o SDK tenta enviar no próximo **App Launch** (Foreground).
+
+### 3.2 Android (WorkManager / Foreground Service)
+
+- **Uploads Longos**: Se o upload demorar > 10s, o SDK promove o Job para um **Foreground Service** (com Notificação fixa) para evitar que o Android mate o processo (Wake Lock).
+
+---
+
+## 4. Configuração
 
 As restrições de SO impedem configuração exata, mas hints podem ser dados.
 
@@ -72,7 +102,7 @@ As restrições de SO impedem configuração exata, mas hints podem ser dados.
 
 ---
 
-## 4. Observabilidade
+## 5. Observabilidade
 
 Monitora sucesso/falha dos jobs background.
 

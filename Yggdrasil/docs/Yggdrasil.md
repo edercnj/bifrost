@@ -21,7 +21,7 @@ owners: ["Bifrost Data Platform Team"]
 status: Final
 ---
 
-# 🌳 Yggdrasil
+## 🌳 Yggdrasil
 
 **Tipo:** Unified Data Platform / Verifiable State Consensus
 **Versão:** 3.0.0 (Bifrost Chain)
@@ -112,15 +112,15 @@ graph TD
 
 O ecossistema é dividido em:
 
-| Componente            | Papel                                                                                               | Documentação Detalhada                                   |
-| :-------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
-| **Yggdrasil Sidecar** | **Verifier Agent**: Roteamento, Caching e Validação de Provas Merkle na ponta.                      | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**       |
-| **Yggdrasil Ledger**  | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | _(documentação em construção)_                           |
-| **World State**       | **The View**: Banco SQL (YugabyteDB) materializado a partir do Ledger para consultas complexas.     | **👉 [yggdrasil-store](./yggdrasil-store.md)**           |
-| **Topology**          | **The Gateway**: Interface de leitura que serve mapas acompanhados de suas provas criptográficas.   | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**     |
-| **Yggdrasil Cache**   | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks.      | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**           |
-| **Streamer**          | **The Prover**: Pipeline que gera provas de inclusão (Merkle Proofs) e distribui eventos assinados. | **👉 [yggdrasil-streamer](./yggdrasil-streamer.md)**     |
-| **Controller**        | **The Brain**: Orquestrador que comita transações no Ledger e atualiza o World State.               | **👉 [yggdrasil-controller](./yggdrasil-controller.md)** |
+| Componente               | Papel                                                                                               | Documentação Detalhada                                              |
+| :----------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| **Yggdrasil Sidecar**    | **Verifier Agent**: Roteamento, Caching e Validação de Provas Merkle na ponta.                      | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**                  |
+| **Yggdrasil Ledger**     | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | _(documentação em construção)_                                      |
+| **World State**          | **The View**: Banco SQL (YugabyteDB) materializado a partir do Ledger para consultas complexas.     | **👉 [yggdrasil-store](./yggdrasil-store.md)**                      |
+| **Topology**             | **The Gateway**: Interface de leitura que serve mapas acompanhados de suas provas criptográficas.   | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**                |
+| **Yggdrasil Cache**      | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks.      | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**                      |
+| **Yggdrasil Calculator** | **The Prover**: Pipeline que gera provas de inclusão (Merkle Proofs) e distribui eventos assinados. | **👉 [yggdrasil-streamer](./components/yggdrasil-streamer.md)**     |
+| **Yggdrasil Controller** | **The Brain**: Orquestrador que comita transações no Ledger e atualiza o World State.               | **👉 [yggdrasil-controller](./components/yggdrasil-controller.md)** |
 
 ---
 
@@ -478,31 +478,31 @@ message MerkleProof {
 
 ## 9. Registros de Decisão Arquitetural (ADRs)
 
-| ID       | Título                     | Decisão Resumida                                        |
-| :------- | :------------------------- | :------------------------------------------------------ |
-| \*\*\*\* | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
-| \*\*\*\* | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
-| \*\*\*\* | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
-| \*\*\*\* | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
-| \*\*\*\* | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
-| \*\*\*\* | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
-| \*\*\*\* | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
-| \*\*\*\* | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
-| \*\*\*\* | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
-| \*\*\*\* | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
-| \*\*\*\* | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
-| \*\*\*\* | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
-| \*\*\*\* | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
-| \*\*\*\* | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
-| \*\*\*\* | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
-| \*\*\*\* | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
-| \*\*\*\* | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
-| \*\*\*\* | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
-| \*\*\*\* | Adoção de Go               | Unificação de Stack para o Core Node.                   |
-| \*\*\*\* | Tiered Caching             | Cache L1 (Caffeine) e L2 (Dragonfly).                   |
-| \*\*\*\* | Topology Service           | Gateway de Leitura para proteger o banco global.        |
-| \*\*\*\* | Controller Pattern         | Centralização de escritas de topologia.                 |
-| \*\*\*\* | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
+| ID           | Título                     | Decisão Resumida                                        |
+| :----------- | :------------------------- | :------------------------------------------------------ |
+| ADR-DATA-001 | Data Mesh com Sidecar      | Acesso a dados sempre mediado pelo Sidecar.             |
+| ADR-DATA-002 | Adoção de YugabyteDB       | Banco Distribuído e Topology Store Global.              |
+| ADR-DATA-003 | Location Transparency      | Topologia gerenciada e Sidecar-Aware.                   |
+| ADR-DATA-004 | Read-Your-Own-Writes       | Sidecar Projector e L1 Cache em Memória.                |
+| ADR-DATA-005 | Segurança Zero-Trust       | Data Plane com mTLS e Autenticação de Pod.              |
+| ADR-DATA-006 | Smart Routing              | Consciência de Tablet Leaders no YugabyteDB.            |
+| ADR-DATA-007 | Connection Pooling         | Pool Inteligente no Sidecar para Proteger o Banco.      |
+| ADR-DATA-008 | Yugabyte Operator          | Operacionalização via K8s Operator e Local PV.          |
+| ADR-DATA-009 | Estratégia Multi-Stamp     | Classificação de Dados e xCluster Replication.          |
+| ADR-DATA-010 | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
+| ADR-DATA-011 | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
+| ADR-DATA-012 | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
+| ADR-DATA-013 | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
+| ADR-DATA-014 | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
+| ADR-DATA-015 | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
+| ADR-DATA-016 | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
+| ADR-DATA-017 | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
+| ADR-DATA-018 | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
+| ADR-DATA-019 | Adoção de Go               | Unificação de Stack para o Core Node.                   |
+| ADR-DATA-020 | Tiered Caching             | Cache L1 (Caffeine) e L2 (Dragonfly).                   |
+| ADR-DATA-021 | Topology Service           | Gateway de Leitura para proteger o banco global.        |
+| ADR-DATA-022 | Controller Pattern         | Centralização de escritas de topologia.                 |
+| ADR-DATA-023 | Internal CDN (Nginx)       | Proxy Cache para escalabilidade massiva de leitura.     |
 
 ---
 

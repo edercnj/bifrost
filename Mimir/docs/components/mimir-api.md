@@ -10,7 +10,7 @@ owners: ["Bifrost Mobile Team"]
 status: Final
 ---
 
-# Mimir API (Parameter Gateway)
+## Mimir API (Parameter Gateway)
 
 **Mimir API** é o ponto de contato para terminais baixarem suas configurações. Otimizado para eficiência de banda (apenas deltas).
 
@@ -67,9 +67,9 @@ message ConfigResponse {
 
 Se o terminal tem versão Hash `A` e a atual é Hash `B`:
 
-1.  API calcula `Diff(A, B)`.
-2.  Envia apenas as chaves alteradas.
-3.  Terminal aplica patch local.
+1. API calcula `Diff(A, B)`.
+2. Envia apenas as chaves alteradas.
+3. Terminal aplica patch local.
 
 ---
 

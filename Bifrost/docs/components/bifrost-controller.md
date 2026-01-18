@@ -21,9 +21,13 @@ O controlador segue o **Kubernetes Operator Pattern**, observando recursos custo
 ### 1.1 Visão Modular
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph Bifrost_Controller ["Bifrost Controller (Go)"]
         Mgr["Manager (controller-runtime)"]
+
+        %% Event Flow
+        API_Server[("K8s API Server")]
+        WorkQueue[("WorkQueue")]
 
         subgraph Reconcilers
             PlatformRec[BifrostPlatform Reconciler]
@@ -31,19 +35,17 @@ graph TD
             PolicyRec[GlobalPolicy Reconciler]
         end
 
-        subgraph Clients
-            K8sClient[K8s Client]
+        subgraph External_Clients
             SindriClient[Sindri gRPC]
             HeimdallClient[Heimdall gRPC]
         end
 
-        Mgr --> PlatformRec
-        Mgr --> MaintRec
-        Mgr --> PolicyRec
+        API_Server -- "Watch Event" --> Mgr
+        Mgr -- "Enqueue Request" --> WorkQueue
+        WorkQueue -- "Pop Item" --> Reconcilers
 
-        PlatformRec --> Clients
-        MaintRec --> Clients
-        PolicyRec --> Clients
+        Reconcilers --> External_Clients
+        Reconcilers -- "Update Status" --> API_Server
     end
 ```
 
@@ -52,6 +54,20 @@ graph TD
 - **Workqueues**: Filas de trabalho padrão do K8s com rate limiting.
 - **Workers**: Número configurável de workers concorrentes por Controlador (padrão: 2).
 - **Eleição de Líder**: Usa Kubernetes Leases para garantir HA (execução ativo-passivo).
+
+---
+
+### 1.3 Requisitos de RBAC (Permissões)
+
+O Controlador opera com privilégios de `ClusterRole`.
+
+| API Group             | Resource                      | Verbs                            | Justificativa                              |
+| :-------------------- | :---------------------------- | :------------------------------- | :----------------------------------------- |
+| `ops.bifrost.io`      | `*`                           | `*`                              | Gerenciar CRDs da Plataforma.              |
+| `apps`                | `statefulsets`, `deployments` | `get`, `list`, `watch`, `update` | Orquestrar Rolling Updates de componentes. |
+| `core`                | `nodes`                       | `get`, `list`, `watch`           | Mapear topologia física.                   |
+| `core`                | `secrets`                     | `get`                            | Ler credenciais de acesso ao Sindri/DBs.   |
+| `coordination.k8s.io` | `leases`                      | `create`, `update`               | Leader Election para Alta Disponibilidade. |
 
 ---
 
@@ -83,9 +99,23 @@ status:
   activeStamps: 15
   globalTps: 4500
   conditions:
-    - type: "StampsReady"
+  conditions:
+    - type: "Ready"
       status: "True"
+      reason: "AllStampsHealthy"
+      message: "15/15 Stamps are reporting healthy status."
+    - type: "Degraded"
+      status: "False"
+    - type: "Progressing"
+      status: "False"
 ```
+
+#### 2.1.1 Tipos de Condição (Status Conditions)
+
+- **Ready**: Plataforma operacional e atendendo tráfego.
+- **Degraded**: Um ou mais componentes críticos (Sindri/Vanir) falharam. Operation intervention needed.
+- **Progressing**: Mudança de configuração (Rollout) em andamento.
+- **Maintenance**: Plataforma em modo de manutenção programada.
 
 ### 2.2 GlobalPolicy
 
@@ -142,6 +172,32 @@ Lógica para coordenar atualizações sem downtime.
 4. **Verifying**: Roda testes de fumaça usando sondas do `bifrost-cli`.
 5. **Completed**: Restaura tráfego.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Scheduled
+
+    state "Scheduled" as Sch
+    state "Active (Window Open)" as Active
+    state "Maintenance Logic" as Maint {
+        state "Draining Traffic" as Drain
+        state "Apply Upgrades" as Upgrade
+        state "Smoke Tests" as Verify
+
+        [*] --> Drain
+        Drain --> Upgrade: Cells Drained
+        Upgrade --> Verify: Rollout Complete
+        Verify --> [*]: Tests Passed
+    }
+
+    Sch --> Active: TimeToStart
+    Active --> Maint
+    Maint --> Completed: Success
+    Maint --> Failed: Timeout/Error
+
+    Completed --> [*]
+    Failed --> [*]
+```
+
 ---
 
 ## 4. Configuração
@@ -173,3 +229,12 @@ O controlador emite eventos padrão do K8s:
 
 - `Type: Normal, Reason: SyncSuccess, Message: "Config sincronizada para 12 stamps"`
 - `Type: Warning, Reason: SyncFailed, Message: "Sindri indisponível"`
+
+## 6. Registros de Decisão Arquitetural (ADRs)
+
+| ID          | Título                      | Decisão Resumida                                                                  |
+| :---------- | :-------------------------- | :-------------------------------------------------------------------------------- |
+| ADR-OPS-001 | Kubernetes Operator Pattern | Uso de CRDs para definir o estado desejado da plataforma global.                  |
+| ADR-OPS-002 | Controller Runtime (Go)     | Framework padrão para construção de controllers robustos.                         |
+| ADR-OPS-003 | Centralized Policy          | Políticas globais (Firewall, RateLimit) definidas em um único ponto e propagadas. |
+| ADR-OPS-004 | Maintenance Windows         | CRD dedicado para coordenar janelas de manutenção complexas sem downtime.         |

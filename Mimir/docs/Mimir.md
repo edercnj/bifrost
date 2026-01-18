@@ -19,7 +19,7 @@ owners: ["Bifrost Payments Team"]
 status: Final
 ---
 
-# ⚗️ Mimir
+## ⚗️ Mimir
 
 **Tipo:** Documento de Arquitetura de Componente (CAD)
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
@@ -41,28 +41,29 @@ status: Final
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
-| Termo                  | Definição                                                                                                                             |
-| :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
-| **Mimir**              | O "Poço da Sabedoria". Sistema responsável pela gestão centralizada de protocolos de pagamento e configurações técnicas de terminais. |
-| **EMV**                | **Europay, Mastercard, Visa**. Padrão global para cartões com chip. Definido nos EMV Books 1-4.                                       |
-| **AID**                | **Application Identifier**. Identificador único para aplicações de pagamento no chip do cartão (ex: A0000000031010 para Visa).        |
-| **CAPK**               | **Certification Authority Public Key**. Chave pública usada pelo terminal para validar certificados de cartões offline.               |
-| **BIN / IIN**          | **Bank Identification Number / Issuer Identification Number**. Os primeiros 6-8 dígitos do PAN que identificam o emissor.             |
-| **TAC**                | **Terminal Action Codes**. Configurações no terminal que determinam quando recusar, solicitar online, ou aceitar offline.             |
-| **TVR**                | **Terminal Verification Results**. Bitmap indicando resultados das verificações EMV.                                                  |
-| **Kernel**             | Módulo de software que implementa a especificação EMV para uma bandeira específica. Existem 8 kernels padronizados.                   |
-| **Mandate**            | Diretriz técnica emitida por uma bandeira (Visa, MC) que deve ser implementada pelos participantes.                                   |
-| **Parameter Load**     | Processo de download de tabelas de configuração para o terminal.                                                                      |
-| **TMS**                | **Terminal Management System**. Sistema legado para gerenciamento remoto de terminais.                                                |
-| **MCC**                | **Merchant Category Code**. Código de 4 dígitos classificando o tipo de estabelecimento.                                              |
-| **ARQC**               | **Authorization Request Cryptogram**. Criptograma gerado pelo cartão para autenticação online.                                        |
-| **ARPC**               | **Authorization Response Cryptogram**. Criptograma de resposta do emissor autenticando a transação.                                   |
-| **SDA/DDA/CDA**        | Métodos de autenticação de dados: **Static**, **Dynamic**, **Combined**. Definem nível de segurança offline.                          |
-| **Floor Limit**        | Valor máximo para transações offline. Transações acima exigem autorização online.                                                     |
-| **Card Scheme**        | Organização que define regras e opera rede de pagamentos (ex: Visa, Mastercard, Elo, Amex).                                           |
-| **Table Version**      | Identificador de versão das tabelas de configuração baixadas pelo terminal.                                                           |
-| **Contactless (CTLS)** | Transações sem contato usando NFC (Near Field Communication).                                                                         |
-| **Kernel ID**          | Identificador do kernel EMV: K1 (JCB), K2 (Mastercard), K3 (Visa), K4 (Amex), K5 (JCB), K6 (Discover), K7 (UnionPay), KC (Elo).       |
+| Termo                  | Definição                                                                                                                                                                                                                                                                                                                               |
+| :--------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mimir**              | O "Poço da Sabedoria". Sistema responsável pela gestão centralizada de protocolos de pagamento e configurações técnicas de terminais.                                                                                                                                                                                                   |
+| **EMV**                | **Europay, Mastercard, Visa**. Padrão global para cartões com chip. Definido nos EMV Books 1-4.                                                                                                                                                                                                                                         |
+| **AID**                | **Application Identifier**. Identificador único para aplicações de pagamento no chip do cartão (ex: A0000000031010 para Visa).                                                                                                                                                                                                          |
+| **CAPK**               | **Certification Authority Public Key**. Chave pública usada pelo terminal para validar certificados de cartões offline.                                                                                                                                                                                                                 |
+| **BIN / IIN**          | **Bank Identification Number / Issuer Identification Number**. Os primeiros 6-8 dígitos do PAN que identificam o emissor.                                                                                                                                                                                                               |
+| **TAC**                | **Terminal Action Codes**. Configurações no terminal que determinam quando recusar, solicitar online, ou aceitar offline.                                                                                                                                                                                                               |
+| **TVR**                | **Terminal Verification Results**. Bitmap indicando resultados das verificações EMV.                                                                                                                                                                                                                                                    |
+| **Kernel**             | Módulo de software que implementa a especificação EMV para uma bandeira específica. Existem 8 kernels padronizados.                                                                                                                                                                                                                     |
+| **Mandate**            | Diretriz técnica emitida por uma bandeira (Visa, MC) que deve ser implementada pelos participantes.                                                                                                                                                                                                                                     |
+| **Parameter Load**     | Processo de download de tabelas de configuração para o terminal.                                                                                                                                                                                                                                                                        |
+| **TAC**                | **Terminal Action Codes**. Configurações (Bitmaps 5 bytes) que definem o comportamento de risco. <br>Ex: **TAC Denial** `00 10 00 00 00` (Bit 8 Byte 2 = "Service not allowed for card product") -> Recusa imediata. <br>Ex: **TAC Online** `80 00 00 00 00` (Bit 8 Byte 1 = "Transaction amount exceeds floor limit") -> Força Online. |
+| **TMS**                | **Terminal Management System**. Sistema legado para gerenciamento remoto de terminais.                                                                                                                                                                                                                                                  |
+| **MCC**                | **Merchant Category Code**. Código de 4 dígitos classificando o tipo de estabelecimento.                                                                                                                                                                                                                                                |
+| **ARQC**               | **Authorization Request Cryptogram**. Criptograma gerado pelo cartão para autenticação online.                                                                                                                                                                                                                                          |
+| **ARPC**               | **Authorization Response Cryptogram**. Criptograma de resposta do emissor autenticando a transação.                                                                                                                                                                                                                                     |
+| **SDA/DDA/CDA**        | Métodos de autenticação de dados: **Static**, **Dynamic**, **Combined**. Definem nível de segurança offline.                                                                                                                                                                                                                            |
+| **Floor Limit**        | Valor máximo para transações offline. Transações acima exigem autorização online.                                                                                                                                                                                                                                                       |
+| **Card Scheme**        | Organização que define regras e opera rede de pagamentos (ex: Visa, Mastercard, Elo, Amex).                                                                                                                                                                                                                                             |
+| **Table Version**      | Identificador de versão das tabelas de configuração baixadas pelo terminal.                                                                                                                                                                                                                                                             |
+| **Contactless (CTLS)** | Transações sem contato usando NFC (Near Field Communication).                                                                                                                                                                                                                                                                           |
+| **Kernel ID**          | Identificador do kernel EMV: K1 (JCB), K2 (Mastercard), K3 (Visa), K4 (Amex), K5 (JCB), K6 (Discover), K7 (UnionPay), KC (Elo).                                                                                                                                                                                                         |
 
 ---
 
@@ -103,16 +104,17 @@ O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo 
 
 ## 2. Stack Tecnológico
 
-| Domínio        | Componente          | Tecnologia            | Justificativa                                        |
-| :------------- | :------------------ | :-------------------- | :--------------------------------------------------- |
-| **Core**       | `mimir-core`        | **Java 21 / Quarkus** | Alta performance, tipagem forte, Virtual Threads.    |
-| **Gateway**    | `mimir-api`         | **Java 21 / Quarkus** | Gateway híbrido para gestão e consulta de terminais. |
-| **Data**       | `yggdrasil-sidecar` | **Java 21 / Quarkus** | Acesso padronizado ao banco via sidecar.             |
-| **Storage**    | `YugabyteDB`        | **Distributed SQL**   | Banco global para dados de protocolo.                |
-| **Messaging**  | `RabbitMQ`          | **AMQP 0-9-1**        | Eventos de atualização de tabelas.                   |
-| **Cache**      | `Dragonfly`         | **Redis-Compatible**  | Cache de BINs para consultas de baixa latência.      |
-| **Protocols**  | `gRPC/Protobuf`     | **Protocol Buffers**  | Comunicação interna e com terminais modernos.        |
-| **Management** | `REST/OpenAPI`      | **OpenAPI 3.0**       | API de backoffice para engenheiros de pagamento.     |
+| Domínio        | Componente          | Tecnologia            | Justificativa                                                                                                                                                                               |
+| :------------- | :------------------ | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Core**       | `mimir-core`        | **Java 21 / Quarkus** | Alta performance, tipagem forte, Virtual Threads.                                                                                                                                           |
+| **Gateway**    | `mimir-api`         | **Java 21 / Quarkus** | Gateway híbrido para gestão e consulta de terminais.                                                                                                                                        |
+| **Data**       | `yggdrasil-sidecar` | **Java 21 / Quarkus** | Acesso padronizado ao banco via sidecar.                                                                                                                                                    |
+| **Storage**    | `YugabyteDB`        | **Distributed SQL**   | Banco global para dados de protocolo.                                                                                                                                                       |
+| **Messaging**  | `RabbitMQ`          | **AMQP 0-9-1**        | Eventos de atualização de tabelas.                                                                                                                                                          |
+| **Cache**      | `Dragonfly`         | **Redis-Compatible**  | Cache de BINs para consultas de baixa latência.                                                                                                                                             |
+| **Protocols**  | `gRPC/Protobuf`     | **Protocol Buffers**  | Comunicação interna e com terminais modernos.                                                                                                                                               |
+| **Management** | `REST/OpenAPI`      | **OpenAPI 3.0**       | API de backoffice para engenheiros de pagamento.                                                                                                                                            |
+| **Ingestion**  | `mimir-controller`  | **Python 3.12**       | **Exceção Arquitetural:** Uso de Python/Airflow/Pandas para ETL de arquivos de bandeiras (CSV/XML). Justificativa: Ecossistema de Data Science superior para manipulação de dados massivos. |
 
 ---
 
@@ -128,6 +130,27 @@ O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo 
 
 4. **Mandate-Driven Updates :** Atualizações de bandeiras são tratadas como eventos críticos com auditoria completa e rollback automático em caso de falha.
 
+### 3.1.1 Configuração em Camadas (Inheritance Config)
+
+A configuração final do terminal é composta pela sobreposição de regras.
+
+```mermaid
+flowchart TD
+    Global[Global Rules Scheme]
+    Member[Acquirer Member Rules]
+    Terminal[Terminal Overrides]
+    Effective[Effective Config]
+
+    Global --> Member
+    Member --> Terminal
+    Terminal --> Effective
+
+    style Global fill:#e1f5fe,stroke:#01579b
+    style Member fill:#fff9c4,stroke:#fbc02d
+    style Terminal fill:#ffcdd2,stroke:#b71c1c
+    style Effective fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+```
+
 ### 3.2 Visão C4 (Contexto)
 
 ```mermaid
@@ -139,6 +162,7 @@ C4Context
 
     System_Boundary(control_plane, "Bifrost Control Plane") {
         System(mimir, "Mimir", "Payment Protocol Center")
+        System(mimir_ingester, "Mimir Ingester", "Python ETL Worker")
         System(vanir, "Vanir", "Master Data Hub")
         System(svalinn, "Svalinn", "PKI & Crypto Service")
         System(heimdall, "Heimdall", "Discovery Service")
@@ -151,7 +175,8 @@ C4Context
     Rel(payment_eng, mimir, "Gerencia Parâmetros", "Backoffice UI")
     Rel(support, mimir, "Consulta Configurações", "API")
 
-    Rel(schemes, mimir, "Publica Mandates/BINs", "SFTP / API")
+    Rel(schemes, mimir_ingester, "Publica Mandates/BINs", "SFTP / API")
+    Rel(mimir_ingester, mimir, "Updates DB", "SQL")
     Rel(mimir, svalinn, "Valida Assinaturas CAPK", "gRPC")
     Rel(vanir, mimir, "Consulta MCC Reference", "gRPC")
 
@@ -162,12 +187,12 @@ C4Context
 
 ### 3.3 Componentes Internos
 
-| Componente           | Papel                                                                  | Detalhes                           |
-| :------------------- | :--------------------------------------------------------------------- | :--------------------------------- |
-| **Mimir API**        | Gateway híbrido para gestão (Backoffice) e consulta (Terminais/Huginn) | `👉 [mimir-api](./mimir-api.md)`   |
-| **Mimir Core**       | Motor de processamento: validação de regras, ingestão de mandates      | `👉 [mimir-core](./mimir-core.md)` |
-| **BIN Service**      | Microserviço especializado em consultas de BIN de baixa latência       | Otimizado com cache                |
-| **Mandate Ingester** | Pipeline de ingestão de arquivos de bandeiras                          | Batch processing                   |
+| Componente         | Papel                                                                  | Detalhes                                                  |
+| :----------------- | :--------------------------------------------------------------------- | :-------------------------------------------------------- |
+| **Mimir API**      | Gateway híbrido para gestão (Backoffice) e consulta (Terminais/Huginn) | `👉 [mimir-api](./components/mimir-api.md)`               |
+| **Mimir Core**     | Motor de processamento: validação de regras, ingestão de mandates      | `👉 [mimir-core](./components/mimir-core.md)`             |
+| **Mimir Ingester** | **Controller**. Pipeline ETL em Python para ingestão de mandates.      | `👉 [mimir-controller](./components/mimir-controller.md)` |
+| **BIN Service**    | Microserviço especializado em consultas de BIN de baixa latência       | Otimizado com cache                                       |
 
 ### 3.4 Modelo de Dados Principal
 
@@ -575,15 +600,16 @@ flowchart LR
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID       | Título                         | Decisão Resumida                                                                     |
-| :------- | :----------------------------- | :----------------------------------------------------------------------------------- |
-| \*\*\*\* | Separation of Concerns         | Mimir separado do Vanir para isolar volatilidade técnica da volatilidade de negócio. |
-| \*\*\*\* | Global Deployment              | Dados de protocolo são globais. Replicação via YugabyteDB síncrono.                  |
-| \*\*\*\* | Low-Latency BIN Lookup         | Cache L1/L2 obrigatório. Latência < 5ms (P99) para BIN lookup.                       |
-| \*\*\*\* | Mandate-Driven Updates         | Atualizações de bandeiras tratadas como eventos críticos com auditoria completa.     |
-| \*\*\*\* | Protobuf for Terminal Protocol | Terminais modernos usam Protobuf over gRPC. Legacy usa REST via TMS proxy.           |
-| \*\*\*\* | Signed Table Packages          | Pacotes de tabelas assinados com Ed25519 (via Svalinn) para garantir integridade.    |
-| \*\*\*\* | EMV Kernel Configuration       | Mimir gerencia configurações para todos os 8 kernels EMV padronizados.               |
+| ID            | Título                         | Decisão Resumida                                                                     |
+| :------------ | :----------------------------- | :----------------------------------------------------------------------------------- |
+| ADR-MIMIR-001 | Separation of Concerns         | Mimir separado do Vanir para isolar volatilidade técnica da volatilidade de negócio. |
+| ADR-MIMIR-002 | Global Deployment              | Dados de protocolo são globais. Replicação via YugabyteDB síncrono.                  |
+| ADR-MIMIR-003 | Low-Latency BIN Lookup         | Cache L1/L2 obrigatório. Latência < 5ms (P99) para BIN lookup.                       |
+| ADR-MIMIR-004 | Mandate-Driven Updates         | Atualizações de bandeiras tratadas como eventos críticos com auditoria completa.     |
+| ADR-MIMIR-005 | Protobuf for Terminal Protocol | Terminais modernos usam Protobuf over gRPC. Legacy usa REST via TMS proxy.           |
+| ADR-MIMIR-006 | Signed Table Packages          | Pacotes de tabelas assinados com Ed25519 (via Svalinn) para garantir integridade.    |
+| ADR-MIMIR-007 | EMV Kernel Configuration       | Mimir gerencia configurações para todos os 8 kernels EMV padronizados.               |
+| ADR-MIMIR-008 | Python for Datasets            | Uso de Python/Airflow para ETL de tabelas massivas (BIN Tables) em vez de Java.      |
 
 ---
 

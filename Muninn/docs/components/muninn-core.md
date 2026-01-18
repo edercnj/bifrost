@@ -56,6 +56,27 @@ Ao contrário de apps web que usam DNS, o Muninn decide para qual IP conectar.
 Para dados críticos (ex: Taxas), o Muninn exige uma prova Merkle.
 Se `Hash(Dado) + Prova != RootHash`, o dado é descartado como corrompido/ataque.
 
+**Por que é leve?**
+O SDK não baixa toda a árvore. Ele recebe apenas os hashes "irmãos" (Siblings) necessários para reconstruir a raiz (`O(log n)`). Para 1 milhão de transações, o SDK precisa de apenas ~20 hashes (alguns KB), tornando a verificação viavel em mobile.
+
+```mermaid
+graph TD
+    Root[Root Hash (Signed)]
+    H12[Hash 1-2]
+    H34[Hash 3-4]
+    H1[Hash 1]
+    H2[Hash 2]
+    Tx[Tx Data (Leaf)]
+
+    Root --> H12
+    Root --> H34
+    H12 --> H1
+    H12 --> H2
+    H2 --> Tx
+
+    style Tx fill:#ccf,stroke:#333,stroke-width:2px
+```
+
 ---
 
 ## 3. Armazenamento Local
@@ -63,6 +84,8 @@ Se `Hash(Dado) + Prova != RootHash`, o dado é descartado como corrompido/ataque
 - **Android**: Room (SQLite Encrypted).
 - **iOS**: CoreData + Keychain.
 - **POS**: Arquivos binários cifrados.
+
+> [!DANGER] > **Segurança de Dados**: O `panToken` (Blob de Cartão) **NUNCA** é persistido no banco de dados local "em claro". Ele só reside na memória volátil (RAM) ou na `Offline Queue` (que é duplamente cifrada). O SDK limpa a memória com `SecureZeroMemory` após o envio.
 
 ---
 

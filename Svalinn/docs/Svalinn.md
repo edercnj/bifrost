@@ -104,11 +104,12 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 
 O Svalinn é composto por microsserviços especializados que garantem a segurança e a confiança da plataforma.
 
-| Componente                | Papel                                                          | Documentação Detalhada                                         |
-| :------------------------ | :------------------------------------------------------------- | :------------------------------------------------------------- |
-| **Svalinn Core**          | **The Gatekeeper.** Interface de Emissão e Validação via gRPC. | **👉 [svalinn-core](./svalinn-core.md)**                       |
-| **Svalinn CRL Projector** | **The Town Crier.** Distribuidor de Listas de Revogação.       | **👉 [svalinn-crl-distributor](./svalinn-crl-distributor.md)** |
-| **Svalinn Issuer**        | **Workload Identity.** Serviço (K8s) para emissão automática.  | **👉 [svalinn-issuer](./svalinn-issuer.md)**                   |
+| Componente                  | Papel                                                               | Documentação Detalhada                                                    |
+| :-------------------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------ |
+| **Svalinn Core**            | **The Gatekeeper.** Interface de Emissão e Validação via gRPC.      | **👉 [svalinn-core](./components/svalinn-core.md)**                       |
+| **Svalinn API**             | A interface de entrada (Gateway) para clientes externos e internos. | N/A                                                                       |
+| **Svalinn CRL Distributor** | **The Town Crier.** Distribuidor de Listas de Revogação.            | **👉 [svalinn-crl-distributor](./components/svalinn-crl-distributor.md)** |
+| **Svalinn Issuer**          | **Workload Identity.** Serviço (K8s) para emissão automática.       | **👉 [svalinn-issuer](./components/svalinn-issuer.md)**                   |
 
 ---
 
@@ -355,9 +356,9 @@ sequenceDiagram
 
 Mesmo com Svalinn Core indisponível:
 
-1. **Sidecars continuam validando** — Usam CRLs cacheadas localmente
-2. **Novas conexões aceitas** — Certificados válidos não expirados funcionam
-3. **Emissão de novos certificados pausada** — SDK retenta até Svalinn voltar
+1.  **Sidecars continuam validando** — Usam CRLs cacheadas localmente
+2.  **Novas conexões aceitas** — Certificados válidos não expirados funcionam
+3.  **Emissão de novos certificados pausada** — SDK retenta até Svalinn voltar
 
 #### 5.3.3 Runbook: Unseal Ceremony
 
@@ -450,8 +451,8 @@ vault status
 
 A revogação de identidade é o mecanismo de defesa contra dispositivos roubados ou comprometidos.
 
-- **[svalinn-core](./svalinn-core.md):** Service Layer (Issuer, Rotator & Policy Engine).
-- **[svalinn-crl-distributor](./svalinn-crl-distributor.md):** Worker de distribuição de revogações.
+- **[svalinn-core](./components/svalinn-core.md):** Service Layer (Issuer, Rotator & Policy Engine).
+- **[svalinn-crl-distributor](./components/svalinn-crl-distributor.md):** Worker de distribuição de revogações.
 
 #### 6.2.1 Bulk Revocation (Event Driven)
 
@@ -527,17 +528,17 @@ Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding),
 
 ## 8. Registros de Decisão Arquitetural (ADRs)
 
-| ID       | Título                        | Decisão                                                                      | Impacto                                                                  |
-| :------- | :---------------------------- | :--------------------------------------------------------------------------- | :----------------------------------------------------------------------- |
-| \*\*\*\* | **Svalinn como PKI Global**   | Define o Svalinn como a autoridade central de identidade Zero Trust.         | Centraliza a emissão de identidades fortes para dispositivos e serviços. |
-| \*\*\*\* | **Vault + Shamir**            | Uso de HashiCorp Vault e Shamir's Secret Sharing para proteção de chaves.    | Garante segurança da chave mestra sem dependência de HSM proprietário.   |
-| \*\*\*\* | **Offline Root CA**           | Hierarquia de confiança com Root CA desconectada (Air-Gapped).               | Protege a raiz da confiança contra comprometimento online.               |
-| \*\*\*\* | **Validação Descentralizada** | Sidecars validam certificados localmente sem depender do Svalinn online.     | Garante baixa latência e resiliência em falhas de rede.                  |
-| \*\*\*\* | **Onboarding via CSR**        | Geração de chaves no Secure Enclave do dispositivo e assinatura via CSR.     | Garante que a chave privada nunca saia do hardware do usuário.           |
-| \*\*\*\* | **Renovação Automática**      | Processo de rotação iniciado pelo SDK para evitar expiração de certificados. | Mantém a continuidade do serviço sem intervenção manual.                 |
-| \*\*\*\* | **Fluxo Zero Trust**          | Combinação de mTLS e assinatura de payload para segurança total.             | Elimina a necessidade de tokens de sessão no fluxo transacional.         |
-| \*\*\*\* | **Governança e Revogação**    | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido.        | Permite revogar dispositivos comprometidos em tempo hábil.               |
-| \*\*\*\* | **API gRPC**                  | Contrato de serviço via gRPC/Protobuf para gestão de certificados.           | Define interfaces estritas e eficientes para automação e integração.     |
+| ID          | Título                        | Decisão                                                                      | Impacto                                                                  |
+| :---------- | :---------------------------- | :--------------------------------------------------------------------------- | :----------------------------------------------------------------------- |
+| ADR-SEC-001 | **Svalinn como PKI Global**   | Define o Svalinn como a autoridade central de identidade Zero Trust.         | Centraliza a emissão de identidades fortes para dispositivos e serviços. |
+| ADR-SEC-002 | **Vault + Shamir**            | Uso de HashiCorp Vault e Shamir's Secret Sharing para proteção de chaves.    | Garante segurança da chave mestra sem dependência de HSM proprietário.   |
+| ADR-SEC-003 | **Offline Root CA**           | Hierarquia de confiança com Root CA desconectada (Air-Gapped).               | Protege a raiz da confiança contra comprometimento online.               |
+| ADR-SEC-004 | **Validação Descentralizada** | Sidecars validam certificados localmente sem depender do Svalinn online.     | Garante baixa latência e resiliência em falhas de rede.                  |
+| ADR-SEC-005 | **Onboarding via CSR**        | Geração de chaves no Secure Enclave do dispositivo e assinatura via CSR.     | Garante que a chave privada nunca saia do hardware do usuário.           |
+| ADR-SEC-006 | **Renovação Automática**      | Processo de rotação iniciado pelo SDK para evitar expiração de certificados. | Mantém a continuidade do serviço sem intervenção manual.                 |
+| ADR-SEC-007 | **Fluxo Zero Trust**          | Combinação de mTLS e assinatura de payload para segurança total.             | Elimina a necessidade de tokens de sessão no fluxo transacional.         |
+| ADR-SEC-008 | **Governança e Revogação**    | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido.        | Permite revogar dispositivos comprometidos em tempo hábil.               |
+| ADR-SEC-009 | **API gRPC**                  | Contrato de serviço via gRPC/Protobuf para gestão de certificados.           | Define interfaces estritas e eficientes para automação e integração.     |
 
 ---
 

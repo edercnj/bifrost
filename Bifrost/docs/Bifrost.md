@@ -35,58 +35,6 @@ status: Final
 
 # 🌈 Bifrost
 
-## Sumário
-
-- [🌈 Bifrost](#-bifrost)
-  - [Histórico de Versões](#histórico-de-versões)
-  - [0. Glossário Ubíquo (Domain Dictionary)](#0-glossário-ubíquo-domain-dictionary)
-  - [1. Sumário Executivo](#1-sumário-executivo)
-  - [2. Stack Tecnológico](#2-stack-tecnológico)
-    - [2.1 Componentes Globais & Ferramentas](#21-componentes-globais--ferramentas)
-    - [2.2 Bibliotecas e SDKs Internos](#22-bibliotecas-e-sdks-internos)
-    - [2.3 Estratégia de Computação ](#23-estratégia-de-computação-adr-bifrost-07)
-    - [2.4 Configurações de Infraestrutura](#24-configurações-de-infraestrutura)
-  - [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-    - [3.1 Drivers Arquiteturais](#31-drivers-arquiteturais)
-    - [3.1.1 Otimização de Storage LSM ](#311-otimização-de-storage-lsm-adr-bifrost-06)
-    - [3.2 Visão C4 (Contexto e Containers)](#32-visão-c4-contexto-e-containers)
-    - [3.3 Topologia de Infraestrutura Física ](#33-topologia-de-infraestrutura-física-adr-bifrost-08)
-    - [3.3.1 Origem do Nome — Stamp](#331-origem-do-nome--stamp)
-    - [3.4 Topologia de Deployment (Kubernetes)](#34-topologia-de-deployment-kubernetes)
-  - [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
-    - [4.1 O Caminho do Dado (Data Routing Path)](#41-o-caminho-do-dado-data-routing-path)
-    - [4.2 Ciclo de Selagem de Bloco (Consenso PoA)](#42-ciclo-de-selagem-de-bloco-consenso-poa)
-    - [4.3 Fluxo de Onboarding (Merchant + Device)](#43-fluxo-de-onboarding-merchant--device)
-    - [4.4 Fluxo de Leitura Otimizado (Query) ](#44-fluxo-de-leitura-otimizado-query-adr-bifrost-11)
-  - [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
-    - [5.1 Survival Units (Unidades de Sobrevivência)](#51-survival-units-unidades-de-sobrevivência)
-    - [5.2 Stand-in Processing (SiP)](#52-stand-in-processing-sip)
-    - [5.3 Redução de Blast Radius](#53-redução-de-blast-radius)
-    - [5.4 Circuit Breakers e Fallbacks](#54-circuit-breakers-e-fallbacks)
-    - [5.5 Consistência Eventual e Garantias](#55-consistência-eventual-e-garantias)
-    - [5.6 Disaster Recovery (DR)](#56-disaster-recovery-dr)
-    - [5.7 SLIs/SLAs de Resiliência e Roteamento](#57-slisslas-de-resiliência-e-roteamento)
-    - [5.8 Failover entre Stamps (Hot Data Pinned)](#58-failover-entre-stamps-hot-data-pinned)
-    - [5.9 Ciclo de Vida de Entidades (State Machine)](#59-ciclo-de-vida-de-entidades-state-machine)
-  - [6. Governança e Operação](#6-governança-e-operação)
-    - [6.0 Visão do Control Plane Global (Stamp‑MGMT)](#60-visão-do-control-plane-global-stampmgmt)
-    - [6.1 Matriz de Autenticação (Zero Trust) ](#61-matriz-de-autenticação-zero-trust-adr-bifrost-10)
-    - [6.2 Governança de Tenants](#62-governança-de-tenants)
-    - [6.3 Estratégia de Deployment Zero-Downtime](#63-estratégia-de-deployment-zero-downtime)
-  - [7. Observabilidade e Telemetria](#7-observabilidade-e-telemetria)
-    - [7.1 Tracing Distribuído (W3C Trace Context)](#71-tracing-distribuído-w3c-trace-context)
-    - [7.2 Logs Estruturados](#72-logs-estruturados)
-    - [7.3 Métricas Douradas (RED Method)](#73-métricas-douradas-red-method)
-    - [7.4 Metas de Nível de Serviço (SLIs/SLOs)](#74-metas-de-nível-de-serviço-slisslos)
-  - [8. Especificações de Interfaces (Contratos)](#8-especificações-de-interfaces-contratos)
-    - [8.1 Contrato Público SDK → Huginn (Gateway)](#81-contrato-público-sdk--huginn-gateway)
-    - [8.2 Contrato Discovery (SDK → Heimdall)](#82-contrato-discovery-sdk--heimdall)
-    - [8.3 APIs de Gestão (REST/OpenAPI/GraphQL)](#83-apis-de-gestão-restopenapigraphql)
-    - [8.4 Matriz de Interfaces e SLAs](#84-matriz-de-interfaces-e-slas)
-  - [9. Dependências Explícitas](#9-dependências-explícitas)
-    - [9.1 Mapa Visual de Dependências (Bifrost)](#91-mapa-visual-de-dependências-bifrost)
-  - [10. Registros de Decisão Arquitetural (ADRs)](#10-registros-de-decisão-arquitetural-adrs)
-
 **Tipo:** Documento de Arquitetura de Solução (SAD)  
 **Versão:** 3.0.0 (Bifrost Chain Architecture)  
 **Status:** Final
@@ -112,7 +60,7 @@ status: Final
 | **Bifrost**           | Plataforma global de _Payments-as-Infrastructure_ multi-tenant. O sistema como um todo.                                                                                                                                                                                                                   |
 | **Huginn**            | O "Cérebro". Unidade computacional (Compute Shard) stateless onde roda a lógica de domínio e regras de negócio.                                                                                                                                                                                           |
 | **Muninn**            | O "Mensageiro". SDK inteligente que roda no dispositivo do cliente, responsável por coleta de dados, roteamento (CSLB) e verificação de provas Merkle.                                                                                                                                                    |
-| **Yggdrasil**         | A "Árvore da Vida". Ledger distribuído e imutável. Mantém o **Bifrost Chain** (blockchain privada) e orquestra a sincronia de dados via provas criptográficas.                                                                                                                                            |
+| **Yggdrasil**         | A camada de dados verificável (Data Mesh + Ledger). Onde a verdade reside. Imutável. Mantém o **Bifrost Chain** (blockchain privada) e orquestra a sincronia de dados via provas criptográficas.                                                                                                          |
 | **Heimdall**          | O "Vigia". Serviço de descoberta que entrega o mapa de topologia para os clientes saberem onde conectar. Publica arquivos JSON em MinIO Global (Stamp‑MGMT), opcionalmente cacheados via CDN.                                                                                                             |
 | **Sindri**            | O "Arquiteto". Operador Global que provisiona **Infrastructure Stamps** (Stamps Kubernetes + DB + VPC) quando a capacidade regional se esgota.                                                                                                                                                            |
 | **Brokkr**            | O "Ferreiro". Operador Local (por Stamp) que gerencia o ciclo de vida lógico das Células (Cells) dentro de um Stamp.                                                                                                                                                                                      |
@@ -130,7 +78,7 @@ status: Final
 | **Entity**            | Objeto de domínio persistido (ex: Merchant, Terminal). Possui identidade única e ciclo de vida gerenciado.                                                                                                                                                                                                |
 | **Command**           | Intenção de mudança de estado (ex: `CreateMerchant`). Operação de escrita, síncrona ou assíncrona.                                                                                                                                                                                                        |
 | **Query**             | Pedido de leitura de dados (ex: `GetMerchant`). Operação idempotente, servida por projeções ou cache.                                                                                                                                                                                                     |
-| **Projection**        | Visão desnormalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                                                                                                                                                                           |
+| **Projection**        | Visão Geral normalizada e otimizada para leitura de uma ou mais entidades, atualizada via eventos.                                                                                                                                                                                                        |
 | **Event**             | Fato imutável ocorrido no passado (ex: `MerchantCreated`). Gatilho para reações no sistema.                                                                                                                                                                                                               |
 | **Epoch**             | Janela de tempo determinística (ex: 1 hora) onde um conjunto fixo de validadores é autorizado a assinar blocos.                                                                                                                                                                                           |
 | **Validator ID**      | Identidade criptográfica (X.509 SVID) emitida pelo Svalinn que autoriza um Sidecar a atuar como Proposer na rede.                                                                                                                                                                                         |
@@ -191,25 +139,25 @@ Para documentação técnica detalhada de cada componente, consulte os documento
 
 A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnologias Cloud‑Native, Open Source e **_Everything on Kubernetes_**.
 
-| Domínio           | Componente                  | Tecnologia / Padrão                               | Justificativa Arquitetural                                                                                                                                               |
-| :---------------- | :-------------------------- | :------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Client & Edge** | **Muninn SDK**              | Kotlin, Swift, C++, Node.js, Go                   | Cobertura de PoA, Mobile e Backend. SDK é "burro" em regras, mas "inteligente" em roteamento e resiliência.                                                              |
-|                   | **Discovery**               | Heimdall Origin (MinIO/Stamp‑MGMT) + CDN opcional | Mapas estáticos JSON servidos a partir do Stamp‑MGMT; CDN é camada de cache, não dependência obrigatória.                                                                |
-| **Compute**       | **Runtime**                 | Java 21 / Quarkus 3.x                             | Runtime para serviços core (Huginn, Yggdrasil Sidecar, Heimdall Publisher, Vanir, Mimir, Forseti, Svalinn). Operators (Brokkr, Sindri Controller) permanecem em Go 1.22. |
-|                   | **Orquestração**            | Kubernetes 1.29.x                                 | Plano de computação universal, incluindo cargas stateful via Operators + StatefulSets.                                                                                   |
-|                   | **Protocolos Internos**     | gRPC + Protobuf                                   | Eficiência binária, contratos fortes e suporte a streaming.                                                                                                              |
-|                   | **Protocolos Legado**       | ISO 8583 (1987) / TCP                             | Compatibilidade bancária com adquirentes tradicionais.                                                                                                                   |
-| **Data Plane**    | **Banco Distribuído**       | YugabyteDB 2.20.x (YSQL, LSM‑Tree)                | _Geo‑scale_, SQL distribuído para dados transacionais quentes e configuracionais.                                                                                        |
-|                   | **Data Mesh / Topologia**   | Yggdrasil Core + Yggdrasil Sidecar                | Orquestra roteamento de queries e topologia de dados; Sidecar implementa cache L1 e SiP.                                                                                 |
+| Domínio           | Componente                  | Tecnologia / Padrão                                           | Justificativa Arquitetural                                                                                                                                               |
+| :---------------- | :-------------------------- | :------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Client & Edge** | **Muninn SDK**              | Kotlin, Swift, C++, Node.js, Go                               | Cobertura de PoA, Mobile e Backend. SDK é "burro" em regras, mas "inteligente" em roteamento e resiliência.                                                              |
+|                   | **Discovery**               | Heimdall Origin (MinIO/Stamp‑MGMT) + CDN opcional             | Mapas estáticos JSON servidos a partir do Stamp‑MGMT; CDN é camada de cache, não dependência obrigatória.                                                                |
+| **Compute**       | **Runtime**                 | Java 21 / Quarkus 3.x                                         | Runtime para serviços core (Huginn, Yggdrasil Sidecar, Heimdall Publisher, Vanir, Mimir, Forseti, Svalinn). Operators (Brokkr, Sindri Controller) permanecem em Go 1.22. |
+|                   | **Orquestração**            | Kubernetes 1.29.x                                             | Plano de computação universal, incluindo cargas stateful via Operators + StatefulSets.                                                                                   |
+|                   | **Protocolos Internos**     | gRPC + Protobuf                                               | Eficiência binária, contratos fortes e suporte a streaming.                                                                                                              |
+|                   | **Protocolos Legado**       | ISO 8583 (1987) / TCP                                         | Compatibilidade bancária com adquirentes tradicionais.                                                                                                                   |
+| **Data Plane**    | **Banco Distribuído**       | YugabyteDB 2.20.x (YSQL, LSM‑Tree)                            | _Geo‑scale_, SQL distribuído para dados transacionais quentes e configuracionais.                                                                                        |
+|                   | **Data Mesh / Topologia**   | Yggdrasil Core + Yggdrasil Sidecar                            | Orquestra roteamento de queries e topologia de dados; Sidecar implementa cache L1 e SiP.                                                                                 |
 |                   | **Master Data & Placement** | Vanir (Java 21 / Quarkus + Yugabyte Global + RabbitMQ Global) | Fonte de verdade para Merchants/Devices. Escreve apenas no Stamp‑MGMT e replica para Stamps via Event Bus.                                                               |
-|                   | **Cache L2**                | Dragonfly v1.x (multi‑threaded)                   | Proteção de DB e camada de projeção de leitura, substituindo Redis.                                                                                                      |
-|                   | **Event Bus**               | RabbitMQ 3.13.x                                   | Mensageria assíncrona para eventos de domínio, replicação de catálogo e integração entre planos.                                                                         |
-| **Infra & Ops**   | **Automation Global**       | Sindri + Crossplane + CAPI                        | Provisionamento de Stamps multi‑cloud a partir do Stamp‑MGMT.                                                                                                            |
-|                   | **Automation Local**        | Brokkr (Operator)                                 | Gestão de Cells dentro de cada Stamp.                                                                                                                                    |
-| **Security**      | **PKI & mTLS**              | Svalinn + Vault + cert‑manager + SPIFFE/SPIRE     | Identidade criptográfica para dispositivos (Muninn) e workloads (Huginn/Sidecars).                                                                                       |
-|                   | **Auth Humana**             | Keycloak                                          | Gestão de operadores, backoffice e Portal via OIDC.                                                                                                                      |
-|                   | **Object Storage**          | MinIO (Stamp‑MGMT)                                | Armazenamento S3‑compatível para Topology Maps, CRLs, artefatos do Sindri e backups.                                                                                     |
-| **Observability** | **Stack Global**            | Prometheus, Thanos, Loki, Tempo/Jaeger            | Telemetria unificada com retenção e consulta global via Stamp‑MGMT.                                                                                                      |
+|                   | **Cache L2**                | Dragonfly v1.x (multi‑threaded)                               | Proteção de DB e camada de projeção de leitura, substituindo Redis.                                                                                                      |
+|                   | **Event Bus**               | RabbitMQ 3.13.x                                               | Mensageria assíncrona para eventos de domínio, replicação de catálogo e integração entre planos.                                                                         |
+| **Infra & Ops**   | **Automation Global**       | Sindri + Crossplane + CAPI                                    | Provisionamento de Stamps multi‑cloud a partir do Stamp‑MGMT.                                                                                                            |
+|                   | **Automation Local**        | Brokkr (Operator)                                             | Gestão de Cells dentro de cada Stamp.                                                                                                                                    |
+| **Security**      | **PKI & mTLS**              | Svalinn + Vault + cert‑manager + SPIFFE/SPIRE                 | Identidade criptográfica para dispositivos (Muninn) e workloads (Huginn/Sidecars).                                                                                       |
+|                   | **Auth Humana**             | Keycloak                                                      | Gestão de operadores, backoffice e Portal via OIDC.                                                                                                                      |
+|                   | **Object Storage**          | MinIO (Stamp‑MGMT)                                            | Armazenamento S3‑compatível para Topology Maps, CRLs, artefatos do Sindri e backups.                                                                                     |
+| **Observability** | **Stack Global**            | Prometheus, Thanos, Loki, Tempo/Jaeger                        | Telemetria unificada com retenção e consulta global via Stamp‑MGMT.                                                                                                      |
 
 > **Dev/CI:** serviços que dependem de APIs AWS (ex.: S3, STS) devem usar **LocalStack** como backend simulado, conforme . Em **staging/prod**, todos os componentes globais utilizam apenas recursos Kubernetes‑native no Stamp‑MGMT (Yugabyte, MinIO, Vault).
 
@@ -247,7 +195,9 @@ Cargas stateful críticas (Yugabyte, RabbitMQ, MinIO, Vault) são executadas com
 | **Dragonfly**  | `cache_mode`             | `true` (LRU)             | Evita OOM eliminando chaves menos usadas.                       |
 |                | `default-ttl`            | `3600s`                  | Evita _stale data_ indefinidamente.                             |
 | **YugabyteDB** | `ysql_enable_packed_row` | `true`                   | Otimização de storage para tabelas com muitas colunas.          |
-|                | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer, orquestrado pelos Sidecars.     |
+| **YugabyteDB** | `ysql_max_connections`   | `2000`                   | Limite de conexões por TServer, orquestrado pelos Sidecars.     |
+| **K8s Limits** | `huginn.limits.cpu`      | `2000m`                  | Garante QoS Guaranteed para o orquestrador.                     |
+|                | `sidecar.limits.memory`  | `1Gi`                    | Buffer suficiente para Cache L1 e SiP Queue em RAM.             |
 | **RabbitMQ**   | `exchange_type`          | `topic`                  | Roteamento flexível de eventos (`payment.authorized.br`, etc.). |
 |                | `dlq_policy`             | `x-dead-letter-exchange` | Mensagens falhas após N tentativas vão para DLQ.                |
 
@@ -278,26 +228,20 @@ O modelo de persistência alinha **Event Sourcing** com a estrutura **LSM‑Tree
 
 ```mermaid
 flowchart TD
-    classDef compute fill:#fff,stroke:#333,stroke-width:2px,color:#000
-    classDef storage fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#000
-    classDef note fill:#fff9c4,stroke:#fbc02d,color:#000
-
     subgraph Write_Side ["Write Side"]
         direction TB
-        style Write_Side fill:#ffebee,stroke:#d32f2f,color:#000
-        Huginn[🐦 Huginn Orchestrator]:::compute -->|1. Gera Evento| YSidecar[🧭 Yggdrasil Sidecar]:::compute
-        YSidecar -->|2. Append Only| Journal[(🐘 YugabyteDB<br/>Table: payment_events)]:::storage
+        Huginn[🐦 Huginn Orchestrator] -->|1. Gera Evento| YSidecar[🧭 Yggdrasil Sidecar]
+        YSidecar -->|2. Append Only| Journal[(🐘 YugabyteDB PaymentEvents)]
     end
 
     subgraph Read_Side ["Read Side (Projeção Async)"]
         direction TB
-        style Read_Side fill:#e3f2fd,stroke:#1976d2,color:#000
-        Journal -.->|CDC / Stream| Projector[🎥 Projector Service]:::compute
-        Projector -->|Upsert State| ReadDB[(🔴 Dragonfly L2 Cache<br/>+ Projeções)]:::storage
+        Journal -.->|CDC / Stream| Projector[🎥 Projector Service]
+        Projector -->|Upsert State| ReadDB[(🔴 Dragonfly L2 Cache)]
         YSidecar -->|Cache L1| L1_Cache[🧠 RAM Sidecar]
     end
 
-    NoteNode["Read-Your-Own-Writes:<br/>Sidecar atualiza L1 imediatamente após o append."]:::note
+    NoteNode["Read-Your-Own-Writes: Sidecar atualiza L1 imediatamente após o append."]
     YSidecar -.- NoteNode
 ```
 
@@ -609,7 +553,22 @@ Exemplos de SLIs:
 
 ### 5.9 Ciclo de Vida de Entidades (State Machine)
 
-Entidades como Merchant e Device seguem máquinas de estado explícitas (ex.: `Pending → Active → Suspended → Closed`), com eventos de transição registrados no Journal e refletidos no Vanir.
+Entidades como Merchant e Device seguem máquinas de estado explícitas, com eventos de transição registrados no Journal e refletidos no Vanir.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Onboard Requested
+    Pending --> Active: Approved (KYC/KYB)
+    Pending --> Rejected: Failed Check
+
+    Active --> Suspended: Fraud/Risk Alert
+    Active --> Closed: Offboard Requested
+
+    Suspended --> Active: Manual Reactivation
+    Suspended --> Closed: Permanent Ban
+
+    Closed --> [*]
+```
 
 ---
 
@@ -774,27 +733,26 @@ _Tabela resumida (não exaustiva):_
 
 Lista (não exaustiva) dos ADRs referenciados:
 
-| ID  | Título                                                                   | Escopo                   |
-| :-- | :----------------------------------------------------------------------- | :----------------------- |
-|     | YugabyteDB como banco distribuído padrão                                 | Dados                    |
-|     | Alinhamento Event Sourcing + LSM‑Tree                                    | Dados                    |
-|     | Everything on Kubernetes (Stamps + Stamp‑MGMT)                           | Infra                    |
-|     | Topologia Física em Stamps                                               | Infra                    |
-|     | Inteligência na Borda (CSLB + Heimdall + Muninn)                         | Edge                     |
-|     | Matriz de Autenticação Zero‑Trust                                        | Segurança                |
-|     | Fluxo de Leitura Otimizado (Query Side / CQRS)                           | Dados                    |
-|     | Dragonfly como Cache L2                                                  | Desempenho               |
-|     | Uso de LocalStack em Dev/CI para mocks de provedores                     | Observabilidade / DevOps |
-|     | Arquitetura Locality-Aware com Geo-Partitioning por Home Region          | Arquitetura              |
-|     | Arquitetura Celular com Survival Units (UBCs)                            | Resiliência              |
-|     | Adoção de Event Sourcing e CQRS com Projeções                            | Dados                    |
-|     | Modelo de Consistência Híbrido (CP para Eventos, AP para Master Data)    | Consistência             |
-|     | Topologia de Dados Multi-Stamp: Hot Data Local, Master Data Replicado    | Dados                    |
-|     | Abordagem Contract-First com gRPC/Protobuf para Pagamentos e Discovery   | Interfaces               |
-|     | Stack de Observabilidade com OpenTelemetry e Prometheus                  | Observabilidade          |
-|     | Adoção de Go como Linguagem Padrão                                       | Stack                    |
-|     | YugabyteDB como Banco de Dados Global                                    | Dados                    |
-|     | RabbitMQ para Mensageria Assíncrona                                      | Mensageria               |
-|     | Mecanismo de Stand-in Processing (SiP)                                   | Resiliência              |
-|     | Adoção de MinIO para Object Storage                                      | Storage                  |
-|     | Estratégia de Provisionamento de Identidade e Segredos (Global vs Local) | Segurança                |
+| ID              | Título                                                                   | Escopo                   |
+| :-------------- | :----------------------------------------------------------------------- | :----------------------- |
+| ADR-BIFROST-001 | YugabyteDB como banco distribuído padrão                                 | Dados                    |
+| ADR-BIFROST-002 | Alinhamento Event Sourcing + LSM‑Tree                                    | Dados                    |
+| ADR-BIFROST-003 | Everything on Kubernetes (Stamps + Stamp‑MGMT)                           | Infra                    |
+| ADR-BIFROST-004 | Topologia Física em Stamps                                               | Infra                    |
+| ADR-BIFROST-005 | Inteligência na Borda (CSLB + Heimdall + Muninn)                         | Edge                     |
+| ADR-BIFROST-006 | Matriz de Autenticação Zero‑Trust                                        | Segurança                |
+| ADR-BIFROST-007 | Fluxo de Leitura Otimizado (Query Side / CQRS)                           | Dados                    |
+| ADR-BIFROST-008 | Dragonfly como Cache L2                                                  | Desempenho               |
+| ADR-BIFROST-009 | Uso de LocalStack em Dev/CI para mocks de provedores                     | Observabilidade / DevOps |
+| ADR-BIFROST-010 | Arquitetura Locality-Aware com Geo-Partitioning por Home Region          | Arquitetura              |
+| ADR-BIFROST-011 | Arquitetura Celular com Survival Units (UBCs)                            | Resiliência              |
+| ADR-BIFROST-012 | Adoção de Event Sourcing e CQRS com Projeções                            | Dados                    |
+| ADR-BIFROST-013 | Modelo de Consistência Híbrido (CP para Eventos, AP para Master Data)    | Consistência             |
+| ADR-BIFROST-014 | Topologia de Dados Multi-Stamp: Hot Data Local, Master Data Replicado    | Dados                    |
+| ADR-BIFROST-015 | Abordagem Contract-First com gRPC/Protobuf para Pagamentos e Discovery   | Interfaces               |
+| ADR-BIFROST-016 | Stack de Observabilidade com OpenTelemetry e Prometheus                  | Observabilidade          |
+| ADR-BIFROST-017 | Adoção de Go como Linguagem Padrão (Exceptions: Java/Python)             | Stack                    |
+| ADR-BIFROST-018 | RabbitMQ para Mensageria Assíncrona                                      | Mensageria               |
+| ADR-BIFROST-019 | Mecanismo de Stand-in Processing (SiP)                                   | Resiliência              |
+| ADR-BIFROST-020 | Adoção de MinIO para Object Storage                                      | Storage                  |
+| ADR-BIFROST-021 | Estratégia de Provisionamento de Identidade e Segredos (Global vs Local) | Segurança                |

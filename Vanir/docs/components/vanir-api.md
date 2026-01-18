@@ -4,13 +4,13 @@ title: Vanir API (Gateway)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["vanir-v3.0"]
-tech_stack: ["Go 1.22", "Gin", "GraphQL", "gRPC"]
+tech_stack: ["Java 21", "Quarkus 3.x", "SmallRye GraphQL", "gRPC"]
 domain: MasterData-API
 owners: ["Bifrost Core Team"]
 status: Final
 ---
 
-# Vanir API
+## 1. Visão Geral
 
 **Vanir API** é a implementação do padrão Gateway para Dados Mestres. Ele separa o "Caminho de Escrita" (Comandos) do "Caminho de Leitura" (Queries).
 

@@ -10,7 +10,7 @@ owners: ["Bifrost Payment Team"]
 status: Final
 ---
 
-# Huginn API (Gateway)
+## Huginn API (Gateway)
 
 **Huginn API** é a porta de entrada de alta performance para transações financeiras. Otimizada para baixa latência e alto throughput.
 

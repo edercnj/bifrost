@@ -4,13 +4,13 @@ title: Vanir Controller (Outbox Worker)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["vanir-v3.0"]
-tech_stack: ["Go 1.22", "Debezium Engine", "RabbitMQ"]
+tech_stack: ["Java 21", "Debezium Engine", "RabbitMQ"]
 domain: MasterData-Controller
 owners: ["Bifrost Core Team"]
 status: Final
 ---
 
-# Vanir Controller
+## 1. Visão Geral
 
 **Vanir Controller** implementa o **Transactional Outbox Pattern**. Ele garante que cada mudança de banco de dados resulte em exatamente um evento de integração, garantindo entrega "At-Least-Once" sem transações distribuídas (2PC).
 

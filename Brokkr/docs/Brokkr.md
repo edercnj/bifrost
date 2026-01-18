@@ -22,11 +22,11 @@ status: Final
 
 ## Histórico de Versões
 
-| Versão | Data       | Autor                 | Descrição                                                             |
-| ------ | ---------- | --------------------- | --------------------------------------------------------------------- |
-| 3.0.0  | 2026-01-08 | Architecture Dictator | Atualização para v3.0.0 (Bifrost Chain). Alinhamento de dependências. |
-| 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.        |
-| 2.1.0  | 2025-11-27 | Bifrost Architect     | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.          |
+| Versão | Data       | Autor             | Descrição                                                             |
+| ------ | ---------- | ----------------- | --------------------------------------------------------------------- |
+| 3.0.0  | 2026-01-08 | System Architect  | Atualização para v3.0.0 (Bifrost Chain). Alinhamento de dependências. |
+| 2.2.0  | 2025-11-28 | Tech Lead         | Atualização de versão para alinhamento com Control Plane v2.2.        |
+| 2.1.0  | 2025-11-27 | Bifrost Architect | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.          |
 
 ---
 
@@ -59,7 +59,7 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 ### Origem do Nome
 
-> Na mitologia nórdica, **Brokkr** é o ferreiro anão que, junto com seu irmão Sindri, forjou o martelo Mjölnir e o anel Draupnir. Assim como o ferreiro lendário criava artefatos perfeitos e poderosos para os deuses, este componente "forja" as Cells (Unidades de Negócio) com precisão, garantindo que cada nova unidade seja uma cópia perfeita e funcional da infraestrutura necessária para suportar o peso das transações.
+> **Nota:** O nome **Brokkr** é uma referência ao ferreiro da mitologia nórdica que forjou o Mjölnir. Analogamente, este componente "forja" as Células (Unidades de Negócio) garantindo precisão e replicação perfeita.
 
 ### Pilares Estratégicos
 
@@ -88,10 +88,10 @@ O Brokkr é materializado nos seguintes artefatos Kubernetes:
 
 | Nome Técnico            | Tipo                      | Stack                         | Responsabilidade                                                                                                               | Origem / ADR |
 | :---------------------- | :------------------------ | :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :----------- |
-| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `Cell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas Cells.     | -            |
-| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus. | -            |
+| `brokkr-operator`       | **Operator** (Deployment) | Go 1.22+ / Operator SDK 1.31+ | Loop de reconciliação que monitora CRDs `Cell` e `CellAutoscaler`. Cria namespaces, deployments e bancos para novas Cells.     | ADR-OPS-001  |
+| `brokkr-metrics-server` | **Service** (Sidecar/Lib) | Go                            | Expõe métricas customizadas de operação do Brokkr (ex.: `mitosis_duration_seconds`, `cell_creation_errors`) para o Prometheus. | ADR-OPS-002  |
 
-### 2.2 Detalhamento dos Componentes
+### 3.2 Detalhamento dos Componentes
 
 Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 
@@ -125,10 +125,10 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 
 ### 2.3 Recursos Customizados (CRDs)
 
-| Nome do Operador  | CRDs Gerenciados | Escopo     | Origem | Descrição                                                                                                               |
-| :---------------- | :--------------- | :--------- | :----- | :---------------------------------------------------------------------------------------------------------------------- |
-| `brokkr-operator` | `Cell`           | Namespaced | -      | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
-| `brokkr-operator` | `CellAutoscaler` | Stamp      | -      | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
+| Nome do Operador  | CRDs Gerenciados | Escopo     | Origem      | Descrição                                                                                                               |
+| :---------------- | :--------------- | :--------- | :---------- | :---------------------------------------------------------------------------------------------------------------------- |
+| `brokkr-operator` | `Cell`           | Namespaced | ADR-OPS-003 | Representa uma Cell (Huginn + Yggdrasil Sidecar + DB User). O Spec define o tamanho e versão; o Status reflete a saúde. |
+| `brokkr-operator` | `CellAutoscaler` | Stamp      | ADR-OPS-004 | Define políticas de escala (thresholds de TPS/CPU) e limites do Stamp (`maxCells`).                                     |
 
 ---
 
@@ -264,14 +264,14 @@ A criação de uma Cell é um processo transacional e atômico. Ou a Cell é cri
 flowchart TD
     Start(("🔔 Trigger (Alert)")) --> CheckCap{"Stamp Cap Atingido?"}
 
-    CheckCap -- "Sim (50/50)" --> LogError["❌ Log Error: Stamp Full"]
+    CheckCap -- "Sim (50/50)" --> LogError["❌ Log Error & Stop"]
     CheckCap -- "Não" --> CheckCool{"Em Cooldown?"}
 
-    CheckCool -- "Sim (< 10min)" --> LogWarn["⚠️ Log Warn: Cooldown"]
+    CheckCool -- "Sim (< 10min)" --> LogWarn["⚠️ Log Warn & Wait"]
     CheckCool -- "Não" --> CheckWindow{"Janela Estável (60s)?"}
 
     CheckWindow -- "Não (Flapping)" --> Ignore["🚫 Ignorar"]
-    CheckWindow -- "Sim" --> Forge["🔨 brokkr-forge (The Forge)"]
+    CheckWindow -- "Sim" --> Forge["🔨 brokkr-forge (Provisioning)"]
 
     Forge --> CreateNS["Cria Namespace"]
     CreateNS --> CreateDB["Cria DB Schema"]
@@ -323,9 +323,9 @@ flowchart TD
 
 O Brokkr emite eventos de ciclo de vida para notificar sistemas globais (Sindri/Heimdall) sobre mudanças na topologia, complementando a chamada síncrona gRPC.
 
-| Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem | Descrição                                                                 |
-| :------------------- | :-------- | :---------------- | :---------------------------------------- | :----- | :------------------------------------------------------------------------ |
-| `brokkr.cell.events` | **Event** | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | -      | Notifica criação/remoção de células para atualização de topologia global. |
+| Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem      | Descrição                                                                 |
+| :------------------- | :-------- | :---------------- | :---------------------------------------- | :---------- | :------------------------------------------------------------------------ |
+| `brokkr.cell.events` | **Event** | `brokkr-operator` | `heimdall-publisher`, `sindri-controller` | ADR-OPS-005 | Notifica criação/remoção de células para atualização de topologia global. |
 
 ### 4.4 Diagrama de Sequência: Escala Automática
 

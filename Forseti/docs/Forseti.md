@@ -606,15 +606,15 @@ message SettlementEntry {
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-| ID       | Título                    | Decisão Resumida                                                                        |
-| :------- | :------------------------ | :-------------------------------------------------------------------------------------- |
-| \*\*\*\* | Double-Entry Bookkeeping  | Todo lançamento financeiro usa débito/crédito balanceados para garantir integridade.    |
-| \*\*\*\* | Immutable Ledger          | Ledger é append-only. Correções via ajustes, nunca UPDATE/DELETE.                       |
-| \*\*\*\* | Event Sourcing for Ingest | Eventos do Huginn são fonte de verdade. Permite replay e reconciliação.                 |
-| \*\*\*\* | Hot/Warm/Cold Separation  | Processamento separado por latência para proteger hot path.                             |
-| \*\*\*\* | BIGINT for Money          | Valores monetários em centavos/milésimos (BIGINT) para evitar erros de ponto flutuante. |
-| \*\*\*\* | CNAB for Payout           | Padrão CNAB 240 para compatibilidade com sistema bancário brasileiro.                   |
-| \*\*\*\* | Idempotent Processing     | Todas as operações são idempotentes baseadas em chaves de evento.                       |
+| ID              | Título                        | Decisão Resumida                                                                        |
+| :-------------- | :---------------------------- | :-------------------------------------------------------------------------------------- |
+| ADR-FORSETI-001 | **Double-Entry Bookkeeping**  | Todo lançamento financeiro usa débito/crédito balanceados para garantir integridade.    |
+| ADR-FORSETI-002 | **Immutable Ledger**          | Ledger é append-only. Correções via ajustes, nunca UPDATE/DELETE.                       |
+| ADR-FORSETI-003 | **Event Sourcing for Ingest** | Eventos do Huginn são fonte de verdade. Permite replay e reconciliação.                 |
+| ADR-FORSETI-004 | **Hot/Warm/Cold Separation**  | Processamento separado por latência para proteger hot path.                             |
+| ADR-FORSETI-005 | **BIGINT for Money**          | Valores monetários em centavos/milésimos (BIGINT) para evitar erros de ponto flutuante. |
+| ADR-FORSETI-006 | **CNAB for Payout**           | Padrão CNAB 240 para compatibilidade com sistema bancário brasileiro.                   |
+| ADR-FORSETI-007 | **Idempotent Processing**     | Todas as operações são idempotentes baseadas em chaves de evento.                       |
 
 ---
 
@@ -635,7 +635,7 @@ message SettlementEntry {
 
 ## Apêndice B: Referências Técnicas
 
-- **CNAB 240/400:** Especificação FEBRABAN para arquivos bancários
+- **CNAB 240/400:** Especificação FEBRABAN para arquivos bancários. O Forseti prioriza **CNAB 240** por ser mais moderno e suportar segmentação detalhada de pagamentos, usando CNAB 400 apenas para bancos legados.
 - **ISO 20022:** Padrão internacional para mensagens financeiras
 - **Double-Entry Bookkeeping:** Padrão contábil GAAP/IFRS
 - **Circular BCB 4.015/2020:** Registro de recebíveis
