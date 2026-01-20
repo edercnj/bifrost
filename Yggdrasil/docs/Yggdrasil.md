@@ -61,7 +61,7 @@ status: Final
 
 O **Yggdrasil** evoluiu de um "Banco de Dados Global" para uma **Plataforma de Consenso de Estado Distribuiída**. Em vez de apenas replicar linhas de banco de dados, ele sela transações em **Micro-Blocos** criptografados na borda (Stamp), garantindo que a integridade dos dados seja verificável matematicamente.
 
-Yggdrasil agora separa a **Verdade** (Global Ledger of Headers) da **Produção** (Local Stamp Ledgers). Isso elimina a "Confiança Cega" na replicação e introduz a "Prova de Existência" (Proof-of-Existence) para cada transação e evento no sistema.
+Yggdrasil agora separa a **Verdade** (Global Ledger of Headers) da **Produção** (Local Stamp Ledgers). Isso elimina a "Confiança Cega" na replicação e introduz a "Prova de Existência" (Proof-of-Existence) para cada transação e evento no sistema, incluindo **Regras de Roteamento (JSON)**.
 
 Esta arquitetura responde de forma determinística a:
 
@@ -473,6 +473,28 @@ message MerkleProof {
   uint64 block_height = 3;          // Bloco onde o dado reside
 }
 ```
+
+### 8.2 Entidades de Configuração (JSON)
+
+O Yggdrasil armazena configurações críticas como documentos JSON versionados e assinados.
+
+#### Routing Rule (Schema)
+
+```json
+{
+  "rule_id": "route-v2.0.0",
+  "version": "2.0.0",
+  "conditions": [...],
+  "actions": [...]
+  // Ver Huginn.md para o schema completo
+}
+```
+
+O armazenamento no Ledger garante:
+
+1. **Imutabilidade:** Ninguém pode alterar uma regra passada.
+2. **Autoria:** O campo `signature` prova quem publicou.
+3. **Sequenciamento:** `BlockHeight` define a ordem exata de aplicação.
 
 ---
 

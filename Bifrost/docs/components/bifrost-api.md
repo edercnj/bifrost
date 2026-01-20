@@ -4,7 +4,8 @@ title: Bifrost API (BFF)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["bifrost-v3.0"]
-tech_stack: ["Node.js 20", "Apollo Server", "GraphQL", "gRPC-Node", "Express"]
+tech_stack:
+  ["Java 21", "Quarkus 3.x", "SmallRye GraphQL", "gRPC-Java", "Mutiny"]
 domain: Platform-API
 owners: ["Bifrost Platform Team"]
 status: Final
@@ -12,7 +13,7 @@ status: Final
 
 # Bifrost API (BFF)
 
-> [!NOTE] > **Component Alias**: Na arquitetura global, este componente é frequentemente referenciado como `bifrost-console-bff`. Ambos os nomes referem-se ao mesmo serviço Node.js responsável pela agregação de dados para o Web Console e CLI.
+> [!NOTE] > **Component Alias**: Na arquitetura global, este componente é frequentemente referenciado como `bifrost-console-bff`. Ambos os nomes referem-se ao mesmo serviço Quarkus responsável pela agregação de dados para o Web Console e CLI.
 
 A **Bifrost API** atua como o **Backend-for-Frontend (BFF)** para o Portal Bifrost (Web Console) e como ponto de entrada para o `bifrost-cli`. Ela agrega dados de todos os componentes globais do plano de controle (Sindri, Vanir, Heimdall, Svalinn, Yggdrasil) e os expõe através de interfaces uniformes.
 
@@ -24,9 +25,9 @@ O BFF é projetado como uma **Camada de Agregação Stateless**. Ele não possui
 
 ```mermaid
 flowchart TD
-    subgraph Bifrost_API ["Bifrost API (Node.js)"]
-        Router[Express Router]
-        Auth["Auth Middleware (Keycloak)"]
+    subgraph Bifrost_API ["Bifrost API (Quarkus)"]
+        Router[Netty / Vert.x]
+        Auth["Auth Middleware (OpenID Connect)"]
 
         %% GraphQL Layer
         GQL_Schema[Schema Defs]
@@ -70,9 +71,9 @@ flowchart TD
 
 ### 1.2 Autenticação & Concorrência
 
-- **Autenticação**: Validação JWT via Keycloak OIDC Middleware.
-- **Concorrência**: Node.js Event Loop. Todas as chamadas gRPC são assíncronas (Promises).
-- **Caching**: Cache de requisição em memória de curta duração (DataLoader) para evitar problemas N+1 no GraphQL.
+- **Autenticação**: Validação JWT via OIDC (Quarkus OIDC).
+- **Concorrência**: Non-blocking I/O via Mutiny (Reactive).
+- **Caching**: Cache de requisição via Caffeine para evitar problemas N+1 no GraphQL.
 
 #### 1.2.1 Matriz de Roles (RBAC)
 

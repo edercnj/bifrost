@@ -25,7 +25,7 @@ status: Final
 **Versão:** 3.0.0 (Bifrost Chain Authority)
 **Status:** Final
 **Escopo:** Global (Control Plane)
-**Responsabilidade:** Gerenciar identidades (mTLS), Autoridade de Consenso (Proof-of-Authority) para validação de blocos, e assinatura de Smart Contracts.
+**Responsabilidade:** Gerenciar identidades (mTLS), Autoridade de Consenso (Proof-of-Authority) para validação de blocos, e assinatura de Regras de Negócio (JSON).
 
 ---
 
@@ -48,7 +48,7 @@ status: Final
 | **SPIFFE/SPIRE**        | _Secure Production Identity Framework for Everyone_. Padrão e Runtime para identidade de cargas de trabalho (Workload Identity) em ambientes dinâmicos, usado para mTLS entre serviços. |
 | **Cell ID**             | Identificador único de uma célula de negócio (ex: `cell-br-01`), embarcado no certificado como parte do SPIFFE ID.                                                                      |
 | **Validator ID**        | Identidade especial emitida para um Stamp (Yggdrasil Sidecar) que lhe dá o direito de selar blocos na rede.                                                                             |
-| **Engineering Key**     | Chave criptográfica física (YubiKey) mantida por engenheiros seniores, usada para assinar Smart Contracts antes do deploy.                                                              |
+| **Release Key**         | Chave de sistema usada pelo pipeline de CI/CD (via Svalinn) para assinar pacotes de configuração (Regras JSON), garantindo integridade e autoria.                                       |
 | **Consensus Authority** | Papel do Svalinn na arquitetura PoA, garantindo que apenas validadores legítimos participem da rede.                                                                                    |
 
 ---
@@ -175,7 +175,6 @@ graph TB
 
     subgraph Engineering ["🧑‍💻 Engineering Dept"]
         Dev["Engineer"]
-        EngKey["🔑 Engineering Key"]
     end
 
     subgraph Stamp_Region ["🏙️ Regional Stamp"]
@@ -191,13 +190,14 @@ graph TB
     %% Flow 2: Block Sealing
     Sidecar -- "4. Seal Block + Sign" --> Block["📦 Block #100"]
 
-    %% Flow 3: Contract Deployment
-    Dev -- "5. Write Contract" --> Contract["📜 Rules.wasm"]
-    Dev -- "6. Sign Contract" --> EngKey
-    EngKey -.->|Signature| Contract
+    %% Flow 3: Rules Publication
+    Dev -- "5. Push Rules (JSON)" --> Rules["📜 Rules.json"]
+    Rules -- "6. Request Sign" --> Svalinn_Svc
+    Svalinn_Svc -- "7. Sign Hash" --> Vault
+    Vault -- "8. Signature" --> Svalinn_Svc
 
-    Contract -- "7. Deploy" --> Sidecar
-    Sidecar -- "8. Validate Sig" --> Huginn
+    Svalinn_Svc -- "9. Publish" --> Sidecar
+    Sidecar -- "10. Store & Sync" --> Huginn
 ```
 
 ### 4.3 Arquitetura de Consenso (Proof-of-Authority)
@@ -205,13 +205,11 @@ graph TB
 O Bifrost não usa mineração (Proof-of-Work). O consenso é determinístico baseado em identidade.
 
 1.  **Emissão de Validator ID:**
-
     - Um novo Stamp é provisionado pelo **Sindri**.
     - O Sindri solicita ao Svalinn uma identidade de `Role=Validator`.
     - Svalinn emite um certificado X.509 com a extensão OID `1.3.6.1.4.1.BIFROST.VALIDATOR`.
 
 2.  **Regra de Aceite Global:**
-
     - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a assinatura do remetente não corresponder a um certificado válido e não revogado com a flag `VALIDATOR`.
 
 #### 4.3.1 Fluxo de Emissão de Validator ID

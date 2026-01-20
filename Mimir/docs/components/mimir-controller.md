@@ -10,7 +10,7 @@ owners: ["Bifrost Payments Team"]
 status: Final
 ---
 
-# Mimir Controller (Ingester)
+## Mimir Controller (Ingester)
 
 > [!NOTE] > **Terminologia**: Algumas documentações referem-se a este componente como **Mimir Ingester (ETL)**. Ambos os nomes são válidos, denotando sua função de Pipeline de Engenharia de Dados.
 

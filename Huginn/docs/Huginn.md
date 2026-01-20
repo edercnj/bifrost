@@ -55,15 +55,15 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Huginn** evoluiu de um simples "Orquestrador de Pagamentos" para um **Executor de Contratos Inteligentes (Smart Contract Executor)**. Na mitologia nórdica, Huginn é o "Pensamento", e nesta nova arquitetura, o pensamento é desconectado do corpo físico.
+O **Huginn** evoluiu de um simples "Orquestrador de Pagamentos" para um **Motor de Regras de Negócio (Business Rules Engine)**. Na mitologia nórdica, Huginn é o "Pensamento", e nesta nova arquitetura, o pensamento é guiado por decisões declarativas.
 
-Em vez de conter regras hardcoded (como if/else de roteamento), o Huginn agora baixa e executa **Scripts de Regras (Contracts)** assinados pela engenharia e armazenados no Yggdrasil. Isso garante que a lógica de negócio seja versionada, imutável e verificável na blockchain do Bifrost.
+Em vez de conter lógica _hardcoded_ ou scripts complexos, o Huginn executa **Regras JSON (Routing Rules)** assinadas pela engenharia e armazenadas no Yggdrasil. Isso garante que a lógica de negócio seja flexível, auditável e segura, sem os riscos de execução de código arbitrário.
 
 Principais Mudanças:
 
-1. **Code-as-Data**: A lógica de roteamento e decisão é um dado armazenado no ledger.
-2. **Signed Execution**: O Huginn recusa-se a executar qualquer regra que não tenha uma assinatura criptográfica válida de um Engenheiro Autorizado (via Svalinn).
-3. **Determinismo**: Dada a mesma entrada e o mesmo contrato, o resultado é matematicamente garantido e reproduzível.
+1. **Rules-as-Data**: A lógica é um documento JSON estruturado armazenado no ledger.
+2. **Signed Configuration**: O Huginn valida a integridade das regras através de assinaturas digitais (Svalinn) sobre o JSON.
+3. **Determinismo**: O motor de regras Java (nativo) garante execução rápida e previsível.
 
 ---
 
@@ -178,51 +178,41 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1. **Smart Contracts Pattern:** Regras de negócio são scripts (Wasm ou Lua) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você faz deploy de um novo Contrato, não de um binário Go.
+1. **Declarative Rules Pattern:** Regras de negócio são documentos estáticos (JSON) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você publica uma nova versão da regra, sem redeploy.
 2. **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O binário do Huginn é apenas um "Runner" genérico de passos definidos contratualmente.
 3. **Aggregated Context Fetch ():** O Huginn busca o Contrato + Contexto em uma única chamada.
 4. **Idempotência Estrita ():** Exigimos uma chave de idempotência única.
 
-### 3.3 Smart Contract Specification
+### 3.3 JSON Rules Engine Specification
 
-> [!IMPORTANT] > **Decisão Arquitetural:** O formato oficial de Smart Contracts é **Lua 5.4** para regras simples (roteamento, validação) e **WebAssembly (Wasm)** para lógica complexa (cálculos de taxa, anti-fraude).
+> [!IMPORTANT]
+> **Decisão Arquitetural:** O formato oficial de regras é **JSON (Declarativo)** interpretado nativamente em Java. Removemos o suporte a Lua e Wasm para reduzir complexidade e superfície de ataque.
 
-#### 3.3.1 Formato de Contrato
+#### 3.3.1 Estrutura de Regra (Rule Schema)
 
-| Tipo     | Formato     | Casos de Uso                            | Limite de Execução |
-| :------- | :---------- | :-------------------------------------- | :----------------- |
-| **Lua**  | Script Text | Roteamento, validações simples, mapping | 10ms CPU, 1MB RAM  |
-| **Wasm** | Binary      | Cálculos complexos, anti-fraude, ML     | 50ms CPU, 10MB RAM |
-
-#### 3.3.2 Estrutura do Contrato
-
-```protobuf
-message SmartContract {
-  string contract_id = 1;          // Ex: "route-v1.5.0"
-  string version = 2;              // SemVer: "1.5.0"
-  ContractType type = 3;           // LUA, WASM
-  bytes code = 4;                  // Script Lua ou bytecode Wasm
-  bytes signature = 5;             // Ed25519 assinatura do código
-  string signer_id = 6;            // SPIFFE ID do engenheiro que assinou
-  int64 created_at = 7;            // Unix timestamp
-  Limits limits = 8;               // Limites de execução
-  repeated string required_inputs = 9; // Inputs obrigatórios
-}
-
-message Limits {
-  int32 max_cpu_ms = 1;            // Tempo máximo de CPU
-  int32 max_memory_mb = 2;         // Memória máxima
-  int32 max_io_calls = 3;          // Máximo de chamadas externas
-}
-
-enum ContractType {
-  UNKNOWN = 0;
-  LUA = 1;
-  WASM = 2;
+```json
+{
+  "rule_id": "route-v2.0.0",
+  "version": "2.0.0",
+  "type": "ROUTING",
+  "priority": 100,
+  "conditions": [
+    { "field": "card.brand", "operator": "EQUALS", "value": "VISA" },
+    {
+      "field": "transaction.amount",
+      "operator": "GREATER_THAN",
+      "value": 10000
+    }
+  ],
+  "actions": [
+    { "type": "SET_ACQUIRER", "value": "CIELO" },
+    { "type": "APPLY_FEE_DISCOUNT", "value": "0.10" }
+  ],
+  "signature": "base64_signature_of_content" // Assinado pelo Svalinn
 }
 ```
 
-#### 3.3.3 Pipeline de Deployment
+#### 3.3.2 Pipeline de Publicação
 
 ```mermaid
 sequenceDiagram
@@ -231,50 +221,29 @@ sequenceDiagram
     participant CI as "🔧 CI/CD"
     participant Svalinn as "🛡️ Svalinn"
     participant Ledger as "⛓️ Yggdrasil Ledger"
-    participant Huginn as "🐦 Huginn"
 
-    Note over Eng, CI: 1. Desenvolvimento
-    Eng->>CI: Push Contract (Lua/Wasm)
-    CI->>CI: Lint + Unit Tests
+    Note over Eng, CI: 1. Definição
+    Eng->>CI: Push Rules (JSON)
+    CI->>CI: Validate Schema & Logic
 
     Note over CI, Svalinn: 2. Assinatura
-    CI->>Svalinn: RequestSignature(code_hash)
-    Svalinn->>Svalinn: Validate Engineer Identity
-    Svalinn->>Svalinn: Sign(code_hash, engineer_key)
+    CI->>Svalinn: SignConfig(json_hash)
+    Svalinn->>Svalinn: Sign(json_hash, config_key)
     Svalinn-->>CI: Signature
 
     Note over CI, Ledger: 3. Publicação
-    CI->>Ledger: PublishContract(code + signature)
+    CI->>Ledger: PublishRule(json + signature)
     Ledger->>Ledger: Verify Signature
     Ledger->>Ledger: Store in Block
-
-    Note over Huginn, Ledger: 4. Ativação
-    Huginn->>Ledger: FetchContract(contract_id)
-    Huginn->>Huginn: Verify Signature
-    Huginn->>Huginn: Load into Sandbox
-    Huginn-->>Huginn: Ready to Execute
 ```
 
-#### 3.3.4 Versionamento e Rollback
+#### 3.3.3 Motor de Execução
 
-| Versão | Status     | Descrição                            |
-| :----- | :--------- | :----------------------------------- |
-| v1.5.0 | **ACTIVE** | Versão atual em produção             |
-| v1.4.2 | PREVIOUS   | Fallback automático se v1.5.0 falhar |
-| v1.4.1 | ARCHIVED   | Mantido para auditoria               |
+O Huginn utiliza um interpretador interno otimizado para avaliar as regras:
 
-**Rollback Automático:**
-
-- Se um contrato causar > 5% de erros em 5 minutos, o Huginn reverte automaticamente para a versão PREVIOUS.
-
-#### 3.3.5 Sandbox de Execução
-
-O Huginn executa contratos em um ambiente sandboxed para segurança:
-
-1. **Isolamento de Memória:** Cada execução tem memória isolada
-2. **Timeout Enforcement:** CPU time é limitado (kill se exceder)
-3. **No Network Access:** Contratos não fazem I/O de rede
-4. **Read-Only Context:** Dados de contexto são imutáveis
+1. **Parsing:** O JSON é parseado para uma AST (Abstract Syntax Tree) em memória na inicialização.
+2. **Evaluation:** A transação é avaliada contra a AST.
+3. **No Sandbox:** Como não há execução de código arbitrário, não é necessário isolamento pesado (sandbox), apenas validação de limites de recursão/profundidade.
 
 ---
 
@@ -358,38 +327,33 @@ flowchart LR
 > 2. **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
 > 3. **Regras de Roteamento:** Prioridades e bloqueios de BIN.
 
-### 4.3 Autorização com Contratos Assinados
+### 4.3 Autorização com Regras de Roteamento
 
-Neste fluxo, o Huginn valida a autenticidade do código que ele vai rodar antes de executá-lo.
+Neste fluxo, o Huginn carrega as regras JSON e as avalia internamente.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant SDK as "📱 SDK"
     participant Sidecar as "🧭 Sidecar"
-    participant Huginn as "🐦 Huginn (VM)"
-    participant Contract as "📜 Contract (Wasm)"
+    participant Huginn as "🐦 Huginn (Rule Engine)"
     participant ConnCielo as "🔌 Conn (Cielo)"
     participant AcqCielo as "🏛️ Cielo (Bank)"
 
     SDK->>Sidecar: POST /authorize (Signed Payload)
 
     Note over Sidecar, Huginn: Recuperação de Contexto e Regras
-    Sidecar->>Huginn: ExecuteTransaction(Payload, ContractID=v1.5)
+    Sidecar->>Huginn: ExecuteTransaction(Payload)
 
-    Huginn->>Sidecar: LoadContract(v1.5)
-    Sidecar-->>Huginn: ContractBin + Signature (Svalinn)
+    Huginn->>Sidecar: LoadRoutingRules(v2.0)
+    Sidecar-->>Huginn: RulesJSON + Signature (Svalinn)
 
     Note over Huginn: Validação de Segurança
-    Huginn->>Huginn: VerifySignature(Contract, PubKey)
-    alt Invalid Signature
-        Huginn--xSidecar: Panic! Code Tampered
-    end
+    Huginn->>Huginn: VerifySignature(JSON, PubKey)
 
     Note over Huginn: Execução
-    Huginn->>Contract: Exec(Payload)
-    Contract->>Contract: Apply Rules (Routing=Cielo)
-    Contract-->>Huginn: Intent: Call(Cielo)
+    Huginn->>Huginn: Evaluate(Transaction, Rules)
+    Huginn-->>Huginn: Result: Route=Cielo
 
     Huginn->>ConnCielo: Send(ISO8583)
     ConnCielo->>AcqCielo: TCP Send/Recv
@@ -639,7 +603,7 @@ message PaymentContextResponse {
   // Dados de Verificação (Bifrost Chain)
   bytes merkle_proof = 10;          // Prova de inclusão no Global Ledger
   uint64 block_height = 11;         // Bloco de origem da configuração
-  bytes contract_signature = 12;    // Assinatura do Contrato de Regras (Svalinn)
+  bytes rule_signature = 12;        // Assinatura da Regra JSON (Svalinn)
 }
 ```
 

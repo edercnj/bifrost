@@ -122,9 +122,9 @@ Para documentação técnica detalhada de cada componente, consulte os documento
 | 🐦 **Huginn**    | Payments Core  | Orquestrador de transações e executor de Smart Contracts | [Huginn.md](../../Huginn/docs/Huginn.md)          |
 | 🌳 **Yggdrasil** | Data Plane     | Plataforma de dados unificada com Merkle proofs          | [Yggdrasil.md](../../Yggdrasil/docs/Yggdrasil.md) |
 | 📱 **Muninn**    | Client SDK     | SDK para terminais e dispositivos móveis                 | [Muninn.md](../../Muninn/docs/Muninn.md)          |
-| 👁 **Vanir**      | Control Plane  | Oracle e Master Data Hub                                 | [Vanir.md](../../Vanir/docs/Vanir.md)             |
+| 👁 **Vanir**     | Control Plane  | Oracle e Master Data Hub                                 | [Vanir.md](../../Vanir/docs/Vanir.md)             |
 | 🛡️ **Svalinn**   | Security       | PKI, mTLS e Autoridade de Consenso (PoA)                 | [Svalinn.md](../../Svalinn/docs/Svalinn.md)       |
-| 👁‍🗨 **Heimdall** | Discovery      | Serviço de descoberta e distribuição de topologia        | [Heimdall.md](../../Heimdall/docs/Heimdall.md)    |
+| 👁‍🗨 **Heimdall**  | Discovery      | Serviço de descoberta e distribuição de topologia        | [Heimdall.md](../../Heimdall/docs/Heimdall.md)    |
 | 🔥 **Sindri**    | Infrastructure | Provisionador de Stamps (IaC)                            | [Sindri.md](../../Sindri/docs/Sindri.md)          |
 | ⚒️ **Brokkr**    | Infrastructure | Kubernetes Operator para gestão de Cells                 | [Brokkr.md](../../Brokkr/docs/Brokkr.md)          |
 | ⚗️ **Mimir**     | Control Plane  | Payment Protocol Center (EMV, BIN, CAPK)                 | [Mimir.md](../../Mimir/docs/Mimir.md)             |
@@ -166,7 +166,7 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 | Nome Técnico          | Tipo              | Stack           | Responsabilidade                                                                                                                                    |
 | :-------------------- | :---------------- | :-------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bifrost-cli`         | CLI               | Go              | Ferramenta de linha de comando para SREs/Plataforma. Orquestra Sindri, Heimdall, Svalinn e Yggdrasil a partir do Stamp‑MGMT.                        |
-| `bifrost-console-bff` | Service (BFF)     | Go / Node.js    | Backend do Portal Bifrost. Agrega APIs de Sindri, Vanir, Heimdall, Svalinn e Yggdrasil.                                                             |
+| `bifrost-console-bff` | Service (BFF)     | Java / Quarkus  | Backend do Portal Bifrost. Agrega APIs de Sindri, Vanir, Heimdall, Svalinn e Yggdrasil.                                                             |
 | `bifrost-portal`      | Frontend          | React / Next.js | Console Web unificado para visão de Stamps, Cells, Merchants, capacidade regional, segurança e saúde global.                                        |
 | `bifrost-global-meta` | Database Lógico   | YugabyteDB      | Conjunto de schemas globais executados no Stamp‑MGMT: Vanir, Yggdrasil Topology Store, Sindri leases, Svalinn Audit, Heimdall metadata.             |
 | `sindri-state-store`  | State Store Infra | Yugabyte/MinIO  | Backend de estado do Sindri (Terraform/Crossplane) rodando como workloads Kubernetes no Stamp‑MGMT; sem dependência de S3 gerenciado pelo provedor. |
@@ -300,12 +300,10 @@ C4Container
 Topologia em "camadas concêntricas":
 
 1. **Nível 1 – Borda (Edge)**
-
    - Muninn SDK, Heimdall (CDN/Seed Nodes), CRL de Svalinn em cache, WAF Global.
    - Foco em latência, proteção e resiliência de bootstrapping.
 
 2. **Nível 2 – Control Plane Global (Stamp‑MGMT)**
-
    - Vanir, Sindri, Heimdall Publisher + Origin, Yggdrasil Topology Store, Svalinn, MinIO Global, RabbitMQ Global, Observabilidade Global.
    - Otimizado para **Consistência (CP)** e governança.
 
