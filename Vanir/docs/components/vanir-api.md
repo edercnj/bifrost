@@ -49,13 +49,12 @@ Todas as mutações seguem o **Command Pattern**. Elas retornam `202 Accepted`.
 **Endpoint**: `POST /v1/merchants/onboarding/pj`
 **Payload**:
 
-```json
 {
-  "cnpj": "12345678000199",
-  "trade_name": "Acme Corp",
-  "address": { ... }
+"cnpj": "12345678000199",
+"trade_name": "Acme Corp",
+"currency_code": "986",
+"address": { ... }
 }
-```
 
 **Resposta**:
 

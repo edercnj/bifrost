@@ -33,22 +33,41 @@ Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos 
 
 ## 5. Contratos de Dados (API Contract)
 
-**Recurso:** `/v1/merchants`
+**Recurso:** `/v1/merchants` (`POST`, `PUT`, `GET`)
 
-| Campo        | Tipo   | Obrigatório | Descrição                                     |
-| :----------- | :----- | :---------- | :-------------------------------------------- |
-| merchantId   | String | S           | Identificador único do Estabelecimento (MID). |
-| name         | String | S           | Nome do Estabelecimento.                      |
-| mcc          | String | S           | Merchant Category Code (4 dígitos).           |
-| countryCode  | String | S           | Código do País (ex: 076).                     |
-| currencyCode | String | S           | Código da Moeda (ex: 986).                    |
+| Campo                    | Tipo   | Obrigatório | Descrição                                             | Origem / Exemplo (Recibo)             |
+| :----------------------- | :----- | :---------- | :---------------------------------------------------- | :------------------------------------ |
+| **merchantId**           | String | S           | Identificador único do Estabelecimento (EC).          | `EC: 2807643730`                      |
+| **type**                 | Enum   | S           | Tipo de Pessoa (`PF`, `PJ`).                          | -                                     |
+| **documentNumber**       | String | S           | CPF (11) ou CNPJ (14).                                | `CNPJ: 00.000.955/0240-80`            |
+| **legalName**            | String | S           | Razão Social (PJ) ou Nome Completo (PF).              | `EDER CELESTE NUNES JUNIOR`           |
+| **tradeName**            | String | S           | Nome Fantasia (usado no recibo/fatura).               | Ex: `CIELO`, `MERCADO DO ZÉ`          |
+| **status**               | Enum   | S           | Status do lojista (`ACTIVE`, `SUSPENDED`, `BLOCKED`). | -                                     |
+| **mcc**                  | String | S           | Merchant Category Code (4 dígitos).                   | Define Ramo de Atividade (ex: `5411`) |
+| **currencyCode**         | String | S           | Código da Moeda (ISO 4217).                           | Default: `986` (BRL)                  |
+| **countryCode**          | String | S           | Código do País (ISO 3166).                            | Default: `076` (BRA)                  |
+| **website**              | String | N           | Site do estabelecimento (PJ).                         | -                                     |
+| **birthDate**            | Date   | C           | Data de Nascimento (Obrigatório se PF).               | -                                     |
+| **motherName**           | String | C           | Nome da Mãe (Obrigatório se PF).                      | -                                     |
+| **foundationDate**       | Date   | C           | Data de Fundação (Obrigatório se PJ).                 | -                                     |
+| **address.street**       | String | S           | Logradouro.                                           | -                                     |
+| **address.number**       | String | S           | Número.                                               | -                                     |
+| **address.complement**   | String | N           | Complemento.                                          | -                                     |
+| **address.neighborhood** | String | S           | Bairro.                                               | -                                     |
+| **address.city**         | String | S           | Cidade.                                               | Important for Data Analytics          |
+| **address.state**        | String | S           | Estado (UF).                                          | Ex: `SP`                              |
+| **address.zipCode**      | String | S           | CEP.                                                  | -                                     |
 
-**Recurso:** `/v1/merchants/{merchantId}/terminals`
+**Recurso:** `/v1/merchants/{merchantId}/terminals` (`POST`, `GET`)
 
-| Campo          | Tipo    | Obrigatório | Descrição                                     |
-| :------------- | :------ | :---------- | :-------------------------------------------- |
-| terminalId     | String  | S           | Identificador único do Terminal (TID).        |
-| timeoutEnabled | Boolean | N           | (Default: false) Se true, força delay de 35s. |
+| Campo              | Tipo    | Obrigatório | Descrição                                         | Origem / Exemplo (Recibo)     |
+| :----------------- | :------ | :---------- | :------------------------------------------------ | :---------------------------- |
+| **terminalId**     | String  | S           | Identificador único do Terminal (TID).            | `Número da máquina: 25431550` |
+| **status**         | Enum    | S           | Status do terminal (`ACTIVE`, `BLOCKED`).         | -                             |
+| **model**          | String  | N           | Modelo do Terminal.                               | Ex: `POS Android`, `TEF`      |
+| **serialNumber**   | String  | N           | Número de Série Físico.                           | -                             |
+| **timeoutEnabled** | Boolean | N           | (Default: `false`) Se `true`, força delay de 35s. | Regra de Simulação            |
+| **capabilities**   | List    | N           | Lista de capacidades (Chip, Magstripe, NFC).      | `Leitura de chip`             |
 
 ## 6. Diagramas
 
