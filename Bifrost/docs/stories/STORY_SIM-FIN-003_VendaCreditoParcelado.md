@@ -48,7 +48,21 @@ Como **Analista**, quero processar vendas de Crédito, garantindo o eco dos dado
 
 ## 6. Diagramas
 
-N/A (Fluxo similar ao Débito, foco no campo 48)
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Simulator
+
+    Client->>Simulator: 1200 (Credit - Installments)
+    Simulator->>Simulator: Check Timeout Rule
+    Simulator->>Simulator: Apply Cents Logic
+    Simulator->>Simulator: Parse DE 48 (Installment Data)
+    alt Approved
+        Simulator-->>Client: 1210 (Response '00' + DE 48 Echo)
+    else Denied
+        Simulator-->>Client: 1210 (Response '51')
+    end
+```
 
 ## 7. Critérios de Aceite (Gherkin)
 
