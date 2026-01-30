@@ -79,6 +79,7 @@ Cenario: Persistência de Log de Rede
 
 - [ ] [Dev] Infraestrutura: Implementar Socket Server TCP.
 - [ ] [Dev] Implementar Handler 1804 e Pipeline de Logging.
+- [ ] [Test] Unitário: Validar lógica do Handler 1804 (Echo de campos).
 - [ ] [Test] Automatizado: Validar Processamento e Echo de campos 1804 -> 1814.
 - [ ] [Test] Integração: Validar persistência de Logs (Request/Response).
 - [ ] [Doc] Documentar Interface de Rede.

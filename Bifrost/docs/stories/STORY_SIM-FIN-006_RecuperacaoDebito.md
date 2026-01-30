@@ -63,6 +63,7 @@ Cenario: Recuperação Parcial
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Implementar Estratégia de Recovery (Centavos .8x).
+- [ ] [Test] Unitário: Validar Regras de Decisão de Recovery (sucesso/falha/parcial) isoladas.
 - [ ] [Test] Automatizado: Validar Recovery Sucesso Total - Final .80.
 - [ ] [Test] Automatizado: Validar Recovery Falha - Final .85.
 - [ ] [Test] Automatizado: Validar Recovery Parcial - Final .81.

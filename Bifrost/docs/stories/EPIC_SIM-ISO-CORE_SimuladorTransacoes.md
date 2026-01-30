@@ -53,3 +53,4 @@ O foco transacional é a mensagem **Financial Transaction (MTI 1200)**. O simula
 | [SIM-FIN-006](./STORY_SIM-FIN-006_RecuperacaoDebito.md)        | Recuperação de Débito em Transporte | SIM-FIN-005               |
 | [SIM-FIN-007](./STORY_SIM-FIN-007_TransacoesVoucher.md)        | Transações de Voucher (Benefício)   | SIM-FIN-002               |
 | [SIM-FIN-008](./STORY_SIM-FIN-008_PreAuthCaptura.md)           | Pré-Auth (1100) e Captura (1200)    | SIM-FIN-002               |
+| [SIM-FIN-009](./STORY_SIM-FIN-009_CadastroEstabelecimentos.md) | API de Cadastro de Estabelecimentos | -                         |
