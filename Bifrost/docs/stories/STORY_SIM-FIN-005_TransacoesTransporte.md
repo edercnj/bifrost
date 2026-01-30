@@ -10,9 +10,10 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                         |
-| :------- | :----------------------------- |
-| RULE-001 | Regra dos Centavos (Aprovação) |
+| ID       | Título                                     |
+| :------- | :----------------------------------------- |
+| RULE-001 | Regra dos Centavos (Aprovação)             |
+| RULE-005 | Validação de MCC de Transporte (4111/4789) |
 
 ## 3. Descrição
 
@@ -57,25 +58,27 @@ N/A
 
 ```gherkin
 Cenario: Transação de Transporte Crédito Aprovada
-  DADO que recebo 1200 com MCC Transporte e ProcCode Crédito
+  DADO que recebo 1200 com ProcCode Crédito
+  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
   QUANDO processo a transação
   ENTÃO devo retornar "00"
 
 Cenario: Transação de Transporte Débito com Saldo Insuficiente
-  DADO que recebo 1200 com MCC Transporte e ProcCode Débito e valor ".51"
+  DADO que recebo 1200 com ProcCode Débito e valor ".51"
+  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
   QUANDO processo a transação
   ENTÃO devo retornar "51"
 
 Cenario: Rejeição por MCC Inválido
-  DADO que a configuração espera Transporte Estrito e recebo MCC Varejo
+  DADO que o EC da transação possui MCC "5411" (Varejo)
   QUANDO processo a transação
-  ENTÃO devo retornar erro de permissão ("57"/"58")
+  ENTÃO devo retornar erro de permissão com Response Code "57" (Transaction not permitted to cardholder)
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Implementar Validação de Transporte (MCC e Modalidade).
-- [ ] [Test] Unitário: Validar Transação de Transporte Crédito Aprovada.
-- [ ] [Test] Unitário: Validar Transação de Transporte Débito com Saldo Insuficiente.
-- [ ] [Test] Unitário: Validar Rejeição de MCC não-transporte.
-- [ ] [Doc] Documentar MCCs e Modalidades.
+- [ ] [Dev] Implementar Validação de Transporte (Lista Branca de MCCs: 4111, 4789).
+- [ ] [Test] Unitário: Validar Transação de Transporte com MCC 4111 (Sucesso).
+- [ ] [Test] Unitário: Validar Transação de Transporte com MCC 4789 (Sucesso).
+- [ ] [Test] Unitário: Validar Rejeição de MCC Varejo (5411) com Response 57.
+- [ ] [Doc] Documentar Tabela de MCCs permitidos.

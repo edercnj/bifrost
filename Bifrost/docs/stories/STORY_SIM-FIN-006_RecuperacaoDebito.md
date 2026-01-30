@@ -10,9 +10,9 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID  | Título |
-| :-- | :----- |
-| -   | -      |
+| ID       | Título                                     |
+| :------- | :----------------------------------------- |
+| RULE-005 | Validação de MCC de Transporte (4111/4789) |
 
 ## 3. Descrição
 
@@ -37,6 +37,7 @@ Como **Operador de Transporte**, quero processar transações de **Recuperação
 | :------ | :---------------- | :------ | :--------- | :---------- | :------------------------------------------ |
 | **MTI** | Message Type      | n 4     | M          | M           | **Generate** (`1210`)                       |
 | **4**   | **Amount**        | n 12    | M          | M           | **Echo** (Centavos .8x)                     |
+| **18**  | **MCC**           | n 4     | M          | M           | **Echo** (Validar 4111/4789)                |
 | **39**  | **Response Code** | an 2    | -          | M           | **Generate** (Regra Específica Recovery)    |
 | **48**  | **Add. Data**     | ans...  | O          | O           | **Echo** (Tag de "Debt Recovery" se houver) |
 
@@ -49,21 +50,28 @@ N/A
 ```gherkin
 Cenario: Recuperação de Débito com Sucesso
   DADO que recebo Recovery com valor final ".80"
+  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
   ENTÃO Response Code deve ser "00" (Liquidada)
 
 Cenario: Falha na Recuperação de Débito
   DADO que recebo Recovery com valor final ".85"
+  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
   ENTÃO Response Code deve ser "51" (Insuficiente)
 
 Cenario: Recuperação Parcial
   DADO que recebo Recovery com valor final ".81"
+  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
   ENTÃO Response Code deve ser "00" com log de Parcial
+
+Cenario: Rejeição por MCC Inválido (Non-Transport)
+  DADO que o EC da transação possui MCC "5411" (Varejo)
+  QUANDO processo o Recovery
+  ENTÃO devo negar com Response Code "57" (Transaction not permitted to cardholder)
 ```
 
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Implementar Estratégia de Recovery (Centavos .8x).
-- [ ] [Test] Unitário: Validar Regras de Decisão de Recovery (sucesso/falha/parcial) isoladas.
 - [ ] [Test] Automatizado: Validar Recovery Sucesso Total - Final .80.
 - [ ] [Test] Automatizado: Validar Recovery Falha - Final .85.
 - [ ] [Test] Automatizado: Validar Recovery Parcial - Final .81.
