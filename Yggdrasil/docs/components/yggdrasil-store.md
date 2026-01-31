@@ -34,6 +34,7 @@ CREATE TABLE vanir.merchants (
     mcc_code VARCHAR(4) REFERENCES mimir.mcc_codes(mcc_code), -- FK para Mimir
     status VARCHAR(20), -- 'ACTIVE', 'SUSPENDED', 'PENDING'
     risk_profile VARCHAR(20), -- 'LOW', 'MEDIUM', 'HIGH'
+    is_sub_acquirer BOOLEAN DEFAULT FALSE,
     currency_code VARCHAR(3) DEFAULT '986', -- ISO 4217 (BRL)
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ
@@ -285,10 +286,10 @@ CREATE TABLE yggdrasil.shards (
 Define as entidades de negócio (Merchant/Terminal). Fonte da verdade.
 
 ```sql
-CREATE TABLE vanir.merchants (
     merchant_id UUID PRIMARY KEY,
     document_number VARCHAR(14) UNIQUE,
     status VARCHAR(20),
+    is_sub_acquirer BOOLEAN DEFAULT FALSE,
     currency_code VARCHAR(3) DEFAULT '986'
 );
 
@@ -513,8 +514,10 @@ CREATE TABLE vanir.mcc_codes (
 CREATE TABLE vanir.merchants (
     merchant_id UUID PRIMARY KEY,
     mcc_code VARCHAR(4) REFERENCES vanir.mcc_codes(mcc_code),
+    mcc_code VARCHAR(4) REFERENCES vanir.mcc_codes(mcc_code),
     status VARCHAR(20), -- 'ACTIVE', 'SUSPENDED', 'PENDING'
     risk_profile VARCHAR(20), -- 'LOW', 'MEDIUM', 'HIGH'
+    is_sub_acquirer BOOLEAN DEFAULT FALSE,
     currency_code VARCHAR(3) DEFAULT '986', -- ISO 4217 (BRL)
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ

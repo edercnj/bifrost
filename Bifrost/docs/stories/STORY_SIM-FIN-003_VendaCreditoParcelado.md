@@ -29,6 +29,14 @@ Como **Analista**, quero processar vendas de Crédito, garantindo o eco dos dado
 - [ ] Campo DE 48 sendo retornado integralmente na resposta 1210.
 - [ ] Estrutura DE 48 documentada.
 
+### Global Definition of Done (DoD)
+
+- **Cobertura:** > 90% Testes Unitários.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
+- **Persistência:** 100% das Requests e Responses salvas no banco.
+- **Performance:** < 1s (exceto timeouts forçados).
+
 ## 5. Contratos de Dados (Data Contract)
 
 **Mapa de Bits Completo (1200 -> 1210 - Crédito):**

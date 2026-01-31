@@ -54,3 +54,6 @@ O foco transacional é a mensagem **Financial Transaction (MTI 1200)**. O simula
 | [SIM-FIN-007](./STORY_SIM-FIN-007_TransacoesVoucher.md)        | Transações de Voucher (Benefício)   | SIM-FIN-002               |
 | [SIM-FIN-008](./STORY_SIM-FIN-008_PreAuthCaptura.md)           | Pré-Auth (1100) e Captura (1200)    | SIM-FIN-002               |
 | [SIM-FIN-009](./STORY_SIM-FIN-009_CadastroEstabelecimentos.md) | API de Cadastro de Estabelecimentos | -                         |
+| [SIM-FIN-010](./STORY_SIM-FIN-010_SubAdquirenteDebito.md)      | Venda Débito Sub-Adquirente         | SIM-FIN-002               |
+| [SIM-FIN-011](./STORY_SIM-FIN-011_SubAdquirenteCredito.md)     | Venda Crédito Sub-Adquirente        | SIM-FIN-003, SIM-FIN-010  |
+| [SIM-FIN-012](./STORY_SIM-FIN-012_SubAdquirenteVoucher.md)     | Venda Voucher Sub-Adquirente        | SIM-FIN-007, SIM-FIN-010  |

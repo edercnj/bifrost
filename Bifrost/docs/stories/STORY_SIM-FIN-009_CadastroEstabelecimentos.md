@@ -31,32 +31,41 @@ Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos 
 - [ ] Validações de campos obrigatórios implementadas.
 - [ ] Testes de integração cobrindo fluxos de sucesso e erro.
 
+### Global Definition of Done (DoD)
+
+- **Cobertura:** > 90% Testes Unitários.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
+- **Persistência:** 100% das Requests e Responses salvas no banco.
+- **Performance:** < 1s (exceto timeouts forçados).
+
 ## 5. Contratos de Dados (API Contract)
 
 **Recurso:** `/v1/merchants` (`POST`, `PUT`, `GET`)
 
-| Campo                    | Tipo   | Obrigatório | Descrição                                             | Origem / Exemplo (Recibo)             |
-| :----------------------- | :----- | :---------- | :---------------------------------------------------- | :------------------------------------ |
-| **merchantId**           | String | S           | Identificador único do Estabelecimento (EC).          | `EC: 2807643730`                      |
-| **type**                 | Enum   | S           | Tipo de Pessoa (`PF`, `PJ`).                          | -                                     |
-| **documentNumber**       | String | S           | CPF (11) ou CNPJ (14).                                | `CNPJ: 00.000.955/0240-80`            |
-| **legalName**            | String | S           | Razão Social (PJ) ou Nome Completo (PF).              | `EDER CELESTE NUNES JUNIOR`           |
-| **tradeName**            | String | S           | Nome Fantasia (usado no recibo/fatura).               | Ex: `CIELO`, `MERCADO DO ZÉ`          |
-| **status**               | Enum   | S           | Status do lojista (`ACTIVE`, `SUSPENDED`, `BLOCKED`). | -                                     |
-| **mcc**                  | String | S           | Merchant Category Code (4 dígitos).                   | Define Ramo de Atividade (ex: `5411`) |
-| **currencyCode**         | String | S           | Código da Moeda (ISO 4217).                           | Default: `986` (BRL)                  |
-| **countryCode**          | String | S           | Código do País (ISO 3166).                            | Default: `076` (BRA)                  |
-| **website**              | String | N           | Site do estabelecimento (PJ).                         | -                                     |
-| **birthDate**            | Date   | C           | Data de Nascimento (Obrigatório se PF).               | -                                     |
-| **motherName**           | String | C           | Nome da Mãe (Obrigatório se PF).                      | -                                     |
-| **foundationDate**       | Date   | C           | Data de Fundação (Obrigatório se PJ).                 | -                                     |
-| **address.street**       | String | S           | Logradouro.                                           | -                                     |
-| **address.number**       | String | S           | Número.                                               | -                                     |
-| **address.complement**   | String | N           | Complemento.                                          | -                                     |
-| **address.neighborhood** | String | S           | Bairro.                                               | -                                     |
-| **address.city**         | String | S           | Cidade.                                               | Important for Data Analytics          |
-| **address.state**        | String | S           | Estado (UF).                                          | Ex: `SP`                              |
-| **address.zipCode**      | String | S           | CEP.                                                  | -                                     |
+| Campo                    | Tipo    | Obrigatório | Descrição                                             | Origem / Exemplo (Recibo)                      |
+| :----------------------- | :------ | :---------- | :---------------------------------------------------- | :--------------------------------------------- |
+| **merchantId**           | String  | S           | Identificador único do Estabelecimento (EC).          | `EC: 2807643730`                               |
+| **type**                 | Enum    | S           | Tipo de Pessoa (`PF`, `PJ`).                          | -                                              |
+| **documentNumber**       | String  | S           | CPF (11) ou CNPJ (14).                                | `CNPJ: 00.000.955/0240-80`                     |
+| **legalName**            | String  | S           | Razão Social (PJ) ou Nome Completo (PF).              | `EDER CELESTE NUNES JUNIOR`                    |
+| **tradeName**            | String  | S           | Nome Fantasia (usado no recibo/fatura).               | Ex: `CIELO`, `MERCADO DO ZÉ`                   |
+| **status**               | Enum    | S           | Status do lojista (`ACTIVE`, `SUSPENDED`, `BLOCKED`). | -                                              |
+| **mcc**                  | String  | S           | Merchant Category Code (4 dígitos).                   | Define Ramo de Atividade (ex: `5411`)          |
+| **currencyCode**         | String  | S           | Código da Moeda (ISO 4217).                           | Default: `986` (BRL)                           |
+| **isSubAcquirer**        | Boolean | N           | Define se é um Sub-Adquirente.                        | Default: `false`. Usado para regras de Tag 92. |
+| **countryCode**          | String  | S           | Código do País (ISO 3166).                            | Default: `076` (BRA)                           |
+| **website**              | String  | N           | Site do estabelecimento (PJ).                         | -                                              |
+| **birthDate**            | Date    | C           | Data de Nascimento (Obrigatório se PF).               | -                                              |
+| **motherName**           | String  | C           | Nome da Mãe (Obrigatório se PF).                      | -                                              |
+| **foundationDate**       | Date    | C           | Data de Fundação (Obrigatório se PJ).                 | -                                              |
+| **address.street**       | String  | S           | Logradouro.                                           | -                                              |
+| **address.number**       | String  | S           | Número.                                               | -                                              |
+| **address.complement**   | String  | N           | Complemento.                                          | -                                              |
+| **address.neighborhood** | String  | S           | Bairro.                                               | -                                              |
+| **address.city**         | String  | S           | Cidade.                                               | Important for Data Analytics                   |
+| **address.state**        | String  | S           | Estado (UF).                                          | Ex: `SP`                                       |
+| **address.zipCode**      | String  | S           | CEP.                                                  | -                                              |
 
 **Recurso:** `/v1/merchants/{merchantId}/terminals` (`POST`, `GET`)
 

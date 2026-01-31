@@ -32,6 +32,14 @@ Como **Analista**, quero processar vendas de débito (1200) aplicando regras de 
 - [ ] Timeout validado com teste de integração (>35s).
 - [ ] Regras de Simulação publicadas na Wiki.
 
+### Global Definition of Done (DoD)
+
+- **Cobertura:** > 90% Testes Unitários.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
+- **Persistência:** 100% das Requests e Responses salvas no banco.
+- **Performance:** < 1s (exceto timeouts forçados).
+
 ## 5. Contratos de Dados (Data Contract)
 
 **Mapa de Bits Completo (1200 -> 1210):**

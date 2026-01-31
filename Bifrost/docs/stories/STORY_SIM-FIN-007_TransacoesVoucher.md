@@ -28,6 +28,14 @@ Como **Analista**, quero processar Vouchers e retornar o saldo (DE 54).
 
 - [ ] Campo DE 54 formatado corretamente e presente apenas nas aprovações.
 
+### Global Definition of Done (DoD)
+
+- **Cobertura:** > 90% Testes Unitários.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
+- **Persistência:** 100% das Requests e Responses salvas no banco.
+- **Performance:** < 1s (exceto timeouts forçados).
+
 ## 5. Contratos de Dados (Data Contract)
 
 **Mapa de Bits Completo (1200 -> 1210 - Voucher):**

@@ -31,6 +31,14 @@ Como **Desenvolvedor Core**, eu quero implementar o Driver ISO8583 capaz de real
 - [ ] Engine capaz de rejeitar mensagens malformadas sem crashar.
 - [ ] Documentação da Especificação Base publicada na Wiki.
 
+### Global Definition of Done (DoD)
+
+- **Cobertura:** > 90% Testes Unitários.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
+- **Persistência:** 100% das Requests e Responses salvas no banco.
+- **Performance:** < 1s (exceto timeouts forçados).
+
 ## 5. Contratos de Dados (Data Contract)
 
 N/A (Engine interna)
