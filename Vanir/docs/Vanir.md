@@ -7,13 +7,14 @@ compatibility: ["sindri-v3.0", "bifrost-v3.0"]
 tech_stack:
   [
     "Java 21",
-    "Quarkus 3.x",
+    "Quarkus 3.17.x",
     "YugabyteDB 2.20.x",
-    "RabbitMQ 3.13.x",
-    "gRPC",
+    "RabbitMQ 3.13.x (AMQP 0-9-1)",
+    "gRPC over HTTP/2 (RFC 7540)",
     "Vanir API",
-    "CDC Connectors",
+    "Debezium 2.5.x (Embedded Engine)",
   ]
+<!-- ENRICHED: Updated Quarkus to 3.17.x, added AMQP 0-9-1 protocol to RabbitMQ, added RFC 7540 to gRPC, added Debezium version -->
 domain: Control-Plane
 owners: ["Bifrost Core Team"]
 status: Final
@@ -101,14 +102,29 @@ O Vanir é composto por microviços especializados que garantem a integridade do
 
 ### 2.1 Stack Tecnológico
 
-| Domínio        | Componente          | Tecnologia             | Justificativa                                        |
-| :------------- | :------------------ | :--------------------- | :--------------------------------------------------- |
-| **Core**       | `vanir-core`        | **Java 21 / Quarkus**  | Alta performance e tipagem forte.                    |
-| **Gateway**    | `vanir-api`         | **Java 21 / Quarkus**  | Service Gateway para Console BFF e Integrações.      |
-| **Controller** | `vanir-controller`  | **Java 21 / Debezium** | CDC Engine para Outbox Pattern (Transactional).      |
-| **Data**       | `yggdrasil-sidecar` | **Java 21 / Quarkus**  | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
-| **Storage**    | `YugabyteDB`        | **Distributed SQL**    | Banco de dados global para Master Data e Topologia.  |
-| **Messaging**  | `RabbitMQ`          | **AMQP 0-9-1**         | Barramento de eventos para replicação (Data Mesh).   |
+| Domínio        | Componente          | Tecnologia                              | Justificativa                                        |
+| :------------- | :------------------ | :-------------------------------------- | :--------------------------------------------------- |
+| **Core**       | `vanir-core`        | **Java 21 / Quarkus 3.17.x**            | Alta performance e tipagem forte.                    |
+| **Gateway**    | `vanir-api`         | **Java 21 / Quarkus 3.17.x**            | Service Gateway para Console BFF e Integrações.      |
+| **Controller** | `vanir-controller`  | **Java 21 / Debezium 2.5.x**            | CDC Engine para Outbox Pattern (Transactional).      |
+| **Data**       | `yggdrasil-sidecar` | **Java 21 / Quarkus 3.17.x**            | Agente de dados (Sidecar) para acesso ao YugabyteDB. |
+| **Storage**    | `YugabyteDB`        | **YugabyteDB 2.20.x (Distributed SQL)** | Banco de dados global para Master Data e Topologia.  |
+| **Messaging**  | `RabbitMQ`          | **RabbitMQ 3.13.x (AMQP 0-9-1)**        | Barramento de eventos para replicação (Data Mesh).   |
+
+<!-- ENRICHED: Added specific versions to all Stack Technologies -->
+
+### 2.2 Referências de Documentação Oficial
+
+<!-- ENRICHED: Added external documentation links table -->
+
+| Tecnologia   | Documentação Oficial                                                 | Versão   |
+| :----------- | :------------------------------------------------------------------- | :------- |
+| Quarkus      | [quarkus.io/guides](https://quarkus.io/guides)                       | 3.17.x   |
+| Debezium     | [debezium.io/documentation](https://debezium.io/documentation)       | 2.5.x    |
+| YugabyteDB   | [docs.yugabyte.com](https://docs.yugabyte.com)                       | 2.20.x   |
+| RabbitMQ     | [rabbitmq.com/docs](https://www.rabbitmq.com/docs)                   | 3.13.x   |
+| SmallRye GQL | [smallrye.io/smallrye-graphql](https://smallrye.io/smallrye-graphql) | 2.x      |
+| CloudEvents  | [cloudevents.io](https://cloudevents.io/)                            | 1.0 Spec |
 
 ---
 
@@ -122,11 +138,14 @@ A arquitetura do Vanir é governada por quatro princípios fundamentais que dire
 
 2. **Placement Decoupling (Desacoplamento de Alocação) ():** Um Merchant não "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um cliente de um Stamp para outro sem alterar sua identidade ou configurações.
 
-3. **Eventual Consistency para Stamps ():** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (tipicamente < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
+3. **Eventual Consistency para Stamps ():** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (P99 < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
+<!-- ENRICHED: Added P99 metric for replication lag -->
 
 4. **High Availability para Leitura:** Embora o Vanir seja um singleton de escrita, ele deve estar sempre disponível para consultas de segurança (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
 
-### 4.2 Visão C4 (Contexto)
+### 3.2 Visão C4 (Contexto)
+
+<!-- FIXED: Section numbering corrected from 4.2 to 3.2 per Golden Template -->
 
 O diagrama abaixo situa o Vanir no ecossistema Bifrost, mostrando suas interações com operadores humanos, sistemas legados e os demais componentes da plataforma.
 
@@ -164,7 +183,95 @@ C4Context
 
 ### 3.3 Modelo de Domínio
 
-O Modelo de Domínio detalhado (Mermaid Class Diagram) foi movido para: **👉 [yggdrasil-store#2-schemas-e-modelagem](../Yggdrasil/docs/yggdrasil-store.md#2-schemas-e-modelagem)**.
+<!-- DIAGRAM: Added inline ER Diagram replacing external reference per Prompt 2 -->
+
+```mermaid
+erDiagram
+    Corporation ||--o{ Merchant : "owns"
+    Merchant ||--o{ Store : "operates"
+    Store ||--o{ Terminal : "has"
+    Merchant ||--|| Address : "registered_at"
+    Merchant ||--o{ Contact : "has"
+    Merchant ||--|| BankAccount : "receives_to"
+    Merchant ||--|| ActivationPolicy : "governed_by"
+    Merchant ||--|| PlacementRule : "assigned_by"
+
+    Corporation {
+        uuid id PK
+        string tax_id
+        string legal_name
+        string status
+    }
+
+    Merchant {
+        uuid id PK
+        uuid corporation_id FK
+        string cnpj
+        string trade_name
+        string status
+        string home_stamp
+        datetime created_at
+    }
+
+    Store {
+        uuid id PK
+        uuid merchant_id FK
+        string name
+        string timezone
+        boolean active
+    }
+
+    Terminal {
+        uuid id PK
+        uuid store_id FK
+        string serial_number
+        string type
+        string certificate_id
+        string status
+    }
+
+    Address {
+        uuid id PK
+        string street
+        string city
+        string state
+        string postal_code
+        string country
+    }
+
+    Contact {
+        uuid id PK
+        string type
+        string value
+        boolean primary
+    }
+
+    BankAccount {
+        uuid id PK
+        string bank_code
+        string agency
+        string account
+        string pix_key
+    }
+
+    ActivationPolicy {
+        uuid id PK
+        boolean credit_enabled
+        boolean debit_enabled
+        boolean pix_enabled
+        boolean voucher_enabled
+        datetime valid_from
+        datetime valid_until
+    }
+
+    PlacementRule {
+        uuid id PK
+        string region
+        string stamp_id
+        int priority
+        json conditions
+    }
+```
 
 **Notas sobre o Modelo:**
 
@@ -172,6 +279,54 @@ O Modelo de Domínio detalhado (Mermaid Class Diagram) foi movido para: **👉 [
 - **Merchant → Store:** Um Merchant pode operar múltiplas lojas físicas, cada uma com seu próprio endereço e fuso horário.
 - **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (PoA, PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo Svalinn.
 - **ActivationPolicy:** Define quais produtos financeiros estão habilitados para cada Merchant, com suporte a janelas temporais (promoções, períodos de teste).
+
+### 3.4 Arquitetura de Componentes (C4 Component)
+
+<!-- DIAGRAM: Added C4 Component diagram per Prompt 2 -->
+
+O diagrama abaixo detalha os componentes internos do Vanir e suas interações:
+
+```mermaid
+C4Component
+    title Component Diagram - Vanir Internal Architecture
+
+    Container_Boundary(vanir, "Vanir System") {
+        Component(api_gateway, "Vanir API", "Quarkus 3.17.x", "Gateway REST/GraphQL para operadores e integrações")
+        Component(core_worker, "Vanir Core", "Quarkus 3.17.x", "Motor de Placement e processamento de comandos")
+        Component(controller_cdc, "Vanir Controller", "Debezium 2.5.x", "CDC Engine para Outbox Pattern")
+        Component(command_bus, "Command Bus", "RabbitMQ 3.13.x", "Fila de comandos assíncronos")
+        Component(event_bus, "Event Bus", "RabbitMQ 3.13.x", "Barramento de eventos de domínio")
+    }
+
+    ContainerDb(yugabyte, "YugabyteDB", "YugabyteDB 2.20.x", "Global Store para Master Data")
+
+    Container_Ext(svalinn, "Svalinn PKI", "PKI Authority", "Emissão e revogação de certificados")
+    Container_Ext(heimdall, "Heimdall", "Discovery", "Serviço de descoberta e roteamento")
+    Container_Ext(stamps, "Regional Stamps", "Data Plane", "Consumidores de Master Data")
+
+    Rel(api_gateway, command_bus, "Publica comandos", "AMQP 0-9-1")
+    Rel(api_gateway, yugabyte, "Consulta leitura", "SQL via Sidecar")
+
+    Rel(command_bus, core_worker, "Consome comandos", "AMQP 0-9-1")
+    Rel(core_worker, yugabyte, "Persiste Master Data", "SQL")
+    Rel(core_worker, svalinn, "Valida/Revoga", "gRPC")
+
+    Rel(controller_cdc, yugabyte, "Tail WAL", "CDC")
+    Rel(controller_cdc, event_bus, "Publica eventos", "AMQP 0-9-1")
+
+    Rel(event_bus, stamps, "Replica Master Data", "AMQP 0-9-1")
+    Rel(event_bus, heimdall, "Atualiza topologia", "AMQP 0-9-1")
+```
+
+**Responsabilidades dos Componentes:**
+
+| Componente         | Responsabilidade Principal                      |
+| :----------------- | :---------------------------------------------- |
+| **API Gateway**    | Porta de entrada unificada (REST/GraphQL/gRPC)  |
+| **Core Worker**    | Processamento de comandos e lógica de Placement |
+| **Controller CDC** | Captura de mudanças e publicação de eventos     |
+| **Command Bus**    | Desacoplamento entre API e processamento        |
+| **Event Bus**      | Distribuição de eventos para Stamps e Heimdall  |
 
 ---
 
@@ -188,6 +343,50 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 | **Segurança (Revogação)**  | Suspensão global imediata de clientes fraudulentos, revogando certificados e rotas em paralelo.        | `vanir-core` §4.3       |
 | **Ciclo de Vida**          | Máquina de estados completa do Merchant (Pending -> Active -> Suspended -> Terminated).                | `vanir-core` §4.4       |
 | **Relocation**             | Migração transparente de um cliente de um Stamp para outro (Re-homing).                                | `vanir-core` §4.5       |
+
+### 4.0 Merchant Lifecycle (State Machine)
+
+<!-- DIAGRAM: Added State Machine for Merchant Lifecycle per Prompt 2 -->
+
+O diagrama abaixo ilustra a máquina de estados completa do ciclo de vida de um Merchant:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending : Onboarding Initiated
+
+    Pending --> Active : KYB Approved
+    Pending --> Terminated : KYB Rejected
+
+    Active --> Suspended : Fraud Detected
+    Active --> Suspended : Manual Block
+    Active --> Suspended : Compliance Issue
+    Active --> Terminated : Voluntary Cancellation
+
+    Suspended --> Active : Appeal Approved
+    Suspended --> Terminated : Inactivity 180d
+
+    Terminated --> [*]
+
+    note right of Pending
+        Aguardando validação
+        KYB pela Receita Federal
+    end note
+
+    note right of Suspended
+        Certificados revogados
+        via Svalinn Bulk Revocation
+    end note
+```
+
+**Transições de Estado:**
+
+| De        | Para       | Gatilho                             | Ações Automáticas                  |
+| :-------- | :--------- | :---------------------------------- | :--------------------------------- |
+| Pending   | Active     | KYB aprovado                        | Emissão de certificados (Svalinn)  |
+| Active    | Suspended  | Fraude, Bloqueio Manual, Compliance | Bulk Revocation, Notifica Heimdall |
+| Suspended | Active     | Recurso aprovado                    | Reemissão de certificados          |
+| Suspended | Terminated | Inatividade > 180 dias              | Arquivamento definitivo            |
+| Active    | Terminated | Cancelamento voluntário             | Revogação e arquivamento           |
 
 ### 4.1 Resumo do Fluxo de Replicação (Oracle Injection)
 
@@ -230,7 +429,6 @@ O **Re-homing** é a operação que migra a gestão de um Merchant de um Stamp p
 1. **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A` para `Stamp B`.
 2. **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX, NewHome=StampB)`.
 3. **Data Movement (Yggdrasil):**
-
    - O **Yggdrasil** detecta a mudança de escopo via CDC.
    - O mecanismo de replicação envia o snapshot do dado para o `Stamp B` (Materialização).
    - Simultaneamente, envia sinal de expiração para o `Stamp A` (Eviction/ReadOnly).

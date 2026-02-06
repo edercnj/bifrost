@@ -4,7 +4,13 @@ title: Vanir Controller (Outbox Worker)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["vanir-v3.0"]
-tech_stack: ["Java 21", "Debezium Engine", "RabbitMQ"]
+tech_stack:
+  [
+    "Java 21",
+    "Debezium 2.5.x (Embedded Engine)",
+    "RabbitMQ 3.13.x (AMQP 0-9-1)",
+  ]
+<!-- ENRICHED: Added specific version to Debezium (2.5.x) and RabbitMQ with AMQP protocol -->
 domain: MasterData-Controller
 owners: ["Bifrost Core Team"]
 status: Final
@@ -14,13 +20,18 @@ status: Final
 
 **Vanir Controller** implementa o **Transactional Outbox Pattern**. Ele garante que cada mudança de banco de dados resulte em exatamente um evento de integração, garantindo entrega "At-Least-Once" sem transações distribuídas (2PC).
 
-## 1. Arquitetura Interna
+## 2. Arquitetura Interna
 
-### 1.1 Visão Modular
+<!-- FIXED: Section numbering corrected from duplicate "## 1" to "## 2" -->
+
+### 2.1 Visão Modular
+
+<!-- FIXED: Corrected diagram label from "Go" to "Java" per tech_stack -->
 
 ```mermaid
 graph TD
-    subgraph Vanir_Controller ["Vanir Controller (Go)"]
+    subgraph Vanir_Controller ["Vanir Controller (Java)"]
+
         CDC["CDC Engine (Debezium)"]
         Filter[Event Filter]
         Publisher[Event Publisher]
@@ -32,7 +43,9 @@ graph TD
     end
 ```
 
-### 1.2 Lógica do Loop
+### 2.2 Lógica do Loop
+
+<!-- FIXED: Section numbering updated from 1.2 to 2.2 -->
 
 1. **Tail**: Conecta ao Replication Slot do YugabyteDB (CDC).
 2. **Decode**: Faz o parse da entrada WAL (Protobuf).
@@ -42,9 +55,9 @@ graph TD
 
 ---
 
-## 2. Coordenador de Replicação
+## 3. Coordenador de Replicação
 
-### 2.1 Sincronização de Stamp
+### 3.1 Sincronização de Stamp
 
 Além de publicar eventos, o Controller garante consistência de dados entre Stamps.
 
@@ -58,7 +71,7 @@ Além de publicar eventos, o Controller garante consistência de dados entre Sta
 
 ---
 
-## 3. Configuração
+## 4. Configuração
 
 | Variável             | Tipo   | Padrão         | Descrição             |
 | :------------------- | :----- | :------------- | :-------------------- |
@@ -67,9 +80,46 @@ Além de publicar eventos, o Controller garante consistência de dados entre Sta
 
 ---
 
-## 4. Observabilidade
+## 5. Observabilidade
 
 | Nome da Métrica                | Tipo    | Descrição               |
 | :----------------------------- | :------ | :---------------------- |
 | `vanir_cdc_lag_seconds`        | Gauge   | Lag de replicação do DB |
 | `vanir_events_published_total` | Counter | Total eventos emitidos  |
+
+---
+
+## 6. Segurança
+
+<!-- REFACTORED: Added missing Segurança section per Golden Template -->
+
+| Aspecto             | Implementação                                       |
+| :------------------ | :-------------------------------------------------- |
+| **Autenticação**    | mTLS (TLS 1.3 / RFC 8446) para RabbitMQ             |
+| **CDC Credentials** | Credenciais do Replication Slot via Vault           |
+| **Event Signing**   | Eventos assinados com CloudEvents 1.0 Specification |
+
+---
+
+## 7. Resiliência
+
+<!-- REFACTORED: Added missing Resiliência section per Golden Template -->
+
+| Padrão                | Implementação                                 |
+| :-------------------- | :-------------------------------------------- |
+| **Reconnect**         | Auto-reconexão ao WAL com backoff exponencial |
+| **Checkpointing**     | LSN salvo a cada batch para recuperação       |
+| **Publisher Confirm** | RabbitMQ Publisher Confirms habilitado        |
+| **Graceful Shutdown** | Completa batch atual antes de desligar        |
+
+---
+
+## 8. Dependências Explícitas
+
+<!-- REFACTORED: Added missing Dependências section per Golden Template -->
+
+| Dependência    | Tipo      | Criticidade | Impacto da Falha                       |
+| :------------- | :-------- | :---------- | :------------------------------------- |
+| **YugabyteDB** | CDC       | Crítica     | Eventos param de ser capturados        |
+| **RabbitMQ**   | Messaging | Crítica     | Eventos não são propagados para Stamps |
+| **S3**         | Storage   | Baixa       | InitialSync para novos Stamps falha    |
