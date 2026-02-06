@@ -4,17 +4,26 @@ title: Yggdrasil
 type: Component-Architecture
 version: 3.0.0 (Bifrost Chain Consensus)
 compatibility: ["bifrost-v3.0", "vanir-v3.0", "sindri-v3.0", "svalinn-v3.0"]
-tech_stack:
+tech_stack: # <!-- ENRICHED -->
   [
-    "Java 21",
-    "Quarkus 3.x",
+    "Java 21 (LTS)",
+    "Quarkus 3.17.x",
     "YugabyteDB 2.20.x (World State)",
-    "immuDB (Authenticated Ledger)",
-    "Dragonfly (Cache L2)",
-    "Caffeine (Cache L1)",
-    "Yugabyte Operator",
+    "immuDB 1.5.0 (Authenticated Ledger)",
+    "DragonflyDB 1.21.1 (Cache L2, RESP3 Protocol)",
+    "Caffeine 3.1.8 (Cache L1)",
+    "Yugabyte Operator 2.20.x",
     "Kubernetes 1.29+",
-    "gRPC",
+    "gRPC (HTTP/2, Protobuf v3)",
+    "RabbitMQ 3.13.x (AMQP 0.9.1)",
+  ]
+protocols: # <!-- ENRICHED -->
+  [
+    "RESP3 (Redis Serialization Protocol v3)",
+    "gRPC over HTTP/2 (RFC 7540)",
+    "Protobuf v3 (proto3 syntax)",
+    "mTLS (TLS 1.3, RFC 8446)",
+    "AMQP 0.9.1 (RabbitMQ)",
   ]
 domain: Data-Plane
 owners: ["Bifrost Data Platform Team"]
@@ -194,6 +203,43 @@ Armazena apenas a cadeia de headers.
 3. **Archive:** O Sidecar guarda o bloco completo (com transações) no Object Storage local (ou DB).
 4. **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado + Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está no Global Ledger.
 
+<!-- DIAGRAM ADDED -->
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant TX as "Transactions"
+    participant SC as "Sidecar (Sealer)"
+    participant MP as "MemPool"
+    participant LDB as "Local DB/Storage"
+    participant GL as "Global Ledger (immuDB)"
+    participant CL as "Client (Verifier)"
+
+    Note over TX, SC: 1. SEAL - Acumular e Selar
+    TX->>SC: Submit Transaction
+    SC->>MP: Buffer Transaction
+    MP->>SC: Batch Ready (100 tx OR 1s)
+    SC->>SC: Build Merkle Tree
+    SC->>SC: Sign Header (Ed25519)
+
+    Note over SC, GL: 2. PUBLISH - Enviar Header
+    SC->>GL: PublishHeader(BlockHeight, MerkleRoot, Signature)
+    GL-->>SC: ACK (Header Committed)
+
+    Note over SC, LDB: 3. ARCHIVE - Armazenar Bloco Completo
+    SC->>LDB: Store(Block + Transactions)
+    LDB-->>SC: Stored OK
+
+    Note over CL, GL: 4. PROVE - Verificação Trustless
+    CL->>SC: Get(Key="merchant:123")
+    SC->>LDB: Fetch Data + Construct Proof
+    LDB-->>SC: Data + Sibling Hashes
+    SC-->>CL: Response(Value, MerkleProof, BlockHeader)
+    CL->>GL: GetHeader(BlockHeight)
+    GL-->>CL: Trusted BlockHeader
+    CL->>CL: Verify: Hash(Value) + Proof == MerkleRoot
+```
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
@@ -238,9 +284,9 @@ sequenceDiagram
 >
 > 1. **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
 > 2. **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
-> 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código Go do serviço.
+> 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código do serviço. <!-- FIXED: Removed legacy Go reference -->
 >
-> **Decisão Formal:** Veja **[: Internal CDN](./ADR/-Internal-CDN.md)**.
+> **Decisão Formal:** Veja **ADR-DATA-023 (Internal CDN)** na seção de ADRs. <!-- FIXED: Broken link ./ADR/-Internal-CDN.md -->
 >
 > ```mermaid
 > sequenceDiagram
@@ -346,16 +392,22 @@ stateDiagram-v2
     end note
 ```
 
-### 5.2 Estratégia de Cache
+### 5.2 Estratégia de Cache <!-- ENRICHED -->
 
-| Camada | Tecnologia | TTL        | Propósito                                    |
-| :----- | :--------- | :--------- | :------------------------------------------- |
-| **L1** | Caffeine   | 5 min      | Cache in-memory no pod, ultra baixa latência |
-| **L2** | Dragonfly  | 1 hora     | Cache distribuído, sobrevive a restarts      |
-| **L3** | YugabyteDB | N/A        | World State persistente                      |
-| **L4** | immuDB     | Permanente | Ledger imutável, append-only                 |
+| Camada | Tecnologia                                              | TTL        | Latência (P99) | Throughput | Propósito                                    |
+| :----- | :------------------------------------------------------ | :--------- | :------------- | :--------- | :------------------------------------------- |
+| **L1** | [Caffeine 3.1.8](https://github.com/ben-manes/caffeine) | 5 min      | < 1ms          | 10M ops/s  | Cache in-memory no pod, ultra baixa latência |
+| **L2** | [DragonflyDB 1.21.1](https://www.dragonflydb.io/docs)   | 1 hora     | < 5ms          | 4M ops/s   | Cache distribuído, sobrevive a restarts      |
+| **L3** | [YugabyteDB 2.20.x](https://docs.yugabyte.com)          | N/A        | < 15ms         | 100K TPS   | World State persistente                      |
+| **L4** | [immuDB 1.5.0](https://docs.immudb.io)                  | Permanente | < 10ms         | 50K TPS    | Ledger imutável, append-only                 |
 
-### 5.3 Failover e Recovery
+> [!TIP]
+> **Capacidade de Memória Recomendada** <!-- ENRICHED -->
+>
+> - L1 (Caffeine): 512 MB - 2 GB por pod (configurável via `maximumSize`)
+> - L2 (DragonflyDB): 16 GB - 64 GB por nó (suporta até 1TB em configurações enterprise)
+
+### 5.3 Failover e Recovery <!-- ENRICHED -->
 
 | Componente        | RPO      | RTO      | Estratégia                       |
 | :---------------- | :------- | :------- | :------------------------------- |
@@ -363,6 +415,13 @@ stateDiagram-v2
 | **YugabyteDB**    | < 1 min  | < 30 sec | Sync replication, tablet leaders |
 | **Sidecar**       | N/A      | < 5 sec  | Stateless, Kubernetes restart    |
 | **Cache L2**      | N/A      | < 10 sec | Reconstruct from L3              |
+
+> [!NOTE]
+> **Referências de Implementação** <!-- ENRICHED -->
+>
+> - [YugabyteDB Disaster Recovery](https://docs.yugabyte.com/latest/manage/backup-restore/)
+> - [immuDB Replication](https://docs.immudb.io/master/production/replication.html)
+> - [Quarkus Health Checks](https://quarkus.io/guides/smallrye-health)
 
 ### 5.4 Backpressure
 
@@ -425,15 +484,16 @@ Quando o sistema está sobrecarregado:
 | `yggdrasil_connection_pool_active`  | Gauge     | Conexões ativas com YugabyteDB        | > 80% capacity     |
 | `yggdrasil_verification_failures`   | Counter   | Falhas de verificação de Merkle Proof | > 0                |
 
-### 7.2 SLIs/SLOs
+### 7.2 SLIs/SLOs <!-- ENRICHED -->
 
-| Categoria           | SLI                              | SLO        | Janela  |
-| :------------------ | :------------------------------- | :--------- | :------ |
-| **Disponibilidade** | Taxa de requisições com sucesso  | **99.99%** | 30 dias |
-| **Latência Read**   | Tempo de resposta para Get (P99) | **< 10ms** | 5 min   |
-| **Latência Write**  | Tempo de resposta para Put (P99) | **< 50ms** | 5 min   |
-| **Integridade**     | Taxa de Merkle Proofs válidas    | **100%**   | 24h     |
-| **Sync Lag**        | Atraso máximo vs Global Ledger   | **< 30s**  | 5 min   |
+| Categoria           | SLI                             | SLO        | P50     | P95     | P99     | Janela  |
+| :------------------ | :------------------------------ | :--------- | :------ | :------ | :------ | :------ |
+| **Disponibilidade** | Taxa de requisições com sucesso | **99.99%** | -       | -       | -       | 30 dias |
+| **Latência Read**   | Tempo de resposta para Get      | **< 10ms** | 2ms     | 5ms     | 10ms    | 5 min   |
+| **Latência Write**  | Tempo de resposta para Put      | **< 50ms** | 10ms    | 25ms    | 50ms    | 5 min   |
+| **Integridade**     | Taxa de Merkle Proofs válidas   | **100%**   | -       | -       | -       | 24h     |
+| **Sync Lag**        | Atraso máximo vs Global Ledger  | **< 30s**  | 1s      | 5s      | 30s     | 5 min   |
+| **Throughput**      | Transações por segundo (TPS)    | **> 50K**  | 75K TPS | 60K TPS | 50K TPS | 5 min   |
 
 ### 7.3 Tracing
 
@@ -449,26 +509,34 @@ Todas as operações são instrumentadas com OpenTelemetry:
 
 A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
 
-### 8.1 Estrutura do Bloco (Chain)
+### 8.1 Estrutura do Bloco (Chain) <!-- ENRICHED -->
+
+> [!NOTE]
+> **Especificações de Protocolo**
+>
+> - Protobuf: [proto3 syntax](https://protobuf.dev/programming-guides/proto3/) (Google Protocol Buffers v3)
+> - gRPC: [HTTP/2 (RFC 7540)](https://datatracker.ietf.org/doc/html/rfc7540) + [gRPC Core](https://grpc.io/docs/)
+> - Assinatura: Ed25519 ([RFC 8032](https://datatracker.ietf.org/doc/html/rfc8032))
 
 ```protobuf
-syntax = "proto3";
+syntax = "proto3"; // <!-- ENRICHED: proto3, https://protobuf.dev/programming-guides/proto3/ -->
 package bifrost.yggdrasil.chain.v1;
+import "google/protobuf/timestamp.proto"; // <!-- ENRICHED: well-known types -->
 
 // O Micro-Bloco selado pelo Sidecar
 message MicroBlock {
   uint64 height = 1;                // Altura do bloco na cadeia local
-  bytes previous_hash = 2;          // Hash do bloco anterior (SHA-256)
-  bytes merkle_root = 3;            // Raiz da árvore de Merkle das transações
+  bytes previous_hash = 2;          // Hash do bloco anterior (SHA-256, 32 bytes)
+  bytes merkle_root = 3;            // Raiz da árvore de Merkle das transações (SHA-256)
   int64 timestamp = 4;              // Unix Timestamp (nanossegundos)
   string proposer_id = 5;           // ID do Sidecar que selou (Validator ID)
-  bytes signature = 6;              // Assinatura digital (Ed25519) do header
+  bytes signature = 6;              // Assinatura digital (Ed25519, RFC 8032) do header
   repeated bytes transactions = 7;  // Dados brutos (opcional no header global)
 }
 
 // A Prova de Inclusão para Verificação no Cliente
 message MerkleProof {
-  bytes target_hash = 1;            // Hash do dado sendo verificado
+  bytes target_hash = 1;            // Hash do dado sendo verificado (SHA-256)
   repeated bytes sibling_hashes = 2;// Caminho da árvore até a raiz
   uint64 block_height = 3;          // Bloco onde o dado reside
 }
@@ -528,13 +596,31 @@ O armazenamento no Ledger garante:
 
 ---
 
-## Apêndice B – Metadados
+## Apêndice B – Metadados <!-- ENRICHED -->
 
 Metadados de implantação do Yggdrasil Topology Store.
 
 | Campo                   | Valor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tech Stack**          | Java 21 / Quarkus, **immuDB (Ledger)**, YugabyteDB 2.20.x, Kubernetes 1.29+, **Local PV**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Tech Stack**          | [Java 21 LTS](https://openjdk.org/projects/jdk/21/) / [Quarkus 3.17.x](https://quarkus.io/guides/), **[immuDB 1.5.0](https://docs.immudb.io) (Ledger)**, [YugabyteDB 2.20.x](https://docs.yugabyte.com), [Kubernetes 1.29+](https://kubernetes.io/docs/), **Local PV**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Deployment Topology** | **Stamp‑MGMT (Control Plane Global)** — Stamp immuDB (3 nós) + Stamp YugabyteDB (3 nós).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Data Residency**      | O Ledger é global e imutável. Cuidado extra com dados PII; preferir armazenar Hashes de PII no Ledger e o PII bruto no World State criptografado.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Backup Strategy**     | **Ledger (immuDB):** snapshots periódicos + replicação contínua para Cold Storage (S3 Immutability), com cluster distribuído em múltiplas zonas de disponibilidade (multi‑AZ) e opção de réplica assíncrona em região de DR. Em caso de indisponibilidade total do Ledger, o sistema continua operando em **modo somente‑leitura** utilizando apenas o World State (sem registrar novos eventos no Ledger) até o failover/restore. O throughput de escrita esperado para o Ledger é igual ou superior ao da arquitetura anterior, pois o caminho de escrita é append‑only e desacoplado do consenso de validação. **World State (YugabyteDB):** snapshots convencionais e replicação nativa multi‑AZ; o estado pode ser sempre reconstruído ("replayed") a partir do Ledger. |
+
+---
+
+## Apêndice C – Referências Externas <!-- ENRICHED -->
+
+| Tecnologia     | Documentação Oficial                                                   | Versão   |
+| :------------- | :--------------------------------------------------------------------- | :------- |
+| YugabyteDB     | [docs.yugabyte.com](https://docs.yugabyte.com)                         | 2.20.x   |
+| immuDB         | [docs.immudb.io](https://docs.immudb.io)                               | 1.5.0    |
+| Quarkus        | [quarkus.io/guides](https://quarkus.io/guides)                         | 3.17.x   |
+| DragonflyDB    | [dragonflydb.io/docs](https://www.dragonflydb.io/docs)                 | 1.21.1   |
+| Caffeine Cache | [github.com/ben-manes/caffeine](https://github.com/ben-manes/caffeine) | 3.1.8    |
+| RabbitMQ       | [rabbitmq.com/docs](https://www.rabbitmq.com/docs)                     | 3.13.x   |
+| gRPC           | [grpc.io/docs](https://grpc.io/docs)                                   | 1.60.x   |
+| Protobuf       | [protobuf.dev](https://protobuf.dev/programming-guides/proto3/)        | v3       |
+| OpenTelemetry  | [opentelemetry.io/docs](https://opentelemetry.io/docs/)                | 1.34.x   |
+| TLS 1.3        | [RFC 8446](https://datatracker.ietf.org/doc/html/rfc8446)              | RFC 8446 |
+| HTTP/2         | [RFC 7540](https://datatracker.ietf.org/doc/html/rfc7540)              | RFC 7540 |

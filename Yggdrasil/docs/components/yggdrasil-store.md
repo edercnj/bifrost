@@ -240,6 +240,154 @@ erDiagram
     }
 ```
 
+<!-- DIAGRAM ADDED: Complete Multi-Schema ER Diagram -->
+
+### 3.2.1 Diagrama ER Completo (Todos os Schemas)
+
+```mermaid
+erDiagram
+    %% === VANIR SCHEMA (Master Data) ===
+    vanir_merchants ||--o{ vanir_addresses : "has"
+    vanir_merchants ||--o{ vanir_contacts : "has"
+    vanir_merchants ||--o{ vanir_terminals : "owns"
+    vanir_merchants ||--o| vanir_merchants_individual : "extends_pf"
+    vanir_merchants ||--o| vanir_merchants_corporate : "extends_pj"
+    vanir_merchants }o--|| mimir_mcc_codes : "categorized_by"
+
+    vanir_merchants {
+        uuid merchant_id PK
+        varchar mcc_code FK
+        varchar status
+        varchar risk_profile
+        boolean is_sub_acquirer
+        varchar currency_code
+    }
+    vanir_terminals {
+        uuid terminal_id PK
+        uuid merchant_id FK
+        varchar type
+        varchar platform
+        varchar hardware_id_hash
+    }
+    vanir_addresses {
+        uuid address_id PK
+        uuid merchant_id FK
+        varchar type
+        varchar city
+        varchar state
+    }
+
+    %% === MIMIR SCHEMA (Payment Protocols) ===
+    mimir_mcc_codes ||--o{ vanir_merchants : "classifies"
+    mimir_card_brands ||--o{ mimir_card_bins : "contains"
+
+    mimir_mcc_codes {
+        varchar mcc_code PK
+        varchar description
+        varchar category_type
+    }
+    mimir_card_brands {
+        uuid brand_id PK
+        varchar name
+    }
+    mimir_card_bins {
+        varchar bin_range_start PK
+        varchar bin_range_end
+        uuid brand_id FK
+        varchar type
+    }
+
+    %% === HUGINN SCHEMA (Transactional Hot Data) ===
+    huginn_authorization_events }o--|| vanir_merchants : "originates_from"
+    huginn_authorization_events }o--|| vanir_terminals : "captured_by"
+    huginn_authorization_events ||--o| huginn_idempotency_locks : "locks"
+
+    huginn_authorization_events {
+        uuid event_id PK
+        uuid merchant_id FK
+        uuid terminal_id FK
+        bigint amount_cents
+        varchar status
+        varchar response_code
+    }
+    huginn_idempotency_locks {
+        varchar key_hash PK
+        timestamp created_at
+        int ttl_seconds
+    }
+
+    %% === FORSETI SCHEMA (Financial Ledger) ===
+    huginn_authorization_events ||--o{ forseti_ledger_transactions : "triggers"
+    forseti_ledger_transactions ||--o{ forseti_ledger_postings : "contains"
+    forseti_ledger_postings }o--|| forseti_ledger_accounts : "affects"
+    forseti_clearing_batches ||--o{ forseti_ledger_transactions : "settles"
+
+    forseti_ledger_accounts {
+        uuid account_id PK
+        varchar code
+        varchar name
+        varchar type
+    }
+    forseti_ledger_transactions {
+        uuid transaction_id PK
+        uuid event_id FK
+        uuid clearing_batch_id FK
+        varchar entry_type
+    }
+    forseti_ledger_postings {
+        uuid posting_id PK
+        uuid transaction_id FK
+        uuid account_id FK
+        varchar direction
+        bigint amount
+    }
+    forseti_settlement_entries {
+        uuid entry_id PK
+        uuid transaction_id FK
+        uuid merchant_id FK
+        bigint net_amount
+        date payable_date
+        varchar status
+    }
+
+    %% === SVALINN SCHEMA (Identity & PKI) ===
+    svalinn_certificate_log ||--o{ svalinn_revocation_list : "revokes"
+
+    svalinn_certificate_log {
+        varchar serial_number PK
+        text subject_dn
+        timestamp issued_at
+        timestamp expires_at
+        boolean revoked
+    }
+    svalinn_revocation_list {
+        uuid entry_id PK
+        varchar serial_number FK
+        varchar revocation_reason
+    }
+
+    %% === SINDRI SCHEMA (Infrastructure) ===
+    sindri_terraform_locks {
+        varchar lock_id PK
+        text info
+        timestamp created_at
+    }
+    sindri_leader_lease {
+        int lock_id PK
+        text holder_id
+        text region_scope
+        timestamp expires_at
+    }
+
+    %% === HEIMDALL SCHEMA (Discovery) ===
+    heimdall_topology_map_versions {
+        uuid version_id PK
+        timestamp generated_at
+        varchar s3_path
+        varchar content_hash
+    }
+```
+
 | Porta    | Protocolo  | Origem         | Destino       | Descrição                                               |
 | :------- | :--------- | :------------- | :------------ | :------------------------------------------------------ |
 | **5433** | TCP (YSQL) | Apps/Sidecars  | `yb-tservers` | **Endpoint Principal de SQL**. Compatível com Postgres. |
@@ -513,8 +661,7 @@ CREATE TABLE vanir.mcc_codes (
 -- Merchant Base Table (Inheritance Root)
 CREATE TABLE vanir.merchants (
     merchant_id UUID PRIMARY KEY,
-    mcc_code VARCHAR(4) REFERENCES vanir.mcc_codes(mcc_code),
-    mcc_code VARCHAR(4) REFERENCES vanir.mcc_codes(mcc_code),
+    mcc_code VARCHAR(4) REFERENCES vanir.mcc_codes(mcc_code), -- <!-- FIXED: Removed duplicate column -->
     status VARCHAR(20), -- 'ACTIVE', 'SUSPENDED', 'PENDING'
     risk_profile VARCHAR(20), -- 'LOW', 'MEDIUM', 'HIGH'
     is_sub_acquirer BOOLEAN DEFAULT FALSE,

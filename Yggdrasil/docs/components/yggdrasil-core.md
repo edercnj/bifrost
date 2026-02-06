@@ -4,7 +4,7 @@ title: Yggdrasil Core (Ledger Protocol)
 type: Component-Architecture
 version: 3.0.0
 compatibility: ["yggdrasil-v3.0"]
-tech_stack: ["Go 1.22", "immuDB", "Merkle Trees"]
+tech_stack: ["Java 21", "Quarkus 3.17.x", "immuDB 1.5.0", "Merkle Trees"] # <!-- FIXED: Go 1.22 → Java 21/Quarkus -->
 domain: DataPlane-Core
 owners: ["Bifrost Data Team"]
 status: Final

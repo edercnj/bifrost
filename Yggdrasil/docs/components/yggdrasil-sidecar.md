@@ -1,8 +1,29 @@
+---
+id: yggdrasil-sidecar
+title: Yggdrasil Sidecar
+type: Component-Architecture
+version: 3.0.0
+compatibility: ["yggdrasil-v3.0"]
+tech_stack:
+  [
+    "Java 21",
+    "Quarkus 3.17.x",
+    "Caffeine 3.1.8",
+    "DragonflyDB 1.21.1",
+    "YugabyteDB 2.20.x",
+  ]
+domain: DataPlane-Agent
+owners: ["Bifrost Data Team"]
+status: Final
+---
+
+<!-- REFACTORED: Added missing frontmatter -->
+
 # Yggdrasil Sidecar (Data Plane)
 
 **Nome Técnico:** `yggdrasil-sidecar`
 **Tipo:** Universal Data Agent / Zero-Trust Light Client
-**Tech Stack:** Java 21 / Quarkus, Caffeine (L1), Dragonfly (L2), YugabyteDB (L3 Smart Client), **Merkle Prover Client**
+**Tech Stack:** Java 21 / Quarkus, Caffeine 3.1.8 (L1), DragonflyDB 1.21.1 (L2), YugabyteDB 2.20.x (L3 Smart Client), **Merkle Prover Client**
 
 ## 1. Visão Geral
 
@@ -23,6 +44,39 @@ O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de 
 ## 3. Arquitetura Interna
 
 O Sidecar é composto por módulos desacoplados de Roteamento, Cache e Persistência.
+
+<!-- DIAGRAM ADDED: C4 Component -->
+
+```mermaid
+C4Component
+    title Yggdrasil Sidecar - Component Diagram
+
+    Container_Boundary(sidecar, "Yggdrasil Sidecar") {
+        Component(grpc_server, "gRPC Server", "Quarkus gRPC", "Endpoint local para Huginn em localhost:50051")
+        Component(router, "Routing Engine", "Java", "Resolve Tenant para Shard usando TopologyMap verificado")
+        Component(cache_l1, "Cache L1", "Caffeine 3.1.8", "Cache in-memory com TTL 60s e prova anexada")
+        Component(cache_l2, "Cache L2 Client", "Lettuce", "Cliente RESP3 para DragonflyDB regional")
+        Component(merkle_verifier, "Merkle Verifier", "Java Crypto", "Valida provas SHA-256 contra Global Root")
+        Component(sip_engine, "SiP Engine", "WAL Writer", "Buffer em disco para modo offline")
+        Component(db_pool, "DB Pool", "Agroal", "Connection pool para YugabyteDB T-Servers")
+    }
+
+    Container_Ext(huginn, "Huginn", "Java/Quarkus", "Transaction Executor")
+    Container_Ext(dragonfly, "DragonflyDB", "Cache L2", "Cache distribuido regional")
+    Container_Ext(yugabyte, "YugabyteDB", "T-Server", "World State SQL")
+    Container_Ext(ledger, "Global Ledger", "immuDB", "Block Headers confiáveis")
+
+    Rel(huginn, grpc_server, "ExecuteTransaction", "gRPC loopback")
+    Rel(grpc_server, router, "Route Request")
+    Rel(router, cache_l1, "Check L1")
+    Rel(cache_l1, cache_l2, "Fallback L2", "RESP3")
+    Rel(cache_l2, dragonfly, "GET/SET", "TCP 6379")
+    Rel(router, merkle_verifier, "Verify Topology")
+    Rel(merkle_verifier, ledger, "GetHeader", "gRPC mTLS")
+    Rel(router, db_pool, "Execute SQL")
+    Rel(db_pool, yugabyte, "YSQL", "TCP 5433 mTLS")
+    Rel(router, sip_engine, "Buffer on Failure")
+```
 
 ### 3.1 Mecânica de Roteamento (Routing Engine)
 
@@ -104,7 +158,7 @@ O Sidecar implementa a estratégia de **Read-Through** com proteção em camadas
 
 ```mermaid
 flowchart TD
-    Request(App pede 'Merchant 123') --> L1{Check L1<br/>Heap Otter}
+    Request(App pede 'Merchant 123') --> L1{Check L1<br/>Heap Caffeine}
 
     L1 -- Hit --> Return[Retorna Dado < 0.1ms]
     L1 -- Miss --> L2{Check L2<br/>Dragonfly}
@@ -120,7 +174,7 @@ flowchart TD
     L3 -- Not Found --> 404[Retorna Erro]
 ```
 
-1. **L1 (Otter):** Memória local do processo. Ultra-rápido, mas sem consistência distribuída. Usado para "Hot Loops".
+1. **L1 (Caffeine):** Memória local do processo. Ultra-rápido, mas sem consistência distribuída. Usado para "Hot Loops". <!-- FIXED: Otter → Caffeine -->
 2. **L2 (Dragonfly):** Cache distribuído regional. Compartilhado entre todas as réplicas do serviço. Evita ir ao banco.
 3. **L3 (YugabyteDB):** Fonte da verdade. Se o dado mudou, a consistência eventual é garantida pelo TTL ou Invalidação explícita no L2.
 
@@ -142,7 +196,7 @@ sequenceDiagram
     par Invalidate L2
         Sidecar->>Cache: DEL vanir:merchant:123
     and Invalidate L1
-        Sidecar->>Sidecar: Otter.Delete('vanir:merchant:123')
+        Sidecar->>Sidecar: Caffeine.invalidate('vanir:merchant:123')
     end
 
     Sidecar-->>App: 200 OK
@@ -150,7 +204,7 @@ sequenceDiagram
 
 > **Nota:** Não fazemos "Write-Through" (gravar no cache) na escrita para evitar _Race Conditions_. Simplesmente apagamos (DEL) e deixamos o próximo Read repopular (Lazy Loading).
 
-### 4.3 Fluxo de Comando e SiP (Write Path)
+### 4.4 Fluxo de Comando e SiP (Write Path) <!-- REFACTORED: Renumbered from duplicate 4.3 -->
 
 Decisão dinâmica entre modo Online e modo Offline (SiP).
 
@@ -223,13 +277,13 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
 | Camada | Tecnologia     | Escopo de Dados                  | TTL & Eviction                            |
 | :----- | :------------- | :------------------------------- | :---------------------------------------- |
-| **L1** | **Caffeine** | Hot State (Topologia Verificada) | **60s**. Armazena `{Val, Proof, Height}`. |
+| **L1** | **Caffeine**   | Hot State (Topologia Verificada) | **60s**. Armazena `{Val, Proof, Height}`. |
 | **L2** | **Dragonfly**  | Warm State (Sessões)             | **1h**. LRU Global.                       |
 | **L3** | **YugabyteDB** | Cold State (Histórico)           | **Permanente**.                           |
 
 ### 6.1 Proteção de Memória L1
 
-- **Bounded Cache:** Uso estrito do Otter para evitar OOM no Pod.
+- **Bounded Cache:** Uso estrito do Caffeine para evitar OOM no Pod. <!-- FIXED: Otter → Caffeine -->
 - **TTL Agressivo:** 60s para forçar revalidação frequente de topologia.
 
 ## 7. Resiliência e Continuidade
@@ -239,6 +293,59 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 ### 7.1 Deep Dive: Stand-in Processing (SiP)
 
 O SiP não é apenas um "retry buffer"; é um **Storage Engine sequencial** completo embutido no Sidecar.
+
+<!-- DIAGRAM ADDED: SiP State Machine -->
+
+```mermaid
+stateDiagram-v2
+    [*] --> Online: Startup OK
+
+    state Online {
+        [*] --> Healthy
+        Healthy --> Healthy: DB Response OK
+    }
+
+    state Buffering {
+        [*] --> AcceptingWrites
+        AcceptingWrites --> AcceptingWrites: Write to WAL
+        AcceptingWrites --> DiskWarning: PVC > 70%
+        DiskWarning --> DiskFull: PVC > 90%
+    }
+
+    state Draining {
+        [*] --> ScanWAL
+        ScanWAL --> ProcessBatch: Files Found
+        ProcessBatch --> ScanWAL: Batch OK
+        ProcessBatch --> Backoff: Latency High
+        Backoff --> ProcessBatch: After Delay
+    }
+
+    state Error {
+        [*] --> KeyMissing
+        [*] --> CorruptedWAL
+        KeyMissing --> [*]: Pod Restart Required
+        CorruptedWAL --> DLQ: Move to Dead Letter
+    }
+
+    Online --> Buffering: Connection Lost
+    Buffering --> Draining: Health OK x3
+    Draining --> Online: WAL Empty
+    Draining --> Buffering: Sync Failed
+    Buffering --> Error: Disk Full OR Key Invalid
+    Online --> Error: Init Failed
+
+    note right of Buffering
+        Transactions are written to
+        encrypted WAL on local PVC
+        Max buffer configurable
+    end note
+
+    note right of Draining
+        FIFO processing with
+        adaptive rate limiting
+        100 TPS start, max 2000 TPS
+    end note
+```
 
 #### 7.1.1 Estrutura de Armazenamento (WAL)
 
@@ -278,30 +385,25 @@ Para evitar que uma falha longa do banco encha o disco do Node ou o PVC:
 Quando o sistema detecta que o banco está saudável (`HealthCheck` OK por 3 ciclos consecutivos), o **Drain Manager** é ativado.
 
 1. **Leitura Sequencial (FIFO):**
-
    - O Drainer lista os arquivos `.bin` no diretório, ordenados por timestamp.
    - O arquivo mais antigo é bloqueado (`flock`) para processamento exclusivo.
 
 2. **Rate Limiting Adaptativo:**
-
    - Para não derrubar o banco recém-recuperado, o Drainer utiliza um _Token Bucket_.
    - **Start:** 100 TPS.
    - **Ramp-up:** Se latência < 10ms, aumenta 10% a cada ciclo.
    - **Max:** Teto configurável (ex: 2000 TPS).
 
 3. **Garantia de Entrega e Idempotência:**
-
    - O Sidecar envia o `RequestID` original do WAL.
    - O banco deve suportar inserts idempotentes (ex: `ON CONFLICT DO NOTHING`) para evitar duplicação caso o Drainer reenvie um lote após um crash.
 
 4. **Handling de Poison Pills (Dados Corrompidos):**
-
    - Se um registro falhar com erro **não-retentável** (ex: 400 Bad Request, violation de schema), ele não pode bloquear a fila.
    - **Ação:** O registro é movido para uma _Dead Letter Queue_ em disco (`/var/lib/yggdrasil/sip/dlq`) e o Log de Erro é emitido.
    - O processamento segue para o próximo registro.
 
 5. **Checkpointing:**
-
    - Ao final de cada arquivo WAL processado com sucesso:
      1. O arquivo original é deletado.
      2. Métrica `ygg_sip_lag_seconds` é atualizada.
