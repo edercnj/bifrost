@@ -5,7 +5,13 @@ type: Service-Spec (Operator)
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["heimdall-v3.0", "sindri-v3.0"]
 tech_stack:
-  ["Go 1.22", "Kubernetes Operator SDK", "Prometheus Client", "K8s Client-go"]
+  [
+    "Go 1.22",
+    "Kubernetes Operator SDK 1.31",
+    "Helm 3.15.3",
+    "K8s Client-go 0.29.0",
+    "Prometheus Client",
+  ]
 domain: Infrastructure-Core
 owners: ["Platform Engineering Team"]
 status: Final

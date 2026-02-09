@@ -7,10 +7,10 @@ compatibility: ["bifrost-v3.0", "huginn-v3.0", "vanir-v3.0", "yggdrasil-v3.0"]
 tech_stack:
   [
     "Java 21",
-    "Quarkus 3.x",
-    "YugabyteDB 2.20.x",
-    "RabbitMQ 3.13.x",
-    "gRPC",
+    "Quarkus 3.17.2",
+    "YugabyteDB 2.20.2",
+    "RabbitMQ 3.13.6",
+    "gRPC 1.60.0",
     "Protobuf",
     "CNAB 240/400",
     "ISO 20022",
@@ -34,6 +34,7 @@ status: Final
 
 | Versão | Data       | Autor                 | Descrição                                                                             |
 | :----- | :--------- | :-------------------- | :------------------------------------------------------------------------------------ |
+| 3.1.0  | 2026-02-06 | Technical Writer (AI) | Refatoração estrutural, inclusão de diagramas C4 e de fluxo.                          |
 | 3.0.0  | 2026-01-09 | Technical Writer (AI) | Expansão completa seguindo Golden Template. Todas as seções obrigatórias adicionadas. |
 | 2.0.0  | 2025-11-28 | Bifrost Architect     | Migração para double-entry bookkeeping.                                               |
 | 1.0.0  | 2025-11-20 | Bifrost Architect     | Versão inicial como scheduler simples.                                                |
@@ -260,6 +261,33 @@ erDiagram
     }
 ```
 
+### 3.4 Diagrama de Containers (Visão Interna)
+
+Detalhe da composição interna do Forseti e suas interações com a infraestrutura.
+
+```mermaid
+C4Container
+    title Diagrama de Container - Forseti Financial Settlement
+
+    System_Boundary(forseti_boundary, "Forseti System") {
+        Container(api, "Forseti API", "Java 21 / Quarkus", "Provê endpoints para Backoffice e consulta de extratos.")
+        Container(worker, "Forseti Worker", "Java 21 / Quarkus", "Processa ingestão de eventos, cálculos de taxas e arquivos de clearing.")
+        Container(ledger, "Forseti Ledger", "Java 21 / Quarkus", "Componente isolado responsável pela integridade contábil (Double-Entry).")
+        Container(scheduler, "Forseti Scheduler", "Java 21 / Quarkus", "Dispara Jobs de fechamento de dia e geração de arquivos de remessa.")
+    }
+
+    ContainerDb(db, "YugabyteDB", "Distributed SQL", "Armazena transações, contas do ledger e agenda de recebíveis.")
+    ContainerQueue(queue, "RabbitMQ", "AMQP 0-9-1", "Filas de eventos transacionais vindos do Huginn.")
+    Container(minio, "MinIO Global", "S3 Protocol", "Armazena arquivos brutos (CNAB/IPM) para processamento.")
+
+    Rel(api, db, "Leitura (Read Replica)", "JDBC")
+    Rel(worker, queue, "Consome: authorization.created", "AMQP")
+    Rel(worker, ledger, "Solicita Posting", "gRPC")
+    Rel(ledger, db, "Grava Transações (Serializable)", "JDBC")
+    Rel(worker, minio, "Lê/Escreve Arquivos", "HTTP/S3")
+    Rel(scheduler, worker, "Trigger Batch", "gRPC")
+```
+
 ---
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
@@ -325,6 +353,100 @@ sequenceDiagram
     Worker->>Ledger: CreateSettlementEntry(net=97.50, date=D+30)
 
     deactivate Worker
+```
+
+### 4.3 Fluxo de Antecipação de Recebíveis
+
+Processo onde o Lojista solicita o recebimento antecipado de valores futuros mediante taxa de desconto.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Portal as "Backoffice / App"
+    participant API as "Forseti API"
+    participant Worker as "Forseti Worker"
+    participant Ledger as "Forseti Ledger"
+    participant DB as "Agenda (DB)"
+
+    Note over Portal, DB: 1. Simulação
+    Portal->>API: SimulateAnticipation(merchant_id, amount)
+    API->>DB: Query Available Receivables (Filters)
+    DB-->>API: List<SettlementEntry>
+    API->>API: Calculate Discount (Fee Profile)
+    API-->>Portal: Simulation Offer (Net Amount, Cost)
+
+    Note over Portal, DB: 2. Contratação
+    Portal->>API: ConfirmAnticipation(offer_id)
+    API->>Worker: Publish Command (Anticipate)
+    Worker->>Ledger: Create Transaction (TYPE=ANTICIPATION)
+
+    par Double Entry
+        Ledger->>DB: Debit: AR_MERCHANT_FUTURE
+        Ledger->>DB: Credit: AR_MERCHANT_CURRENT
+        Ledger->>DB: Credit: REVENUE_ANTICIPATION_FEE
+    end
+
+    Worker->>DB: Update SettlementEntry (New Date = D+0)
+    Worker-->>Portal: Success Notification
+```
+
+### 4.4 Fluxo de Chargeback (Disputa)
+
+Tratamento de contestações enviadas pelas bandeiras via arquivos de Clearing.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Scheme as "Bandeira (File)"
+    participant Worker as "Forseti Worker"
+    participant Ledger as "Forseti Ledger"
+    participant Payable as "Settlement Entry"
+
+    Scheme->>Worker: Ingest Clearing File (Reason 45/Dispute)
+    Worker->>Worker: Parse & Identify Transaction
+
+    alt Saldo Disponível?
+        Worker->>Ledger: Create Transaction (TYPE=CHARGEBACK)
+        Ledger->>Payable: Update Status = DISPUTED
+        Ledger->>Payable: Block Payment (Hold)
+    else Sem Saldo
+        Worker->>Ledger: Create Debt (Liability)
+    end
+
+    Worker->>Worker: Notify Merchant (Webhook/Email)
+
+    opt Representação (Defesa)
+        Worker->>Scheme: Send Evidence Package
+    end
+
+    alt Ganhou Disputa
+        Worker->>Payable: Release Hold
+    else Perdeu Disputa
+        Worker->>Ledger: Write-off (Confirm Debt)
+    end
+```
+
+### 4.5 Fluxo de Reconciliação Diária
+
+Processo batch que garante a integridade entre o mundo interno (Bifrost) e externo (Bancos/Adquirentes).
+
+```mermaid
+flowchart TD
+    Start((Início)) --> GetInternal[Busca Registros Internos<br/>(Ledger/Journal)]
+    Start --> GetExternal[Busca Extratos Externos<br/>(CNAB/API Bancária)]
+
+    GetInternal --> Match{Comparação<br/>(Key: TxID/Amount/Date)}
+    GetExternal --> Match
+
+    Match -- "Match Perfeito" --> MarkReconciled[Marca como: RECONCILED]
+    Match -- "Diferença Valor" --> DivergenceQueue[Fila de Divergência]
+    Match -- "Não encontrado Ext." --> PendingBank[Aguardando Banco]
+    Match -- "Não encontrado Int." --> MissingTx[Transação Fantasma]
+
+    DivergenceQueue --> ManualReview[Análise Humana]
+    MissingTx --> AutoInvestigate[Investigação Automática<br/>Check Logs/Huginn]
+
+    MarkReconciled --> End((Fim))
 ```
 
 ### 4.3 Processamento de Clearing
@@ -618,7 +740,7 @@ message SettlementEntry {
 
 ---
 
-## Apêndice A: Plano de Contas (Chart of Accounts)
+## 11. Plano de Contas (Chart of Accounts)
 
 | Código  | Nome                      | Tipo      | Descrição                           |
 | :------ | :------------------------ | :-------- | :---------------------------------- |
@@ -633,9 +755,15 @@ message SettlementEntry {
 
 ---
 
-## Apêndice B: Referências Técnicas
+## 12. Referências Técnicas
 
 - **CNAB 240/400:** Especificação FEBRABAN para arquivos bancários. O Forseti prioriza **CNAB 240** por ser mais moderno e suportar segmentação detalhada de pagamentos, usando CNAB 400 apenas para bancos legados.
 - **ISO 20022:** Padrão internacional para mensagens financeiras
 - **Double-Entry Bookkeeping:** Padrão contábil GAAP/IFRS
 - **Circular BCB 4.015/2020:** Registro de recebíveis
+
+---
+
+## 13. Recomendações de Remoção
+
+Nenhuma funcionalidade marcada para remoção nesta versão.

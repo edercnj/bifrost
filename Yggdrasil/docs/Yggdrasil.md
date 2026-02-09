@@ -4,20 +4,20 @@ title: Yggdrasil
 type: Component-Architecture
 version: 3.0.0 (Bifrost Chain Consensus)
 compatibility: ["bifrost-v3.0", "vanir-v3.0", "sindri-v3.0", "svalinn-v3.0"]
-tech_stack: # <!-- ENRICHED -->
+tech_stack:
   [
     "Java 21 (LTS)",
-    "Quarkus 3.17.x",
-    "YugabyteDB 2.20.x (World State)",
+    "Quarkus 3.17.2",
+    "YugabyteDB 2.20.2 (World State)",
     "immuDB 1.5.0 (Authenticated Ledger)",
     "DragonflyDB 1.21.1 (Cache L2, RESP3 Protocol)",
     "Caffeine 3.1.8 (Cache L1)",
-    "Yugabyte Operator 2.20.x",
+    "Yugabyte Operator 2.20.2",
     "Kubernetes 1.29+",
     "gRPC (HTTP/2, Protobuf v3)",
-    "RabbitMQ 3.13.x (AMQP 0.9.1)",
+    "RabbitMQ 3.13.6 (AMQP 0.9.1)",
   ]
-protocols: # <!-- ENRICHED -->
+protocols:
   [
     "RESP3 (Redis Serialization Protocol v3)",
     "gRPC over HTTP/2 (RFC 7540)",
@@ -124,7 +124,7 @@ O ecossistema é dividido em:
 | Componente               | Papel                                                                                               | Documentação Detalhada                                              |
 | :----------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
 | **Yggdrasil Sidecar**    | **Verifier Agent**: Roteamento, Caching e Validação de Provas Merkle na ponta.                      | **👉 [yggdrasil-sidecar](./yggdrasil-sidecar.md)**                  |
-| **Yggdrasil Ledger**     | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | _(documentação em construção)_                                      |
+| **Yggdrasil Ledger**     | **The Truth**: Banco Imutável (immuDB) que mantém a cadeia de custódia e integridade.               | **👉 [yggdrasil-ledger](./yggdrasil-ledger.md)**                    |
 | **World State**          | **The View**: Banco SQL (YugabyteDB) materializado a partir do Ledger para consultas complexas.     | **👉 [yggdrasil-store](./yggdrasil-store.md)**                      |
 | **Topology**             | **The Gateway**: Interface de leitura que serve mapas acompanhados de suas provas criptográficas.   | **👉 [yggdrasil-topology](./yggdrasil-topology.md)**                |
 | **Yggdrasil Cache**      | **The Accelerator**: Camada de cache distribuído (Dragonfly/Redis) para dados quentes e Locks.      | **👉 [yggdrasil-cache](./yggdrasil-cache.md)**                      |
@@ -203,8 +203,6 @@ Armazena apenas a cadeia de headers.
 3. **Archive:** O Sidecar guarda o bloco completo (com transações) no Object Storage local (ou DB).
 4. **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado + Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está no Global Ledger.
 
-<!-- DIAGRAM ADDED -->
-
 ```mermaid
 sequenceDiagram
     autonumber
@@ -282,11 +280,11 @@ sequenceDiagram
 >
 > Para suportar milhões de Sidecars, implementamos uma **"Layer Defence"** usando **Nginx** como Internal CDN.
 >
-> 1. **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
-> 2. **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
-> 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código do serviço. <!-- FIXED: Removed legacy Go reference -->
+> 1.  **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
+> 2.  **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
+> 3.  **Resultado:** 99.9% dos requests param no Nginx e não chegam no código do serviço.
 >
-> **Decisão Formal:** Veja **ADR-DATA-023 (Internal CDN)** na seção de ADRs. <!-- FIXED: Broken link ./ADR/-Internal-CDN.md -->
+> **Decisão Formal:** Veja **ADR-DATA-023 (Internal CDN)** na seção de ADRs.
 >
 > ```mermaid
 > sequenceDiagram
@@ -394,12 +392,56 @@ stateDiagram-v2
 
 ### 5.2 Estratégia de Cache <!-- ENRICHED -->
 
-| Camada | Tecnologia                                              | TTL        | Latência (P99) | Throughput | Propósito                                    |
-| :----- | :------------------------------------------------------ | :--------- | :------------- | :--------- | :------------------------------------------- |
-| **L1** | [Caffeine 3.1.8](https://github.com/ben-manes/caffeine) | 5 min      | < 1ms          | 10M ops/s  | Cache in-memory no pod, ultra baixa latência |
-| **L2** | [DragonflyDB 1.21.1](https://www.dragonflydb.io/docs)   | 1 hora     | < 5ms          | 4M ops/s   | Cache distribuído, sobrevive a restarts      |
-| **L3** | [YugabyteDB 2.20.x](https://docs.yugabyte.com)          | N/A        | < 15ms         | 100K TPS   | World State persistente                      |
-| **L4** | [immuDB 1.5.0](https://docs.immudb.io)                  | Permanente | < 10ms         | 50K TPS    | Ledger imutável, append-only                 |
+| Camada | Tecnologia                                              | TTL    | Latência (P99) | Throughput | Propósito                                    |
+| :----- | :------------------------------------------------------ | :----- | :------------- | :--------- | :------------------------------------------- |
+| **L1** | [Caffeine 3.1.8](https://github.com/ben-manes/caffeine) | 5 min  | < 1ms          | 10M ops/s  | Cache in-memory no pod, ultra baixa latência |
+| **L2** | [DragonflyDB 1.21.1](https://www.dragonflydb.io/docs)   | 1 hora | < 5ms          | 4M ops/s   | Cache distribuído, sobrevive a restarts      |
+
+### 5.3 Controle de Backpressure
+
+Proteção contra sobrecarga do Sidecar usando filas limitadas e rejeição acelerada.
+
+```mermaid
+flowchart TD
+    Req[New Request] --> Queue{Queue Size < 10k?}
+
+    Queue -- "No (Full)" --> Drop[Reject immediately (503)]
+    Queue -- "Yes" --> Enqueue[Add to Queue]
+
+    Enqueue --> Worker{Worker Available?}
+    Worker -- "Yes" --> Process[Execute Query]
+    Worker -- "No" --> Wait[Wait]
+
+    Process --> Latency{Latency > SLA?}
+    Latency -- "Yes" --> Degradation[Enable Graceful Degradation]
+    Latency -- "No" --> Response[Return Result]
+```
+
+## 6. Governança de Dados
+
+### 6.1 Política de Retenção de Dados (Data Retention)
+
+O Yggdrasil gerencia o ciclo de vida dos dados para equilibrar custos e compliance.
+
+```mermaid
+flowchart LR
+    Source[Transaction Data] --> Hot[Hot Storage (SSD)]
+    Hot -->|7 Days| Warm[Warm Storage (HDD)]
+    Warm -->|1 Year| Cold[Cold Archive (S3 Glacier)]
+    Cold -->|7 Years| Purge((Delete))
+
+    BlockHeaders[Block Headers] -->|Forever| Ledger[Immutable Ledger]
+
+    note right of Ledger
+        Headers nunca são deletados
+        para garantir a cadeia de hashes.
+    end note
+```
+
+### 6.2 Dependências Explícitas
+
+| **L3** | [YugabyteDB 2.20.x](https://docs.yugabyte.com) | N/A | < 15ms | 100K TPS | World State persistente |
+| **L4** | [immuDB 1.5.0](https://docs.immudb.io) | Permanente | < 10ms | 50K TPS | Ledger imutável, append-only |
 
 > [!TIP]
 > **Capacidade de Memória Recomendada** <!-- ENRICHED -->
@@ -484,7 +526,7 @@ Quando o sistema está sobrecarregado:
 | `yggdrasil_connection_pool_active`  | Gauge     | Conexões ativas com YugabyteDB        | > 80% capacity     |
 | `yggdrasil_verification_failures`   | Counter   | Falhas de verificação de Merkle Proof | > 0                |
 
-### 7.2 SLIs/SLOs <!-- ENRICHED -->
+### 7.2 SLIs/SLOs
 
 | Categoria           | SLI                             | SLO        | P50     | P95     | P99     | Janela  |
 | :------------------ | :------------------------------ | :--------- | :------ | :------ | :------ | :------ |
@@ -509,7 +551,7 @@ Todas as operações são instrumentadas com OpenTelemetry:
 
 A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
 
-### 8.1 Estrutura do Bloco (Chain) <!-- ENRICHED -->
+### 8.1 Estrutura do Bloco (Chain)
 
 > [!NOTE]
 > **Especificações de Protocolo**
@@ -519,9 +561,9 @@ A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
 > - Assinatura: Ed25519 ([RFC 8032](https://datatracker.ietf.org/doc/html/rfc8032))
 
 ```protobuf
-syntax = "proto3"; // <!-- ENRICHED: proto3, https://protobuf.dev/programming-guides/proto3/ -->
+syntax = "proto3";
 package bifrost.yggdrasil.chain.v1;
-import "google/protobuf/timestamp.proto"; // <!-- ENRICHED: well-known types -->
+import "google/protobuf/timestamp.proto";
 
 // O Micro-Bloco selado pelo Sidecar
 message MicroBlock {
@@ -596,7 +638,19 @@ O armazenamento no Ledger garante:
 
 ---
 
-## Apêndice B – Metadados <!-- ENRICHED -->
+---
+
+## 10. Dependências Explícitas
+
+| Componente    | Dependência    | Criticidade | Impacto da Falha                           | Mitigação                                   |
+| :------------ | :------------- | :---------- | :----------------------------------------- | :------------------------------------------ |
+| **Yggdrasil** | **immuDB**     | **Crítica** | Impossibilidade de selar novos blocos.     | Failover para modo Only-Read (World State). |
+| **Yggdrasil** | **YugabyteDB** | **Alta**    | Falha em queries analíticas e World State. | Cache L2 (Dragonfly) serve dados quentes.   |
+| **Sidecar**   | **Svalinn**    | **Crítica** | Falha na rotação de chaves e assinaturas.  | Uso de chaves cacheadas até expiração.      |
+
+---
+
+## 11. Metadados
 
 Metadados de implantação do Yggdrasil Topology Store.
 
@@ -609,7 +663,7 @@ Metadados de implantação do Yggdrasil Topology Store.
 
 ---
 
-## Apêndice C – Referências Externas <!-- ENRICHED -->
+## 12. Referências Externas
 
 | Tecnologia     | Documentação Oficial                                                   | Versão   |
 | :------------- | :--------------------------------------------------------------------- | :------- |

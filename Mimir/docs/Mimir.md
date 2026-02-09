@@ -7,10 +7,10 @@ compatibility: ["bifrost-v3.0", "vanir-v3.0", "huginn-v3.0", "svalinn-v3.0"]
 tech_stack:
   [
     "Java 21",
-    "Quarkus 3.x",
-    "YugabyteDB 2.20.x",
-    "RabbitMQ 3.13.x",
-    "gRPC",
+    "Quarkus 3.17.2",
+    "YugabyteDB 2.20.2",
+    "RabbitMQ 3.13.6",
+    "gRPC 1.60.0",
     "Protobuf",
     "REST (OpenAPI 3.0)",
   ]

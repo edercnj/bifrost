@@ -2,8 +2,7 @@
   "meta": {
     "prompt_name": "architecture-tech-writer-analyzer",
     "version": "1.0.0",
-    "author": "Conecta Architecture Guild",
-    "target_model": "gpt-5.X | claude-4.x",
+    "author": "Bifrost Architecture Guild",
     "description": "Analisar um documento técnico de arquitetura, identificar problemas estruturais e gerar três prompts especializados para enriquecer conteúdo, criar diagramas e refatorar lógica/estrutura."
   },
   "persona": {

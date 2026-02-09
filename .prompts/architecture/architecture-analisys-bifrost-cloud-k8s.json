@@ -3,7 +3,6 @@
     "prompt_name": "analise_arquitetura_bifrost_cloud_k8s",
     "version": "1.0.0",
     "author": "time-arquitetura",
-    "target_model": "gpt-5.1 | claude-3.x | outro",
     "description": "Realizar análise técnica profunda da arquitetura Bifrost sob a perspectiva de Cloud-Native, Multi-Cloud e Kubernetes."
   },
   "persona": {

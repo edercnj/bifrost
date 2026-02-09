@@ -4,11 +4,20 @@ title: Huginn
 type: Component-Architecture
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["yggdrasil-v3.0", "muninn-v3.0", "vanir-v3.0", "svalinn-v3.0"]
-tech_stack: ["Java 21", "Quarkus 3.x", "gRPC", "ISO8583", "Kubernetes"]
+tech_stack:
+  ["Java 21", "Quarkus 3.17.2", "gRPC 1.60.0", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
 status: Final
 ---
+
+## Histórico de Versões
+
+| Versão | Data       | Autor                 | Descrição                                                                  |
+| :----- | :--------- | :-------------------- | :------------------------------------------------------------------------- |
+| 3.1.0  | 2026-02-06 | Technical Writer (AI) | Expansão de Governança, adição de diagramas e clarificação de exemplos Go. |
+| 3.0.0  | 2026-01-09 | Technical Writer (AI) | Migração para arquitetura baseada em regras JSON e Java Core.              |
+| 2.2.0  | 2025-11-15 | Bifrost Architect     | Introdução do padrão Sidecar e remoção de Lua.                             |
 
 ## 🐦 Huginn
 
@@ -183,7 +192,37 @@ flowchart LR
 3. **Aggregated Context Fetch ():** O Huginn busca o Contrato + Contexto em uma única chamada.
 4. **Idempotência Estrita ():** Exigimos uma chave de idempotência única.
 
-### 3.3 JSON Rules Engine Specification
+### 3.4 Diagrama de Containers (Visão Nível 2)
+
+Detalhe das fronteiras de rede e componentes de deploy.
+
+```mermaid
+C4Container
+    title Diagrama de Containers - Huginn Orchestrator
+
+    Container_Boundary(cluster, "Kubernetes Cluster") {
+        Container(gateway, "Huginn Gateway", "Java/gRPC", "Ingress Layer: Terminação mTLS e validação de token.")
+        Container(core, "Huginn Core", "Java/Quarkus", "Business Logic: Motor de regras stateless.")
+
+        Container_Boundary(pod, "Pod Core") {
+            Component(sidecar, "Yggdrasil Sidecar", "Go", "Data Plane: Cache, DB Proxy e SiP Buffer.")
+        }
+
+        Container(conn_cielo, "Conn Cielo", "Go/ISO8583", "Egress: Túnel TCP persistente.")
+        Container(conn_rede, "Conn Rede", "Go/ISO8583", "Egress: Túnel TCP persistente.")
+    }
+
+    System_Ext(terminal, "Muninn SDK", "Mobile/PoA")
+    System_Ext(acq, "Adquirentes", "Cielo/Rede/Stone")
+
+    Rel(terminal, gateway, "mTLS/HTTP2", "Internet")
+    Rel(gateway, core, "gRPC", "Cluster IP")
+    Rel(core, sidecar, "gRPC (Localhost)", "Loopback")
+    Rel(core, conn_cielo, "gRPC", "Cluster IP")
+    Rel(conn_cielo, acq, "ISO8583/TCP", "VPN/Direct Link")
+```
+
+### 3.5 Especificação de Regras JSON
 
 > [!IMPORTANT]
 > **Decisão Arquitetural:** O formato oficial de regras é **JSON (Declarativo)** interpretado nativamente em Java. Removemos o suporte a Lua e Wasm para reduzir complexidade e superfície de ataque.
@@ -399,6 +438,76 @@ sequenceDiagram
     end
 ```
 
+### 4.5 Ciclo de Vida da Transação
+
+Estados possíveis de uma transação no orquestrador.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Authorize Req
+    PENDING --> AUTHORIZED: Acquirer Approved
+    PENDING --> DECLINED: Acquirer Declined / Rule Block
+    PENDING --> CANCELLED: Timeout / User Cancel
+
+    AUTHORIZED --> CAPTURED: Capture Req
+    AUTHORIZED --> REVERSED: Void Req / Ghost Reversal
+
+    CAPTURED --> SETTLED: Batch Close
+    CAPTURED --> REFUNDED: Refund Req
+
+    DECLINED --> [*]
+    CANCELLED --> [*]
+    REVERSED --> [*]
+    SETTLED --> [*]
+    REFUNDED --> [*]
+```
+
+### 4.6 Estratégia de Retry (Resiliência)
+
+Lógica de retentativa para falhas de comunicação com adquirentes.
+
+```mermaid
+flowchart TD
+    Start((Erro Conec.)) --> CheckType{Tipo de Erro?}
+
+    CheckType -- "5xx / Timeout" --> CanRetry{Tentativas < 3?}
+    CheckType -- "4xx / Lógico" --> Fail[Retorna Erro]
+
+    CanRetry -- "Sim" --> Backoff[Calc Backoff (2^N)]
+    Backoff --> Switch{Failover?}
+
+    Switch -- "Sim (N=2)" --> ChangeConn[Muda Conector/Rota]
+    Switch -- "Não" --> Wait[Sleep(Jitter)]
+
+    ChangeConn --> Retry[Reenvia Msg]
+    Wait --> Retry
+
+    CanRetry -- "Não" --> CircuitBreaker[Abre Disjuntor]
+    CircuitBreaker --> Fail
+```
+
+### 4.7 Fluxo de Fechamento de Lote (Batch Close)
+
+```mermaid
+sequenceDiagram
+    participant Scheduler as "⏰ Scheduler"
+    participant Huginn as "🐦 Huginn"
+    participant Sidecar as "🧭 Sidecar"
+    participant Connector as "🔌 Conn"
+    participant Acq as "🏛️ Adquirente"
+
+    Scheduler->>Huginn: TriggerBatchClose(Acquirer=Cielo)
+    Huginn->>Sidecar: GetCapturedTransactions(Cielo, Today)
+    Sidecar-->>Huginn: List[TxIDs]
+
+    Huginn->>Connector: SendBatchFile(TxList)
+    Connector->>Acq: Upload Batch (Trailer)
+    Acq-->>Connector: Batch Accepted (Match)
+
+    Connector-->>Huginn: Success
+    Huginn->>Sidecar: UpdateStatus(BATCH_CLOSED)
+```
+
 ### 4.5 Failover e Transações Órfãs (Blind Reversal) ()
 
 **Problema:** Se a Cell-01 morre totalmente (crash) durante uma transação, o SDK migra para a Cell-02 pedindo cancelamento. A Cell-02 não tem acesso aos dados da Cell-01 (Offline).
@@ -498,9 +607,36 @@ Para garantir a estabilidade e previsibilidade, o Huginn opera sob limites estri
 
 ## 6. Governança e Operação
 
-O Huginn segue práticas rigorosas de governança para garantir conformidade e auditabilidade.
+O Huginn segue práticas rigorosas de governança para garantir conformidade e auditabilidade, dado seu papel central no fluxo financeiro.
 
-### 6.1 Auditoria e Compliance
+### 6.1 Ciclo de Vida de Regras (Policy as Code)
+
+As regras de roteamento (JSON) são tratadas como código, não configuração dinâmica solta.
+
+1.  **Authoring:** Engenheiro cria/altera regra em branch `feature/new-rule`.
+2.  **Validation:** CI executa `huginn-cli validate` para checar sintaxe e conflitos lógicos.
+3.  **Approval:** Requer Code Review de 2 Tech Leads + 1 Negócio.
+4.  **Signing:** Após merge na `main`, o pipeline chama o Svalinn para assinar o artefato.
+5.  **Release:** O artefato assinado é publicado no Yggdrasil Ledger (Bloco da Chain).
+
+### 6.2 SLAs e Níveis de Serviço
+
+| Indicador           | Target  | Medição                                                      |
+| :------------------ | :------ | :----------------------------------------------------------- |
+| **Disponibilidade** | 99.95%  | Uptime do Gateway e Core (exclui Conectores).                |
+| **Latência (P99)**  | < 200ms | Tempo interno de processamento (Gateway -> Core -> Gateway). |
+| **Success Rate**    | > 98%   | Taxa de aprovação técnica (exclui recusas de banco).         |
+| **Ghost Txs**       | < 0.01% | Transações que requerem reversão tardia.                     |
+
+### 6.3 Certificação de Conectores
+
+Para plugar uma nova Adquirente (Ex: Getnet), o conector deve passar no **Test Suite de Certificação**:
+
+- **Teste de Iso:** Garantir parseamento correto de DE55 (Chip Data).
+- **Teste de Resiliência:** Simulação de latência (Chaos Engineering) via Toxiproxy.
+- **Teste de Reconexão:** Validar reestabelecimento de túnel TCP automático.
+
+### 6.4 Auditoria e Compliance
 
 Todas as operações financeiras são imutáveis e registradas no Journal. O acesso aos dados sensíveis (PCI-DSS) é restrito e auditado.
 
@@ -738,11 +874,21 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Huginn.
 | ADR-PAY-010 | **Idempotência Estrita**        | Exigir chave única de requisição para garantir exactly-once processing.         | Protege contra duplicidade de cobrança em retries.                           |
 | ADR-PAY-011 | **Ingress Gateway Pattern**     | Utilizar um Gateway dedicado para terminação TLS e validação de protocolo.      | Define a existência do `huginn-gateway` antes do Core.                       |
 
+### 10.1 ADRs Considerados mas Não Aplicáveis
+
+| ID                | Título                        | Motivo do Descarte                                                                             |
+| :---------------- | :---------------------------- | :--------------------------------------------------------------------------------------------- |
+| ADR-DISCARDED-001 | **Lua Scripting Engine**      | Descartado por segurança (RCE Risk) e dificuldade de debug. Substituído por JSON Rules + Java. |
+| ADR-DISCARDED-002 | **Centralized Load Balancer** | Descartado por ser SPOF. Substituído por Client-Side Load Balancing (Muninn).                  |
+| ADR-DISCARDED-003 | **Shared Database**           | Descartado. Cada Cell tem seu próprio Stamp YugabyteDB para isolamento de falha.               |
+
 ---
 
-## Apêndice A: Implementação de Referência (Go Patterns)
+## 11. Implementação de Referência (Componentes Go)
 
-Exemplos de como implementar os padrões de resiliência no código Go do Huginn.
+> **Nota:** Estes exemplos aplicam-se exclusivamente aos **Conectores** e ao **Sidecar**, que são escritos em Go. O Huginn Core utiliza Java.
+
+Exemplos de como implementar os padrões de resiliência no código Go.
 
 ### A.1 Late Reversal (Context vs Socket)
 
@@ -783,3 +929,10 @@ func StartDrainWorker() {
     }
 }
 ```
+
+---
+
+## 12. Recomendações de Remoção
+
+- **Lua Support:** Remover completamente qualquer vestígio de interpretador Lua no legacy codebase.
+- **V1 API (REST):** Descontinuar endpoints REST legados em favor de gRPC puro.

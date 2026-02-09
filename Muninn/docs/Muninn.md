@@ -5,16 +5,25 @@ type: Client-SDK-Spec
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["huginn-v3.0", "heimdall-v3.0", "svalinn-v3.0"]
 tech_stack:
-  "Kotlin (Android)",
-  "Swift (iOS)",
-  "C++17 (Shared Core)",
-  "TypeScript (Node.js SDK)",
-  "Go (Backend SDK)"
-]
+  [
+    "Kotlin (Android)",
+    "Swift (iOS)",
+    "C++17 (Shared Core)",
+    "TypeScript (Node.js SDK)",
+    "Go (Backend SDK)",
+  ]
 domain: Edge-Integration
 owners: ["Bifrost SDK Team"]
 status: Final
 ---
+
+## Histórico de Versões
+
+| Versão | Data       | Autor                 | Descrição                                                             |
+| :----- | :--------- | :-------------------- | :-------------------------------------------------------------------- |
+| 3.1.0  | 2026-02-06 | Technical Writer (AI) | Refatoração estrutural, inclusão de diagramas SDK/PoA e links de ADR. |
+| 3.0.0  | 2026-01-09 | Technical Writer (AI) | Definição da arquitetura Thin Client e Client-Side Load Balancing.    |
+| 2.0.0  | 2025-11-20 | Bifrost Architect     | Versão inicial com suporte a EMV e NFC.                               |
 
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Plataformas:** Mobile (Android/iOS), PoA (Linux/Proprietário) e Backend.
@@ -142,9 +151,9 @@ Para garantir que o SDK rode apenas em ambientes seguros, utilizamos mecanismos 
 
 A construção do Muninn é guiada por decisões fundamentais (ADRs) que garantem segurança e disponibilidade na borda:
 
-1.  **Thin Client ():** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
-2.  **Client-Side Load Balancing ():** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
-3.  **Zero Trust na Borda ():** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+1. **Thin Client (ADR-SDK-001):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
+2. **Client-Side Load Balancing (ADR-SDK-002):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
+3. **Zero Trust na Borda (ADR-SDK-003):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
 
 ### 3.1.1 Armazenamento Local (`muninn-journal`)
 
@@ -202,6 +211,39 @@ flowchart LR
     end
 
     Physical_Layer --> SDK_Layer
+```
+
+### 3.3 Diagrama de Containers (Muninn SDK Internals)
+
+Detalhe da composição modular do SDK e suas interações locais.
+
+```mermaid
+C4Container
+    title Muninn SDK Internals (Thin Client)
+
+    Container_Boundary(device, "Device (Mobile/PoA)") {
+        Container(app, "Host App", "Native", "Aplicação do Parceiro/Lojista.")
+
+        Container_Boundary(sdk, "Muninn SDK Types") {
+            Component(runtime, "Muninn Runtime", "Kotlin/Swift/C++", "API Pública e Thread Management.")
+            Component(router, "Muninn Router", "C++ Core", "Lógica CSLB e Seleção de Célula.")
+            Component(security, "Muninn Security", "Native KeyStore", "Gestão de Chaves e Assinatura.")
+            Component(journal, "Muninn Journal", "SQLite/File", "Idempotência e Storage Offline.")
+        }
+
+        ComponentDb(enclave, "Secure Enclave", "Hardware", "Armazenamento da Chave Privada (Não exportável).")
+    }
+
+    System_Ext(heimdall, "Heimdall CDN", "Public Internet")
+    System_Ext(ingress, "Bifrost Ingress", "mTLS Gateway")
+
+    Rel(app, runtime, "Call Methods", "In-Proc")
+    Rel(runtime, router, "Get Route", "In-Proc")
+    Rel(router, journal, "Check Idempotency", "In-Proc")
+    Rel(security, enclave, "Sign Payload", "JNI/FFI")
+
+    Rel(router, heimdall, "1. Get Map", "HTTPS/443")
+    Rel(router, ingress, "2. Post Transaction", "mTLS/443")
 ```
 
 **O que o SDK NÃO envia (Está no Backend):**
@@ -362,6 +404,52 @@ sequenceDiagram
 
     SDK->>Enclave: Store New Certificate
     SDK->>SDK: Update Trust Store
+    SDK->>SDK: Update Trust Store
+```
+
+### 4.4 Integração PoA/Pinpad (Fluxo Físico)
+
+Demonstração de como o kernel EMV interage com o SDK.
+
+```mermaid
+sequenceDiagram
+    participant Pinpad as "📟 Kernel EMV"
+    participant SDK as "📱 Muninn SDK"
+    participant Ingress as "☁️ Gateway"
+
+    Note over Pinpad: Inserção do Cartão
+    Pinpad->>Pinpad: Offline Auth & PIN Entry
+    Pinpad->>Pinpad: Encrypt PAN (DUKPT/RSA)
+
+    Pinpad->>SDK: Send IsoMessage (Tag 5F34/57 Encrypted)
+
+    SDK->>SDK: Wrap in panToken (E2AE)
+    SDK->>SDK: Attach Meta (DeviceId, Location)
+
+    SDK->>Ingress: ProcessTransaction(panToken)
+    Ingress-->>SDK: Approved (00)
+
+    SDK-->>Pinpad: Display Success
+    Pinpad->>Pinpad: Print Receipt
+```
+
+### 4.5 Atualização de CRL (Lista de Revogação)
+
+Como o SDK garante que não confia em Gateways comprometidos.
+
+```mermaid
+flowchart LR
+    Boot((Start)) --> CheckCache{Cache CRL < 24h?}
+
+    CheckCache -- "Sim" --> UseCache[Usa Local]
+    CheckCache -- "Não" --> Download[GET heimdall/crl.pem]
+
+    Download --> Validate[Verifica Assinatura (Root CA)]
+    Validate -- "Inválida" --> Panic[Panic Mode]
+    Validate -- "Válida" --> UpdateDB[Atualiza SQLite]
+
+    UseCache --> Connect[Inicia Handshake mTLS]
+    UpdateDB --> Connect
 ```
 
 ---
@@ -792,22 +880,21 @@ O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para oper
 
 ## 11. Registros de Decisão Arquitetural (ADRs)
 
-| ID          | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
-| :---------- | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| ID          | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
-| :---------- | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| ADR-SDK-001 | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
-| ADR-SDK-002 | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
-| ADR-SDK-003 | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
-| ADR-SDK-004 | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
-| ADR-SDK-005 | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
-| ADR-SDK-006 | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
-| ADR-SDK-007 | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
-| ADR-SDK-008 | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
-| \*\*\*\*    | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
-| \*\*\*\*    | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
-| \*\*\*\*    | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
-| \*\*\*\*    | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
+| ID  | Nome | Descrição | Justificativa |
+| :-- | :--- | :-------- | :------------ |
+
+| ADR-SDK-001 | **Thin Client** | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
+| ADR-SDK-002 | **Client-Side LB** | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall. | Elimina o gargalo e custo de Load Balancers de hardware centrais. |
+| ADR-SDK-003 | **Zero Trust Edge** | Todo dispositivo deve ter identidad (mTLS) e validar o servidor. | A rede pública (4G/WiFi) é hostil e insegura por definição. |
+| ADR-SDK-004 | **Map Integrity** | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall. | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos. |
+| ADR-SDK-005 | **Topology Fetch** | Download de arquivo JSON estático via CDN com cache agressivo. | Simples, escalável e barato de distribuir globalmente. |
+| ADR-SDK-006 | **Seed Nodes** | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência. | Garante recuperação se a CDN principal cair. |
+| ADR-SDK-007 | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries. | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas. |
+| ADR-SDK-008 | **Idempotency Key** | Geração de UUID v4 no cliente para cada intenção de transação. | Garante consistência (Exactly-Once) mesmo com retries de rede. |
+| ADR-SDK-009 | **Opaque panToken** | O SDK trata dados de cartão como blob criptografado sem tentar ler. | Reduz o escopo PCI do aplicativo integrador. |
+| ADR-SDK-010 | **Auto-Enrollment** | Fluxo automatizado de geração de chaves e CSR no dispositivo. | Escala a emissão de identidades sem intervenção manual para milhões de devices. |
+| ADR-SDK-011 | **Panic Mode** | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido). | Protege o ecossistema de dispositivos comprometidos. |
+| ADR-SDK-012 | **Auto-Rotation** | SDK renova seu próprio certificado antes da expiração. | Garante continuidade operacional sem exigir update do App. |
 
 ### Grafo de Dependências
 
@@ -839,21 +926,7 @@ flowchart LR
 
 ---
 
-## 11. Registros de Decisão Arquitetural (ADRs)
+## 12. Recomendações de Remoção
 
-Abaixo estão as decisões formais que fundamentam a arquitetura do Muninn.
-
-| ID       | Título                     | Impacto neste Componente                                               |
-| :------- | :------------------------- | :--------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| \*\*\*\* | **Smart SDK Único**        | Definir o Muninn como única porta de entrada oficial da plataforma.    | Centraliza segurança e roteamento, evitando fragmentação.                       |
-| \*\*\*\* | **Princípio Thin Client**  | SDK coleta apenas dados de jornada, sem regras de negócio locais.      | Facilita atualização de regras no backend sem deploy de app.                    |
-| \*\*\*\* | **Uso de Heimdall e CSLB** | SDK decide roteamento baseado em mapa de topologia assinado.           | Remove SPOF de Load Balancers centrais e reduz latência.                        |
-| \*\*\*\* | **Validação de Topologia** | Obrigatória verificação de assinatura e integridade do mapa.           | Protege contra envenenamento de rotas e ataques de redirecionamento.            |
-| \*\*\*\* | **Estratégia de Cache**    | Boot bloqueante, uso de cache em transações e refresh assíncrono.      | Equilibra latência de inicialização com frescor da informação.                  |
-| \*\*\*\* | **Seed Nodes (DNS)**       | Uso de nomes DNS rotativos para bootstrapping em vez de IPs fixos.     | Permite mitigação de ataques via DNS sem atualizar binário.                     |
-| \*\*\*\* | **Jitter & Backoff**       | Atraso aleatório e exponencial em retries para evitar Thundering Herd. | Protege a infraestrutura de colapso em recuperações massivas.                   |
-| \*\*\*\* | **Idempotency Key**        | Geração de UUID único por intenção de pagamento.                       | Garante Exactly-Once Delivery e previne duplicidade.                            |
-| \*\*\*\* | **Opaque panToken**        | Tratamento do token de cartão como blob opaco, sem acesso à chave.     | Reduz escopo PCI-DSS e risco de vazamento no cliente.                           |
-| \*\*\*\* | **Zero Trust (mTLS)**      | Autenticação mútua obrigatória com certificados de dispositivo.        | Garante identidade forte do dispositivo na borda.                               |
-| \*\*\*\* | **Offline First Parcial**  | Store & Forward para confirmações/cancelamentos; Autorização online.   | Garante consistência eventual sem assumir risco de crédito offline.             |
-| \*\*\*\* | **Auto-Rotation**          | SDK gerencia renovação automática de seu próprio certificado.          | Permite uso de credenciais de curta duração (segurança) sem atrito operacional. |
+- **Legacy EMV Kernel:** Remover kernels de bandeiras descontinuadas (ex: Hipercard Legacy).
+- **USB Support (Android):** Descontinuar suporte a conexão USB direta em favor de Bluetooth/BLE para pareamento.

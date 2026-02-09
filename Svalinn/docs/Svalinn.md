@@ -7,17 +7,25 @@ compatibility: ["muninn-v3.0", "huginn-v3.0", "bifrost-v3.0", "vanir-v3.0"]
 tech_stack:
   [
     "Java 21",
-    "Quarkus 3.x",
-    "HashiCorp Vault v1.15+",
-    "Cert-Manager v1.12+",
-    "SPIFFE/SPIRE v1.8+",
-    "YugabyteDB 2.20.x (LTS)",
+    "Quarkus 3.17.2",
+    "HashiCorp Vault 1.15.4",
+    "Cert-Manager 1.12.6",
+    "SPIFFE/SPIRE 1.8.7",
+    "YugabyteDB 2.20.2 (LTS)",
     "MinIO Global (S3-compatible, Stamp‑MGMT)",
   ]
 domain: Security-Core
 owners: ["Bifrost Security Team"]
 status: Final
 ---
+
+## Histórico de Versões
+
+| Versão | Data       | Autor                 | Descrição                                                          |
+| :----- | :--------- | :-------------------- | :----------------------------------------------------------------- |
+| 3.1.0  | 2026-02-06 | Technical Writer (AI) | Refatoração estrutural, inclusão de diagramas de Unseal e Rotação. |
+| 3.0.0  | 2026-01-09 | Technical Writer (AI) | Expansão completa para suporte a Proof-of-Authority e Zero Trust.  |
+| 2.0.0  | 2025-11-20 | Bifrost Architect     | Versão inicial com HashiCorp Vault e mTLS simples.                 |
 
 ## 🛡️ Svalinn
 
@@ -63,8 +71,8 @@ Em vez de "fazer login", cada dispositivo (SDK Muninn) e cada microserviço poss
 
 O sistema opera sob dois princípios:
 
-1.  **Identity as Perimeter**: Para tráfego de rede (mTLS).
-2.  **Identity as Consensus**: Para integridade de dados (Assinatura de Blocos). Apenas identidades autorizadas (Validators) podem escrever no Ledger Global.
+1. **Identity as Perimeter**: Para tráfego de rede (mTLS).
+2. **Identity as Consensus**: Para integridade de dados (Assinatura de Blocos). Apenas identidades autorizadas (Validators) podem escrever no Ledger Global.
 
 ---
 
@@ -240,9 +248,9 @@ sequenceDiagram
     - Se um Stamp for comprometido, sua identidade é revogada na CRL.
     - Imediatamente, todos os outros Stamps e o Global Ledger param de aceitar blocos daquele Stamp. O sistema entra em "Partition Mode" para aquela região até a remediação.
 
-### 4.3 Topologia de Infraestrutura
+### 4.4 Topologia de Infraestrutura
 
-### 4.3 Matriz de Topologia (Global vs Stamp)
+### 4.5 Matriz de Topologia (Global vs Stamp)
 
 Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico distinguir onde cada peça do quebra-cabeça de segurança é executada.
 
@@ -307,7 +315,32 @@ sequenceDiagram
     SDK->>SDK: SaveToKeychain(Cert + PrivKey)
 ```
 
-### 5.2 Fluxo Transacional Seguro (Zero Trust) ()
+### 5.2 Rotação de CA Intermediária (Planned Rotation)
+
+Processo automatizado de renovação da CA Intermediária sem downtime.
+
+```mermaid
+sequenceDiagram
+    participant Scheduler as "⏰ Scheduler"
+    participant Svalinn as "🛡️ Svalinn Core"
+    participant Vault as "🔐 Vault (Root)"
+    participant Sidecar as "🧭 Sidecar"
+
+    Note over Scheduler, Vault: 1. Geração de Nova CA
+    Scheduler->>Svalinn: TriggerRotation(Type=Intermediate)
+    Svalinn->>Vault: GenerateKey(ECDSA P-384)
+    Svalinn->>Vault: SignIntermediate(CSR)
+    Vault-->>Svalinn: New CA Certificate
+
+    Note over Svalinn, Sidecar: 2. Distribuição (Trust Anchor Update)
+    Svalinn->>Svalinn: Publish(NewCA) to Discovery
+    Sidecar->>Svalinn: Watch(TrustBundle)
+    Svalinn-->>Sidecar: Update(TrustBundle + NewCA)
+
+    Note right of Sidecar: Sidecar passa a confiar<br/>na CA antiga E na nova.
+```
+
+### 5.3 Fluxo Transacional Seguro (Zero Trust)
 
 Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e assinatura de payload.
 
@@ -341,7 +374,7 @@ sequenceDiagram
 
 ### 5.3 Resiliência e Continuidade
 
-#### 5.3.1 Failover do Vault
+#### 5.4.1 Failover do Vault
 
 | Cenário                     | Comportamento                                       | RTO           |
 | :-------------------------- | :-------------------------------------------------- | :------------ |
@@ -350,7 +383,7 @@ sequenceDiagram
 | **Full Vault Cluster Down** | Operação degrada para "offline mode" via cache.     | N/A (degrade) |
 | **Unseal Required**         | 3 de 5 operadores disponibilizam shares via CLI/UI. | < 15 min      |
 
-#### 5.3.2 Validação Descentralizada
+#### 5.4.2 Validação Descentralizada
 
 Mesmo com Svalinn Core indisponível:
 
@@ -360,7 +393,35 @@ Mesmo com Svalinn Core indisponível:
 
 #### 5.3.3 Runbook: Unseal Ceremony
 
+    deactivate Forseti
+
+````
+
+### 5.4.3 Runbook: Unseal Ceremony
+
 > [!CAUTION] > **Procedimento Crítico:** O Unseal requer coordenação entre 3 operadores autorizados.
+
+```mermaid
+flowchart TD
+    Start((Alert: Vault Sealed)) --> Ops{3 Operators Ready?}
+
+    Ops -- "No" --> Wait[Wait Team]
+    Ops -- "Yes" --> Op1[Operator 1: Insert Share 1]
+    Op1 --> Check1{Threshold Met (1/3)?}
+
+    Check1 -- "No" --> Op2[Operator 2: Insert Share 2]
+    Op2 --> Check2{Threshold Met (2/3)?}
+
+    Check2 -- "No" --> Op3[Operator 3: Insert Share 3]
+    Op3 --> Unseal[Vault Unsealed!]
+
+    Unseal --> HealthCheck[System Health Check]
+    HealthCheck --> End((Service Restored))
+````
+
+**Pré-requisitos:**
+
+- 3 operadores com shares Shamir (de 5 distribuídos)
 
 **Pré-requisitos:**
 
@@ -568,3 +629,10 @@ message SignCertificateResponse {
   int64 expires_at = 3;         // Timestamp de expiração
 }
 ```
+
+---
+
+## 10. Recomendações de Remoção
+
+- **Certificados RSA:** Descontinuar emissão de RSA-2048 em favor de ECDSA P-256/P-384 (menor overhead de rede e CPU).
+- **CRL Endpoint (Legacy):** Remover endpoint HTTP público de CRL; garantir que todos os clientes consumam via Heimdall/Sidecar.

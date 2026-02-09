@@ -7,14 +7,13 @@ compatibility: ["sindri-v3.0", "bifrost-v3.0"]
 tech_stack:
   [
     "Java 21",
-    "Quarkus 3.17.x",
-    "YugabyteDB 2.20.x",
-    "RabbitMQ 3.13.x (AMQP 0-9-1)",
+    "Quarkus 3.17.2",
+    "YugabyteDB 2.20.2",
+    "RabbitMQ 3.13.6 (AMQP 0-9-1)",
     "gRPC over HTTP/2 (RFC 7540)",
     "Vanir API",
-    "Debezium 2.5.x (Embedded Engine)",
+    "Debezium 2.5.4 (Embedded Engine)",
   ]
-<!-- ENRICHED: Updated Quarkus to 3.17.x, added AMQP 0-9-1 protocol to RabbitMQ, added RFC 7540 to gRPC, added Debezium version -->
 domain: Control-Plane
 owners: ["Bifrost Core Team"]
 status: Final

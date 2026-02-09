@@ -7,7 +7,7 @@ compatibility: ["muninn-v3.0", "bifrost-v3.0", "brokkr-v3.0", "vanir-v3.0"]
 tech_stack:
   [
     "Java 21",
-    "Quarkus 3.x",
+    "Quarkus 3.17.2",
     "MinIO Global (S3 Compatible, Kubernetes/Stamp‑MGMT)",
     "Cloudflare CDN (opcional)",
     "ECDSA P-256",

@@ -18,11 +18,11 @@ tech_stack:
   [
     "Kubernetes 1.29+",
     "Java 21",
-    "Quarkus 3.x",
+    "Quarkus 3.17.2",
     "gRPC/Protobuf",
     "ISO8583",
     "YugabyteDB 2.20.x",
-    "Dragonfly v1.x",
+    "Dragonfly 1.21.1",
     "RabbitMQ 3.13.x",
     "HashiCorp Vault",
     "MinIO",

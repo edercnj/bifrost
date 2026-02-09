@@ -8,13 +8,13 @@ tech_stack:
   [
     "Java 21 (API)",
     "Go 1.22 (Controller/Operator)",
-    "Crossplane v1.15+",
-    "Terraform v1.9+",
-    "Stamp API (CAPI) v1.7+",
-    "Prometheus Federation v2.50+",
-    "Thanos v0.35+",
-    "YugabyteDB 2.20.x",
-    "Helm v3.15+",
+    "Crossplane 1.15.2",
+    "Terraform 1.9.4",
+    "Stamp API (CAPI) 1.7.2",
+    "Prometheus Federation 2.50.1",
+    "Thanos 0.35.1",
+    "YugabyteDB 2.20.2",
+    "Helm 3.15.3",
     "Yugabyte Operator (Orchestration)",
     "Yggdrasil Topology Operator (Placement)",
   ]
@@ -829,7 +829,6 @@ metadata:
 spec:
   region: aws-sa-east-1
   stampTemplate: "stamp-size-m" # Template padrão
-  scaling:
   scaling:
     minStamps: 2 # Sempre ter 2 clusters ativos (HA: RTO zero se um cair). Justificativa: Evita cold start em failover.
     maxStamps: 10 # Teto de custo
