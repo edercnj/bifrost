@@ -2,8 +2,7 @@
   "meta": {
     "prompt_name": "adr-reference-scanner",
     "version": "1.0.0",
-    "author": "Conecta Architecture Guild",
-    "target_model": "gpt-5.X >=| claude-4.x >= | gemini-3.x >=",
+    "author": "Bifrost  Architecture Guild",
     "description": "Executa uma varredura completa de rastreabilidade entre ADRs e documentos de arquitetura, detecta ADRs órfãs e gera automaticamente as seções necessárias para enriquecer o documento principal."
   },
   "persona": {

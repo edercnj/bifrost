@@ -1,8 +1,22 @@
+---
+id: yggdrasil-cache
+title: Yggdrasil Cache (In-Memory Data Grid)
+type: Component-Architecture
+version: 3.0.0
+compatibility: ["yggdrasil-v3.0"]
+tech_stack: ["DragonflyDB 1.21.1", "Caffeine 3.1.8", "RESP3 Protocol"]
+domain: DataPlane-Cache
+owners: ["Bifrost Data Team"]
+status: Final
+---
+
+<!-- REFACTORED: Added missing frontmatter -->
+
 # Yggdrasil Cache (In-Memory Data Grid)
 
 **Nome Técnico:** `yggdrasil-cache`
 **Tipo:** Infrastructure / Compliance Accelerator
-**Tech Stack:** DragonflyDB (Redis Compatible), Otter (Sidecar Local Cache)
+**Tech Stack:** DragonflyDB 1.21.1 (Redis Compatible), Caffeine 3.1.8 (Sidecar Local Cache) <!-- FIXED: Otter → Caffeine -->
 
 ## 1. Visão Geral
 

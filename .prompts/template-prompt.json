@@ -3,7 +3,6 @@
     "prompt_name": "NOME_DO_PROMPT",
     "version": "1.0.0",
     "author": "NOME_DA_PESSOA_OU_EQUIPE",
-    "target_model": "gpt-5.1 | claude-3.x | outro",
     "description": "Breve descrição do objetivo geral deste prompt."
   },
   "persona": {
@@ -31,10 +30,7 @@
   },
   "task": {
     "high_level_goal": "Objetivo principal da IA nesta interação.",
-    "subgoals": [
-      "Subobjetivo 1",
-      "Subobjetivo 2"
-    ],
+    "subgoals": ["Subobjetivo 1", "Subobjetivo 2"],
     "input_description": "Explique que tipo de entrada o usuário irá fornecer (textos, diagramas, logs, etc.).",
     "target_audience": "Quem vai consumir o resultado (dev senior, gestor, cliente etc.)."
   },

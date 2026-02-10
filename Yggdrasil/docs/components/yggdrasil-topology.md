@@ -1,4 +1,18 @@
-## 🌊 Yggdrasil Topology
+---
+id: yggdrasil-topology
+title: Yggdrasil Topology
+type: Component-Architecture
+version: 3.0.0
+compatibility: ["yggdrasil-v3.0"]
+tech_stack: ["Java 21", "Quarkus 3.17.x", "gRPC", "HTTP/2", "Nginx"]
+domain: DataPlane-Gateway
+owners: ["Bifrost Data Team"]
+status: Final
+---
+
+<!-- REFACTORED: Added missing frontmatter and fixed H2→H1 heading -->
+
+# 🌊 Yggdrasil Topology
 
 **Nome Técnico:** `yggdrasil-topology`
 **Tipo:** Gateway Service / Trust Distributor
@@ -21,13 +35,11 @@ A API foi desenhada para resolver o problema do **Thundering Herd** (Estouro de 
 ### 3.1 Padrões de Proteção
 
 1. **Connection Multiplexing (Discovery Only):**
-
    - _Problema:_ Cada Sidecar precisa de 1 conexão TCP. 10k Sidecars = 10k Conexões no banco (caro).
    - _Solução:_ A API mantém um pool fixo de conexões (ex: 50) com o **Topology Store** e serve 10k Sidecars via HTTP/2.
    - > **Importante:** Isso se aplica apenas à leitura de _Metadados_ (Onde está o Shard?). A API **NÃO** faz proxy de dados de negócio (Vendas). O Sidecar conecta direto no Transactional Store para isso.
 
 2. **Schema Abstraction (Anti-Corruption Layer):**
-
    - _Problema:_ Se mudarmos a tabela `shards` no banco, quebramos os 10k Sidecars antigos.
    - _Solução:_ A API expõe um contrato gRPC (`.proto`) estável. O banco pode mudar radicalmente, a API traduz, e o Sidecar nem percebe.
 

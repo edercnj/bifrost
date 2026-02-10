@@ -2,8 +2,7 @@
   "meta": {
     "prompt_name": "architecture-golden-template-refactor",
     "version": "1.0.0",
-    "author": "Conecta Architecture Guild",
-    "target_model": "gpt-5.1 | claude-3.x",
+    "author": "Bifrost Architecture Guild",
     "description": "Refatorar um rascunho técnico para aderir ao Golden Template de arquitetura, enriquecendo conteúdo, preservando conhecimento original e mapeando ADRs relevantes."
   },
   "persona": {

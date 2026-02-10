@@ -1,152 +1,81 @@
-# Yggdrasil Controller (The Brain)
-
-**Nome Técnico:** `yggdrasil-controller`
-**Tipo:** Control Plane Orchestrator / Block Producer
-**Tech Stack:** Java 21 / Quarkus, Leader Election (K8s), gRPC, **Svalinn Client (Signing)**
-
-## 1. Visão Geral
-
-O **Yggdrasil Controller** evoluiu de um simples orquestrador para um **Block Producer**. Ele é responsável por agrupar transações de topologia em **Blocos Imutáveis**, calcular a Raiz de Merkle e assinar digitalmente o novo estado do mundo.
-
-**Objetivo:** Garantir que nenhuma alteração na topologia (ex: criação de Stamp) ocorra sem consenso, auditoria e finalização criptográfica.
-
-## 2. Responsabilidades
-
-1. **Block Production:** Coletar transações pendentes (Mempool), ordenar e criar um novo Bloco.
-2. **Finality Gadget:** Assinar o bloco via **Svalinn** e comitá-lo no **Ledger (immuDB)**.
-3. **Conflict Resolution:** Garantir unicidade de Shards e Stamps antes da inclusão no bloco.
-4. **Validation:** Verificar integridade estrutural e criptográfica do estado anterior (PreviousHash).
-
-### 2.1 Distinção Arquitetural (Filosofia)
-
-Para evitar confusão com outros componentes, adotamos a divisão **Legislativo vs Executivo**:
-
-| Componente     | Papel                       | Analogia   | Responsabilidade                                                                                 |
-| :------------- | :-------------------------- | :--------- | :----------------------------------------------------------------------------------------------- |
-| **Controller** | **Block Producer** (Miner)  | _Cartório_ | Registra, carimba e arquiva a "mudança de lei". Garante a cadeia de custódia (Chain of Custody). |
-| **Sidecar**    | **Light Client** (Verifier) | _Fiscal_   | Verifica a assinatura do cartório antes de aceitar a "lei". Não confia, valida.                  |
-
-> **Em resumo:** O Controller **produz blocos assinados**. O Sidecar **consome e valida blocos**.
-
-## 3. Arquitetura Interna
-
-O Controller utiliza o padrão de **Leader Election** do Kubernetes para garantir que apenas uma instância ativa processe escritas por vez (Active-Passive).
-
-### 3.1 Ciclo de Produção de Bloco
-
-Cada mudança na topologia gera um novo **Block Height** (substituindo o antigo "Epoch").
-
-```mermaid
-stateDiagram-v2
-    [*] --> MEMPOOL: Transação Recebida
-    MEMPOOL --> PROPOSING: Ordenação
-    PROPOSING --> SIGNING: Hash & Assinatura (Svalinn)
-    SIGNING --> COMMITTING: Escrita no immuDB
-    COMMITTING --> BROADCAST: Notificação (Streamer)
-    BROADCAST --> [*]
-
-    SIGNING --> REJECTED: Falha de Assinatura
-    COMMITTING --> REJECTED: Conflito no Ledger
-```
-
-## 4. Contextos de Escrita (Quando o Controller Atua?)
-
-O Controller não grava dados de negócio (vendas/saldos). Ele grava **Metadados de Infraestrutura**. Ele atua em 3 momentos críticos:
-
-### A. Onboarding de Infraestrutura (Stamp Registration)
-
-Quando o **Sindri** termina de subir um novo Cluster Kubernetes (ex: `aws-sa-east-1`):
-
-1. **Sindri:** avisa o Controller: _"Novo Stamp pronto com capacidade X"_.
-2. **Controller:** verifica se o nome é único, se a região é válida.
-3. **Controller:** grava `INSERT INTO yggdrasil.stamps`.
-
-### B. Alocação de Shards (Tenant Placement)
-
-Quando um novo Grande Varejista entra no sistema:
-
-1. **Backoffice:** pede: _"Aloque o Tenant X na Europa"_.
-2. **Controller:** consulta quais Stamps da Europa têm espaço livre.
-3. **Controller:** decide: _"Vai para o Stamp EU-Frankfurt-01"_.
-4. **Controller:** grava `INSERT INTO yggdrasil.shards`.
-
-### C. Failover & Draining (Rebalanceamento)
-
-Quando um Stamp precisa ser desligado para manutenção:
-
-1. **Operador:** comanda: _"Drenar Stamp Rio-01"_.
-2. **Controller:** Gera Tx `UPDATE Status=DRAINING`.
-3. **Controller:** Atualiza mapa de shards para Failover.
-4. **Controller:** Fecha Bloco `H+1`, assina e publica.
-5. **Ledger:** Registra permanentemente a operação de drenagem auditável.
-
+---
+id: yggdrasil-controller
+title: Yggdrasil Controller (Consensus Orchestrator)
+type: Component-Architecture
+version: 3.0.0
+compatibility: ["yggdrasil-v3.0"]
+tech_stack: ["Java 21", "Quarkus 3.x", "Kubernetes Operator SDK"]
+domain: Control-Plane
+owners: ["Bifrost Data Platform Team"]
+status: Final
 ---
 
-## 5. Fluxos e Processos
+# Yggdrasil Controller (Consensus Orchestrator)
 
-### 4.1 Workflow de Registro de Stamp (Consensus Flow)
+**Yggdrasil Controller** é o "Cérebro" do Consenso Global. Ele não move dados (isso é o Streamer), ele **move estados**. Ele é responsável por registrar Stamps, orquestrar a eleição de líderes de shards e comitar os headers de blocos no Global Ledger.
+
+## 1. Responsabilidades
+
+1.  **Stamp Registration (Onboarding):**
+    - Recebe solicitações do **Sindri** para registrar novos Stamps.
+    - Aloca IDs de Stamp únicos e faixas de Shard (VNodes).
+2.  **Topology Updates:**
+    - Quando um novo Stamp entra online, o Controller atualiza o Mapa Global de Topologia.
+    - Propaga a nova epoch de topologia para o **Topology Service**.
+3.  **Global Ledger Commit:**
+    - Recebe os Block Headers dos Sidecars (via Streamer ou direto).
+    - Ordena e insere os headers no **immuDB** (Global Ledger), garantindo uma timeline linear e imutável.
+
+## 2. Arquitetura
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Sindri as "🔥 Sindri"
-    participant Controller
-    participant Svalinn as "🔑 Svalinn"
-    participant Ledger as "⛓️ immuDB"
+graph TD
+    subgraph Yggdrasil_Controller ["Yggdrasil Controller"]
+        RegMgr[Registration Manager]
+        TopoOrch[Topology Orchestrator]
+        LedgerWriter[Ledger Writer]
 
-    Sindri->>Controller: RegisterStamp(Region, Cap)
-    Controller->>Controller: Validate & Create Tx
+        RegMgr -- "New Stamp?" --> TopoOrch
+        TopoOrch -- "Update Map" --> DB[(YugabyteDB World State)]
+        LedgerWriter -- "Commit Header" --> ImmuDB[(immuDB Ledger)]
+    end
 
-    Note over Controller, Svalinn: Finalization Gadget
-    Controller->>Controller: Calculate Merkle Root
-    Controller->>Svalinn: Sign(BlockHeader)
-    Svalinn-->>Controller: Signature (ECDSA)
-
-    Controller->>Ledger: CommitBlock(Header + Txs)
-    Ledger-->>Controller: BlockHeight: 1024
-    Controller-->>Sindri: Confirmed (Block 1024)
+    Sindri -- "RegisterStamp()" --> RegMgr
+    Sidecar -- "PublishHeader()" --> LedgerWriter
 ```
 
-## 5. Especificação de Interfaces
+## 3. Fluxos Críticos
 
-Interface interna de gestão (Admin gRPC).
+### 3.1 Registro de Stamp
 
-- **Service:** `TopologyAdminService`
-- **Métodos:**
-  - `RegisterStamp(Req) returns (StampID)`
-  - `DecommissionStamp(StampID)`
-  - `UpdatePlacementRules(Rules)`
+1.  **Sindri** provisiona recursos físicos (K8s) e chama `Controller.RegisterStamp(Region, Config)`.
+2.  **Controller** valida a requisição e gera um `StampID`.
+3.  **Controller** calcula os VNodes (Shards) para o novo Stamp.
+4.  **Controller** atualiza o `global_topology_map` no YugabyteDB.
+5.  **Controller** incrementa o `TopologyEpoch`.
 
-## 6. Persistência e Modelo de Dados
+### 3.2 Commit de Bloco (Consenso)
 
-O Controller é **Stateless** em termos de armazenamento local, mas mantém cache agressivo dos metadados do _Topology Store_ para validação rápida.
+1.  **Sidecar** sela um bloco e envia o Header assinado.
+2.  **Controller** verifica a assinatura do Sidecar (usando chave pública do Svalinn).
+3.  **Sidecar** sela um bloco e envia o Header assinado.
+4.  **Controller** verifica a assinatura do Sidecar (usando chave pública do Svalinn).
+5.  **Controller** verifica se o `PreviousHash` bate com o último head conhecido para aquele Stamp.
+6.  **Controller** escreve no immuDB.
+7.  **Controller** emite Ack.
 
-## 7. Resiliência e Continuidade
+## 4. Configuração
 
-- **Leader Election:** Se o líder cair, uma réplica standby assume em < 5s via `coordination.k8s.io`.
-- **Atomicidade:** Todas as operações de escrita no Store são transacionais.
+| Variável                | Tipo     | Descrição                                |
+| :---------------------- | :------- | :--------------------------------------- |
+| `LEDGER_GRPC_URL`       | Host     | Endpoint do immuDB                       |
+| `WORLD_STATE_JDBC`      | JDBC     | Conexão YugabyteDB                       |
+| `TOPOLOGY_REFRESH_RATE` | Duration | Intervalo de broadcast de nova topologia |
 
-## 8. Observabilidade
+## 5. Observabilidade
 
-| Métrica                    | Tipo      | Descrição                         |
-| :------------------------- | :-------- | :-------------------------------- |
-| `topology_block_height`    | Gauge     | Altura atual do Ledger (Versão).  |
-| `controller_leader_status` | Gauge     | 1 se for Leader, 0 se Follower.   |
-| `block_signing_latency_ms` | Histogram | Tempo gasto assinando no Svalinn. |
-| `ledger_commit_errors`     | Counter   | Falhas ao persistir no immuDB.    |
-
-## 9. Dependências Explícitas
-
-- **Legder (immuDB):** Persistência imutável.
-- **Svalinn (KMS):** Para assinatura digital dos blocos da topologia.
-  - **Key Management:** Cada Controller utiliza uma chave privada ECDSA (curva secp256k1) armazenada no Svalinn HSM. As chaves públicas correspondentes são distribuídas para todos os Sidecars via canal seguro durante o bootstrap.
-  - **Key Rotation:** Rotação de chaves é realizada através de período de transição onde ambas as chaves (antiga e nova) são válidas. Durante o período de overlap (ex.: 24h), blocos podem ser assinados com a nova chave, mas Sidecars ainda aceitam ambas. Após o período de transição, a chave antiga é revogada.
-  - **High Availability:** O Svalinn é executado em cluster com 3+ nós distribuídos em múltiplas zonas. Se o Svalinn se tornar indisponível, o Controller entra em **modo degradado**: (1) não produz novos blocos, (2) continua servindo o último estado assinado via cache, (3) dispara alertas críticos para operação. O sistema tolera indisponibilidade do Svalinn por até o TTL do último checkpoint (tipicamente 5-10 minutos) antes que Sidecars comecem a rejeitar operações.
-- **Kubernetes API:** Para Leader Election.
-
-## 10. Governança e Operação
-
-- **Acesso:** Restrito a serviços de Control Plane (Sindri, Vanir, Ops CLI).
-- **Regras de Conflito:**
-  1. **Exclusividade de Shard Range:** `(NewStart >= ExistingStart AND NewStart < ExistingEnd)` deve ser Falso.
-  2. **Imutabilidade:** Stamps decomissionados não podem ser reusados.
+| Métrica                         | Tipo    | Descrição                     |
+| :------------------------------ | :------ | :---------------------------- |
+| `ygg_controller_stamps_active`  | Gauge   | Total de Stamps gerenciados   |
+| `ygg_controller_ledger_commits` | Counter | Headers comitados com sucesso |
+| `ygg_controller_topology_epoch` | Gauge   | Versão atual do mapa global   |

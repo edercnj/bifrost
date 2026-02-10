@@ -1,147 +1,72 @@
 ---
 id: mimir-core
-title: Mimir Core (Protocol Engine)
+title: Mimir Core (Config Engine)
 type: Component-Architecture
-version: 1.1.0
-owner: Bifrost Payments Team
-status: Approved
+version: 3.0.0
+compatibility: ["mimir-v3.0"]
+tech_stack: ["Java 21", "Quarkus 3.x", "Redis"]
+domain: Config-Core
+owners: ["Bifrost Mobile Team"]
+status: Final
 ---
 
-**Tipo:** Componente (Async Worker)
-**Responsabilidade:** Motor de validação de protocolos, gestão de risco técnico e ingestão de tabelas externas. Garante que nenhuma configuração inválida chegue aos terminais.
+# Mimir Core (Config Engine)
 
----
+**Mimir Core** é a fonte da verdade para parametrização de terminais. Ele gerencia tabelas EMV, faixas de BIN, e configurações de UX do terminal.
 
-## 1. Visão Geral
+## 1. Arquitetura Interna
 
-O **Mimir Core** é o guardião da integridade técnica. Ele processa comandos de mudança de forma assíncrona, aplicando regras de negócio complexas que seriam inviáveis no tempo de resposta da API.
+O Core implementa um sistema de herança hierárquica de configuração.
 
-> **Filosofia:** "Zero Trust Validation."
-> O Core assume que todo input (seja da API ou de Arquivos) é potencialmente perigoso e deve ser sanitizado antes da persistência.
-
-### 1.1 Responsabilidades
-
-1. **Validação Profunda:**
-
-   - Verifica integridade criptográfica de CAPKs.
-   - Valida consistência lógica entre limites (Floor Limit vs CVM Limit).
-
-2. **Ingestão em Lote (Batch/ETL):**
-
-   - Processamento de arquivos gigantes de BINs (Visa/Master).
-   - Conversão de formatos proprietários para modelo canônico.
-
-3. **Gerenciamento de Ciclo de Vida:**
-   - Controle de versões de configuração (Draft -> Staged -> Live).
-   - Rollback automático em caso de detecção de anomalias.
-
----
-
-## 2. Arquitetura
+### 1.1 Visão Modular
 
 ```mermaid
-C4Container
-    title Arquitetura Mimir Core (Async Worker)
+graph TD
+    subgraph Mimir_Core ["Mimir Core"]
+        ConfigMgr[Config Manager]
+        GitSync[Version Control]
+        Distributor[Redis Distributor]
 
-    ContainerQueue(msg_bus, "Command Bus", "RabbitMQ", "mimir.cmd.*")
-    ContainerQueue(event_bus, "Event Bus", "RabbitMQ", "mimir.events.*")
-
-    Container_Boundary(core_layer, "Mimir Core Worker") {
-        Container(cmd_consumer, "Command Consumer", "Go", "Processa intenções")
-        Container(validator, "Protocol Validator", "Go Logic", "Regras EMV/Contactless")
-        Container(parser, "File Parser", "Stream Processor", "Parse de CSV/XML de Bandeiras")
-        Container(repo, "Repository", "GORM/SQL", "Abstração de Dados")
-    }
-
-    System_Ext(s3, "AWS S3", "Bucket de Arquivos (BINs)")
-    System_Ext(sidecar, "Yggdrasil Sidecar", "Persistência Global")
-
-    Rel(msg_bus, cmd_consumer, "Consume", "AMQP")
-
-    Rel(cmd_consumer, s3, "Download", "HTTPS")
-    Rel(cmd_consumer, parser, "Stream", "IO Pipe")
-    Rel(cmd_consumer, validator, "Validate", "Struct")
-
-    Rel(repo, sidecar, "Upsert (ACID)", "gRPC")
-    Rel(cmd_consumer, event_bus, "Publish Changed", "AMQP")
-```
-
----
-
-## 3. Business Logic & Consumers
-
-O Core reage a mensagens na fila `mimir.cmd.*`.
-
-### 3.1 Update EMV Profile
-
-Processa atualizações de AIDs.
-
-- **Fila:** `mimir.cmd.emv.update`
-- **Validações:**
-  - `TAC_Online` != `TAC_Default` (Regra de segurança básica).
-  - `Version` deve ser incremental para forçar atualização nos terminais.
-- **Efeito Colateral:** Gera novo `VersionToken` global para o perfil.
-
-### 3.2 Ingestão de BINs (Pipeline)
-
-Processo de ingestão massiva e assíncrona.
-
-```mermaid
-sequenceDiagram
-    participant Ext as "External/Job"
-    participant S3 as "AWS S3"
-    participant Bus as "RabbitMQ"
-    participant Core as "Mimir Core"
-    participant Parser as "File Parser"
-    participant DB as "YugabyteDB"
-
-    Ext->>S3: Upload (VISA_FULL_GLOBAL.csv)
-    Ext->>Bus: Publish(CmdIngestBatch, S3_Key)
-    Bus->>Core: Consume()
-    Core->>S3: GetObject()
-
-    loop Stream Processing
-        Core-->>Parser: ParseChunk()
-        Parser-->>Core: []BinRecord
-        Core->>Core: ValidateFormat()
-        Core->>DB: BulkInsert(BatchSize=1000)
+        ConfigMgr -- "Calcula Herança" --> MergedConfig
+        MergedConfig -- "Versiona" --> GitSync
+        GitSync -- "Push" --> Redis[(Redis Cache)]
     end
-
-    Core->>Bus: Publish(EventBinsUpdated)
 ```
 
----
+### 1.2 Lógica de Herança
 
-## 4. Ciclo de Vida da Configuração
+Uma configuração final é o merge de várias camadas:
 
-Estados garantem segurança operacional.
+1.  **Global**: Todas os terminais (ex: BINs Master).
+2.  **Group**: Terminais de um Merchant (ex: Aceita Voucher).
+3.  **Terminal**: Override específico (ex: TID lógico).
 
-| Estado       | Descrição                                      | Transição Permitida |
-| :----------- | :--------------------------------------------- | :------------------ |
-| **DRAFT**    | Edição em andamento. Invisível para terminais. | -> STAGED           |
-| **STAGED**   | Aprovado/Assinado. Pronto para deploy.         | -> LIVE, -> DRAFT   |
-| **LIVE**     | Ativo em produção. Servido via Device API.     | -> ARCHIVED         |
-| **ARCHIVED** | Histórico imutável.                            | (Terminal state)    |
-
-> [!IMPORTANT] > **Rollback:** O sistema mantém sempre o ponteiro para o último `LIVE` conhecido. Em caso de emergência, o comando `rollback` apenas reverte esse ponteiro, instantaneamente revertendo a visão de todos os terminais.
+`FinalConfig = Global + Group + Terminal`
 
 ---
 
-## 5. Integração com Dados
+## 2. Lógica de Dados
 
-### Persistência Exclusiva
+### 2.1 Tabelas EMV (CAPK/AID)
 
-O Mimir Core é o **único componente com permissão de escrita** nas tabelas críticas de protocolo (`emv_aids`, `card_bins`).
+O Mimir mantém a versão mais recente das chaves públicas das bandeiras (CAPKs) e IDs de Aplicação (AIDs).
 
-- **Isolamento:** Garante consistência ACID.
-- **Auditoria:** Toda escrita é decorrente de um Comando rastreável.
+- **Rotação**: Quando uma bandeira expira uma chave, o Mimir agenda a remoção e push da nova chave.
 
 ---
 
-## 6. Observabilidade
+## 3. Configuração
 
-| Métrica                   | Descrição                             | Alerta (Threshold)       |
-| :------------------------ | :------------------------------------ | :----------------------- |
-| `processing_lag_ms`       | Tempo entre publicação e consumo.     | > 1000ms                 |
-| `validation_failure_rate` | % de comandos rejeitados por regra.   | > 5% (Erro no upstream?) |
-| `batch_ingest_duration`   | Tempo de ingestão de arquivo de BINs. | > 10min                  |
+| Variável       | Tipo | Padrão | Descrição              |
+| :------------- | :--- | :----- | :--------------------- |
+| `REDIS_TTL`    | Dur  | `24h`  | Cache nos Edges        |
+| `GIT_REPO_URL` | URL  | -      | Audit Trail de configs |
+
+---
+
+## 4. Observabilidade
+
+| Nome da Métrica         | Tipo    | Descrição               |
+| :---------------------- | :------ | :---------------------- |
+| `mimir_config_updates`  | Counter | Atualizações publicadas |
+| `mimir_cache_hit_ratio` | Gauge   | Eficiência do Redis     |

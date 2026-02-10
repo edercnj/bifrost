@@ -3,7 +3,6 @@
     "prompt_name": "adr-compliance-auditor-lifecycle-manager",
     "version": "1.0.0",
     "author": "Conecta Architecture Guild",
-    "target_model": "gpt-5.1 | claude-3.x",
     "description": "Auditar um documento de arquitetura, garantindo rastreabilidade completa com ADRs, identificando decisões sem ADR, referências inválidas e ADRs obsoletas, e gerando plano de gestão de ciclo de vida."
   },
   "persona": {
