@@ -12,7 +12,9 @@ status: Final
 
 # Forseti Core (Settlement Engine)
 
-**Forseti Core** é o motor de cálculo financeiro. Ele pega os dados brutos de transações (do Yggdrasil/Huginn) e calcula **O Que**, **Quanto** e **Quando** pagar.
+**Forseti Core** é o motor de cálculo financeiro. Ele pega os dados brutos de
+transações (do Yggdrasil/Huginn) e calcula **O Que**, **Quanto** e **Quando**
+pagar.
 
 ## 1. Arquitetura Interna
 

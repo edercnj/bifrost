@@ -12,7 +12,9 @@ status: Final
 
 ## 1. Visão Geral
 
-**Muninn Controller** refere-se aos **Jobs em Background** que o SDK agenda no sistema operacional. Eles garantem que tarefas de manutenção ocorram mesmo que o usuário não abra o App por dias.
+**Muninn Controller** refere-se aos **Jobs em Background** que o SDK agenda no
+sistema operacional. Eles garantem que tarefas de manutenção ocorram mesmo que o
+usuário não abra o App por dias.
 
 ## 1. Arquitetura Interna
 
@@ -44,20 +46,24 @@ graph TD
 ### 2.1 Map Refresher (Crítico)
 
 - **Frequência**: A cada 6 horas.
-- **Objetivo**: Garantir que o `topology.json` não esteja obsoleto. Se o mapa expirar, o terminal não consegue transacionar.
-- **Lógica**: Baixa novo mapa, verifica assinatura, substitui atômico arquivo local.
+- **Objetivo**: Garantir que o `topology.json` não esteja obsoleto. Se o mapa
+  expirar, o terminal não consegue transacionar.
+- **Lógica**: Baixa novo mapa, verifica assinatura, substitui atômico arquivo
+  local.
 
 ### 2.2 Offline Queue Drainer (Prioridade Alta)
 
 - **Gatilho**: Conectividade restabelecida.
 - **Objetivo**: Enviar transações acumuladas no "store-and-forward".
-- **Lógica**: Lê transações pendentes sequencialmente, envia para Huginn, deleta localmente após ACK.
+- **Lógica**: Lê transações pendentes sequencialmente, envia para Huginn, deleta
+  localmente após ACK.
 
 ### 2.3 Cert Rotator (Manutenção)
 
 - **Frequência**: Diária.
 - **Objetivo**: Checar se certificado mTLS está próximo da expiração (< 7 dias).
-- **Ação**: Se sim, gera novo par de chaves, cria CSR, envia para Svalinn, instala novo certificado.
+- **Ação**: Se sim, gera novo par de chaves, cria CSR, envia para Svalinn,
+  instala novo certificado.
 
 ### 2.4 Ciclo de Vida do Job
 
@@ -81,13 +87,17 @@ Mobile OS mata processos agressivamente. O Controller deve ser defensivo.
 
 ### 3.1 iOS (BGTaskScheduler)
 
-No iOS, não há garantia de execução exata. O `BGProcessingTask` pode demorar horas para rodar.
+No iOS, não há garantia de execução exata. O `BGProcessingTask` pode demorar
+horas para rodar.
 
-- **Estratégia**: Se o job crítico (Upload) não rodar em 6h, o SDK tenta enviar no próximo **App Launch** (Foreground).
+- **Estratégia**: Se o job crítico (Upload) não rodar em 6h, o SDK tenta enviar
+  no próximo **App Launch** (Foreground).
 
 ### 3.2 Android (WorkManager / Foreground Service)
 
-- **Uploads Longos**: Se o upload demorar > 10s, o SDK promove o Job para um **Foreground Service** (com Notificação fixa) para evitar que o Android mate o processo (Wake Lock).
+- **Uploads Longos**: Se o upload demorar > 10s, o SDK promove o Job para um
+  **Foreground Service** (com Notificação fixa) para evitar que o Android mate o
+  processo (Wake Lock).
 
 ---
 

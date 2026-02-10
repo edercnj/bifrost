@@ -28,7 +28,8 @@ status: Final
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Plataformas:** Mobile (Android/iOS), PoA (Linux/Proprietário) e Backend.
 **Status:** Final
-**Papel:** Smart SDK (cliente), com roteamento client-side, failover, idempotência e telemetria.
+**Papel:** Smart SDK (cliente), com roteamento client-side, failover,
+idempotência e telemetria.
 
 ## 0. Glossário Ubíquo (Domain Dictionary)
 
@@ -58,15 +59,26 @@ status: Final
 
 O **Muninn** é a única porta de entrada para a plataforma Bifrost.
 
-> **Nota Mitológica:** Na mitologia nórdica, Muninn é um dos corvos de Odin, representando a "Memória". Ele voa pelo mundo coletando informações e as traz de volta ao deus. Analogamente, este SDK é o agente que viaja até o dispositivo do cliente, coleta os dados da transação e "lembra" o caminho de volta para casa (Topologia), garantindo que a informação chegue ao destino correto.
+> **Nota Mitológica:** Na mitologia nórdica, Muninn é um dos corvos de Odin,
+> representando a "Memória". Ele voa pelo mundo coletando informações e as traz
+> de volta ao deus. Analogamente, este SDK é o agente que viaja até o
+> dispositivo do cliente, coleta os dados da transação e "lembra" o caminho de
+> volta para casa (Topologia), garantindo que a informação chegue ao destino
+> correto.
 
-O SDK foi desenhado sob o princípio de **"Thin Client, Fat Backend"**: ele é leve, seguro e focado em transporte. Ele coleta apenas os dados dinâmicos da jornada (o "quê" e o "quanto"), enquanto toda a inteligência estática (regras de negócio, taxas, cadastro) reside no backend. Além disso, ele implementa o padrão **Client-Side Load Balancing (CSLB)**, eliminando a necessidade de Load Balancers de Hardware centralizados e reduzindo a latência do primeiro salto.
+O SDK foi desenhado sob o princípio de **"Thin Client, Fat Backend"**: ele é
+leve, seguro e focado em transporte. Ele coleta apenas os dados dinâmicos da
+jornada (o "quê" e o "quanto"), enquanto toda a inteligência estática (regras de
+negócio, taxas, cadastro) reside no backend. Além disso, ele implementa o padrão
+**Client-Side Load Balancing (CSLB)**, eliminando a necessidade de Load
+Balancers de Hardware centralizados e reduzindo a latência do primeiro salto.
 
 ---
 
 ## 2. Stack Tecnológico
 
-O Muninn é agnóstico de plataforma, mas possui implementações nativas para garantir performance e acesso a hardware seguro.
+O Muninn é agnóstico de plataforma, mas possui implementações nativas para
+garantir performance e acesso a hardware seguro.
 
 | Domínio         | Componente          | Tecnologia / Padrão                       | Justificativa Arquitetural                                                                                                |
 | :-------------- | :------------------ | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
@@ -78,17 +90,20 @@ O Muninn é agnóstico de plataforma, mas possui implementações nativas para g
 
 ### Contratos de Compatibilidade (Muninn 2.2.0)
 
-Muninn 2.2.0 é testado e suportado com a seguinte matriz de componentes da plataforma:
+Muninn 2.2.0 é testado e suportado com a seguinte matriz de componentes da
+plataforma:
 
 - **Heimdall 3.0.0** (origin/CDN)
 - **Svalinn 3.0.0** (cert/CRL)
 - **Bifrost 3.0.0** (contrato 3.0+)
 
-Implementações fora dessa matriz são consideradas **best-effort** e podem não receber suporte pleno em produção.
+Implementações fora dessa matriz são consideradas **best-effort** e podem não
+receber suporte pleno em produção.
 
 ### 2.1 Artefatos Distribuídos
 
-O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes plataformas:
+O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
+plataformas:
 
 | Nome do Artefato | Linguagem  | Plataforma Alvo       | Responsabilidade                                                          | Origem / ADR |
 | :--------------- | :--------- | :-------------------- | :------------------------------------------------------------------------ | :----------- |
@@ -100,35 +115,46 @@ O Muninn é distribuído como um conjunto de bibliotecas nativas para diferentes
 
 ### 2.2 Detalhamento dos Componentes
 
-Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em quatro módulos lógicos principais:
+Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em
+quatro módulos lógicos principais:
 
 #### 1. Muninn Runtime (The Agent)
 
 - **Nome Técnico:** `muninn-runtime`
 - **Papel:** Interface Pública e Ciclo de Vida.
-- **Responsabilidade:** Ponto único de contato para o App (`MuninnClient`). Gerencia a inicialização, o thread pool e o estado global do SDK.
-- **Por que existe:** Abstrai a complexidade interna, oferecendo uma API simples e Thread-Safe para o desenvolvedor do App.
+- **Responsabilidade:** Ponto único de contato para o App (`MuninnClient`).
+  Gerencia a inicialização, o thread pool e o estado global do SDK.
+- **Por que existe:** Abstrai a complexidade interna, oferecendo uma API simples
+  e Thread-Safe para o desenvolvedor do App.
 
 #### 2. Muninn Router (The Navigator)
 
 - **Nome Técnico:** `muninn-router`
 - **Papel:** Motor de decisão CSLB (Client-Side Load Balancing).
-- **Responsabilidade:** Mantém o mapa de topologia em memória, seleciona a melhor Cell (Home vs Spares) e aplica estratégias de Retry e Jitter.
-- **Por que existe:** Elimina a necessidade de Load Balancers centrais, reduzindo latência e custo.
+- **Responsabilidade:** Mantém o mapa de topologia em memória, seleciona a
+  melhor Cell (Home vs Spares) e aplica estratégias de Retry e Jitter.
+- **Por que existe:** Elimina a necessidade de Load Balancers centrais,
+  reduzindo latência e custo.
 
 #### 3. Muninn Security (The Guard)
 
 - **Nome Técnico:** `muninn-security`
 - **Papel:** Gestor de Identidade e Criptografia.
-- **Responsabilidade:** Gerencia o par de chaves (Secure Enclave), realiza o handshake mTLS com o Yggdrasil Sidecar e valida as assinaturas digitais do Heimdall.
-- **Por que existe:** Garante que o dispositivo seja autenticado e que ninguém adultere as rotas (Zero trust na borda).
+- **Responsabilidade:** Gerencia o par de chaves (Secure Enclave), realiza o
+  handshake mTLS com o Yggdrasil Sidecar e valida as assinaturas digitais do
+  Heimdall.
+- **Por que existe:** Garante que o dispositivo seja autenticado e que ninguém
+  adultere as rotas (Zero trust na borda).
 
 #### 4. Muninn Journal (The Safe)
 
 - **Nome Técnico:** `muninn-journal`
 - **Papel:** Persistência, Idempotência e **Verificação**.
-- **Responsabilidade:** Garante que cada transação tenha um ID único (`idempotency_key`) e armazena **Recibos Criptográficos (Merkle Proofs)** retornados pelo backend.
-- **Por que existe:** Previne cobranças duplicadas e permite que o cliente **prove** que pagou, mesmo se o Stamp original desaparecer.
+- **Responsabilidade:** Garante que cada transação tenha um ID único
+  (`idempotency_key`) e armazena **Recibos Criptográficos (Merkle Proofs)**
+  retornados pelo backend.
+- **Por que existe:** Previne cobranças duplicadas e permite que o cliente
+  **prove** que pagou, mesmo se o Stamp original desaparecer.
 
 ### 2.3 Bibliotecas e SDKs Internos
 
@@ -138,26 +164,41 @@ Para clarificar o funcionamento interno do SDK, dividimos sua arquitetura em qua
 
 ### 2.4 Mobile Integrity & Attestation
 
-Para garantir que o SDK rode apenas em ambientes seguros, utilizamos mecanismos nativos de **Remote Attestation**.
+Para garantir que o SDK rode apenas em ambientes seguros, utilizamos mecanismos
+nativos de **Remote Attestation**.
 
-- **Android:** Integração com **Play Integrity API**. O SDK valida o `integrityToken` antes do handshake. Dispositivos com root, bootloader desbloqueado ou emuladores não-assinados são rejeitados (`REJECT_RISK`).
-- **iOS:** Uso de **DeviceCheck / App Attest**. Garante que o App é autêntico e foi assinado pela Apple, prevenindo versões "re-signed" rodando em jailbreak.
+- **Android:** Integração com **Play Integrity API**. O SDK valida o
+  `integrityToken` antes do handshake. Dispositivos com root, bootloader
+  desbloqueado ou emuladores não-assinados são rejeitados (`REJECT_RISK`).
+- **iOS:** Uso de **DeviceCheck / App Attest**. Garante que o App é autêntico e
+  foi assinado pela Apple, prevenindo versões "re-signed" rodando em jailbreak.
 
-> [!SECURITY] > **Chaves de Hardware:** A chave privada mTLS é gerada dentro do **Android Keystore (StrongBox)** ou **Secure Enclave (iOS)** com a flag `setUserAuthenticationRequired(true)`. Isso torna a exportação da chave matematicamente impossível.
+> [!SECURITY] > **Chaves de Hardware:** A chave privada mTLS é gerada dentro do
+> **Android Keystore (StrongBox)** ou **Secure Enclave (iOS)** com a flag
+> `setUserAuthenticationRequired(true)`. Isso torna a exportação da chave
+> matematicamente impossível.
 
 ## 3. Princípios e Arquitetura (Visão Estática)
 
 ### 3.1 Drivers Arquiteturais
 
-A construção do Muninn é guiada por decisões fundamentais (ADRs) que garantem segurança e disponibilidade na borda:
+A construção do Muninn é guiada por decisões fundamentais (ADRs) que garantem
+segurança e disponibilidade na borda:
 
-1. **Thin Client (ADR-SDK-001):** O SDK deve ser "burro" em regras de negócio e "inteligente" em infraestrutura. Ele não calcula taxas nem valida parcelamento; ele apenas entrega o payload.
-2. **Client-Side Load Balancing (ADR-SDK-002):** O SDK é responsável por escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o SPOF do Load Balancer central.
-3. **Zero Trust na Borda (ADR-SDK-003):** O dispositivo não é confiável. Toda comunicação deve ser assinada e criptografada via mTLS com chaves rotacionadas periodicamente.
+1. **Thin Client (ADR-SDK-001):** O SDK deve ser "burro" em regras de negócio e
+   "inteligente" em infraestrutura. Ele não calcula taxas nem valida
+   parcelamento; ele apenas entrega o payload.
+2. **Client-Side Load Balancing (ADR-SDK-002):** O SDK é responsável por
+   escolher a Célula (UBC) de destino baseada no mapa do Heimdall, removendo o
+   SPOF do Load Balancer central.
+3. **Zero Trust na Borda (ADR-SDK-003):** O dispositivo não é confiável. Toda
+   comunicação deve ser assinada e criptografada via mTLS com chaves
+   rotacionadas periodicamente.
 
 ### 3.1.1 Armazenamento Local (`muninn-journal`)
 
-O SDK utiliza armazenamento local seguro para garantir performance de boot e resiliência:
+O SDK utiliza armazenamento local seguro para garantir performance de boot e
+resiliência:
 
 | Nome Lógico      | Tipo           | Engine          | Papel                                                                                                         |
 | :--------------- | :------------- | :-------------- | :------------------------------------------------------------------------------------------------------------ |
@@ -190,7 +231,8 @@ graph TB
 
 ### 3.2 Diagrama de Fluxo de Dados (Thin Client)
 
-Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os **dados de jornada**.
+Para garantir segurança e minimizar o tráfego de rede, o SDK envia apenas os
+**dados de jornada**.
 
 ```mermaid
 flowchart LR
@@ -258,33 +300,53 @@ C4Container
 
 ### 4.0 Fluxo de Onboarding (Primeiro Uso)
 
-> **Pré-requisito:** O Merchant já deve ter sido cadastrado no Vanir (via Portal/Admin) pelo time de backoffice. O Admin cria o Merchant e o Keycloak gera um `ActivationCode` que é enviado ao lojista por e-mail/SMS.
+> **Pré-requisito:** O Merchant já deve ter sido cadastrado no Vanir (via
+> Portal/Admin) pelo time de backoffice. O Admin cria o Merchant e o Keycloak
+> gera um `ActivationCode` que é enviado ao lojista por e-mail/SMS.
 
-Antes de processar qualquer transação, o SDK deve estabelecer uma identidade segura. Este processo ocorre na primeira inicialização ou após um reset de fábrica.
+Antes de processar qualquer transação, o SDK deve estabelecer uma identidade
+segura. Este processo ocorre na primeira inicialização ou após um reset de
+fábrica.
 
-1. **User Input:** O lojista digita o `ActivationCode` recebido por e-mail/SMS no aplicativo.
-2. **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de chaves (ECC P-256).
-3. **CSR Request:** O SDK cria um CSR (Certificate Signing Request) e o envia para o Svalinn junto com o `ActivationCode`.
-4. **Certificate Issue:** O Svalinn valida o código com o Keycloak, confirma o status do Merchant no Vanir e emite um certificado X.509 (validade: definida pela política do Svalinn).
-5. **Storage:** O SDK armazena o certificado e a chave privada (nunca exportável) no Keystore seguro.
+1. **User Input:** O lojista digita o `ActivationCode` recebido por e-mail/SMS
+   no aplicativo.
+2. **Key Generation:** O SDK solicita ao Secure Enclave a geração de um par de
+   chaves (ECC P-256).
+3. **CSR Request:** O SDK cria um CSR (Certificate Signing Request) e o envia
+   para o Svalinn junto com o `ActivationCode`.
+4. **Certificate Issue:** O Svalinn valida o código com o Keycloak, confirma o
+   status do Merchant no Vanir e emite um certificado X.509 (validade: definida
+   pela política do Svalinn).
+5. **Storage:** O SDK armazena o certificado e a chave privada (nunca
+   exportável) no Keystore seguro.
 
-> [!NOTE] > **Fluxo Completo:** Para ver o fluxo de onboarding completo, incluindo a criação do Merchant no backoffice e o provisionamento da célula (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
+> [!NOTE] > **Fluxo Completo:** Para ver o fluxo de onboarding completo,
+> incluindo a criação do Merchant no backoffice e o provisionamento da célula
+> (UBC) sob demanda, consulte a seção 6.2 do documento Bifrost.md.
 
 ### 4.1 Arquitetura de Roteamento (Via Heimdall) ()
 
-O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall (CDN) para obter um Mapa de Topologia assinado.
+O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall
+(CDN) para obter um Mapa de Topologia assinado.
 
 #### Algoritmo de CSLB (Client-Side Load Balancing)
 
 Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 
-1. **Validação ():** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
+1. **Validação ():** Verificar assinatura (`integrity.signature`) usando a Chave
+   Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic
+   Mode.
 2. **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
-3. **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
-4. **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
+3. **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre
+   `spare_cells` na ordem da lista.
+4. **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header
+   `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa
+   buscar dados de outra região (Blind Reversal).
 
 > [!NOTE]
-> Durante failover para uma Spare Cell, a transação original pode não estar lá. O SDK deve enviar o **Merkle Proof** armazenado no Journal junto com o pedido de estorno (Blind Reversal Verificado).
+> Durante failover para uma Spare Cell, a transação original pode não estar lá.
+> O SDK deve enviar o **Merkle Proof** armazenado no Journal junto com o pedido
+> de estorno (Blind Reversal Verificado).
 
 #### Schema do Mapa de Topologia (`M123.json`)
 
@@ -321,10 +383,12 @@ Exemplo anotado do arquivo JSON baixado do Heimdall:
 
 ### 4.2 Fluxo de Inicialização e Segurança ()
 
-Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o endereço e a Identidade do Svalinn para abrir a porta.
+Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o
+endereço e a Identidade do Svalinn para abrir a porta.
 
 > [!NOTE]
-> Este fluxo corresponde à Fase 2 e Fase 3 de Bifrost §6.2 (Onboarding de Tenant), do ponto de vista do cliente.
+> Este fluxo corresponde à Fase 2 e Fase 3 de Bifrost §6.2 (Onboarding de
+> Tenant), do ponto de vista do cliente.
 
 ```mermaid
 sequenceDiagram
@@ -361,11 +425,14 @@ sequenceDiagram
 
 ### 4.3 Ciclo de Vida da Identidade (Auto-Rotation) ()
 
-O SDK deve monitorar a validade do seu próprio certificado e renová-lo automaticamente.
+O SDK deve monitorar a validade do seu próprio certificado e renová-lo
+automaticamente.
 
 - **Check:** A cada inicialização ou diariamente em background.
 - **Threshold:** Se `validity < 30 days`.
-- **Action:** O SDK gera um novo par de chaves e chama `Svalinn.RotateIdentity()`, usando o certificado atual (ainda válido) para autenticar a requisição de renovação.
+- **Action:** O SDK gera um novo par de chaves e chama
+  `Svalinn.RotateIdentity()`, usando o certificado atual (ainda válido) para
+  autenticar a requisição de renovação.
 
 #### Máquina de Estados do Certificado
 
@@ -458,15 +525,22 @@ flowchart LR
 
 ### 5.1 Infraestrutura de Seed (DNS Rotativo) ()
 
-O Muninn possui uma lista de **Root Hints** (DNS Records, ex: `seed.bifrost.io`) que apontam para a infraestrutura de emergência. Diferente da versão anterior, não usamos IPs fixos (Hardcoded) para permitir a mitigação de DDoS via troca de DNS (Sinkhole).
+O Muninn possui uma lista de **Root Hints** (DNS Records, ex: `seed.bifrost.io`)
+que apontam para a infraestrutura de emergência. Diferente da versão anterior,
+não usamos IPs fixos (Hardcoded) para permitir a mitigação de DDoS via troca de
+DNS (Sinkhole).
 
 ### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório) ()
 
-Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes, o uso de Jitter é **obrigatório**.
+Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback
+simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes, o uso de
+Jitter é **obrigatório**.
 
-1. **Random Wait (Jitter):** Antes de realizar a requisição HTTP ao Seed Node, o SDK **DEVE** dormir por um período aleatório entre 0 e 5000ms.
+1. **Random Wait (Jitter):** Antes de realizar a requisição HTTP ao Seed Node, o
+   SDK **DEVE** dormir por um período aleatório entre 0 e 5000ms.
    - `Thread.sleep(Random.next(0, 5000))`
-2. **Exponential Backoff:** Se o Seed Node falhar, as retentativas devem seguir a fórmula:
+2. **Exponential Backoff:** Se o Seed Node falhar, as retentativas devem seguir
+   a fórmula:
    - `Delay = min(Base * (2 ^ Attempt), MaxDelay) + Jitter`
    - Ex: 2s -> 4s -> 8s -> 16s (Max).
 
@@ -493,7 +567,8 @@ flowchart TD
 
 ### 5.3 Timeouts e Thresholds
 
-Para garantir a responsividade e evitar travamentos, o SDK impõe limites estritos de tempo:
+Para garantir a responsividade e evitar travamentos, o SDK impõe limites
+estritos de tempo:
 
 | Parâmetro                | Valor Recomendado | Descrição                                                               |
 | :----------------------- | :---------------- | :---------------------------------------------------------------------- |
@@ -544,7 +619,8 @@ sequenceDiagram
 
 #### CSLB Failover com Verificação Merkle (Verified Blind Reversal)
 
-Se o Stamp A morre após aprovar, mas antes de confirmar ao cliente, o SDK vai ao Stamp B.
+Se o Stamp A morre após aprovar, mas antes de confirmar ao cliente, o SDK vai ao
+Stamp B.
 
 ```mermaid
 sequenceDiagram
@@ -572,7 +648,8 @@ sequenceDiagram
 
 #### Store & Forward (Resiliência Offline)
 
-Mecanismo para garantir que transações capturadas offline sejam enviadas quando a conectividade retornar.
+Mecanismo para garantir que transações capturadas offline sejam enviadas quando
+a conectividade retornar.
 
 ```mermaid
 stateDiagram-v2
@@ -597,23 +674,32 @@ stateDiagram-v2
 
 ### 7.1 Tratamento de Dados Sensíveis (panToken) ()
 
-O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para abrir esse envelope e não deve tentar interpretá-lo. Isso reduz o escopo PCI-DSS da aplicação cliente.
+O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para
+abrir esse envelope e não deve tentar interpretá-lo. Isso reduz o escopo PCI-DSS
+da aplicação cliente.
 
 ### 7.2 Idempotência ()
 
-O SDK **DEVE** gerar uma `idempotency_key` (UUID v4) única para cada intenção de pagamento. Se houver um erro de rede e o SDK fizer um retry automático, a **mesma chave** deve ser enviada, garantindo que o backend processe a venda apenas uma vez (Exactly-Once Delivery).
+O SDK **DEVE** gerar uma `idempotency_key` (UUID v4) única para cada intenção de
+pagamento. Se houver um erro de rede e o SDK fizer um retry automático, a
+**mesma chave** deve ser enviada, garantindo que o backend processe a venda
+apenas uma vez (Exactly-Once Delivery).
 
 ### 7.3 Política de Versionamento Semântico
 
 O Muninn segue estritamente o **Semantic Versioning (SemVer 2.0)**:
 
-- **Major (v2.0.0):** Mudanças que quebram a API pública (ex: mudar assinatura do `authorize`).
+- **Major (v2.0.0):** Mudanças que quebram a API pública (ex: mudar assinatura
+  do `authorize`).
 - **Minor (v2.1.0):** Novas funcionalidades compatíveis (ex: suporte a PIX).
-- **Patch (v2.1.1):** Correções de bugs e segurança (ex: atualização de certificado raiz).
+- **Patch (v2.1.1):** Correções de bugs e segurança (ex: atualização de
+  certificado raiz).
 
 ### 7.4 Ciclo de Suporte
 
-Mantemos suporte ativo para as versões **N-2** (Current, Previous, Legacy). Versões mais antigas entram em _End-of-Life (EOL)_ e podem ser bloqueadas pelo Heimdall se apresentarem riscos de segurança.
+Mantemos suporte ativo para as versões **N-2** (Current, Previous, Legacy).
+Versões mais antigas entram em _End-of-Life (EOL)_ e podem ser bloqueadas pelo
+Heimdall se apresentarem riscos de segurança.
 
 ### 7.5 Processo de Deprecação
 
@@ -627,7 +713,8 @@ Features obsoletas seguem um ciclo de 6 meses:
 
 ## 8. Observabilidade e Telemetria
 
-O SDK opera em ambiente hostil (dispositivo do cliente). A telemetria é vital para distinguir "erro de rede" de "bug do SDK".
+O SDK opera em ambiente hostil (dispositivo do cliente). A telemetria é vital
+para distinguir "erro de rede" de "bug do SDK".
 
 ### 8.1 Métricas do SDK (Client-Side)
 
@@ -640,7 +727,8 @@ O SDK opera em ambiente hostil (dispositivo do cliente). A telemetria é vital p
 
 ### 8.2 Logs de Auditoria (Local)
 
-O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis (PAN, CVV, Senha).
+O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis
+(PAN, CVV, Senha).
 
 ```json
 // Exemplo de Log Seguro (Logcat/Console)
@@ -668,7 +756,8 @@ O SDK deve logar eventos críticos para debug, mas **NUNCA** dados sensíveis (P
 
 ## 9. Interface Pública (Contrato)
 
-A interface do SDK é simples e orientada a promessas/callbacks. Abaixo exemplos nas principais linguagens.
+A interface do SDK é simples e orientada a promessas/callbacks. Abaixo exemplos
+nas principais linguagens.
 
 ### 9.1 TypeScript (React Native / Node)
 
@@ -714,7 +803,9 @@ struct AuthorizeRequest {
 
 ### 9.4 Especificação do Campo panToken (E2EE Blob)
 
-O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do dispositivo (Pinpad/PoA) no momento da leitura do cartão. O SDK não possui a chave para abrir este envelope; ele apenas o transporta.
+O campo panToken é um envelope criptográfico opaco gerado pelo Kernel do
+dispositivo (Pinpad/PoA) no momento da leitura do cartão. O SDK não possui a
+chave para abrir este envelope; ele apenas o transporta.
 
 #### Estrutura Lógica (Conceitual)
 
@@ -764,7 +855,8 @@ classDiagram
 
 #### Detalhamento dos Campos Internos (`panToken`)
 
-A tabela abaixo descreve o que reside dentro do bloco criptografado. A segurança do Bifrost depende que estes dados **nunca** trafeguem fora deste campo.
+A tabela abaixo descreve o que reside dentro do bloco criptografado. A segurança
+do Bifrost depende que estes dados **nunca** trafeguem fora deste campo.
 
 | Grupo de Dados          | Campo                     | Descrição Técnica                                                                                                                                                                                                                                                                                                       |
 | :---------------------- | :------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -776,7 +868,9 @@ A tabela abaixo descreve o que reside dentro do bloco criptografado. A seguranç
 
 #### Tabela Mestra de Tags EMV (Data Dictionary)
 
-Esta tabela lista os objetos de dados (Tags) essenciais que compõem o payload EMV processado pelo Bifrost. Estas tags devem estar presentes no TLV dentro do `panToken` para garantir a aceitação global.
+Esta tabela lista os objetos de dados (Tags) essenciais que compõem o payload
+EMV processado pelo Bifrost. Estas tags devem estar presentes no TLV dentro do
+`panToken` para garantir a aceitação global.
 
 | Tag (Hex)                          | Nome do Dado (Elemento)               | Descrição Técnica                                                                        | Contexto / Bandeira                 |
 | :--------------------------------- | :------------------------------------ | :--------------------------------------------------------------------------------------- | :---------------------------------- |
@@ -928,5 +1022,7 @@ flowchart LR
 
 ## 12. Recomendações de Remoção
 
-- **Legacy EMV Kernel:** Remover kernels de bandeiras descontinuadas (ex: Hipercard Legacy).
-- **USB Support (Android):** Descontinuar suporte a conexão USB direta em favor de Bluetooth/BLE para pareamento.
+- **Legacy EMV Kernel:** Remover kernels de bandeiras descontinuadas (ex:
+  Hipercard Legacy).
+- **USB Support (Android):** Descontinuar suporte a conexão USB direta em favor
+  de Bluetooth/BLE para pareamento.

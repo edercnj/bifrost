@@ -7,7 +7,8 @@ version: 3.0.0
 
 ## Sobre os Fluxos
 
-Este documento detalha os diagramas de sequência das principais operações de negócio suportadas pelo Vanir API Gateway.
+Este documento detalha os diagramas de sequência das principais operações de
+negócio suportadas pelo Vanir API Gateway.
 
 ## 1. Onboarding de Merchants
 
@@ -126,7 +127,8 @@ sequenceDiagram
 
 ### 3.1 Mudança de Endereço (Relocation & Re-homing)
 
-Se o merchant muda de região, ele pode precisar ser migrado para outro "Shard" ou "Stamp" (Unidade de processamento regional).
+Se o merchant muda de região, ele pode precisar ser migrado para outro "Shard"
+ou "Stamp" (Unidade de processamento regional).
 
 ```mermaid
 sequenceDiagram

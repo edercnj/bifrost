@@ -19,7 +19,8 @@ status: Final
 
 ## 1. Visão Geral
 
-**Vanir API** é a implementação do padrão Gateway para Dados Mestres. Ele separa o "Caminho de Escrita" (Comandos) do "Caminho de Leitura" (Queries).
+**Vanir API** é a implementação do padrão Gateway para Dados Mestres. Ele separa
+o "Caminho de Escrita" (Comandos) do "Caminho de Leitura" (Queries).
 
 ## 2. Arquitetura Interna
 

@@ -13,13 +13,20 @@ status: Final
 
 # Bifrost API (BFF)
 
-> [!NOTE] > **Component Alias**: Na arquitetura global, este componente é frequentemente referenciado como `bifrost-console-bff`. Ambos os nomes referem-se ao mesmo serviço Quarkus responsável pela agregação de dados para o Web Console e CLI.
+> [!NOTE] > **Component Alias**: Na arquitetura global, este componente é
+> frequentemente referenciado como `bifrost-console-bff`. Ambos os nomes
+> referem-se ao mesmo serviço Quarkus responsável pela agregação de dados para o
+> Web Console e CLI.
 
-A **Bifrost API** atua como o **Backend-for-Frontend (BFF)** para o Portal Bifrost (Web Console) e como ponto de entrada para o `bifrost-cli`. Ela agrega dados de todos os componentes globais do plano de controle (Sindri, Vanir, Heimdall, Svalinn, Yggdrasil) e os expõe através de interfaces uniformes.
+A **Bifrost API** atua como o **Backend-for-Frontend (BFF)** para o Portal
+Bifrost (Web Console) e como ponto de entrada para o `bifrost-cli`. Ela agrega
+dados de todos os componentes globais do plano de controle (Sindri, Vanir,
+Heimdall, Svalinn, Yggdrasil) e os expõe através de interfaces uniformes.
 
 ## 1. Arquitetura Interna
 
-O BFF é projetado como uma **Camada de Agregação Stateless**. Ele não possui dados; ele federa consultas para os serviços gRPC subjacentes.
+O BFF é projetado como uma **Camada de Agregação Stateless**. Ele não possui
+dados; ele federa consultas para os serviços gRPC subjacentes.
 
 ### 1.1 Visão Modular
 
@@ -73,7 +80,8 @@ flowchart TD
 
 - **Autenticação**: Validação JWT via OIDC (Quarkus OIDC).
 - **Concorrência**: Non-blocking I/O via Mutiny (Reactive).
-- **Caching**: Cache de requisição via Caffeine para evitar problemas N+1 no GraphQL.
+- **Caching**: Cache de requisição via Caffeine para evitar problemas N+1 no
+  GraphQL.
 
 #### 1.2.1 Matriz de Roles (RBAC)
 
@@ -223,9 +231,11 @@ grpcurl -H "Authorization: Bearer $TOKEN" \
 O BFF executa "Scatter-Gather" para consultas complexas.
 _Exemplo: query `platformStatus`_
 
-1. **Busca Paralela**: Chama `Sindri.GetStats()`, `Vanir.GetTenantCount()`, `Heimdall.GetMapCount()`, `Svalinn.GetCertCount()`.
+1. **Busca Paralela**: Chama `Sindri.GetStats()`, `Vanir.GetTenantCount()`,
+   `Heimdall.GetMapCount()`, `Svalinn.GetCertCount()`.
 2. **Agregação**: Combina resultados no objeto `PlatformHealth`.
-3. **Tratamento de Erro**: Falhas parciais (ex: Sindri fora) retornam status `DEGRADED` com detalhes do erro na lista `components`.
+3. **Tratamento de Erro**: Falhas parciais (ex: Sindri fora) retornam status
+   `DEGRADED` com detalhes do erro na lista `components`.
 
 ```mermaid
 sequenceDiagram

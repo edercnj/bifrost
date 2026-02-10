@@ -17,7 +17,8 @@
 
 ## 3. Descrição
 
-Como **Especialista em Mobilidade**, quero validar transações de transporte (Crédito/Débito) por MCC.
+Como **Especialista em Mobilidade**, quero validar transações de transporte
+(Crédito/Débito) por MCC.
 
 ## 4. Definições de Qualidade Locais
 
@@ -34,7 +35,8 @@ Como **Especialista em Mobilidade**, quero validar transações de transporte (C
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).
@@ -85,7 +87,8 @@ Cenario: Rejeição por MCC Inválido
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Implementar Validação de Transporte (Lista Branca de MCCs: 4111, 4789).
+- [ ] [Dev] Implementar Validação de Transporte (Lista Branca de MCCs: 4111,
+  4789).
 - [ ] [Test] Unitário: Validar Transação de Transporte com MCC 4111 (Sucesso).
 - [ ] [Test] Unitário: Validar Transação de Transporte com MCC 4789 (Sucesso).
 - [ ] [Test] Unitário: Validar Rejeição de MCC Varejo (5411) com Response 57.

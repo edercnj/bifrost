@@ -17,13 +17,15 @@
 
 ## 3. Descrição
 
-Como **Facilitador de Pagamentos**, quero processar vendas de Voucher (Alimentação/Refeição) enviando dados do Sub-Adquirente.
+Como **Facilitador de Pagamentos**, quero processar vendas de Voucher
+(Alimentação/Refeição) enviando dados do Sub-Adquirente.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Regras de Voucher para Sub-Adquirente (ex: MCC específico de alimentação) validadas.
+- [ ] Regras de Voucher para Sub-Adquirente (ex: MCC específico de alimentação)
+  validadas.
 
 ### DoD Local (Definition of Done)
 
@@ -32,7 +34,8 @@ Como **Facilitador de Pagamentos**, quero processar vendas de Voucher (Alimenta�
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).

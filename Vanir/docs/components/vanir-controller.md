@@ -18,7 +18,10 @@ status: Final
 
 ## 1. Visão Geral
 
-**Vanir Controller** implementa o **Transactional Outbox Pattern**. Ele garante que cada mudança de banco de dados resulte em exatamente um evento de integração, garantindo entrega "At-Least-Once" sem transações distribuídas (2PC).
+**Vanir Controller** implementa o **Transactional Outbox Pattern**. Ele garante
+que cada mudança de banco de dados resulte em exatamente um evento de
+integração, garantindo entrega "At-Least-Once" sem transações distribuídas
+(2PC).
 
 ## 2. Arquitetura Interna
 
@@ -59,7 +62,8 @@ graph TD
 
 ### 3.1 Sincronização de Stamp
 
-Além de publicar eventos, o Controller garante consistência de dados entre Stamps.
+Além de publicar eventos, o Controller garante consistência de dados entre
+Stamps.
 
 **Processo:**
 

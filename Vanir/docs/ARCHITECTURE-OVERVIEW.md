@@ -60,23 +60,47 @@ status: Final
 
 O sistema opera sob o conceito de **Oracle Pattern**:
 
-1. **Entrada:** Vanir recebe dados do usuário/backoffice (input não-determinístico).
-2. **Processamento:** Converte esses dados em uma Transação de Configuração (`ConfigTx`) assinada.
-3. **Saída:** Injeta a transação na Blockchain Global (Yggdrasil Ledger), tornando-a determinística e imutável.
+1. **Entrada:** Vanir recebe dados do usuário/backoffice (input
+   não-determinístico).
+2. **Processamento:** Converte esses dados em uma Transação de Configuração
+   (`ConfigTx`) assinada.
+3. **Saída:** Injeta a transação na Blockchain Global (Yggdrasil Ledger),
+   tornando-a determinística e imutável.
 
 ---
 
 ## 1. Sumário Executivo
 
-O **Vanir** é o **Oráculo (Oracle)** da Bifrost Chain. Componentes blockchain não podem acessar APIs externas (o mundo real) de forma determinística. O Vanir resolve isso sendo a ponte autorizada.
+O **Vanir** é o **Oráculo (Oracle)** da Bifrost Chain. Componentes blockchain
+não podem acessar APIs externas (o mundo real) de forma determinística. O Vanir
+resolve isso sendo a ponte autorizada.
 
-Enquanto componentes como o **Sindri** cuidam do "Corpo" (infraestrutura física) e o **Huginn** orquestra a "Ação", o Vanir é responsável pela "Verdade Externa" — injetando na blockchain fatos como "Merchant X está ativo" ou "Limite Y é 1000".
+Enquanto componentes como o **Sindri** cuidam do "Corpo" (infraestrutura física)
+e o **Huginn** orquestra a "Ação", o Vanir é responsável pela "Verdade Externa"
+— injetando na blockchain fatos como "Merchant X está ativo" ou "Limite Y é
+1000".
 
-> **Nota Mitológica:** Na mitologia nórdica, os Vanir são uma tribo de deuses associada à sabedoria, fertilidade e capacidade de prever o futuro. Diferentemente dos Æsir (deuses guerreiros), os Vanir possuíam poderes de clarividência e eram guardiões de conhecimentos profundos. Analogamente, este componente "prevê" onde os recursos devem ser alocados através de suas Placement Rules, "conhece" profundamente cada entidade do sistema através do Master Data, e "fertiliza" os Stamps distribuídos com os dados cadastrais necessários para que operem de forma autônoma.
+> **Nota Mitológica:** Na mitologia nórdica, os Vanir são uma tribo de deuses
+> associada à sabedoria, fertilidade e capacidade de prever o futuro.
+> Diferentemente dos Æsir (deuses guerreiros), os Vanir possuíam poderes de
+> clarividência e eram guardiões de conhecimentos profundos. Analogamente, este
+> componente "prevê" onde os recursos devem ser alocados através de suas
+> Placement Rules, "conhece" profundamente cada entidade do sistema através do
+> Master Data, e "fertiliza" os Stamps distribuídos com os dados cadastrais
+> necessários para que operem de forma autônoma.
 
-O Vanir resolve o problema crítico da **Fragmentação de Estado** em arquiteturas distribuídas (). Em sistemas tradicionais, cada região ou cluster mantém seu próprio cadastro isolado, gerando inconsistências, duplicações e dificuldades de auditoria. O Vanir centraliza a gestão lógica de todas as entidades cadastrais enquanto orquestra a distribuição controlada desses dados para os Stamps que precisam deles.
+O Vanir resolve o problema crítico da **Fragmentação de Estado** em arquiteturas
+distribuídas (). Em sistemas tradicionais, cada região ou cluster mantém seu
+próprio cadastro isolado, gerando inconsistências, duplicações e dificuldades de
+auditoria. O Vanir centraliza a gestão lógica de todas as entidades cadastrais
+enquanto orquestra a distribuição controlada desses dados para os Stamps que
+precisam deles.
 
-A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas as escritas (criação, atualização, revogação) ocorrem exclusivamente no Vanir, que persiste no Global Store via Sidecar. O componente **Streamer (CDC)** do Yggdrasil detecta a mudança e popula o Event Bus. Os Stamps nunca escrevem diretamente no Master Data.
+A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas
+as escritas (criação, atualização, revogação) ocorrem exclusivamente no Vanir,
+que persiste no Global Store via Sidecar. O componente **Streamer (CDC)** do
+Yggdrasil detecta a mudança e popula o Event Bus. Os Stamps nunca escrevem
+diretamente no Master Data.
 
 **Integrações Chave:**
 
@@ -92,7 +116,8 @@ A arquitetura do Vanir implementa o padrão **Write-Through Replication**: todas
 
 ## 2. Componentes e Tecnologias
 
-O Vanir é composto por microviços especializados que garantem a integridade do Master Data.
+O Vanir é composto por microviços especializados que garantem a integridade do
+Master Data.
 
 | Componente     | Papel                                                          | Documentação Detalhada               |
 | :------------- | :------------------------------------------------------------- | :----------------------------------- |
@@ -131,22 +156,39 @@ O Vanir é composto por microviços especializados que garantem a integridade do
 
 ### 3.1 Drivers Arquiteturais
 
-A arquitetura do Vanir é governada por quatro princípios fundamentais que direcionam todas as decisões de design:
+A arquitetura do Vanir é governada por quatro princípios fundamentais que
+direcionam todas as decisões de design:
 
-1. **Global Source of Truth (Fonte Única de Verdade) ():** O Vanir é a autoridade final sobre o estado de qualquer entidade cadastral. Quando há dúvida sobre o status de um Merchant, Device ou qualquer outro Master Data, a resposta do Vanir é definitiva. Não existem "cópias primárias" distribuídas — apenas o Vanir escreve, os Stamps apenas lêem.
+1. **Global Source of Truth (Fonte Única de Verdade) ():** O Vanir é a
+   autoridade final sobre o estado de qualquer entidade cadastral. Quando há
+   dúvida sobre o status de um Merchant, Device ou qualquer outro Master Data, a
+   resposta do Vanir é definitiva. Não existem "cópias primárias" distribuídas —
+   apenas o Vanir escreve, os Stamps apenas lêem.
 
-2. **Placement Decoupling (Desacoplamento de Alocação) ():** Um Merchant não "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um cliente de um Stamp para outro sem alterar sua identidade ou configurações.
+2. **Placement Decoupling (Desacoplamento de Alocação) ():** Um Merchant não
+   "nasce" em um Stamp específico. Ele nasce no Vanir como uma entidade lógica
+   abstrata, e o sistema de Placement Rules decide posteriormente onde alocá-lo
+   fisicamente. Esse desacoplamento permite Re-homing transparente: migrar um
+   cliente de um Stamp para outro sem alterar sua identidade ou configurações.
 
-3. **Eventual Consistency para Stamps ():** Os Stamps consumidores não precisam estar sincronizados com o Vanir no milissegundo. O contrato de consistência permite atrasos de segundos (P99 < 5s) para propagação de mudanças cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
+3. **Eventual Consistency para Stamps ():** Os Stamps consumidores não precisam
+   estar sincronizados com o Vanir no milissegundo. O contrato de consistência
+   permite atrasos de segundos (P99 < 5s) para propagação de mudanças
+   cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
 <!-- ENRICHED: Added P99 metric for replication lag -->
 
-4. **High Availability para Leitura:** Embora o Vanir seja um singleton de escrita, ele deve estar sempre disponível para consultas de segurança (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
+1. **High Availability para Leitura:** Embora o Vanir seja um singleton de
+   escrita, ele deve estar sempre disponível para consultas de segurança
+   (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de
+   topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
 
 ### 3.2 Visão C4 (Contexto)
 
 <!-- FIXED: Section numbering corrected from 4.2 to 3.2 per Golden Template -->
 
-O diagrama abaixo situa o Vanir no ecossistema Bifrost, mostrando suas interações com operadores humanos, sistemas legados e os demais componentes da plataforma.
+O diagrama abaixo situa o Vanir no ecossistema Bifrost, mostrando suas
+interações com operadores humanos, sistemas legados e os demais componentes da
+plataforma.
 
 ```mermaid
 C4Context
@@ -182,7 +224,8 @@ C4Context
 
 ### 3.3 Modelo de Domínio
 
-<!-- DIAGRAM: Added inline ER Diagram replacing external reference per Prompt 2 -->
+<!-- DIAGRAM: Added inline ER Diagram replacing external reference per Prompt 2
+-->
 
 ```mermaid
 erDiagram
@@ -274,10 +317,16 @@ erDiagram
 
 **Notas sobre o Modelo:**
 
-- **Corporation → Merchant:** Uma corporação (rede de franquias, holding) pode possuir múltiplos Merchants (CNPJs distintos). Cada Merchant é uma unidade de faturamento independente.
-- **Merchant → Store:** Um Merchant pode operar múltiplas lojas físicas, cada uma com seu próprio endereço e fuso horário.
-- **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (PoA, PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo Svalinn.
-- **ActivationPolicy:** Define quais produtos financeiros estão habilitados para cada Merchant, com suporte a janelas temporais (promoções, períodos de teste).
+- **Corporation → Merchant:** Uma corporação (rede de franquias, holding) pode
+  possuir múltiplos Merchants (CNPJs distintos). Cada Merchant é uma unidade de
+  faturamento independente.
+- **Merchant → Store:** Um Merchant pode operar múltiplas lojas físicas, cada
+  uma com seu próprio endereço e fuso horário.
+- **Store → Terminal:** Cada loja possui um ou mais terminais de pagamento (PoA,
+  PIN Pad, etc.), cada um com identidade criptográfica única gerenciada pelo
+  Svalinn.
+- **ActivationPolicy:** Define quais produtos financeiros estão habilitados para
+  cada Merchant, com suporte a janelas temporais (promoções, períodos de teste).
 
 ### 3.4 Arquitetura de Componentes (C4 Component)
 
@@ -331,9 +380,12 @@ C4Component
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-O **Vanir Core** é o responsável pela execução detalhada de todos os fluxos de negócio. O diagrama abaixo resume as capacidades de orquestração do sistema.
+O **Vanir Core** é o responsável pela execução detalhada de todos os fluxos de
+negócio. O diagrama abaixo resume as capacidades de orquestração do sistema.
 
-Para diagramas de sequência completos (Mermaid) e detalhes de implementação (passo-a-passo), consulte **👉 [vanir-core > Business Flows](./vanir-core.md#4-business-flows--lifecycles-execução-detalhada)**.
+Para diagramas de sequência completos (Mermaid) e detalhes de implementação
+(passo-a-passo), consulte **👉 [vanir-core > Business
+Flows](./vanir-core.md#4-business-flows--lifecycles-execução-detalhada)**.
 
 | Capacidade                 | Descrição                                                                                              | Onde encontrar detalhes |
 | :------------------------- | :----------------------------------------------------------------------------------------------------- | :---------------------- |
@@ -347,7 +399,8 @@ Para diagramas de sequência completos (Mermaid) e detalhes de implementação (
 
 <!-- DIAGRAM: Added State Machine for Merchant Lifecycle per Prompt 2 -->
 
-O diagrama abaixo ilustra a máquina de estados completa do ciclo de vida de um Merchant:
+O diagrama abaixo ilustra a máquina de estados completa do ciclo de vida de um
+Merchant:
 
 ```mermaid
 stateDiagram-v2
@@ -389,7 +442,8 @@ stateDiagram-v2
 
 ### 4.1 Resumo do Fluxo de Replicação (Oracle Injection)
 
-O Vanir **não** escreve diretamente no banco de dados dos Stamps. Ele **mina** uma transação de configuração no Ledger Global.
+O Vanir **não** escreve diretamente no banco de dados dos Stamps. Ele **mina**
+uma transação de configuração no Ledger Global.
 
 ```mermaid
 sequenceDiagram
@@ -415,41 +469,58 @@ sequenceDiagram
     Sidecar->>Sidecar: Apply(Merchant=Active)
 ```
 
-> **Determinismo:** A mudança de configuração (ex: Suspensão) só ocorre efetivamente quando o Bloco #N é processado pelos Stamps. Isso garante que todos os Stamps do mundo vejam a suspensão exatamente no mesmo instante lógico (Block Height), eliminando conditions de corrida.
+> **Determinismo:** A mudança de configuração (ex: Suspensão) só ocorre
+> efetivamente quando o Bloco #N é processado pelos Stamps. Isso garante que
+> todos os Stamps do mundo vejam a suspensão exatamente no mesmo instante lógico
+> (Block Height), eliminando conditions de corrida.
 >
-> **Evolução Arquitetural:** O RabbitMQ torna-se um detalhe de implementação da infraestrutura de dados (Yggdrasil), invisível para a camada de aplicação (Vanir).
+> **Evolução Arquitetural:** O RabbitMQ torna-se um detalhe de implementação da
+> infraestrutura de dados (Yggdrasil), invisível para a camada de aplicação
+> (Vanir).
 
 ### 4.2 Re-homing (Orquestração via Metadados)
 
-O **Re-homing** é a operação que migra a gestão de um Merchant de um Stamp para outro. O Vanir executa isso atualizando os **Metadados de Distribuição** no Yggdrasil.
+O **Re-homing** é a operação que migra a gestão de um Merchant de um Stamp para
+outro. O Vanir executa isso atualizando os **Metadados de Distribuição** no
+Yggdrasil.
 
 **Fluxo Detalhado:**
 
-1. **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A` para `Stamp B`.
-2. **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX, NewHome=StampB)`.
+1. **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A`
+   para `Stamp B`.
+2. **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX,
+   NewHome=StampB)`.
 3. **Data Movement (Yggdrasil):**
    - O **Yggdrasil** detecta a mudança de escopo via CDC.
-   - O mecanismo de replicação envia o snapshot do dado para o `Stamp B` (Materialização).
-   - Simultaneamente, envia sinal de expiração para o `Stamp A` (Eviction/ReadOnly).
+   - O mecanismo de replicação envia o snapshot do dado para o `Stamp B`
+     (Materialização).
+   - Simultaneamente, envia sinal de expiração para o `Stamp A`
+     (Eviction/ReadOnly).
 
-4. **Discovery:** O Heimdall observa a mudança de topologia no banco e atualiza as rotas.
+4. **Discovery:** O Heimdall observa a mudança de topologia no banco e atualiza
+   as rotas.
 
 ---
 
 ## 5. Resiliência e Continuidade
 
-O Vanir é um componente crítico do Control Plane, mas não está no caminho crítico de transações em tempo real. Sua arquitetura de resiliência reflete essa posição: prioriza consistência e durabilidade sobre disponibilidade instantânea.
+O Vanir é um componente crítico do Control Plane, mas não está no caminho
+crítico de transações em tempo real. Sua arquitetura de resiliência reflete essa
+posição: prioriza consistência e durabilidade sobre disponibilidade instantânea.
 
 ### 5.1 Consistência e Disponibilidade
 
-- **Consistência:** Detalhada em **👉 [yggdrasil-store](../Yggdrasil/docs/yggdrasil-store.md)** (ACID Interno vs Eventual Externo).
+- **Consistência:** Detalhada em **👉
+  [yggdrasil-store](../Yggdrasil/docs/yggdrasil-store.md)** (ACID Interno vs
+  Eventual Externo).
 - **Disponibilidade:** **👉 [vanir-core](./vanir-core.md)**
 
 ---
 
 ## 6. Governança e Operação
 
-A operação do Vanir exige controles rígidos de acesso e auditoria, dado seu papel como fonte de verdade para dados cadastrais sensíveis.
+A operação do Vanir exige controles rígidos de acesso e auditoria, dado seu
+papel como fonte de verdade para dados cadastrais sensíveis.
 
 ### 6.1 Matriz de Autenticação
 
@@ -502,7 +573,8 @@ Todas as operações de escrita no Vanir geram registros de auditoria imutáveis
 
 ## 7. Observabilidade e Telemetria
 
-O Vanir expõe métricas, logs e traces seguindo o padrão OpenTelemetry definido pela .
+O Vanir expõe métricas, logs e traces seguindo o padrão OpenTelemetry definido
+pela .
 
 ### 7.1 Métricas Principais
 
@@ -555,7 +627,8 @@ message ConfigurationTransaction {
 
 ## 9. Dependências Explícitas
 
-O grafo de dependências do Vanir é crítico para entender a ordem de inicialização e os riscos de cascata em cenários de falha.
+O grafo de dependências do Vanir é crítico para entender a ordem de
+inicialização e os riscos de cascata em cenários de falha.
 
 | Componente | Dependência               | Criticidade | Impacto da Falha                             | Mitigação                                  | Origem    |
 | :--------- | :------------------------ | :---------- | :------------------------------------------- | :----------------------------------------- | :-------- |
@@ -598,7 +671,8 @@ flowchart LR
 
 ## 10. Registros de Decisão Arquitetural (ADRs)
 
-A arquitetura do Vanir é fundamentada nas seguintes decisões formalmente registradas:
+A arquitetura do Vanir é fundamentada nas seguintes decisões formalmente
+registradas:
 
 | ID          | Título                             | Impacto neste Componente                                                                                                                                               |
 | :---------- | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -630,16 +704,24 @@ As seguintes ADRs do ecossistema Bifrost não se aplicam diretamente ao Vanir:
 **Status:** Aceito
 **Data:** 2025-11-27
 
-**Contexto:** Em arquiteturas distribuídas, a proliferação de cópias de dados cadastrais gera inconsistências críticas. Cenários comuns incluem: Merchant ativo em um Stamp mas suspenso em outro; taxas diferentes para o mesmo produto em regiões distintas; dificuldade de auditoria por não haver fonte autoritativa.
+**Contexto:** Em arquiteturas distribuídas, a proliferação de cópias de dados
+cadastrais gera inconsistências críticas. Cenários comuns incluem: Merchant
+ativo em um Stamp mas suspenso em outro; taxas diferentes para o mesmo produto
+em regiões distintas; dificuldade de auditoria por não haver fonte autoritativa.
 
-**Decisão:** Centralizar toda a escrita e a "verdade" sobre dados cadastrais no Vanir. Stamps são consumidores somente-leitura que materializam projeções locais para acesso de baixa latência. Não existem escritas diretas de Master Data nos Stamps.
+**Decisão:** Centralizar toda a escrita e a "verdade" sobre dados cadastrais no
+Vanir. Stamps são consumidores somente-leitura que materializam projeções locais
+para acesso de baixa latência. Não existem escritas diretas de Master Data nos
+Stamps.
 
 **Consequências:**
 
 - (+) Governança simplificada: uma única fonte de verdade para auditoria
 - (+) Consistência garantida: impossível ter estados divergentes
-- (+) Compliance facilitado: todas as mudanças passam por um ponto central de controle
-- (-) Single Point of Failure para operações de cadastro (não afeta transações em andamento)
+- (+) Compliance facilitado: todas as mudanças passam por um ponto central de
+  controle
+- (-) Single Point of Failure para operações de cadastro (não afeta transações
+  em andamento)
 - (-) Latência adicional para escritas (requer round-trip ao Control Plane)
 
 ### : Placement Decoupling
@@ -647,9 +729,16 @@ As seguintes ADRs do ecossistema Bifrost não se aplicam diretamente ao Vanir:
 **Status:** Aceito
 **Data:** 2025-11-27
 
-**Contexto:** Hardcodar o Stamp de um Merchant no momento do cadastro impede migrações futuras. Cenários problemáticos incluem: rebalanceamento de carga quando um Stamp fica sobrecarregado; migração de clientes após fusões/aquisições; movimentação por requisitos regulatórios (ex: dados devem ficar em território nacional).
+**Contexto:** Hardcodar o Stamp de um Merchant no momento do cadastro impede
+migrações futuras. Cenários problemáticos incluem: rebalanceamento de carga
+quando um Stamp fica sobrecarregado; migração de clientes após
+fusões/aquisições; movimentação por requisitos regulatórios (ex: dados devem
+ficar em território nacional).
 
-**Decisão:** O "Home Stamp" é um atributo dinâmico gerenciado pelo motor de Placement do Vanir, não uma propriedade física imutável definida no cadastro. A identidade do Merchant (UUID, CNPJ) é estável; sua localização física é flexível.
+**Decisão:** O "Home Stamp" é um atributo dinâmico gerenciado pelo motor de
+Placement do Vanir, não uma propriedade física imutável definida no cadastro. A
+identidade do Merchant (UUID, CNPJ) é estável; sua localização física é
+flexível.
 
 **Consequências:**
 
@@ -657,6 +746,7 @@ As seguintes ADRs do ecossistema Bifrost não se aplicam diretamente ao Vanir:
 - (+) Portabilidade: facilita cenários de DR e expansão geográfica
 - (+) Balanceamento: permite redistribuir carga entre Stamps
 - (-) Complexidade no roteamento: Heimdall precisa manter mapa sempre atualizado
-- (-) Janela de inconsistência: durante Re-homing, pode haver breve período de indisponibilidade
+- (-) Janela de inconsistência: durante Re-homing, pode haver breve período de
+  indisponibilidade
 
 ---

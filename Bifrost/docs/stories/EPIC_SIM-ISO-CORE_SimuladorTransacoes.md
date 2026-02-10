@@ -9,9 +9,15 @@
 
 **Chave Jira:** SIM-ISO-CORE
 
-Este épico abrange a construção de um Simulador de Bandeira/Emissor compatível com a norma **ISO 8583:1993**. O sistema deve operar via Socket TCP (Persistente/Não-Persistente), validar rigorosamente a estrutura das mensagens recebidas e aplicar regras de negócio configuráveis.
+Este épico abrange a construção de um Simulador de Bandeira/Emissor compatível
+com a norma **ISO 8583:1993**. O sistema deve operar via Socket TCP
+(Persistente/Não-Persistente), validar rigorosamente a estrutura das mensagens
+recebidas e aplicar regras de negócio configuráveis.
 
-O foco transacional é a mensagem **Financial Transaction (MTI 1200)**. O simulador deve atuar como um "Autorizador", recebendo a venda, persistindo-a e devolvendo a resposta (1210) com base em regras de Terminal (TID), Estabelecimento (MID) e Valor (Centavos).
+O foco transacional é a mensagem **Financial Transaction (MTI 1200)**. O
+simulador deve atuar como um "Autorizador", recebendo a venda, persistindo-a e
+devolvendo a resposta (1210) com base em regras de Terminal (TID),
+Estabelecimento (MID) e Valor (Centavos).
 
 ## 2. Anexos e Referências
 
@@ -21,14 +27,16 @@ O foco transacional é a mensagem **Financial Transaction (MTI 1200)**. O simula
 
 ### Global Definition of Ready (DoR)
 
-- Especificação técnica dos campos (Tamanho, Tipo, Obrigatoriedade) validada conforme ISO 8583:1993 Annex C.
+- Especificação técnica dos campos (Tamanho, Tipo, Obrigatoriedade) validada
+  conforme ISO 8583:1993 Annex C.
 - Mapa de Bits de Request e Response definidos e validados.
 - Dependências de infraestrutura (Banco de Dados, Docker) resolvidas.
 
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).

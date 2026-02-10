@@ -35,10 +35,15 @@ status: Final
 **Tipo:** Unified Data Platform / Verifiable State Consensus
 **Versão:** 3.0.0 (Bifrost Chain)
 **Escopo:** Global (Control Plane + Data Plane)
-**Responsabilidade:** Ser a **Source of Truth Verificável** (Authenticated Ledger) para todos os dados persistentes do ecossistema Bifrost. Garante integridade matemática via **Merkle Trees** e disponibiliza estado consultável via **World State**.
+**Responsabilidade:** Ser a **Source of Truth Verificável** (Authenticated
+Ledger) para todos os dados persistentes do ecossistema Bifrost. Garante
+integridade matemática via **Merkle Trees** e disponibiliza estado consultável
+via **World State**.
 
 > [!NOTE]
-> Yggdrasil 3.0.0 incorpora o modelo de Bifrost Chain com Micro-Blocos e Merkle Proofs. O immuDB é usado como Authenticated Ledger e o YugabyteDB como World State materializado.
+> Yggdrasil 3.0.0 incorpora o modelo de Bifrost Chain com Micro-Blocos e Merkle
+> Proofs. O immuDB é usado como Authenticated Ledger e o YugabyteDB como World
+> State materializado.
 
 ---
 
@@ -68,9 +73,15 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Yggdrasil** evoluiu de um "Banco de Dados Global" para uma **Plataforma de Consenso de Estado Distribuiída**. Em vez de apenas replicar linhas de banco de dados, ele sela transações em **Micro-Blocos** criptografados na borda (Stamp), garantindo que a integridade dos dados seja verificável matematicamente.
+O **Yggdrasil** evoluiu de um "Banco de Dados Global" para uma **Plataforma de
+Consenso de Estado Distribuiída**. Em vez de apenas replicar linhas de banco de
+dados, ele sela transações em **Micro-Blocos** criptografados na borda (Stamp),
+garantindo que a integridade dos dados seja verificável matematicamente.
 
-Yggdrasil agora separa a **Verdade** (Global Ledger of Headers) da **Produção** (Local Stamp Ledgers). Isso elimina a "Confiança Cega" na replicação e introduz a "Prova de Existência" (Proof-of-Existence) para cada transação e evento no sistema, incluindo **Regras de Roteamento (JSON)**.
+Yggdrasil agora separa a **Verdade** (Global Ledger of Headers) da **Produção**
+(Local Stamp Ledgers). Isso elimina a "Confiança Cega" na replicação e introduz
+a "Prova de Existência" (Proof-of-Existence) para cada transação e evento no
+sistema, incluindo **Regras de Roteamento (JSON)**.
 
 Esta arquitetura responde de forma determinística a:
 
@@ -137,10 +148,17 @@ O ecossistema é dividido em:
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Block-Based Consistency:** A consistência não é mais baseada em tempo (Epoch), mas em altura de bloco (Block Height). Cada transação pertence a um bloco específico.
-2. **Trustless Verification:** Um Stamp não confia em outro. Ele confia na **Merkle Proof** que o outro Stamp apresenta, validando-a contra o Global Ledger.
-3. **Local Execution, Global Verification:** Execução de regras e armazenamento de dados brutos são locais para performance. Apenas o "Resumo Criptográfico" (Header) é global.
-4. **Immutability by Default:** Uma vez selado em um bloco e aceito pelo Global Ledger, o histórico não pode ser reescrito sem quebrar a cadeia de hashes.
+1. **Block-Based Consistency:** A consistência não é mais baseada em tempo
+   (Epoch), mas em altura de bloco (Block Height). Cada transação pertence a um
+   bloco específico.
+2. **Trustless Verification:** Um Stamp não confia em outro. Ele confia na
+   **Merkle Proof** que o outro Stamp apresenta, validando-a contra o Global
+   Ledger.
+3. **Local Execution, Global Verification:** Execução de regras e armazenamento
+   de dados brutos são locais para performance. Apenas o "Resumo Criptográfico"
+   (Header) é global.
+4. **Immutability by Default:** Uma vez selado em um bloco e aceito pelo Global
+   Ledger, o histórico não pode ser reescrito sem quebrar a cadeia de hashes.
 
 ### 3.2 Visão C4 (Contexto)
 
@@ -200,8 +218,11 @@ Armazena apenas a cadeia de headers.
 
 1. **Seal:** O Sidecar acumula transações e sela o Bloco #N.
 2. **Publish:** O Sidecar envia o **Header** do Bloco #N para o Global Ledger.
-3. **Archive:** O Sidecar guarda o bloco completo (com transações) no Object Storage local (ou DB).
-4. **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado + Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está no Global Ledger.
+3. **Archive:** O Sidecar guarda o bloco completo (com transações) no Object
+   Storage local (ou DB).
+4. **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado +
+   Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está
+   no Global Ledger.
 
 ```mermaid
 sequenceDiagram
@@ -244,10 +265,13 @@ sequenceDiagram
 
 ### 4.1 Selagem de Bloco e Publicação
 
-O Sidecar detecta automaticamente onde cada tenant reside usando o **Topology Service**.
+O Sidecar detecta automaticamente onde cada tenant reside usando o **Topology
+Service**.
 
-> **Para detalhes de implementação técnicos (Cache Headers, Polling, Retry), veja:**
-> 👉 **[Deep Dive: Mecânica de Discovery](./yggdrasil-sidecar.md#32-mecanica-de-discovery-watcher)**
+> **Para detalhes de implementação técnicos (Cache Headers, Polling, Retry),
+> veja:**
+> 👉 **[Deep Dive: Mecânica de
+> Discovery](./yggdrasil-sidecar.md#32-mecanica-de-discovery-watcher)**
 
 ```mermaid
 sequenceDiagram
@@ -278,11 +302,15 @@ sequenceDiagram
 >
 > ### Nota de Escalabilidade (The C10M Problem)
 >
-> Para suportar milhões de Sidecars, implementamos uma **"Layer Defence"** usando **Nginx** como Internal CDN.
+> Para suportar milhões de Sidecars, implementamos uma **"Layer Defence"**
+> usando **Nginx** como Internal CDN.
 >
-> 1.  **Topology Service:** Gera o mapa e define o header `Cache-Control: public, max-age=600`.
-> 2.  **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy Cache).
-> 3.  **Resultado:** 99.9% dos requests param no Nginx e não chegam no código do serviço.
+> 1. **Topology Service:** Gera o mapa e define o header `Cache-Control: public,
+> max-age=600`.
+> 2. **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy
+> Cache).
+> 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código do
+> serviço.
 >
 > **Decisão Formal:** Veja **ADR-DATA-023 (Internal CDN)** na seção de ADRs.
 >
@@ -307,7 +335,8 @@ sequenceDiagram
 
 ### 4.2 Atualização de Topologia (Novo Stamp)
 
-O registro de novos Stamps e provisionamento de Shards passa pelo **Controller** para garantir consistência e evitar conflitos.
+O registro de novos Stamps e provisionamento de Shards passa pelo **Controller**
+para garantir consistência e evitar conflitos.
 
 > **Para detalhes de Leader Election e Validação, veja:**
 > 👉 **[Deep Dive: Yggdrasil Controller](./yggdrasil-controller.md)**
@@ -335,7 +364,8 @@ sequenceDiagram
 
 ### 4.3 Leitura Verificável (Verifiable Read)
 
-Diferente de bancos de dados tradicionais, no Bifrost Chain o cliente (SDK no Huginn) pode verificar matematicamente se o dado recebido é autêntico.
+Diferente de bancos de dados tradicionais, no Bifrost Chain o cliente (SDK no
+Huginn) pode verificar matematicamente se o dado recebido é autêntico.
 
 ```mermaid
 sequenceDiagram
@@ -373,7 +403,8 @@ Quando o Global Ledger está indisponível, o Sidecar entra em modo SiP:
 
 1. **Buffer Local:** Transações são armazenadas em disco local (WAL)
 2. **Operação Continua:** Huginn continua processando normalmente
-3. **Sync Posterior:** Quando conectividade é restaurada, blocos são enviados ao Ledger
+3. **Sync Posterior:** Quando conectividade é restaurada, blocos são enviados ao
+   Ledger
 4. **Validação:** Blocos são aceitos apenas se a cadeia de hashes for válida
 
 ```mermaid
@@ -399,7 +430,8 @@ stateDiagram-v2
 
 ### 5.3 Controle de Backpressure
 
-Proteção contra sobrecarga do Sidecar usando filas limitadas e rejeição acelerada.
+Proteção contra sobrecarga do Sidecar usando filas limitadas e rejeição
+acelerada.
 
 ```mermaid
 flowchart TD
@@ -421,7 +453,8 @@ flowchart TD
 
 ### 6.1 Política de Retenção de Dados (Data Retention)
 
-O Yggdrasil gerencia o ciclo de vida dos dados para equilibrar custos e compliance.
+O Yggdrasil gerencia o ciclo de vida dos dados para equilibrar custos e
+compliance.
 
 ```mermaid
 flowchart LR
@@ -447,7 +480,8 @@ flowchart LR
 > **Capacidade de Memória Recomendada** <!-- ENRICHED -->
 >
 > - L1 (Caffeine): 512 MB - 2 GB por pod (configurável via `maximumSize`)
-> - L2 (DragonflyDB): 16 GB - 64 GB por nó (suporta até 1TB em configurações enterprise)
+> - L2 (DragonflyDB): 16 GB - 64 GB por nó (suporta até 1TB em configurações
+> enterprise)
 
 ### 5.3 Failover e Recovery <!-- ENRICHED -->
 
@@ -461,8 +495,10 @@ flowchart LR
 > [!NOTE]
 > **Referências de Implementação** <!-- ENRICHED -->
 >
-> - [YugabyteDB Disaster Recovery](https://docs.yugabyte.com/latest/manage/backup-restore/)
-> - [immuDB Replication](https://docs.immudb.io/master/production/replication.html)
+> - [YugabyteDB Disaster
+> Recovery](https://docs.yugabyte.com/latest/manage/backup-restore/)
+> - [immuDB
+> Replication](https://docs.immudb.io/master/production/replication.html)
 > - [Quarkus Health Checks](https://quarkus.io/guides/smallrye-health)
 
 ### 5.4 Backpressure
@@ -556,9 +592,12 @@ A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
 > [!NOTE]
 > **Especificações de Protocolo**
 >
-> - Protobuf: [proto3 syntax](https://protobuf.dev/programming-guides/proto3/) (Google Protocol Buffers v3)
-> - gRPC: [HTTP/2 (RFC 7540)](https://datatracker.ietf.org/doc/html/rfc7540) + [gRPC Core](https://grpc.io/docs/)
-> - Assinatura: Ed25519 ([RFC 8032](https://datatracker.ietf.org/doc/html/rfc8032))
+> - Protobuf: [proto3 syntax](https://protobuf.dev/programming-guides/proto3/)
+> (Google Protocol Buffers v3)
+> - gRPC: [HTTP/2 (RFC 7540)](https://datatracker.ietf.org/doc/html/rfc7540) +
+> [gRPC Core](https://grpc.io/docs/)
+> - Assinatura: Ed25519 ([RFC
+> 8032](https://datatracker.ietf.org/doc/html/rfc8032))
 
 ```protobuf
 syntax = "proto3";
@@ -586,7 +625,8 @@ message MerkleProof {
 
 ### 8.2 Entidades de Configuração (JSON)
 
-O Yggdrasil armazena configurações críticas como documentos JSON versionados e assinados.
+O Yggdrasil armazena configurações críticas como documentos JSON versionados e
+assinados.
 
 #### Routing Rule (Schema)
 

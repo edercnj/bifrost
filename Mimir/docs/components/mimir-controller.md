@@ -12,9 +12,12 @@ status: Final
 
 ## Mimir Controller (Ingester)
 
-> [!NOTE] > **Terminologia**: Algumas documentações referem-se a este componente como **Mimir Ingester (ETL)**. Ambos os nomes são válidos, denotando sua função de Pipeline de Engenharia de Dados.
+> [!NOTE] > **Terminologia**: Algumas documentações referem-se a este componente
+> como **Mimir Ingester (ETL)**. Ambos os nomes são válidos, denotando sua
+> função de Pipeline de Engenharia de Dados.
 
-**Mimir Controller** é responsável por ingerir e normalizar dados de configuração externos (Bandeiras).
+**Mimir Controller** é responsável por ingerir e normalizar dados de
+configuração externos (Bandeiras).
 
 ## 1. Arquitetura Interna
 
@@ -49,16 +52,21 @@ flowchart LR
 
 ### 2.1 Atualização de Tabelas de Marca (Brand)
 
-Bandeiras (Visa/Master) publicam CSVs/XMLs periodicamente com novas faixas de BIN.
+Bandeiras (Visa/Master) publicam CSVs/XMLs periodicamente com novas faixas de
+BIN.
 
-1.  **Visa**: Baixa do Visa Global Registry (VGR).
-2.  **Mastercard**: Baixa do Mastercard Connect (MC).
-3.  **Elo**: Arquivo via SFTP.
+1. **Visa**: Baixa do Visa Global Registry (VGR).
+2. **Mastercard**: Baixa do Mastercard Connect (MC).
+3. **Elo**: Arquivo via SFTP.
 
 ### 2.3 Idempotência e Segurança
 
-- **Idempotência de ETL**: O pipeline calcula o checksum (MD5) do arquivo de entrada antes do processamento. Arquivos já processados são ignorados para evitar duplicidade.
-- **Gestão de Segredos**: Credenciais de acesso (SFTP User/Pass, Certificados de Cliente) são lidas exclusivamente do **HashiCorp Vault** em tempo de execução. Nenhuma credencial sensível é armazenada em variáveis de ambiente.
+- **Idempotência de ETL**: O pipeline calcula o checksum (MD5) do arquivo de
+  entrada antes do processamento. Arquivos já processados são ignorados para
+  evitar duplicidade.
+- **Gestão de Segredos**: Credenciais de acesso (SFTP User/Pass, Certificados de
+  Cliente) são lidas exclusivamente do **HashiCorp Vault** em tempo de execução.
+  Nenhuma credencial sensível é armazenada em variáveis de ambiente.
 
 ---
 

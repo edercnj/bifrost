@@ -2,28 +2,40 @@
 
 **Nome Técnico:** `yggdrasil-store`
 **Tipo:** Infrastructure (Stateful)
-**Tech Stack:** YugabyteDB 2.20.x, YugabyteDB Operator, PostgreSQL Wire Protocol (YSQL)
+**Tech Stack:** YugabyteDB 2.20.x, YugabyteDB Operator, PostgreSQL Wire Protocol
+(YSQL)
 
 ## 1. Visão Geral
 
-O **Yggdrasil Store** é a espinha dorsal de persistência do Bifrost. Trata-se de um cluster **YugabyteDB** (banco de dados SQL distribuído compatível com Postgres) gerenciado via Kubernetes Operator.
+O **Yggdrasil Store** é a espinha dorsal de persistência do Bifrost. Trata-se de
+um cluster **YugabyteDB** (banco de dados SQL distribuído compatível com
+Postgres) gerenciado via Kubernetes Operator.
 
-Ele opera em um modelo **Híbrido Geo-Distribuído** com dois papéis distintos e fisicamente separados:
+Ele opera em um modelo **Híbrido Geo-Distribuído** com dois papéis distintos e
+fisicamente separados:
 
-1. **Global Store (Meta):** Cluster no Stamp de Gestão. Armazena a verdade sobre a Topologia e Dados Mestres (Vanir).
-2. **Regional Store (Data):** Cluster em cada Stamp de Processamento. Armazena o Volume Transacional e Dados de Liquidação.
+1. **Global Store (Meta):** Cluster no Stamp de Gestão. Armazena a verdade sobre
+   a Topologia e Dados Mestres (Vanir).
+2. **Regional Store (Data):** Cluster em cada Stamp de Processamento. Armazena o
+   Volume Transacional e Dados de Liquidação.
 
 ## 2. Responsabilidades
 
-1. **Durabilidade Zero-Loss (RPO=0):** Garantir committed-transactions mesmo com falha completa de uma Zona de Disponibilidade (AZ), usando protocolo de consenso RAFT.
-2. **Geo-Partitioning:** Permitir _Data Residency_ (ex: dados de europeus na Europa) via particionamento de tabelas.
-3. **Horizontal Scalability:** Escalar de 3 para 100+ nós adicionando Pods K8s, sem downtime e com rebalanceamento automático de Tablets.
+1. **Durabilidade Zero-Loss (RPO=0):** Garantir committed-transactions mesmo com
+   falha completa de uma Zona de Disponibilidade (AZ), usando protocolo de
+   consenso RAFT.
+2. **Geo-Partitioning:** Permitir _Data Residency_ (ex: dados de europeus na
+   Europa) via particionamento de tabelas.
+3. **Horizontal Scalability:** Escalar de 3 para 100+ nós adicionando Pods K8s,
+   sem downtime e com rebalanceamento automático de Tablets.
 
 ## 3. Schemas de Domínio (Vanir Global)
 
-O schema `vanir` armazena os **Dados Mestres de Negócio** (Clientes, Lojas, Contratos). É a fonte da verdade para "Quem" está operando.
+O schema `vanir` armazena os **Dados Mestres de Negócio** (Clientes, Lojas,
+Contratos). É a fonte da verdade para "Quem" está operando.
 
-> **Estratégia:** Tabelas globais particionadas por região (Geo-Partitioning) quando necessário, mas com visão unificada.
+> **Estratégia:** Tabelas globais particionadas por região (Geo-Partitioning)
+> quando necessário, mas com visão unificada.
 
 ### 3.1 Entidades Principais (DDL)
 
@@ -88,9 +100,11 @@ CREATE TABLE vanir.contacts (
 
 ## 4. Schemas de Protocolo (Mimir Global)
 
-O schema `mimir` armazena as **Configurações Técnicas de Pagamento**. É a fonte da verdade para "Como" a transação deve ocorrer.
+O schema `mimir` armazena as **Configurações Técnicas de Pagamento**. É a fonte
+da verdade para "Como" a transação deve ocorrer.
 
-> **Característica:** Dados de alta criticidade e baixa volatilidade (Schemes, Mandates).
+> **Característica:** Dados de alta criticidade e baixa volatilidade (Schemes,
+> Mandates).
 
 ### 4.1 Payment Schemes & Parameters
 
@@ -182,13 +196,15 @@ Cada cluster YugabyteDB é composto por dois StatefulSets distintos:
 
 #### A. YB-Master (Plano de Controle)
 
-- **Função:** Gerencia a localização dos dados (Shards/Tablets), Balanceamento e Failover. Não fica no caminho crítico de I/O de dados ("Data IO").
+- **Função:** Gerencia a localização dos dados (Shards/Tablets), Balanceamento e
+  Failover. Não fica no caminho crítico de I/O de dados ("Data IO").
 - **Réplicas:** 3 (Distribuídas em 3 AZs).
 - **Resources:** CPU Low (2-4 vCPU), RAM Med (4-8 GB), Disk Low (50GB).
 
 #### B. YB-TServer (Plano de Dados - Tablet Server)
 
-- **Função:** Armazena os dados, processa queries (SQL) e participa do consenso RAFT.
+- **Função:** Armazena os dados, processa queries (SQL) e participa do consenso
+  RAFT.
 - **Réplicas:** N (Mínimo 3, escala conforme carga).
 - **Resources:** CPU High (16+ vCPU), RAM High (64GB+), Disk High (NVMe).
 
@@ -398,13 +414,16 @@ erDiagram
 
 ### 3.3 Storage (PVC)
 
-- **StorageClass:** `local-nvme-provisioner` (Obrigatório). O YugabyteDB exige latência de disco < 1ms para performance de commit (WAL).
+- **StorageClass:** `local-nvme-provisioner` (Obrigatório). O YugabyteDB exige
+  latência de disco < 1ms para performance de commit (WAL).
 - **Mount Path:** `/mnt/disk0`.
-- **Encryption:** At-Rest encryption habilitada no nível do YugabyteDB (usando chaves do Vault).
+- **Encryption:** At-Rest encryption habilitada no nível do YugabyteDB (usando
+  chaves do Vault).
 
 ## 4. Persistência e Schemas (Namespaces)
 
-O Bifrost adota uma estratégia rígida de **Component-Based Schema**, onde cada sistema possui seu próprio namespace SQL (Schema).
+O Bifrost adota uma estratégia rígida de **Component-Based Schema**, onde cada
+sistema possui seu próprio namespace SQL (Schema).
 
 ### 4.1 Global Cluster (Database: `bifrost_meta`)
 
@@ -516,7 +535,9 @@ Armazena o volume transacional e cópias de leitura para performance.
 _Antigo 'transact'._
 O coração transacional. Otimizado para latência e escrita (Append-Only).
 
-> **Decisão Arquitetural:** Separamos este schema do `settlement` para isolar o "Caminho Crítico" (Autorização) do "Backoffice" (Financeiro). Queries pesadas de relatório NÃO rodam aqui.
+> **Decisão Arquitetural:** Separamos este schema do `settlement` para isolar o
+> "Caminho Crítico" (Autorização) do "Backoffice" (Financeiro). Queries pesadas
+> de relatório NÃO rodam aqui.
 
 ```sql
 -- Lock de Idempotência (Vital para evitar chargeback por retry)
@@ -552,9 +573,13 @@ CREATE TABLE huginn.authorization_events (
 #### Schema: `forseti` (Finance - Cold Data)
 
 _Antigo 'settlement'._
-Dados financeiros calculados assincronamente pelo serviço **[Forseti](../../Forseti/docs/Forseti.md)**.
+Dados financeiros calculados assincronamente pelo serviço
+**[Forseti](../../Forseti/docs/Forseti.md)**.
 
-> **Por que separado?** O Financeiro precisa de UPDATES (status `PAID`, `SCHEDULED`) e agregações que bloqueiam linhas. Ao isolar em outro schema (e idealmente outro disco/tablespace), garantimos que o fechamento de caixa nunca trave a maquininha.
+> **Por que separado?** O Financeiro precisa de UPDATES (status `PAID`,
+> `SCHEDULED`) e agregações que bloqueiam linhas. Ao isolar em outro schema (e
+> idealmente outro disco/tablespace), garantimos que o fechamento de caixa nunca
+> trave a maquininha.
 
 ```sql
 -- 1. Rules Engine (Pricing & Fees)
@@ -646,8 +671,10 @@ CREATE TABLE forseti.settlement_entries (
 _Antigo 'catalog'._
 Réplica local dos dados mestres.
 
-> **Decisão Arquitetural:** O `vanir` Global é a "Fonte da Verdade", mas ler do Global a cada transação seria lento e perigoso (SPOF).
-> Usamos **xCluster Replication** ou CDC para manter esta cópia local atualizada. O Huginn lê daqui (localhost) com latência < 1ms.
+> **Decisão Arquitetural:** O `vanir` Global é a "Fonte da Verdade", mas ler do
+> Global a cada transação seria lento e perigoso (SPOF).
+> Usamos **xCluster Replication** ou CDC para manter esta cópia local
+> atualizada. O Huginn lê daqui (localhost) com latência < 1ms.
 
 ```sql
 -- Réplica Read-Only das tabelas Globais
@@ -848,9 +875,12 @@ CREATE TABLE brokkr.scaling_history (
 
 ## 5. Resiliência e Continuidade
 
-- **Falha de Nó:** O cluster se cura automaticamente (Self-healing) em < 3 minutos. Tablets são movidos para nós saudáveis.
-- **Falha de AZ:** O cluster continua operando com 2 AZs (RPO=0, RTO < 3s para reeleição de RAFT).
-- **Maintenance Windows:** Rolling Upgrades (um nó por vez) permitem atualização de versão do DB sem downtime perceptível.
+- **Falha de Nó:** O cluster se cura automaticamente (Self-healing) em < 3
+  minutos. Tablets são movidos para nós saudáveis.
+- **Falha de AZ:** O cluster continua operando com 2 AZs (RPO=0, RTO < 3s para
+  reeleição de RAFT).
+- **Maintenance Windows:** Rolling Upgrades (um nó por vez) permitem atualização
+  de versão do DB sem downtime perceptível.
 
 ## 6. Observabilidade
 
@@ -866,13 +896,17 @@ Exporta métricas via `/prometheus-metrics`.
 ## 7. Dependências Explícitas
 
 - **NTP (Chrony):** Relógio sincronizado entre nós é CRÍTICO. Max drift < 500ms.
-- **DNS (CoreDNS):** Resolução de nomes `yb-masters.bifrost-data.svc` deve ser ultra-rápida.
+- **DNS (CoreDNS):** Resolução de nomes `yb-masters.bifrost-data.svc` deve ser
+  ultra-rápida.
 - **Kernel Tunings:** `ulimit -n 64000`, `swappiness=0`, `THP=always`.
 
 ## 8. Governança e Operação
 
-- **Backup:** Snapshots distribuídos (`yb-admin create_snapshot`) enviados para MinIO Global a cada 6 horas.
-- **Restore:** Point-in-Time Recovery (PITR) habilitado com retenção de 24h (WAL Logs).
+- **Backup:** Snapshots distribuídos (`yb-admin create_snapshot`) enviados para
+  MinIO Global a cada 6 horas.
+- **Restore:** Point-in-Time Recovery (PITR) habilitado com retenção de 24h (WAL
+  Logs).
 - **Acesso:**
   - **App:** Usuário `app_user` com mTLS obrigatório.
-  - **Dev:** Acesso apenas via `kubectl exec` ou bastão com auditoria, nunca porta exposta.
+  - **Dev:** Acesso apenas via `kubectl exec` ou bastão com auditoria, nunca
+    porta exposta.

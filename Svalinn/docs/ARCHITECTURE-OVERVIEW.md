@@ -33,7 +33,9 @@ status: Final
 **Versão:** 3.0.0 (Bifrost Chain Authority)
 **Status:** Final
 **Escopo:** Global (Control Plane)
-**Responsabilidade:** Gerenciar identidades (mTLS), Autoridade de Consenso (Proof-of-Authority) para validação de blocos, e assinatura de Regras de Negócio (JSON).
+**Responsabilidade:** Gerenciar identidades (mTLS), Autoridade de Consenso
+(Proof-of-Authority) para validação de blocos, e assinatura de Regras de Negócio
+(JSON).
 
 ---
 
@@ -63,22 +65,36 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Svalinn** é o pilar de segurança **Zero Trust** do Bifrost. Ele elimina a necessidade de tokens de sessão (JWT/OAuth2) no fluxo transacional crítico, substituindo logins efêmeros por identidades criptográficas fortes e duradouras.
+O **Svalinn** é o pilar de segurança **Zero Trust** do Bifrost. Ele elimina a
+necessidade de tokens de sessão (JWT/OAuth2) no fluxo transacional crítico,
+substituindo logins efêmeros por identidades criptográficas fortes e duradouras.
 
-> **Nota Mitológica:** Na mitologia nórdica, Svalinn ("O Resfriador") é o escudo lendário que se posta diante do Sol para impedir que as montanhas e o mar queimem com seu calor. Analogamente, este componente é o escudo criptográfico que protege a plataforma Bifrost, interceptando e validando cada conexão antes que ela possa tocar o núcleo do sistema.
+> **Nota Mitológica:** Na mitologia nórdica, Svalinn ("O Resfriador") é o escudo
+> lendário que se posta diante do Sol para impedir que as montanhas e o mar
+> queimem com seu calor. Analogamente, este componente é o escudo criptográfico
+> que protege a plataforma Bifrost, interceptando e validando cada conexão antes
+> que ela possa tocar o núcleo do sistema.
 
-Em vez de "fazer login", cada dispositivo (SDK Muninn) e cada microserviço possui uma identidade criptográfica forte (Certificado X.509) emitida pelo Svalinn. Isso permite que a autenticação seja feita matematicamente na camada de rede (Handshake TCP/TLS), removendo a latência de validação de token e garantindo que, mesmo se o Banco de Dados de Identidade cair, as transações continuem fluindo.
+Em vez de "fazer login", cada dispositivo (SDK Muninn) e cada microserviço
+possui uma identidade criptográfica forte (Certificado X.509) emitida pelo
+Svalinn. Isso permite que a autenticação seja feita matematicamente na camada de
+rede (Handshake TCP/TLS), removendo a latência de validação de token e
+garantindo que, mesmo se o Banco de Dados de Identidade cair, as transações
+continuem fluindo.
 
 O sistema opera sob dois princípios:
 
 1. **Identity as Perimeter**: Para tráfego de rede (mTLS).
-2. **Identity as Consensus**: Para integridade de dados (Assinatura de Blocos). Apenas identidades autorizadas (Validators) podem escrever no Ledger Global.
+2. **Identity as Consensus**: Para integridade de dados (Assinatura de Blocos).
+   Apenas identidades autorizadas (Validators) podem escrever no Ledger Global.
 
 ---
 
 ## 2. Stack Tecnológico ()
 
-A arquitetura de segurança utiliza componentes de mercado robustos para gestão de chaves e segredos, evitando implementações criptográficas proprietárias ("Don't roll your own crypto").
+A arquitetura de segurança utiliza componentes de mercado robustos para gestão
+de chaves e segredos, evitando implementações criptográficas proprietárias
+("Don't roll your own crypto").
 
 | Domínio              | Componente           | Nome Técnico              | Tecnologia / Padrão         | Justificativa Arquitetural                                                                                  | Origem / ADR |
 | :------------------- | :------------------- | :------------------------ | :-------------------------- | :---------------------------------------------------------------------------------------------------------- | :----------- |
@@ -104,13 +120,16 @@ A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 | **Device Cert TTL**     | **Dynamic (Policy)** | Definido via configuração (ex: 90 dias, 24h). Permite ajuste de postura de segurança. |
 | **Rotation Window**     | **Percentage Based** | Rotação acionada em % do TTL (ex: 75%). Definido pelo Svalinn Core.                   |
 
-> **Governança de Tempo:** O Svalinn é a autoridade temporal. Datas de expiração solicitadas em CSRs são **ignoradas**. O Core impõe o TTL configurado na política.
+> **Governança de Tempo:** O Svalinn é a autoridade temporal. Datas de expiração
+> solicitadas em CSRs são **ignoradas**. O Core impõe o TTL configurado na
+> política.
 
 ---
 
 ## 3. Componentes e Tecnologias
 
-O Svalinn é composto por microsserviços especializados que garantem a segurança e a confiança da plataforma.
+O Svalinn é composto por microsserviços especializados que garantem a segurança
+e a confiança da plataforma.
 
 | Componente                  | Papel                                                               | Documentação Detalhada                                                    |
 | :-------------------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------ |
@@ -123,19 +142,25 @@ O Svalinn é composto por microsserviços especializados que garantem a seguran�
 
 ## 4. Princípios e Arquitetura (Visão Estática)
 
-Esta seção detalha a estrutura de confiança e os componentes que compõem o sistema de PKI.
+Esta seção detalha a estrutura de confiança e os componentes que compõem o
+sistema de PKI.
 
 ### 4.1 Drivers Arquiteturais
 
-1. **Zero Trust Networking ():** Nenhuma conexão é confiável por padrão. A autenticação é mútua e obrigatória para todos os saltos de rede.
-2. **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
-3. **Validação Descentralizada:** A verificação de identidade ocorre na borda (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e resiliência a falhas do Control Plane.
+1. **Zero Trust Networking ():** Nenhuma conexão é confiável por padrão. A
+   autenticação é mútua e obrigatória para todos os saltos de rede.
+2. **Offline Root CA:** A chave raiz nunca toca a rede. Ela vive em um cofre
+   físico e só é usada em cerimônias solenes para assinar CAs Intermediárias.
+3. **Validação Descentralizada:** A verificação de identidade ocorre na borda
+   (Sidecars), sem chamadas síncronas ao Svalinn, garantindo baixa latência e
+   resiliência a falhas do Control Plane.
 
 ### 4.2 Visão C4 (Contexto e Containers)
 
 #### 4.2.1 Diagrama de Contexto (Nível 1)
 
-O Svalinn atua como a Autoridade Certificadora central, interagindo com dispositivos, serviços internos e operadores humanos.
+O Svalinn atua como a Autoridade Certificadora central, interagindo com
+dispositivos, serviços internos e operadores humanos.
 
 ```mermaid
 C4Context
@@ -171,7 +196,8 @@ C4Context
 
 #### 4.2.2 Diagrama de Containers (Nível 2)
 
-Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor criptográfico (Vault).
+Detalha a separação entre a lógica de negócio (Svalinn Service) e o motor
+criptográfico (Vault).
 
 ```mermaid
 graph TB
@@ -210,15 +236,19 @@ graph TB
 
 ### 4.3 Arquitetura de Consenso (Proof-of-Authority)
 
-O Bifrost não usa mineração (Proof-of-Work). O consenso é determinístico baseado em identidade.
+O Bifrost não usa mineração (Proof-of-Work). O consenso é determinístico baseado
+em identidade.
 
-1.  **Emissão de Validator ID:**
+1. **Emissão de Validator ID:**
     - Um novo Stamp é provisionado pelo **Sindri**.
     - O Sindri solicita ao Svalinn uma identidade de `Role=Validator`.
-    - Svalinn emite um certificado X.509 com a extensão OID `1.3.6.1.4.1.BIFROST.VALIDATOR`.
+    - Svalinn emite um certificado X.509 com a extensão OID
+      `1.3.6.1.4.1.BIFROST.VALIDATOR`.
 
-2.  **Regra de Aceite Global:**
-    - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a assinatura do remetente não corresponder a um certificado válido e não revogado com a flag `VALIDATOR`.
+2. **Regra de Aceite Global:**
+    - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a
+      assinatura do remetente não corresponder a um certificado válido e não
+      revogado com a flag `VALIDATOR`.
 
 #### 4.3.1 Fluxo de Emissão de Validator ID
 
@@ -244,15 +274,18 @@ sequenceDiagram
     Sidecar->>Sidecar: Ready to Seal Blocks
 ```
 
-3.  **Governance & Revogação de Validators:**
+1. **Governance & Revogação de Validators:**
     - Se um Stamp for comprometido, sua identidade é revogada na CRL.
-    - Imediatamente, todos os outros Stamps e o Global Ledger param de aceitar blocos daquele Stamp. O sistema entra em "Partition Mode" para aquela região até a remediação.
+    - Imediatamente, todos os outros Stamps e o Global Ledger param de aceitar
+      blocos daquele Stamp. O sistema entra em "Partition Mode" para aquela
+      região até a remediação.
 
 ### 4.4 Topologia de Infraestrutura
 
 ### 4.5 Matriz de Topologia (Global vs Stamp)
 
-Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico distinguir onde cada peça do quebra-cabeça de segurança é executada.
+Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico
+distinguir onde cada peça do quebra-cabeça de segurança é executada.
 
 | Componente              | Escopo de Execução         | Local (Stamp)                    | Papel na Arquitetura                                                                        |
 | :---------------------- | :------------------------- | :------------------------------- | :------------------------------------------------------------------------------------------ |
@@ -265,7 +298,9 @@ Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico dist
 | **Heimdall**            | **Global / Edge**          | `Global CDN`                     | Cache e distribuição de conteúdo estático (CRLs) para a internet pública.                   |
 | **MinIO Global**        | **Global (Storage)**       | `Stamp-MGMT`                     | Object Storage fonte da verdade para artefatos públicos (CRLs, Roots).                      |
 
-> **Nota:** Os **Stamps Regionais** não possuem chaves privadas de CA. Eles dependem inteiramente do `Svalinn Issuer` para solicitar identidades ao Core Global via mTLS.
+> **Nota:** Os **Stamps Regionais** não possuem chaves privadas de CA. Eles
+> dependem inteiramente do `Svalinn Issuer` para solicitar identidades ao Core
+> Global via mTLS.
 
 ---
 
@@ -273,9 +308,13 @@ Como o Bifrost opera em modelo multi-stamp (clusters isolados), é crítico dist
 
 ### 5.1 Onboarding (Ativação de Dispositivo) ()
 
-Este é o único momento em que a autenticação humana (Activation Code) é necessária para "bootstrapar" a confiança.
+Este é o único momento em que a autenticação humana (Activation Code) é
+necessária para "bootstrapar" a confiança.
 
-> [!NOTE] > **Pré-requisito:** O Merchant deve ter sido previamente criado no Vanir pelo backoffice, e o Keycloak deve ter gerado um `ActivationCode` válido. Para o fluxo completo de onboarding (incluindo criação de Merchant e provisionamento de célula), consulte a seção 6.2 do documento Bifrost.md.
+> [!NOTE] > **Pré-requisito:** O Merchant deve ter sido previamente criado no
+> Vanir pelo backoffice, e o Keycloak deve ter gerado um `ActivationCode`
+> válido. Para o fluxo completo de onboarding (incluindo criação de Merchant e
+> provisionamento de célula), consulte a seção 6.2 do documento Bifrost.md.
 
 ```mermaid
 sequenceDiagram
@@ -342,7 +381,8 @@ sequenceDiagram
 
 ### 5.3 Fluxo Transacional Seguro (Zero Trust)
 
-Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e assinatura de payload.
+Demonstra como a transação ocorre sem login, utilizando a identidade mTLS e
+assinatura de payload.
 
 ```mermaid
 sequenceDiagram
@@ -387,9 +427,9 @@ sequenceDiagram
 
 Mesmo com Svalinn Core indisponível:
 
-1.  **Sidecars continuam validando** — Usam CRLs cacheadas localmente
-2.  **Novas conexões aceitas** — Certificados válidos não expirados funcionam
-3.  **Emissão de novos certificados pausada** — SDK retenta até Svalinn voltar
+1. **Sidecars continuam validando** — Usam CRLs cacheadas localmente
+2. **Novas conexões aceitas** — Certificados válidos não expirados funcionam
+3. **Emissão de novos certificados pausada** — SDK retenta até Svalinn voltar
 
 #### 5.3.3 Runbook: Unseal Ceremony
 
@@ -614,7 +654,8 @@ service AuthorityService {
   rpc SignCertificate(SignCertificateRequest) returns (SignCertificateResponse);
 
   // Solicita revogação de um certificado
-  rpc RevokeCertificate(RevokeCertificateRequest) returns (RevokeCertificateResponse);
+  rpc RevokeCertificate(RevokeCertificateRequest) returns
+  (RevokeCertificateResponse);
 }
 
 message SignCertificateRequest {

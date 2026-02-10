@@ -17,7 +17,8 @@
 
 ## 3. Descrição
 
-Como **Analista**, quero processar vendas de débito (1200) aplicando regras de centavos e validação de timeout.
+Como **Analista**, quero processar vendas de débito (1200) aplicando regras de
+centavos e validação de timeout.
 
 ## 4. Definições de Qualidade Locais
 
@@ -35,7 +36,8 @@ Como **Analista**, quero processar vendas de débito (1200) aplicando regras de 
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).

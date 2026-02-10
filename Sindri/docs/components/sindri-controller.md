@@ -12,7 +12,9 @@ status: Final
 
 ## 1. Visão Geral
 
-**Sindri Controller** é o "Arquiteto". Enquanto o Core sabe "como" criar, o Controller decide "quando" e "onde" criar ou destruir Stamps, baseando-se em métricas de capacidade global.
+**Sindri Controller** é o "Arquiteto". Enquanto o Core sabe "como" criar, o
+Controller decide "quando" e "onde" criar ou destruir Stamps, baseando-se em
+métricas de capacidade global.
 
 ## 1. Arquitetura Interna
 
@@ -50,7 +52,9 @@ O Controller gerencia o ciclo de vida macro dos Stamps:
 
 ### 1.3 Leader Election Distribuída
 
-Para evitar condições de corrida (split-brain) ao gerenciar infraestrutura, o Sindri Controller usa um **Lock Distribuído** baseado em Banco de Dados (devido à natureza multi-região/multi-cluster):
+Para evitar condições de corrida (split-brain) ao gerenciar infraestrutura, o
+Sindri Controller usa um **Lock Distribuído** baseado em Banco de Dados (devido
+à natureza multi-região/multi-cluster):
 
 - **Tabela**: `sindri_leader_lease` (Global YugabyteDB).
 - **Mecanismo**: `SELECT ... FOR UPDATE` com heartbeat a cada 5s.
@@ -81,8 +85,10 @@ flowchart LR
 
 ### 2.2 Scale-In (Contração)
 
-- **Gatilho**: Média de carga global < 30% E Hora do dia permite (Janela de Manutenção).
-- **Ação**: Seleciona Stamp mais vazio, marca como `Draining`, move Células e destrói.
+- **Gatilho**: Média de carga global < 30% E Hora do dia permite (Janela de
+  Manutenção).
+- **Ação**: Seleciona Stamp mais vazio, marca como `Draining`, move Células e
+  destrói.
 
 ---
 

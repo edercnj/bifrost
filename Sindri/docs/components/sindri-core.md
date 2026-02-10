@@ -12,15 +12,20 @@ status: Final
 
 # Sindri Core (Infra Engine)
 
-**Sindri Core** é o motor responsável pela materialização física dos Stamps. Ele abstrai a nuvem (AWS/Azure/OnPrem), traduzindo intenções abstratas ("Preciso de um Stamp no Brasil") em recursos concretos (VPC, EKS, RDS).
+**Sindri Core** é o motor responsável pela materialização física dos Stamps. Ele
+abstrai a nuvem (AWS/Azure/OnPrem), traduzindo intenções abstratas ("Preciso de
+um Stamp no Brasil") em recursos concretos (VPC, EKS, RDS).
 
 ## 1. Arquitetura Interna
 
 ### 1.1 Camadas de Abstração
 
-1.  **Intent Layer (Intenção)**: Definição agnóstica de nuvem (`Region: br-se1`, `Size: Large`).
-2.  **Translation Layer (Tradução)**: Seleciona o "Driver" correto (ex: `TF-AWS-EKS`).
-3.  **Execution Layer (Execução)**: Aplica o plano (Terraform Apply / Crossplane Reconcile).
+1. **Intent Layer (Intenção)**: Definição agnóstica de nuvem (`Region: br-se1`,
+   `Size: Large`).
+2. **Translation Layer (Tradução)**: Seleciona o "Driver" correto (ex:
+   `TF-AWS-EKS`).
+3. **Execution Layer (Execução)**: Aplica o plano (Terraform Apply / Crossplane
+   Reconcile).
 
 ### 1.2 Visão Modular
 
@@ -45,7 +50,8 @@ graph TD
 
 Para garantir uniformidade, um Stamp nunca é criado manualmente.
 
-- **VPC & Rede**: Sempre cria 3 Subnets Privadas, 3 Públicas, NAT Gateways redundantes.
+- **VPC & Rede**: Sempre cria 3 Subnets Privadas, 3 Públicas, NAT Gateways
+  redundantes.
 - **Compute**: EKS/AKS gerenciado com Node Groups Auto-Scaling.
 - **Storage**: Classes de Armazenamento para NVMe local (Yugabyte).
 
@@ -55,7 +61,8 @@ Para garantir uniformidade, um Stamp nunca é criado manualmente.
 
 Sindri monitora proativamente se a infraestrutura real divergiu da definição.
 
-- **Drift Check**: Roda a cada 6h. Se detectar (ex: alguém deletou um SG manualmente), tenta corrigir ou alerta.
+- **Drift Check**: Roda a cada 6h. Se detectar (ex: alguém deletou um SG
+  manualmente), tenta corrigir ou alerta.
 
 ---
 

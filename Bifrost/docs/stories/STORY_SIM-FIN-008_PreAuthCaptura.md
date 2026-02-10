@@ -16,7 +16,8 @@
 
 ## 3. Descrição
 
-Como **Analista**, quero suportar o fluxo de Autorização Inicial (1100) e Captura (1200).
+Como **Analista**, quero suportar o fluxo de Autorização Inicial (1100) e
+Captura (1200).
 
 ## 4. Definições de Qualidade Locais
 
@@ -34,7 +35,8 @@ Como **Analista**, quero suportar o fluxo de Autorização Inicial (1100) e Capt
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).
@@ -71,7 +73,8 @@ sequenceDiagram
     end
 ```
 
-_(Diagram inferred from Gherkin as none was explicitly provided in source but text asked to "Support flow")_
+_(Diagram inferred from Gherkin as none was explicitly provided in source but
+text asked to "Support flow")_
 
 ## 7. Critérios de Aceite (Gherkin)
 

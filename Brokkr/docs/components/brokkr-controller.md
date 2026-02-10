@@ -12,7 +12,9 @@ status: Final
 
 # Brokkr Controller (Manager)
 
-**Brokkr Controller** é o binário de execução que se conecta ao Kubernetes API Server, observa Recursos Customizados (CRs) e invoca o motor `Brokkr Core` para dirigir o estado do cluster.
+**Brokkr Controller** é o binário de execução que se conecta ao Kubernetes API
+Server, observa Recursos Customizados (CRs) e invoca o motor `Brokkr Core` para
+dirigir o estado do cluster.
 
 ## 1. Arquitetura Interna
 
@@ -20,9 +22,10 @@ status: Final
 
 O gerenciador executa múltiplos controladores em paralelo:
 
-1.  **CellController**: Gerencia recursos `Cell`.
-2.  **StampController**: Gerencia configurações em nível de cluster via `StampConfig`.
-3.  **MigrationController**: Lida com jobs `CellMigration`.
+1. **CellController**: Gerencia recursos `Cell`.
+2. **StampController**: Gerencia configurações em nível de cluster via
+   `StampConfig`.
+3. **MigrationController**: Lida com jobs `CellMigration`.
 
 ### 1.2 Lógica do Loop de Reconciliação
 
@@ -114,14 +117,17 @@ spec:
 
 Garante limpeza limpa antes que o K8s delete o objeto.
 
-1. **Drenar Tráfego**: Atualiza Gateway VirtualService para parar de rotear tráfego.
+1. **Drenar Tráfego**: Atualiza Gateway VirtualService para parar de rotear
+   tráfego.
 2. **Arquivar Dados**: Dispara backup de dados locais (se houver) para S3.
 3. **Remover Monitoramento**: Deleta targets do Prometheus.
 4. **Permitir Deleção**: Remove string do finalizer.
 
 ### 3.2 Server-Side Apply (SSA)
 
-O Brokkr usa Gerenciamento de Campo para coexistir com outras ferramentas (como HPA). Ele reclama propriedade apenas de campos especificados no CRD, permitindo que o HPA modifique `replicas` sem que o Brokkr sobrescreva infinitamente.
+O Brokkr usa Gerenciamento de Campo para coexistir com outras ferramentas (como
+HPA). Ele reclama propriedade apenas de campos especificados no CRD, permitindo
+que o HPA modifique `replicas` sem que o Brokkr sobrescreva infinitamente.
 
 ---
 

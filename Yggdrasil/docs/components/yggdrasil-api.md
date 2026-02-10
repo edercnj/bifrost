@@ -12,7 +12,8 @@ status: Final
 
 # Yggdrasil API (Sidecar Interface)
 
-**Yggdrasil API** é a interface exposta pelo **Sidecar** (que roda junto com cada Huginn/Vanir). Ela abstrai a complexidade do Ledger distribuído e Sharding.
+**Yggdrasil API** é a interface exposta pelo **Sidecar** (que roda junto com
+cada Huginn/Vanir). Ela abstrai a complexidade do Ledger distribuído e Sharding.
 
 ## 1. Arquitetura Interna
 
@@ -74,7 +75,8 @@ service QueryService {
 ### 3.1 Stand-in Processing (SiP)
 
 Se o banco central cair, o Sidecar entra em modo **Stand-in**.
-Ele aceita escritas, guarda em disco local (buffer criptografado), e responde `OK (Buffered)`. Quando a conexão volta, ele drena o buffer.
+Ele aceita escritas, guarda em disco local (buffer criptografado), e responde
+`OK (Buffered)`. Quando a conexão volta, ele drena o buffer.
 
 ---
 

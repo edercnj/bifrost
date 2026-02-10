@@ -12,11 +12,14 @@ status: Final
 
 # Yggdrasil Core (Ledger Protocol)
 
-**Yggdrasil Core** define o protocolo de armazenamento imutável. Ele não é apenas um banco de dados, mas um **Ledger Criptográfico** onde cada transação é encadeada e assinada.
+**Yggdrasil Core** define o protocolo de armazenamento imutável. Ele não é
+apenas um banco de dados, mas um **Ledger Criptográfico** onde cada transação é
+encadeada e assinada.
 
 ## 1. Arquitetura Interna
 
-O Ledger é baseado em uma **Sparse Merkle Tree (SMT)** para permitir provas de inclusão eficientes.
+O Ledger é baseado em uma **Sparse Merkle Tree (SMT)** para permitir provas de
+inclusão eficientes.
 
 ### 1.1 Estrutura de Bloco
 
@@ -35,8 +38,10 @@ message Block {
 
 ### 1.2 Regras de Integridade
 
-1.  **Append-Only**: Registros nunca são atualizados (UPDATE) ou deletados (DELETE). Mudanças são novos eventos.
-2.  **Verificabilidade**: O Root Hash da árvore Merkle é publicado periodicamente no Muninn, permitindo que clientes verifiquem se seus dados estão no Ledger.
+1. **Append-Only**: Registros nunca são atualizados (UPDATE) ou deletados
+   (DELETE). Mudanças são novos eventos.
+2. **Verificabilidade**: O Root Hash da árvore Merkle é publicado periodicamente
+   no Muninn, permitindo que clientes verifiquem se seus dados estão no Ledger.
 
 ---
 
@@ -44,7 +49,8 @@ message Block {
 
 ### 2.1 Verificação Merkle
 
-Clientes podem solicitar uma prova de que a transação `Tx123` está no bloco `BLK-5`.
+Clientes podem solicitar uma prova de que a transação `Tx123` está no bloco
+`BLK-5`.
 O Core retorna o caminho de hashes (audit path) que permite recalcular o Root.
 
 ---

@@ -16,13 +16,15 @@
 
 ## 3. Descrição
 
-Como **Operador de Transporte**, quero processar transações de **Recuperação de Débito**.
+Como **Operador de Transporte**, quero processar transações de **Recuperação de
+Débito**.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Tabela de decisão por centavos para Recovery (.80, .81, .85) validada com Product Owner.
+- [ ] Tabela de decisão por centavos para Recovery (.80, .81, .85) validada com
+  Product Owner.
 
 ### DoD Local (Definition of Done)
 
@@ -32,7 +34,8 @@ Como **Operador de Transporte**, quero processar transações de **Recuperação
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).

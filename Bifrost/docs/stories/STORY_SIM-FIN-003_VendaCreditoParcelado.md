@@ -16,7 +16,8 @@
 
 ## 3. Descrição
 
-Como **Analista**, quero processar vendas de Crédito, garantindo o eco dos dados de parcelamento (DE 48).
+Como **Analista**, quero processar vendas de Crédito, garantindo o eco dos dados
+de parcelamento (DE 48).
 
 ## 4. Definições de Qualidade Locais
 
@@ -32,7 +33,8 @@ Como **Analista**, quero processar vendas de Crédito, garantindo o eco dos dado
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).
@@ -92,6 +94,7 @@ Cenario: Venda Crédito Recusada
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Implementar Suporte a Crédito e Campo DE 48.
-- [ ] [Test] Unitário: Validar Venda Crédito Parcelado Aprovada com Echo de DE 48.
+- [ ] [Test] Unitário: Validar Venda Crédito Parcelado Aprovada com Echo de DE
+  48.
 - [ ] [Test] Unitário: Validar Venda Crédito Recusada.
 - [ ] [Doc] Documentar Estrutura DE 48.

@@ -12,7 +12,9 @@ status: Final
 
 # Muninn Core (SDK Engine)
 
-**Muninn Core** é a biblioteca interna que roda embarcada no dispositivo. Ela contém algoritmos proprietários de roteamento e segurança que não devem ser reimplementados pela App.
+**Muninn Core** é a biblioteca interna que roda embarcada no dispositivo. Ela
+contém algoritmos proprietários de roteamento e segurança que não devem ser
+reimplementados pela App.
 
 ## 1. Arquitetura Interna
 
@@ -57,7 +59,10 @@ Para dados críticos (ex: Taxas), o Muninn exige uma prova Merkle.
 Se `Hash(Dado) + Prova != RootHash`, o dado é descartado como corrompido/ataque.
 
 **Por que é leve?**
-O SDK não baixa toda a árvore. Ele recebe apenas os hashes "irmãos" (Siblings) necessários para reconstruir a raiz (`O(log n)`). Para 1 milhão de transações, o SDK precisa de apenas ~20 hashes (alguns KB), tornando a verificação viavel em mobile.
+O SDK não baixa toda a árvore. Ele recebe apenas os hashes "irmãos" (Siblings)
+necessários para reconstruir a raiz (`O(log n)`). Para 1 milhão de transações, o
+SDK precisa de apenas ~20 hashes (alguns KB), tornando a verificação viavel em
+mobile.
 
 ```mermaid
 graph TD
@@ -85,7 +90,10 @@ graph TD
 - **iOS**: CoreData + Keychain.
 - **POS**: Arquivos binários cifrados.
 
-> [!DANGER] > **Segurança de Dados**: O `panToken` (Blob de Cartão) **NUNCA** é persistido no banco de dados local "em claro". Ele só reside na memória volátil (RAM) ou na `Offline Queue` (que é duplamente cifrada). O SDK limpa a memória com `SecureZeroMemory` após o envio.
+> [!DANGER] > **Segurança de Dados**: O `panToken` (Blob de Cartão) **NUNCA** é
+> persistido no banco de dados local "em claro". Ele só reside na memória
+> volátil (RAM) ou na `Offline Queue` (que é duplamente cifrada). O SDK limpa a
+> memória com `SecureZeroMemory` após o envio.
 
 ---
 

@@ -12,7 +12,8 @@ status: Final
 
 # Svalinn API (PKI Interface)
 
-**Svalinn API** é a porta de entrada para todas as operações criptográficas. É usada por Apps (via Muninn SDK) para onboarding e por Operadores para revogação.
+**Svalinn API** é a porta de entrada para todas as operações criptográficas. É
+usada por Apps (via Muninn SDK) para onboarding e por Operadores para revogação.
 
 ## 1. Arquitetura Interna
 
@@ -69,7 +70,8 @@ service Revocation {
 
 ### 3.1 Validação de Token
 
-O `SignIdentity` requer um JWT de "One-Time-Use" gerado pelo Vanir no momento do onboarding do Merchant.
+O `SignIdentity` requer um JWT de "One-Time-Use" gerado pelo Vanir no momento do
+onboarding do Merchant.
 
 ---
 

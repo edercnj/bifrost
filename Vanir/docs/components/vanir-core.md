@@ -11,9 +11,12 @@ owners: ["Bifrost Core Team"]
 status: Final
 ---
 
-<!-- REFACTORED: Removed duplicate H1 heading, content moved to section intro -->
+<!-- REFACTORED: Removed duplicate H1 heading, content moved to section intro
+-->
 
-**Vanir Core** é o "Cérebro" dos Dados Mestres. Ele é um worker que consome Comandos (intenções) da API, executa regras de negócio complexas e persiste o estado canônico.
+**Vanir Core** é o "Cérebro" dos Dados Mestres. Ele é um worker que consome
+Comandos (intenções) da API, executa regras de negócio complexas e persiste o
+estado canônico.
 
 ## 1. Arquitetura Interna
 
@@ -55,13 +58,15 @@ Quando um novo lojista entra:
    - Se `Address` é "São Paulo" -> Define `HomeStamp` como `br-se1`.
    - Se `Address` é "Frankfurt" -> Define `HomeStamp` como `eu-central1`.
 3. **Persistência**: Grava no Global Store.
-4. **Emissão de Evento**: O CDC (Controller) pegará a mudança e replicará para o Stamp destino.
+4. **Emissão de Evento**: O CDC (Controller) pegará a mudança e replicará para o
+   Stamp destino.
 
 ### 2.2 Suspensão e Bloqueio (Bulk Revocation)
 
 <!-- DIAGRAM: Added Bulk Revocation sequence diagram per Prompt 2 -->
 
-Mudanças de status (`ACTIVE` -> `SUSPENDED`) disparam revogação automática de certificados via integração assíncrona com Svalinn.
+Mudanças de status (`ACTIVE` -> `SUSPENDED`) disparam revogação automática de
+certificados via integração assíncrona com Svalinn.
 
 ```mermaid
 sequenceDiagram

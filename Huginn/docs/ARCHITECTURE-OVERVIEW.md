@@ -31,12 +31,15 @@ status: Final
 - [0. Glossário Ubíquo](#0-glossário-ubíquo-domain-dictionary)
 - [1. Sumário Executivo](#1-sumário-executivo)
 - [2. Stack Tecnológico](#2-stack-tecnológico)
-- [3. Princípios e Arquitetura (Visão Estática)](#3-princípios-e-arquitetura-visão-estática)
-- [4. Fluxos e Ciclos de Vida (Visão Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
+- [3. Princípios e Arquitetura (Visão
+  Estática)](#3-princípios-e-arquitetura-visão-estática)
+- [4. Fluxos e Ciclos de Vida (Visão
+  Dinâmica)](#4-fluxos-e-ciclos-de-vida-visão-dinâmica)
 - [5. Resiliência e Continuidade](#5-resiliência-e-continuidade)
 - [6. Governança e Operação](#6-governança-e-operação)
 - [7. Observabilidade](#7-observabilidade-e-telemetria)
-- [8. Interfaces, Contratos e Protobuf](#8-especificações-de-interfaces-contratos)
+- [8. Interfaces, Contratos e
+  Protobuf](#8-especificações-de-interfaces-contratos)
 - [9. Dependências](#9-dependências-explícitas)
 - [10. ADRs](#10-registros-de-decisão-arquitetural-adrs)
 
@@ -64,21 +67,31 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Huginn** evoluiu de um simples "Orquestrador de Pagamentos" para um **Motor de Regras de Negócio (Business Rules Engine)**. Na mitologia nórdica, Huginn é o "Pensamento", e nesta nova arquitetura, o pensamento é guiado por decisões declarativas.
+O **Huginn** evoluiu de um simples "Orquestrador de Pagamentos" para um **Motor
+de Regras de Negócio (Business Rules Engine)**. Na mitologia nórdica, Huginn é o
+"Pensamento", e nesta nova arquitetura, o pensamento é guiado por decisões
+declarativas.
 
-Em vez de conter lógica _hardcoded_ ou scripts complexos, o Huginn executa **Regras JSON (Routing Rules)** assinadas pela engenharia e armazenadas no Yggdrasil. Isso garante que a lógica de negócio seja flexível, auditável e segura, sem os riscos de execução de código arbitrário.
+Em vez de conter lógica _hardcoded_ ou scripts complexos, o Huginn executa
+**Regras JSON (Routing Rules)** assinadas pela engenharia e armazenadas no
+Yggdrasil. Isso garante que a lógica de negócio seja flexível, auditável e
+segura, sem os riscos de execução de código arbitrário.
 
 Principais Mudanças:
 
-1. **Rules-as-Data**: A lógica é um documento JSON estruturado armazenado no ledger.
-2. **Signed Configuration**: O Huginn valida a integridade das regras através de assinaturas digitais (Svalinn) sobre o JSON.
-3. **Determinismo**: O motor de regras Java (nativo) garante execução rápida e previsível.
+1. **Rules-as-Data**: A lógica é um documento JSON estruturado armazenado no
+   ledger.
+2. **Signed Configuration**: O Huginn valida a integridade das regras através de
+   assinaturas digitais (Svalinn) sobre o JSON.
+3. **Determinismo**: O motor de regras Java (nativo) garante execução rápida e
+   previsível.
 
 ---
 
 ## 2. Stack Tecnológico
 
-O Huginn é construído sobre tecnologias que priorizam performance, concorrência e contratos rígidos.
+O Huginn é construído sobre tecnologias que priorizam performance, concorrência
+e contratos rígidos.
 
 | Domínio             | Componente            | Tecnologia / Padrão            | Justificativa Arquitetural                                                                  |
 | :------------------ | :-------------------- | :----------------------------- | :------------------------------------------------------------------------------------------ |
@@ -110,29 +123,46 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 #### 1. Huginn Gateway (Ingress & Protection)
 
 - **Papel:** Porteiro e Tradutor.
-- **Responsabilidade:** Recebe o tráfego bruto ("Borda") dos terminais via mTLS. Realiza a terminação TLS, validação de segurança inicial e saneamento de protocolo (convertendo JSON/ISO para o gRPC interno limpo).
-- **Trust Anchor (Svalinn):** Utiliza a **Bifrost Root CA** injetada via ConfigMap/Secret para validar os certificados clientes (Muninn).
-- **Revogação:** Consulta a CRL atualizada disponibilizada pelo **Yggdrasil Sidecar** (que a consome do Heimdall/MinIO).
-- **Por que existe:** Protege o Core de tráfego sujo, ataques DDOS e complexidade de rede externa.
+- **Responsabilidade:** Recebe o tráfego bruto ("Borda") dos terminais via mTLS.
+  Realiza a terminação TLS, validação de segurança inicial e saneamento de
+  protocolo (convertendo JSON/ISO para o gRPC interno limpo).
+- **Trust Anchor (Svalinn):** Utiliza a **Bifrost Root CA** injetada via
+  ConfigMap/Secret para validar os certificados clientes (Muninn).
+- **Revogação:** Consulta a CRL atualizada disponibilizada pelo **Yggdrasil
+  Sidecar** (que a consome do Heimdall/MinIO).
+- **Por que existe:** Protege o Core de tráfego sujo, ataques DDOS e
+  complexidade de rede externa.
 
 #### 2. Huginn Core (The Brain)
 
 - **Papel:** Orquestrador Stateless.
-- **Responsabilidade:** É a unidade de computação pura. Executa regras de negócio, cálculos de taxas e roteamento inteligente (decide para qual adquirente enviar). Gerencia o ciclo de vida da transação (Timeouts, Reversals).
-- **Fronteira com Forseti:** O Huginn foca em "Autorização/Captura" (garantir a venda). O "Fechamento de Lote" (Batch Close) no contexto do Huginn refere-se apenas ao envio do arquivo técnico para a Adquirente. A liquidação financeira (pagamento ao lojista) é responsabilidade exclusiva do **Forseti**.
-- **Por que existe:** Centraliza a lógica de decisão de forma agnóstica a bancos de dados ou protocolos de adquirentes, permitindo evolução rápida do negócio.
+- **Responsabilidade:** É a unidade de computação pura. Executa regras de
+  negócio, cálculos de taxas e roteamento inteligente (decide para qual
+  adquirente enviar). Gerencia o ciclo de vida da transação (Timeouts,
+  Reversals).
+- **Fronteira com Forseti:** O Huginn foca em "Autorização/Captura" (garantir a
+  venda). O "Fechamento de Lote" (Batch Close) no contexto do Huginn refere-se
+  apenas ao envio do arquivo técnico para a Adquirente. A liquidação financeira
+  (pagamento ao lojista) é responsabilidade exclusiva do **Forseti**.
+- **Por que existe:** Centraliza a lógica de decisão de forma agnóstica a bancos
+  de dados ou protocolos de adquirentes, permitindo evolução rápida do negócio.
 
 #### 3. Yggdrasil Sidecar (The Memory)
 
 - **Papel:** Plano de Dados Local (Persistence Layer).
-- **Responsabilidade:** Fornece "memória" ao Huginn. Gerencia Cache L1 (RAM), comunicação com o YugabyteDB, e o mecanismo de sobrevivência offline (SiP).
-- **Por que existe:** Garante Zero-Latency (trazendo o dado para o localhost) e permite que o Huginn seja totalmente stateless.
+- **Responsabilidade:** Fornece "memória" ao Huginn. Gerencia Cache L1 (RAM),
+  comunicação com o YugabyteDB, e o mecanismo de sobrevivência offline (SiP).
+- **Por que existe:** Garante Zero-Latency (trazendo o dado para o localhost) e
+  permite que o Huginn seja totalmente stateless.
 
 #### 4. Huginn Connectors (The Arms)
 
 - **Papel:** Adaptadores e Isolamento (Egress).
-- **Responsabilidade:** Traduzem o gRPC interno para os protocolos legados das adquirentes (ISO8583/TCP). Mantêm os sockets persistentes e gerenciam a instabilidade externa.
-- **Por que existe:** Atuam como **Bulkheads**. Se a Cielo cair, apenas o `huginn-connector-cielo` é afetado, preservando o Core e os outros conectores.
+- **Responsabilidade:** Traduzem o gRPC interno para os protocolos legados das
+  adquirentes (ISO8583/TCP). Mantêm os sockets persistentes e gerenciam a
+  instabilidade externa.
+- **Por que existe:** Atuam como **Bulkheads**. Se a Cielo cair, apenas o
+  `huginn-connector-cielo` é afetado, preservando o Core e os outros conectores.
 
 ### 2.3 Bibliotecas e SDKs Internos
 
@@ -147,11 +177,17 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 
 ### 3.1 Drivers Arquiteturais
 
-A construção do Huginn é guiada por decisões fundamentais (ADRs) que garantem sua robustez e velocidade:
+A construção do Huginn é guiada por decisões fundamentais (ADRs) que garantem
+sua robustez e velocidade:
 
-1. **Statelessness Puro ():** O Huginn não guarda estado. Qualquer dado necessário para processar uma transação deve ser injetado ou buscado no Sidecar. Isso permite escala horizontal infinita.
-2. **Simbiose com Sidecar ():** O Huginn delega _todas_ as operações de I/O de dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
-3. **Isolamento de Conectores ():** Integrações com terceiros (Adquirentes) são instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na Cielo não afete a Rede.
+1. **Statelessness Puro ():** O Huginn não guarda estado. Qualquer dado
+   necessário para processar uma transação deve ser injetado ou buscado no
+   Sidecar. Isso permite escala horizontal infinita.
+2. **Simbiose com Sidecar ():** O Huginn delega _todas_ as operações de I/O de
+   dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
+3. **Isolamento de Conectores ():** Integrações com terceiros (Adquirentes) são
+   instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na
+   Cielo não afete a Rede.
 
 ### Mapa de Decisões (ADR Mind-Map)
 
@@ -187,9 +223,14 @@ flowchart LR
 
 ### 3.2 Padrões de Design Aplicados
 
-1. **Declarative Rules Pattern:** Regras de negócio são documentos estáticos (JSON) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude, você publica uma nova versão da regra, sem redeploy.
-2. **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O binário do Huginn é apenas um "Runner" genérico de passos definidos contratualmente.
-3. **Aggregated Context Fetch ():** O Huginn busca o Contrato + Contexto em uma única chamada.
+1. **Declarative Rules Pattern:** Regras de negócio são documentos estáticos
+   (JSON) distribuídos pelo Yggdrasil. Se você quer mudar uma regra de fraude,
+   você publica uma nova versão da regra, sem redeploy.
+2. **Verifiable Execution:** Cada passo da execução gera um rastro verificado. O
+   binário do Huginn é apenas um "Runner" genérico de passos definidos
+   contratualmente.
+3. **Aggregated Context Fetch ():** O Huginn busca o Contrato + Contexto em uma
+   única chamada.
 4. **Idempotência Estrita ():** Exigimos uma chave de idempotência única.
 
 ### 3.4 Diagrama de Containers (Visão Nível 2)
@@ -225,7 +266,9 @@ C4Container
 ### 3.5 Especificação de Regras JSON
 
 > [!IMPORTANT]
-> **Decisão Arquitetural:** O formato oficial de regras é **JSON (Declarativo)** interpretado nativamente em Java. Removemos o suporte a Lua e Wasm para reduzir complexidade e superfície de ataque.
+> **Decisão Arquitetural:** O formato oficial de regras é **JSON (Declarativo)**
+> interpretado nativamente em Java. Removemos o suporte a Lua e Wasm para
+> reduzir complexidade e superfície de ataque.
 
 #### 3.3.1 Estrutura de Regra (Rule Schema)
 
@@ -280,9 +323,12 @@ sequenceDiagram
 
 O Huginn utiliza um interpretador interno otimizado para avaliar as regras:
 
-1. **Parsing:** O JSON é parseado para uma AST (Abstract Syntax Tree) em memória na inicialização.
+1. **Parsing:** O JSON é parseado para uma AST (Abstract Syntax Tree) em memória
+   na inicialização.
 2. **Evaluation:** A transação é avaliada contra a AST.
-3. **No Sandbox:** Como não há execução de código arbitrário, não é necessário isolamento pesado (sandbox), apenas validação de limites de recursão/profundidade.
+3. **No Sandbox:** Como não há execução de código arbitrário, não é necessário
+   isolamento pesado (sandbox), apenas validação de limites de
+   recursão/profundidade.
 
 ---
 
@@ -291,9 +337,13 @@ O Huginn utiliza um interpretador interno otimizado para avaliar as regras:
 ### 4.1. Diagrama de Componentes (Pod Internals)
 
 > [!NOTE]
-> O **Yggdrasil Sidecar** abstrai a complexidade do armazenamento. Para dados transacionais quentes (Pagamentos), ele utiliza **YugabyteDB (SQL)** para garantir baixa latência. O consenso DLT (Rust) é reservado para metadados de topologia e não impacta o caminho crítico da transação.
+> O **Yggdrasil Sidecar** abstrai a complexidade do armazenamento. Para dados
+> transacionais quentes (Pagamentos), ele utiliza **YugabyteDB (SQL)** para
+> garantir baixa latência. O consenso DLT (Rust) é reservado para metadados de
+> topologia e não impacta o caminho crítico da transação.
 
-Detalhe interno do Pod do Huginn demonstrando o padrão Sidecar e o isolamento dos Conectores.
+Detalhe interno do Pod do Huginn demonstrando o padrão Sidecar e o isolamento
+dos Conectores.
 
 ```mermaid
 C4Component
@@ -327,7 +377,8 @@ C4Component
 
 ### 4.2 Fluxo Transacional Completo (End-to-End)
 
-A transação percorre o caminho do Terminal até a Adquirente, passando pelo Gateway de Borda e pelo Orquestrador.
+A transação percorre o caminho do Terminal até a Adquirente, passando pelo
+Gateway de Borda e pelo Orquestrador.
 
 ```mermaid
 flowchart LR
@@ -359,10 +410,13 @@ flowchart LR
 ```
 
 > [!IMPORTANT] > **Integração com Dados de Onboarding:**
-> Para realizar o roteamento (decidir entre Cielo, Rede ou Stone), o Huginn utiliza dados de **Afiliação** que são originados no **Vanir** (Control Plane) e replicados para o **Yggdrasil Sidecar**.
+> Para realizar o roteamento (decidir entre Cielo, Rede ou Stone), o Huginn
+> utiliza dados de **Afiliação** que são originados no **Vanir** (Control Plane)
+> e replicados para o **Yggdrasil Sidecar**.
 > O `GetPaymentContext` retorna:
 >
-> 1. **Afiliações do Merchant:** Lista de adquirentes habilitadas e seus códigos lógicos (Establishment Number).
+> 1. **Afiliações do Merchant:** Lista de adquirentes habilitadas e seus códigos
+> lógicos (Establishment Number).
 > 2. **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
 > 3. **Regras de Roteamento:** Prioridades e bloqueios de BIN.
 
@@ -405,10 +459,13 @@ sequenceDiagram
 
 ### 4.4 Gestão de Latência e "Ghost Transactions" ()
 
-O mercado financeiro tem timeouts físicos longos (30s), mas a UX exige respostas rápidas (15s). Adotamos o padrão **"Reactive Sync with Late Reversal"**.
+O mercado financeiro tem timeouts físicos longos (30s), mas a UX exige respostas
+rápidas (15s). Adotamos o padrão **"Reactive Sync with Late Reversal"**.
 
-- **Cenário:** O Huginn desiste aos 15s (Timeout de Negócio) e libera o cliente com erro. A Adquirente responde "Aprovado" aos 25s (Ghost Transaction).
-- **Solução:** O Conector detecta que o pai (Huginn) já cancelou o contexto, assume a orfandade e dispara um Estorno Automático (Void) imediato.
+- **Cenário:** O Huginn desiste aos 15s (Timeout de Negócio) e libera o cliente
+  com erro. A Adquirente responde "Aprovado" aos 25s (Ghost Transaction).
+- **Solução:** O Conector detecta que o pai (Huginn) já cancelou o contexto,
+  assume a orfandade e dispara um Estorno Automático (Void) imediato.
 
 ```mermaid
 sequenceDiagram
@@ -510,13 +567,19 @@ sequenceDiagram
 
 ### 4.5 Failover e Transações Órfãs (Blind Reversal) ()
 
-**Problema:** Se a Cell-01 morre totalmente (crash) durante uma transação, o SDK migra para a Cell-02 pedindo cancelamento. A Cell-02 não tem acesso aos dados da Cell-01 (Offline).
+**Problema:** Se a Cell-01 morre totalmente (crash) durante uma transação, o SDK
+migra para a Cell-02 pedindo cancelamento. A Cell-02 não tem acesso aos dados da
+Cell-01 (Offline).
 
 **Solução (Blind Reversal):**
 
-1. **Trust:** A Cell-02 valida a assinatura criptográfica do Token do SDK (prova de que a transação existiu).
-2. **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas", sem consultar o banco.
-3. **Converge:** O evento de estorno é gravado. Quando a Cell-01 voltar, o extrato final será corrigido pela consistência eventual (Venda + Estorno = Cancelado).
+1. **Trust:** A Cell-02 valida a assinatura criptográfica do Token do SDK (prova
+   de que a transação existiu).
+2. **Act:** Se válido, o Conector envia o estorno para a Adquirente "às cegas",
+   sem consultar o banco.
+3. **Converge:** O evento de estorno é gravado. Quando a Cell-01 voltar, o
+   extrato final será corrigido pela consistência eventual (Venda + Estorno =
+   Cancelado).
 
 ### Sequência de Blind Reversal
 
@@ -558,7 +621,8 @@ sequenceDiagram
 
 ### 5.1 Modo Offline (Stand-in Processing - SiP) ()
 
-O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o comportamento do Huginn.
+O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o
+comportamento do Huginn.
 
 1. Cada **Cell** possui um ou mais pods do Huginn.
    Se o banco global cair, o Sidecar passa a gravar no disco local (PVC).
@@ -586,15 +650,20 @@ stateDiagram-v2
 
 ### 5.2 Tratamento de Backpressure ()
 
-O Huginn deve estar preparado para receber sinais de rejeição do Sidecar (`503 Service Unavailable` ou `ResourceExhausted`):
+O Huginn deve estar preparado para receber sinais de rejeição do Sidecar (`503
+Service Unavailable` ou `ResourceExhausted`):
 
-- **Comportamento:** Fail Fast. O Huginn não deve fazer retries infinitos em erros de recurso local.
-- **Resposta ao Cliente:** Retorna `429 Too Many Requests` ou `503 Service Unavailable`.
-- **Fallback:** Em caso de exaustão de memória local, não há fallback seguro; a prioridade é salvar o Pod.
+- **Comportamento:** Fail Fast. O Huginn não deve fazer retries infinitos em
+  erros de recurso local.
+- **Resposta ao Cliente:** Retorna `429 Too Many Requests` ou `503 Service
+  Unavailable`.
+- **Fallback:** Em caso de exaustão de memória local, não há fallback seguro; a
+  prioridade é salvar o Pod.
 
 ### 5.3 Limites e Quotas do Sistema
 
-Para garantir a estabilidade e previsibilidade, o Huginn opera sob limites estritos:
+Para garantir a estabilidade e previsibilidade, o Huginn opera sob limites
+estritos:
 
 | Variável               | Valor Recomendado | Descrição                                                        |
 | :--------------------- | :---------------- | :--------------------------------------------------------------- |
@@ -607,17 +676,22 @@ Para garantir a estabilidade e previsibilidade, o Huginn opera sob limites estri
 
 ## 6. Governança e Operação
 
-O Huginn segue práticas rigorosas de governança para garantir conformidade e auditabilidade, dado seu papel central no fluxo financeiro.
+O Huginn segue práticas rigorosas de governança para garantir conformidade e
+auditabilidade, dado seu papel central no fluxo financeiro.
 
 ### 6.1 Ciclo de Vida de Regras (Policy as Code)
 
-As regras de roteamento (JSON) são tratadas como código, não configuração dinâmica solta.
+As regras de roteamento (JSON) são tratadas como código, não configuração
+dinâmica solta.
 
 1. **Authoring:** Engenheiro cria/altera regra em branch `feature/new-rule`.
-2. **Validation:** CI executa `huginn-cli validate` para checar sintaxe e conflitos lógicos.
+2. **Validation:** CI executa `huginn-cli validate` para checar sintaxe e
+   conflitos lógicos.
 3. **Approval:** Requer Code Review de 2 Tech Leads + 1 Negócio.
-4. **Signing:** Após merge na `main`, o pipeline chama o Svalinn para assinar o artefato.
-5. **Release:** O artefato assinado é publicado no Yggdrasil Ledger (Bloco da Chain).
+4. **Signing:** Após merge na `main`, o pipeline chama o Svalinn para assinar o
+   artefato.
+5. **Release:** O artefato assinado é publicado no Yggdrasil Ledger (Bloco da
+   Chain).
 
 ### 6.2 SLAs e Níveis de Serviço
 
@@ -630,21 +704,25 @@ As regras de roteamento (JSON) são tratadas como código, não configuração d
 
 ### 6.3 Certificação de Conectores
 
-Para plugar uma nova Adquirente (Ex: Getnet), o conector deve passar no **Test Suite de Certificação**:
+Para plugar uma nova Adquirente (Ex: Getnet), o conector deve passar no **Test
+Suite de Certificação**:
 
 - **Teste de Iso:** Garantir parseamento correto de DE55 (Chip Data).
-- **Teste de Resiliência:** Simulação de latência (Chaos Engineering) via Toxiproxy.
+- **Teste de Resiliência:** Simulação de latência (Chaos Engineering) via
+  Toxiproxy.
 - **Teste de Reconexão:** Validar reestabelecimento de túnel TCP automático.
 
 ### 6.4 Auditoria e Compliance
 
-Todas as operações financeiras são imutáveis e registradas no Journal. O acesso aos dados sensíveis (PCI-DSS) é restrito e auditado.
+Todas as operações financeiras são imutáveis e registradas no Journal. O acesso
+aos dados sensíveis (PCI-DSS) é restrito e auditado.
 
 ---
 
 ## 7. Observabilidade e Telemetria
 
-O Huginn é um sistema de alta frequência, exigindo monitoramento granular para garantir a saúde financeira e técnica.
+O Huginn é um sistema de alta frequência, exigindo monitoramento granular para
+garantir a saúde financeira e técnica.
 
 ### 7.1 Métricas de Negócio (Golden Signals)
 
@@ -664,7 +742,8 @@ O Huginn é um sistema de alta frequência, exigindo monitoramento granular para
 
 ### 7.3 Tracing Distribuído
 
-O Huginn utiliza **OpenTelemetry** para propagar o `TraceContext` desde o SDK (Mobile) até a resposta da Adquirente.
+O Huginn utiliza **OpenTelemetry** para propagar o `TraceContext` desde o SDK
+(Mobile) até a resposta da Adquirente.
 
 - **Span Principal:** `Huginn.Authorize`
 - **Tags:** `merchant_id`, `transaction_amount`, `retry_count`
@@ -792,11 +871,25 @@ Evento emitido quando uma transação fantasma é estornada automaticamente.
 
 ### 9.1 Compatibilidade de Versão (Baseline 2.2)
 
-Huginn 2.2.0 opera sobre o baseline de plataforma **Bifrost 2.2**: é compatível com o `yggdrasil-v2.2` (Topology Store e Sidecar), com o `muninn-v2.2` (Smart SDK) e com o modelo de dados e de roteamento descritos no Bifrost 2.2+. Enquanto esses componentes preservarem os mesmos contratos gRPC de pagamento (`Authorize`, `Capture`, `Cancel`) e o formato lógico do Journal de pagamentos, as evoluções são tratadas como **backwards‑compatible** para o Huginn. Quebras de compatibilidade exigem sempre uma nova linha coordenada (por exemplo, `huginn-v3.x / yggdrasil-v3.x / muninn-v3.x`) e um plano de migração progressiva de Pods e SDKs.
+Huginn 2.2.0 opera sobre o baseline de plataforma **Bifrost 2.2**: é compatível
+com o `yggdrasil-v2.2` (Topology Store e Sidecar), com o `muninn-v2.2` (Smart
+SDK) e com o modelo de dados e de roteamento descritos no Bifrost 2.2+. Enquanto
+esses componentes preservarem os mesmos contratos gRPC de pagamento
+(`Authorize`, `Capture`, `Cancel`) e o formato lógico do Journal de pagamentos,
+as evoluções são tratadas como **backwards‑compatible** para o Huginn. Quebras
+de compatibilidade exigem sempre uma nova linha coordenada (por exemplo,
+`huginn-v3.x / yggdrasil-v3.x / muninn-v3.x`) e um plano de migração progressiva
+de Pods e SDKs.
 
 ### 9.2 Dependência Estrutural de Yggdrasil
 
-Huginn depende do **Yggdrasil Sidecar** (localhost) para qualquer acesso a dados transacionais ou de configuração. Toda decisão de qual shard ou Stamp acessar é resolvida pelo Sidecar com base na **Topology API** do Yggdrasil (ver seção 7.1 do documento do Yggdrasil), incluindo cache L1, cache L2 e modo **SiP**. O Huginn nunca fala diretamente com o banco de dados nem com o Topology Store global; ele assume que, se o Sidecar respondeu com sucesso, a operação de dados foi roteada e persistida de acordo com a topologia vigente.
+Huginn depende do **Yggdrasil Sidecar** (localhost) para qualquer acesso a dados
+transacionais ou de configuração. Toda decisão de qual shard ou Stamp acessar é
+resolvida pelo Sidecar com base na **Topology API** do Yggdrasil (ver seção 7.1
+do documento do Yggdrasil), incluindo cache L1, cache L2 e modo **SiP**. O
+Huginn nunca fala diretamente com o banco de dados nem com o Topology Store
+global; ele assume que, se o Sidecar respondeu com sucesso, a operação de dados
+foi roteada e persistida de acordo com a topologia vigente.
 
 O Huginn é um componente central, mas depende de serviços satélites para operar:
 
@@ -809,7 +902,8 @@ O Huginn é um componente central, mas depende de serviços satélites para oper
 | **Huginn** | **Vanir Master Data**        | **Alta**    | Falha no roteamento (BIN/Brand).      | **Cache L1 (Sidecar):** Dados quentes em RAM.                    | `Yggdrasil.md` |
 | **Huginn** | **Brokkr Operator**          | **Média**   | Falha na injeção de rotas/config.     | **Static Config:** Usa ConfigMap anterior.                       | `Brokkr.md`    |
 
-O particionamento de carga (sharding) é feito via **Business Cells**, não por chaves de
+O particionamento de carga (sharding) é feito via **Business Cells**, não por
+chaves de
 banco tradicionais.
 
 ### 9.3 Dependências de Negócio (Adquirentes)
@@ -886,7 +980,8 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Huginn.
 
 ## 11. Implementação de Referência (Componentes Go)
 
-> **Nota:** Estes exemplos aplicam-se exclusivamente aos **Conectores** e ao **Sidecar**, que são escritos em Go. O Huginn Core utiliza Java.
+> **Nota:** Estes exemplos aplicam-se exclusivamente aos **Conectores** e ao
+> **Sidecar**, que são escritos em Go. O Huginn Core utiliza Java.
 
 Exemplos de como implementar os padrões de resiliência no código Go.
 
@@ -934,5 +1029,6 @@ func StartDrainWorker() {
 
 ## 12. Recomendações de Remoção
 
-- **Lua Support:** Remover completamente qualquer vestígio de interpretador Lua no legacy codebase.
+- **Lua Support:** Remover completamente qualquer vestígio de interpretador Lua
+  no legacy codebase.
 - **V1 API (REST):** Descontinuar endpoints REST legados em favor de gRPC puro.

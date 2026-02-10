@@ -12,7 +12,10 @@ status: Final
 
 # Brokkr Core (Cell Engine)
 
-**Brokkr Core** é o "Motor de Construção". É uma biblioteca (importada pelo Controller) responsável pela lógica pura de renderização, validação e diferenciação da infraestrutura da Célula. Ele não fala com o Kubernetes diretamente; ele gera Manifestos.
+**Brokkr Core** é o "Motor de Construção". É uma biblioteca (importada pelo
+Controller) responsável pela lógica pura de renderização, validação e
+diferenciação da infraestrutura da Célula. Ele não fala com o Kubernetes
+diretamente; ele gera Manifestos.
 
 ## 1. Arquitetura Interna
 

@@ -11,31 +11,41 @@ status: Draft
 ---
 
 **Tipo:** Componente (Worker)
-**Responsabilidade:** Worker que periodicamente compila a lista de certificados revogados (CRL) a partir do Vault/DB e publica de forma estática no Storage Global (Origin).
+**Responsabilidade:** Worker que periodicamente compila a lista de certificados
+revogados (CRL) a partir do Vault/DB e publica de forma estática no Storage
+Global (Origin).
 
 ---
 
 ## 1. Visão Geral
 
-O **Svalinn CRL Distributor** garante que a informação de revogação chegue à borda. Enquanto o Svalinn API revoga logicamente, o Distributor materializa essa decisão, garantindo que Sidecars e SDKs parem de confiar em certificados comprometidos.
+O **Svalinn CRL Distributor** garante que a informação de revogação chegue à
+borda. Enquanto o Svalinn API revoga logicamente, o Distributor materializa essa
+decisão, garantindo que Sidecars e SDKs parem de confiar em certificados
+comprometidos.
 
 > **Filosofia:** "Eventual Consistency, Strong Security."
-> A revogação não precisa ser atômica globalmente, mas deve ser propagada com previsibilidade (ex: < 15min) para todos os pontos da rede.
+> A revogação não precisa ser atômica globalmente, mas deve ser propagada com
+> previsibilidade (ex: < 15min) para todos os pontos da rede.
 
 ### 1.1 Responsabilidades
 
 1. **CRL Generation:**
 
-   - Conecta periodicamente ao Vault para extrair a lista oficial de Serial Numbers revogados.
-   - Assina a lista (formato X.509 CRL v2) usando a chave da CA Intermediária (via Vault Agent).
+   - Conecta periodicamente ao Vault para extrair a lista oficial de Serial
+     Numbers revogados.
+   - Assina a lista (formato X.509 CRL v2) usando a chave da CA Intermediária
+     (via Vault Agent).
 
 2. **CRL Publication (Origin Push):**
 
-   - Faz upload do arquivo `crl.pem` (e opcionalmente `crl.der`) para o MinIO Global no Stamp‑MGMT.
+   - Faz upload do arquivo `crl.pem` (e opcionalmente `crl.der`) para o MinIO
+     Global no Stamp‑MGMT.
    - Atualiza o arquivo de metadata (`version.json`) para controle de cache.
 
 3. **Cache Purge:**
-   - Se configurado, invalida o cache da CDN (CloudFront/Akamai) para forçar a propagação imediata em casos críticos.
+   - Se configurado, invalida o cache da CDN (CloudFront/Akamai) para forçar a
+     propagação imediata em casos críticos.
 
 ---
 
@@ -67,7 +77,8 @@ C4Container
 O Worker roda, por padrão, a cada **15 minutos**.
 
 1. **Wake Up:** Cronjob dispara o job.
-2. **Fetch:** Busca lista de revogados no Vault por região (ex: `pki_us_east_1/crl`, `pki_sa_east_1/crl`).
+2. **Fetch:** Busca lista de revogados no Vault por região (ex:
+   `pki_us_east_1/crl`, `pki_sa_east_1/crl`).
 3. **Sign:** Solicita ao Vault a assinatura do binário da CRL regional.
 4. **Upload:**
    - Bucket: `svalinn-global-crl`

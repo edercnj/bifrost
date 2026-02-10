@@ -12,9 +12,12 @@ status: Final
 
 # Heimdall API (Management)
 
-**Heimdall API** é a interface de Plano de Controle para o sistema de Descoberta. É usado primariamente por operadores humanos e outros componentes do sistema (Vanir, Brokkr) para gerenciar o estado da topologia.
+**Heimdall API** é a interface de Plano de Controle para o sistema de
+Descoberta. É usado primariamente por operadores humanos e outros componentes do
+sistema (Vanir, Brokkr) para gerenciar o estado da topologia.
 
-> **Nota:** Clientes (muninn-sdk) **NÃO** falam com esta API. Eles consomem arquivos estáticos JSON do CDN (gerados pelo `Heimdall Core`).
+> **Nota:** Clientes (muninn-sdk) **NÃO** falam com esta API. Eles consomem
+> arquivos estáticos JSON do CDN (gerados pelo `Heimdall Core`).
 
 ## 1. Arquitetura Interna
 

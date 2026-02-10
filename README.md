@@ -1,17 +1,27 @@
 # Bifrost
 
-**Bifrost** é uma plataforma global de **Payments-as-Infrastructure**, multicloud e desenhada para resiliência extrema via **Arquitetura Celular**. Cada Cell é isolada e escalável, com computação levada para a borda e dados permanecendo no domicílio de origem.
+**Bifrost** é uma plataforma global de **Payments-as-Infrastructure**,
+multicloud e desenhada para resiliência extrema via **Arquitetura Celular**.
+Cada Cell é isolada e escalável, com computação levada para a borda e dados
+permanecendo no domicílio de origem.
 
 ## Visão Rápida da Plataforma
 
-- **Edge-first:** roteamento no cliente (**Muninn SDK**) guiado por mapas assinados do **Heimdall**; elimina balanceadores centrais e reduz latência do primeiro salto.
-- **Locality-aware:** computação vai até onde o dado mora; aderência nativa a residência de dados (GDPR/LGPD) e latência sub-200ms.
-- **Sobrevivência autônoma:** modo Stand-in Processing (SiP) e event sourcing garantem operação offline/particionada.
-- **Infra orgânica:** **Sindri** forja novos clusters (Stamps) e **Brokkr** clona/gerencia Cells lógicas dentro de cada Stamp.
+- **Edge-first:** roteamento no cliente (**Muninn SDK**) guiado por mapas
+  assinados do **Heimdall**; elimina balanceadores centrais e reduz latência do
+  primeiro salto.
+- **Locality-aware:** computação vai até onde o dado mora; aderência nativa a
+  residência de dados (GDPR/LGPD) e latência sub-200ms.
+- **Sobrevivência autônoma:** modo Stand-in Processing (SiP) e event sourcing
+  garantem operação offline/particionada.
+- **Infra orgânica:** **Sindri** forja novos clusters (Stamps) e **Brokkr**
+  clona/gerencia Cells lógicas dentro de cada Stamp.
 
 ## Componentes (Domínios Autônomos)
 
-A implementação segue uma organização onde cada componente é um "mundo" autônomo na raiz do repositório, contendo seu próprio código, infraestrutura e documentação:
+A implementação segue uma organização onde cada componente é um "mundo" autônomo
+na raiz do repositório, contendo seu próprio código, infraestrutura e
+documentação:
 
 | Componente   | Função      | Resumo                                                                                       |
 | :----------- | :---------- | :------------------------------------------------------------------------------------------- |
@@ -25,7 +35,8 @@ A implementação segue uma organização onde cada componente é um "mundo" aut
 | `Brokkr/`    | Local Forge | Operator local que cria/gerencia Cells dentro de cada Stamp.                                 |
 | `Vanir/`     | Master Data | Fonte única de verdade para Merchants, Devices e regras de placement.                        |
 
-> Pipelines em `.github/workflows/ci-*.yml` monitoram cada pasta raiz (push/PR em `main` e `develop`).
+> Pipelines em `.github/workflows/ci-*.yml` monitoram cada pasta raiz (push/PR
+> em `main` e `develop`).
 
 ## Estrutura de Diretórios
 
@@ -38,19 +49,23 @@ Cada pasta de domínio (ex: `Brokkr/`, `Huginn/`) segue estritamente este layout
 - `docs/`: Documentação de arquitetura e manuais técnicos.
 - `stories/`: Histórias de usuário e Backlog funcional.
 - `src/`: Código fonte da aplicação (Backend, Frontend ou Mobile).
-- `infra/`: Código de infraestrutura específico (Terraform, Helm Charts, Dockerfiles).
+- `infra/`: Código de infraestrutura específico (Terraform, Helm Charts,
+  Dockerfiles).
 
 **Regra de Ouro:**
 
-- Elementos de infraestrutura de um sistema **DEVEM** estar em `<Componente>/infra/`.
+- Elementos de infraestrutura de um sistema **DEVEM** estar em
+  `<Componente>/infra/`.
 - Elementos de código fonte **DEVEM** estar em `<Componente>/src/`.
 
 ### O Componente Global (`Bifrost/`)
 
 Tudo que é compartilhado, global ou transversal reside na pasta `Bifrost/`:
 
-- `Bifrost/docs/`: Arquitetura Global (`Bifrost.md`), Cyber Security, Templates e Melhorias (IMPs).
-- `Bifrost/infra/`: Módulos Terraform reutilizáveis e definições de ambiente de desenvolvimento.
+- `Bifrost/docs/`: Arquitetura Global (`Bifrost.md`), Cyber Security, Templates
+  e Melhorias (IMPs).
+- `Bifrost/infra/`: Módulos Terraform reutilizáveis e definições de ambiente de
+  desenvolvimento.
 - `Bifrost/stories/`: Roadmap global e épicos transversais.
 - `Bifrost/src/`: Código fonte compartilhado ou Landing Pages globais.
 
@@ -63,18 +78,23 @@ Tudo que é compartilhado, global ou transversal reside na pasta `Bifrost/`:
 
 - `Bifrost/src/bifrost-landing/`: landing estática inicial.
 - `Bifrost/infra/terraform/modules/`: módulos placeholder com variáveis padrão.
-- `[Componente]/infra/`: Infraestrutura específica pronta para evolução independente.
+- `[Componente]/infra/`: Infraestrutura específica pronta para evolução
+  independente.
 
 ## Biblioteca de Documentação
 
-- **Arquitetura (`[Componente]/docs/`):** cada domínio tem um SAD (ex.: `Brokkr/docs/Brokkr.md`) e Service Maps.
-- **Histórias (`[Componente]/stories/`):** backlog funcional e planos por domínio (`PLAN.md` + histórias US-\*).
-- **Global (`Bifrost/docs/`):** Arquitetura da Plataforma (`Bifrost.md`), Cyber Security (Threat Model, MITRE), e Templates.
+- **Arquitetura (`[Componente]/docs/`):** cada domínio tem um SAD (ex.:
+  `Brokkr/docs/Brokkr.md`) e Service Maps.
+- **Histórias (`[Componente]/stories/`):** backlog funcional e planos por
+  domínio (`PLAN.md` + histórias US-\*).
+- **Global (`Bifrost/docs/`):** Arquitetura da Plataforma (`Bifrost.md`), Cyber
+  Security (Threat Model, MITRE), e Templates.
 
 ## Fluxo de Desenvolvimento
 
 - **Landing estática:** `Bifrost/src/bifrost-landing/`.
-- **Infra Terraform:** Módulos em `Bifrost/infra/terraform/modules` e implementações reais em `[Componente]/infra`.
+- **Infra Terraform:** Módulos em `Bifrost/infra/terraform/modules` e
+  implementações reais em `[Componente]/infra`.
 - **Terratest:** Testes de infraestrutura localizados junto aos módulos.
 
 ## Convenções de Engenharia

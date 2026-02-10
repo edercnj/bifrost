@@ -12,11 +12,17 @@ status: Final
 
 ## 1. Visão Geral
 
-**Heimdall Controller**, neste contexto, atua como o **Seed Server** e Autoridade de Fallback. Embora a maioria dos clientes use o CDN, em uma falha catastrófica de CDN, este componente serve como a fonte de verdade de último recurso.
+**Heimdall Controller**, neste contexto, atua como o **Seed Server** e
+Autoridade de Fallback. Embora a maioria dos clientes use o CDN, em uma falha
+catastrófica de CDN, este componente serve como a fonte de verdade de último
+recurso.
 
-> [!NOTE] > **Terminologia**: Apesar do sufixo "Controller", este componente não é um Operador Kubernetes que reconcilia CRDs. O nome é uma herança histórica; sua função real é **Seed Server** e **Edge Node** para bootstrapping.
+> [!NOTE] > **Terminologia**: Apesar do sufixo "Controller", este componente não
+> é um Operador Kubernetes que reconcilia CRDs. O nome é uma herança histórica;
+> sua função real é **Seed Server** e **Edge Node** para bootstrapping.
 
-> [!IMPORTANT] > **Dual Socket Architecture**: Este componente expõe dois sockets distintos:
+> [!IMPORTANT] > **Dual Socket Architecture**: Este componente expõe dois
+> sockets distintos:
 >
 > 1. **UDP :53**: DNS Listener (baseado em `miekg/dns` ou CoreDNS Plugin).
 > 2. **TCP :80**: HTTP Listener (Go `net/http`) para endpoints `/bootstrap`.
@@ -52,9 +58,13 @@ graph LR
 
 ### 1.2 Lógica & Comportamento
 
-1.  **Sync Loop**: A cada 1 minuto, baixa o mapa `global-seed.json` mais recente do MinIO.
-2.  **DNS Rescue**: Se o cliente tentar resolver `seed.bifrost.io`, o GeoDNS retorna o IP do Stamp saudável mais próximo baseado no IP de origem (GeoIP).
-3.  **Bootstrapping**: Quando o App é instalado pela primeira vez, ele não sabe "quem" é o Bifrost. Ele consulta `https://seed.bifrost.io/bootstrap` servido por este componente.
+1. **Sync Loop**: A cada 1 minuto, baixa o mapa `global-seed.json` mais recente
+   do MinIO.
+2. **DNS Rescue**: Se o cliente tentar resolver `seed.bifrost.io`, o GeoDNS
+   retorna o IP do Stamp saudável mais próximo baseado no IP de origem (GeoIP).
+3. **Bootstrapping**: Quando o App é instalado pela primeira vez, ele não sabe
+   "quem" é o Bifrost. Ele consulta `https://seed.bifrost.io/bootstrap` servido
+   por este componente.
 
 ---
 

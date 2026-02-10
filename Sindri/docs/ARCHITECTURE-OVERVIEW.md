@@ -29,10 +29,13 @@ status: Final
 **Versão:** 3.0.0 (Bifrost Chain Provisioner)
 **Status:** Final
 **Escopo:** Global (Control Plane)
-**Responsabilidade:** Provisionar Stamps Kubernetes (Stamps), Redes e Bancos de Dados Físicos quando a capacidade regional se esgota.
+**Responsabilidade:** Provisionar Stamps Kubernetes (Stamps), Redes e Bancos de
+Dados Físicos quando a capacidade regional se esgota.
 **Compatibilidade:** `["vanir-v3.0", "bifrost-v3.0", "heimdall-v3.0"]`
 
-Esses rótulos referenciam o contrato de **Stamp/Topology v2.2+**, compatível com **Bifrost 2.4** e **Heimdall 2.3** enquanto os formatos de **CRDs** e dos eventos **CellUp/Stamp** não forem quebrados.
+Esses rótulos referenciam o contrato de **Stamp/Topology v2.2+**, compatível com
+**Bifrost 2.4** e **Heimdall 2.3** enquanto os formatos de **CRDs** e dos
+eventos **CellUp/Stamp** não forem quebrados.
 
 ---
 
@@ -67,17 +70,29 @@ Esses rótulos referenciam o contrato de **Stamp/Topology v2.2+**, compatível c
 
 ## 1. Sumário Executivo
 
-O **Sindri** é a entidade soberana de infraestrutura do Bifrost. Enquanto o Brokkr gerencia o interior dos clusters (Cells), o Sindri gerencia a existência dos próprios clusters.
+O **Sindri** é a entidade soberana de infraestrutura do Bifrost. Enquanto o
+Brokkr gerencia o interior dos clusters (Cells), o Sindri gerencia a existência
+dos próprios clusters.
 
-> **Nota Mitológica:** Na mitologia nórdica, Sindri (ou Eitri) era um dos irmãos anões ferreiros que forjaram os maiores tesouros dos deuses, incluindo o Mjölnir (martelo de Thor) e o Draupnir (anel de Odin). Analogamente, este componente é o "Ferreiro Mestre" que forja a infraestrutura física (Stamps e Redes) onde o sistema habita, garantindo que sempre haja recursos disponíveis para a expansão do Bifrost.
+> **Nota Mitológica:** Na mitologia nórdica, Sindri (ou Eitri) era um dos irmãos
+> anões ferreiros que forjaram os maiores tesouros dos deuses, incluindo o
+> Mjölnir (martelo de Thor) e o Draupnir (anel de Odin). Analogamente, este
+> componente é o "Ferreiro Mestre" que forja a infraestrutura física (Stamps e
+> Redes) onde o sistema habita, garantindo que sempre haja recursos disponíveis
+> para a expansão do Bifrost.
 
-Ele resolve o problema de "Limites Físicos do Kubernetes". Em vez de crescer um único cluster regional indefinidamente (criando um SPOF gigante), o Sindri monitora a saturação da região e, proativamente, "forja" novos Stamps (Stamps) na nuvem. Isso garante que o Blast Radius de uma falha crítica de infraestrutura seja limitado a um único Stamp, e não à região inteira.
+Ele resolve o problema de "Limites Físicos do Kubernetes". Em vez de crescer um
+único cluster regional indefinidamente (criando um SPOF gigante), o Sindri
+monitora a saturação da região e, proativamente, "forja" novos Stamps (Stamps)
+na nuvem. Isso garante que o Blast Radius de uma falha crítica de infraestrutura
+seja limitado a um único Stamp, e não à região inteira.
 
 ---
 
 ## 2. Stack Tecnológico ()
 
-O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexidade multi-cloud.
+O Sindri utiliza ferramentas modernas de orquestração para abstrair a
+complexidade multi-cloud.
 
 | Domínio           | Componente              | Nome Técnico         | Tecnologia / Padrão                               | Justificativa Arquitetural                                                                                                                                                                    |
 | :---------------- | :---------------------- | :------------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,15 +103,24 @@ O Sindri utiliza ferramentas modernas de orquestração para abstrair a complexi
 | **State**         | **State Store**         | `sindri-state-store` | **Kubernetes (YugabyteDB Global / MinIO Global)** | Camada de armazenamento de estado (Terraform/Crossplane, logs de execução) no Stamp‑MGMT; utiliza YugabyteDB Global e/ou MinIO Global conforme .                                              |
 | **Observability** | **Metrics Aggregation** | `thanos-querier`     | **Thanos v0.35+**                                 | Agregação global de métricas vindas de todos os Brokkrs regionais para decisão de scaling.                                                                                                    |
 
-> Dev/CI: quando for necessário simular backends S3/Dynamo para Terraform/Crossplane, deve-se usar **LocalStack** (mock AWS) .. Em staging/prod, o Sindri utiliza sempre o `sindri-state-store` no Stamp‑MGMT (Yugabyte/MinIO), sem dependência de S3 gerenciado.
+> Dev/CI: quando for necessário simular backends S3/Dynamo para
+> Terraform/Crossplane, deve-se usar **LocalStack** (mock AWS) .. Em
+> staging/prod, o Sindri utiliza sempre o `sindri-state-store` no Stamp‑MGMT
+> (Yugabyte/MinIO), sem dependência de S3 gerenciado.
 
 ### 2.1 Persistência de Estado (Via Yggdrasil Sidecar)
 
-Para remover a dependência obrigatória de Object Storage gerenciado (S3) e alinhar o Sindri ao modelo canônico de Stamp‑MGMT do Bifrost, todo o estado de infraestrutura é persistido no **Yggdrasil Global Store** através do **Yggdrasil Sidecar**.
+Para remover a dependência obrigatória de Object Storage gerenciado (S3) e
+alinhar o Sindri ao modelo canônico de Stamp‑MGMT do Bifrost, todo o estado de
+infraestrutura é persistido no **Yggdrasil Global Store** através do **Yggdrasil
+Sidecar**.
 
-- **Fluxo:** `Sindri Controller` -> `localhost:50051 (Sidecar)` -> `YugabyteDB Global`.
-- **Schema:** O estado do Terraform/Crossplane é armazenado em tabelas BLOB dedicadas no schema `sindri` dentro do YugabyteDB Global.
-- **Racional:** O Sidecar gerencia a conexão, autenticação mTLS e retries, simplificando o código do Sindri.
+- **Fluxo:** `Sindri Controller` -> `localhost:50051 (Sidecar)` -> `YugabyteDB
+  Global`.
+- **Schema:** O estado do Terraform/Crossplane é armazenado em tabelas BLOB
+  dedicadas no schema `sindri` dentro do YugabyteDB Global.
+- **Racional:** O Sidecar gerencia a conexão, autenticação mTLS e retries,
+  simplificando o código do Sindri.
 
 ### 2.2 Detalhamento dos Componentes
 
@@ -106,26 +130,36 @@ Para clarificar as responsabilidades dentro da orquestração global:
 
 - **Nome Técnico:** `sindri-controller`
 - **Papel:** Loop de Controle Global.
-- **Responsabilidade:** Monitora a ocupação regional (throughput/latência reportada pelos Brokkrs), decide quando escalar (Start Provisioning) e orquestra o pipeline de infraestrutura (Terraform/Crossplane).
-- **Por que existe:** Centraliza a inteligência de "Elasticidade Infinita", garantindo que sempre haja hardware pronto antes que a demanda sature a região.
+- **Responsabilidade:** Monitora a ocupação regional (throughput/latência
+  reportada pelos Brokkrs), decide quando escalar (Start Provisioning) e
+  orquestra o pipeline de infraestrutura (Terraform/Crossplane).
+- **Por que existe:** Centraliza a inteligência de "Elasticidade Infinita",
+  garantindo que sempre haja hardware pronto antes que a demanda sature a
+  região.
 
 #### 2. Sindri API (The Interface)
 
 - **Nome Técnico:** `sindri-api`
 - **Papel:** Porta de Entrada de Gestão.
-- **Responsabilidade:** Recebe comandos dos SREs e da CLI de Governança para aplicar políticas (`InfrastructurePolicy`) ou forçar rotações (`ForceRotation`).
-- **Por que existe:** Permite intervenção humana segura e auditada no piloto automático da infraestrutura.
+- **Responsabilidade:** Recebe comandos dos SREs e da CLI de Governança para
+  aplicar políticas (`InfrastructurePolicy`) ou forçar rotações
+  (`ForceRotation`).
+- **Por que existe:** Permite intervenção humana segura e auditada no piloto
+  automático da infraestrutura.
 
 #### 3. Sindri Persistence (via Sidecar)
 
 - **Nome Técnico:** `yggdrasil-sidecar`
 - **Papel:** Universal Data Agent.
-- **Responsabilidade:** Abstrai a conexão com o YugabyteDB Global. O Sindri conecta no Sidecar via gRPC local para persistir estado e adquirir locks.
-- **Por que existe:** Centraliza a lógica de autenticação, discovery e retries do banco global.
+- **Responsabilidade:** Abstrai a conexão com o YugabyteDB Global. O Sindri
+  conecta no Sidecar via gRPC local para persistir estado e adquirir locks.
+- **Por que existe:** Centraliza a lógica de autenticação, discovery e retries
+  do banco global.
 
 ### 2.3 Mapa de Interações e Componentes
 
-Abaixo, a visão unificada de como os componentes internos do Sindri conversam com o mundo exterior.
+Abaixo, a visão unificada de como os componentes internos do Sindri conversam
+com o mundo exterior.
 
 ```mermaid
 graph TD
@@ -168,15 +202,21 @@ graph TD
 
 ### 3.1 Drivers Arquiteturais
 
-A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e isolamento de falhas:
+A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e
+isolamento de falhas:
 
-1. **Global Orchestrator:** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
-2. **Universal Compute Plane:** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
-3. **Infrastructure Stamps:** A unidade atômica de escala não é o servidor, mas o Stamp (Stamp + Dados + Rede), garantindo isolamento total.
+1. **Global Orchestrator:** O Sindri atua como um plano de controle global,
+   gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto
+   central.
+2. **Universal Compute Plane:** Padronização do Kubernetes como a camada de
+   abstração de computação, independentemente do provedor de nuvem subjacente.
+3. **Infrastructure Stamps:** A unidade atômica de escala não é o servidor, mas
+   o Stamp (Stamp + Dados + Rede), garantindo isolamento total.
 
 ### 3.2 Componentes e Serviços
 
-A arquitetura é materializada nos seguintes componentes deployáveis no Control Plane Global:
+A arquitetura é materializada nos seguintes componentes deployáveis no Control
+Plane Global:
 
 | Nome Técnico         | Tipo                      | Stack               | Responsabilidade                                                                                                               | Referência                                     |
 | :------------------- | :------------------------ | :------------------ | :----------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------- |
@@ -197,15 +237,18 @@ A arquitetura é materializada nos seguintes componentes deployáveis no Control
 
 ### 3.2 O Modelo "Stamp" (Unidade de Infraestrutura)
 
-Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cria um ambiente completo.
+Para o Sindri, um "Stamp" é um objeto atômico. Ele não cria "uma VM"; ele cria
+um ambiente completo.
 
 **Composição de um Stamp (v1):**
 
 - **Rede:** VPC dedicada, Subnets Privadas/Públicas, NAT Gateway.
 - **Language:** Go 1.22
-- **Compute:** Stamp Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools Autoscaling.
+- **Compute:** Stamp Kubernetes Gerenciado (EKS/AKS/GKE) com Node Pools
+  Autoscaling.
 - **Dados:** Stamp YugabyteDB dedicado (rodando dentro ou ao lado do K8s).
-- **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd, Keycloak, Prometheus Stack (Local HA).
+- **Base Apps:** Brokkr, Ingress Controller, SPIRE Agent (mTLS), Fluentd,
+  Keycloak, Prometheus Stack (Local HA).
 
 #### Diagrama de Composição do Stamp
 
@@ -250,11 +293,14 @@ graph TB
 
 ### 3.3 Máquina de Estados de Provisionamento
 
-O Sindri opera em um loop de controle global, observando métricas agregadas de todos os Stamps existentes.
+O Sindri opera em um loop de controle global, observando métricas agregadas de
+todos os Stamps existentes.
 
-1. **Monitoramento (Watch):** O Sindri soma a capacidade de todos os Brokkrs da região `sa-east-1`.
+1. **Monitoramento (Watch):** O Sindri soma a capacidade de todos os Brokkrs da
+   região `sa-east-1`.
    - Ex: Stamp A (45/50 Cells) + Stamp B (48/50 Cells) = 93% Ocupado.
-2. **Decisão (Trigger):** Se Ocupação Regional > 80%, iniciar criação do Stamp C.
+2. **Decisão (Trigger):** Se Ocupação Regional > 80%, iniciar criação do Stamp
+   C.
 3. **Forja (Provisioning):**
    - Chama API da AWS para criar VPC e EKS.
    - Instala `yugabyte-operator` e aplica CRDs de `YBCluster`.
@@ -328,7 +374,8 @@ graph TB
 
 ### 4.0 Gatilhos do Sistema (Triggers)
 
-O Sindri não age aleatoriamente. Cada ação de infraestrutura é resposta a um gatilho explícito.
+O Sindri não age aleatoriamente. Cada ação de infraestrutura é resposta a um
+gatilho explícito.
 
 | Gatilho              | Tipo                | Fonte                | Ação do Sindri                                 | Link                                                    |
 | :------------------- | :------------------ | :------------------- | :--------------------------------------------- | :------------------------------------------------------ |
@@ -339,7 +386,8 @@ O Sindri não age aleatoriamente. Cada ação de infraestrutura é resposta a um
 
 ### 4.1 The Forge: Pipeline de Criação de Stamp
 
-O Sindri abstrai a complexidade de múltiplos provedores de nuvem através de um pipeline de provisionamento robusto.
+O Sindri abstrai a complexidade de múltiplos provedores de nuvem através de um
+pipeline de provisionamento robusto.
 
 ```mermaid
 sequenceDiagram
@@ -383,7 +431,8 @@ sequenceDiagram
 
 ### 4.2 Eventos de Ciclo de Vida (RabbitMQ)
 
-O Sindri emite eventos para notificar outros sistemas globais sobre mudanças na infraestrutura física.
+O Sindri emite eventos para notificar outros sistemas globais sobre mudanças na
+infraestrutura física.
 
 | Tópico / Subject         | Tipo      | Produtores          | Consumidores                | Origem | Descrição                                            |
 | :----------------------- | :-------- | :------------------ | :-------------------------- | :----- | :--------------------------------------------------- |
@@ -393,7 +442,9 @@ O Sindri emite eventos para notificar outros sistemas globais sobre mudanças na
 
 ### 4.3 Integração com Vanir / Heimdall / Muninn (Placement → Stamp/Cell)
 
-Este fluxo conecta o Sindri ao plano lógico de placement (Vanir) e ao plano de descoberta/roteamento (Heimdall/Muninn), explicitando como a decisão de capacidade resulta em novos Stamps/Cells expostos para consumo.
+Este fluxo conecta o Sindri ao plano lógico de placement (Vanir) e ao plano de
+descoberta/roteamento (Heimdall/Muninn), explicitando como a decisão de
+capacidade resulta em novos Stamps/Cells expostos para consumo.
 
 ```mermaid
 sequenceDiagram
@@ -414,26 +465,37 @@ sequenceDiagram
 
 ## 5. Resiliência e Manutenção
 
-Além de crescer, o Sindri é responsável pela manutenção segura da infraestrutura via **Immutable Infrastructure**.
+Além de crescer, o Sindri é responsável pela manutenção segura da infraestrutura
+via **Immutable Infrastructure**.
 
 ### 5.1 Stamp Rotation (Blue/Green Stamps)
 
-Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O Sindri executa a rotação:
+Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O
+Sindri executa a rotação:
 
-1. **Criação:** Sindri cria um Stamp V2 (ex: K8s v1.30) ao lado do Stamp V1 (ex: K8s v1.29).
+1. **Criação:** Sindri cria um Stamp V2 (ex: K8s v1.30) ao lado do Stamp V1 (ex:
+   K8s v1.29).
 2. **Drenagem:** Sindri ordena ao Brokkr V1: "Entre em Drain Mode".
    - O Brokkr V1 para de criar novas Cells.
-   - O Brokkr V1 começa a migrar (ou recriar) Cells no Stamp V2 (via orquestração do Sindri).
-3. **Destruição:** Quando o Stamp V1 estiver vazio e seguro, o Sindri chama a API da Cloud para `DestroyCluster()`.
+   - O Brokkr V1 começa a migrar (ou recriar) Cells no Stamp V2 (via
+     orquestração do Sindri).
+3. **Destruição:** Quando o Stamp V1 estiver vazio e seguro, o Sindri chama a
+   API da Cloud para `DestroyCluster()`.
 
 > **Nota sobre Dados (Data Lifecycle):**
 >
-> - **Stamp A (Antigo):** A instância local do YugabyteDB é **DESTRUÍDA** junto com o cluster.
->   - _Critérios de Segurança (Drenagem):_ O Sindri só autoriza a destruição quando:
+> - **Stamp A (Antigo):** A instância local do YugabyteDB é **DESTRUÍDA** junto
+> com o cluster.
+>   - _Critérios de Segurança (Drenagem):_ O Sindri só autoriza a destruição
+> quando:
 >     1. **Cell Count == 0:** Nenhuma transação ativa ou cliente conectado.
->     2. **Replication Lag = 0 por 1 min contínuo:** O Streamer confirma que todos os eventos do WAL foram ingeridos pelo Forseti (Global) dentro desse limite de atraso.
+>     2. **Replication Lag = 0 por 1 min contínuo:** O Streamer confirma que todos
+> os eventos do WAL foram ingeridos pelo Forseti (Global) dentro desse limite de
+> atraso.
 > - **Stamp B (Novo):** Nasce com um YugabyteDB **NOVO e VAZIO**.
->   - _População:_ O Brokkr/Apps são responsáveis por re-hidratar caches ou dados necessários a partir do Global Store (`vanir`) se necessário. O Stamp novo não herda o disco do antigo.
+>   - _População:_ O Brokkr/Apps são responsáveis por re-hidratar caches ou dados
+> necessários a partir do Global Store (`vanir`) se necessário. O Stamp novo não
+> herda o disco do antigo.
 
 #### Sequência de Rotação (Blue/Green)
 
@@ -477,9 +539,14 @@ sequenceDiagram
 
 > **Safety Measures (Decommissioning):**
 >
-> 1. **Draining:** O Sindri marca o Stamp como `DRAINING`. O Brokkr para de aceitar novos workloads (Cells).
-> 2. **Grace Period:** Mesmo após o contador de Cells chegar a zero, o Sindri aguarda um período de segurança (configurável, ex: 1h) para garantir que logs finais sejam exportados e conexões residuais (long-lived) sejam encerradas naturalmente.
-> 3. **Hard Stop:** Se após o Grace Period ainda houver Cells "presas", o Sindri força a destruição e emite um alerta de "Unclean Termination".
+> 1. **Draining:** O Sindri marca o Stamp como `DRAINING`. O Brokkr para de
+> aceitar novos workloads (Cells).
+> 2. **Grace Period:** Mesmo após o contador de Cells chegar a zero, o Sindri
+> aguarda um período de segurança (configurável, ex: 1h) para garantir que logs
+> finais sejam exportados e conexões residuais (long-lived) sejam encerradas
+> naturalmente.
+> 3. **Hard Stop:** Se após o Grace Period ainda houver Cells "presas", o Sindri
+> força a destruição e emite um alerta de "Unclean Termination".
 
 ### Diagrama: Pipeline de Criação de Stamp
 
@@ -506,29 +573,50 @@ sequenceDiagram
 
 ### 5.2 Alta Disponibilidade (Disaster Recovery)
 
-O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede _autoscale_, mas não para as vendas.
+O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua
+indisponibilidade impede _autoscale_, mas não para as vendas.
 
 #### Estratégia Multi-Region Consensus (Raft)
 
-> **Nota:** O Stamp Global deve abranger **no mínimo 3 regiões** (ex: US, EU, BR) para garantir quórum em caso de falha completa de uma região.
+> **Nota:** O Stamp Global deve abranger **no mínimo 3 regiões** (ex: US, EU,
+> BR) para garantir quórum em caso de falha completa de uma região.
 
 Para evitar conflitos de provisionamento (Split-Brain na Cloud API):
 
-1. **Deploy:** O Sindri é implantado em duas regiões de gestão (ex: `mgmt-us-east` e `mgmt-eu-west`).
-2. **State:** O estado da infraestrutura (Terraform/Crossplane) é armazenado no `sindri-state-store` rodando em Kubernetes (Yugabyte/MinIO) no Stamp‑MGMT, com replicação xCluster ou espelhamento entre instâncias de Stamp‑MGMT.
-3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global** como árbitro. Elas competem para adquirir um _Lease_ (registro com TTL) na tabela de controle `sindri-lease-table`.
+1. **Deploy:** O Sindri é implantado em duas regiões de gestão (ex:
+   `mgmt-us-east` e `mgmt-eu-west`).
+2. **State:** O estado da infraestrutura (Terraform/Crossplane) é armazenado no
+   `sindri-state-store` rodando em Kubernetes (Yugabyte/MinIO) no Stamp‑MGMT,
+   com replicação xCluster ou espelhamento entre instâncias de Stamp‑MGMT.
+3. **Leader Election:** As instâncias do Sindri utilizam o **YugabyteDB Global**
+   como árbitro. Elas competem para adquirir um _Lease_ (registro com TTL) na
+   tabela de controle `sindri-lease-table`.
    - **Lease TTL:** 30 segundos.
    - **Renew Interval:** 10 segundos.
    - **Failover Window:** ~35 segundos (3 missed heartbeats + margem).
-4. **Failover:** Se o Líder na região `us-east` falhar e parar de renovar o Lease (Heartbeat), o Sindri da região `eu-west` detecta a expiração, adquire o lock atomicamente e assume o controle da frota.
+4. **Failover:** Se o Líder na região `us-east` falhar e parar de renovar o
+   Lease (Heartbeat), o Sindri da região `eu-west` detecta a expiração, adquire
+   o lock atomicamente e assume o controle da frota.
 
 #### O Problema do Ovo e da Galinha (Fase 0: Genesis)
 
-1. **Genesis Stamp:** O primeiro cluster de gestão (`mgmt-genesis`) é criado **manualmente** via CLI (Terraform local) por engenheiros fundadores, sem depender previamente do Sindri.
-2. **Genesis Bootstrap (`bifrost-genesis`):** Um chart de bootstrap (`bifrost-genesis`) é aplicado nesse cluster Kubernetes "vazio" para instalar o **YugabyteDB Global** e o **MinIO Global**, formando o primeiro Stamp‑MGMT mínimo (Control Plane Global + storage de estado).
-3. **Sindri Start:** O Sindri é implantado nesse Stamp‑MGMT genesis e configurado para usar o `sindri-state-store` (Yugabyte/MinIO) recém-criado como backend único de estado.
-4. **Self-Expansion via Crossplane/CAPI:** A partir daí, o próprio Sindri assume o controle para criar novos Stamps (incluindo novos Stamps de gestão, se necessário) via Crossplane/CAPI, tornando-se responsável pelo crescimento da frota.
-5. **Bootstrap Paradox:** O Sindri V1 (no Stamp‑MGMT genesis) cria o Sindri V2 (em um novo Stamp‑MGMT gerido pelo próprio Sindri). O estado é migrado e o ambiente genesis pode ser desligado quando não for mais necessário.
+1. **Genesis Stamp:** O primeiro cluster de gestão (`mgmt-genesis`) é criado
+   **manualmente** via CLI (Terraform local) por engenheiros fundadores, sem
+   depender previamente do Sindri.
+2. **Genesis Bootstrap (`bifrost-genesis`):** Um chart de bootstrap
+   (`bifrost-genesis`) é aplicado nesse cluster Kubernetes "vazio" para instalar
+   o **YugabyteDB Global** e o **MinIO Global**, formando o primeiro Stamp‑MGMT
+   mínimo (Control Plane Global + storage de estado).
+3. **Sindri Start:** O Sindri é implantado nesse Stamp‑MGMT genesis e
+   configurado para usar o `sindri-state-store` (Yugabyte/MinIO) recém-criado
+   como backend único de estado.
+4. **Self-Expansion via Crossplane/CAPI:** A partir daí, o próprio Sindri assume
+   o controle para criar novos Stamps (incluindo novos Stamps de gestão, se
+   necessário) via Crossplane/CAPI, tornando-se responsável pelo crescimento da
+   frota.
+5. **Bootstrap Paradox:** O Sindri V1 (no Stamp‑MGMT genesis) cria o Sindri V2
+   (em um novo Stamp‑MGMT gerido pelo próprio Sindri). O estado é migrado e o
+   ambiente genesis pode ser desligado quando não for mais necessário.
 
 ```mermaid
 graph TD
@@ -605,8 +693,10 @@ O Sindri atua como o "Guardrail Financeiro" da nuvem.
 
 Antes de criar um novo cluster, o Sindri verifica:
 
-- **Global Max Stamps:** Existe um limite físico de clusters? (Ex: Max 10 por região).
-- **Budget API:** (Futuro) Consultar API de Billing do Cloud Provider para ver se há orçamento disponível.
+- **Global Max Stamps:** Existe um limite físico de clusters? (Ex: Max 10 por
+  região).
+- **Budget API:** (Futuro) Consultar API de Billing do Cloud Provider para ver
+  se há orçamento disponível.
 
 #### Fluxo de Decisão de Budget
 
@@ -629,24 +719,34 @@ flowchart TD
 
 ### 6.2 Recuperação de Desastres: Evacuação de Região
 
-Em casos extremos (ex: Região AWS inteira fora do ar), o Sindri possui um mecanismo de "Emergency Evacuation".
+Em casos extremos (ex: Região AWS inteira fora do ar), o Sindri possui um
+mecanismo de "Emergency Evacuation".
 
-> **Alerta:** Esta operação é destrutiva para a disponibilidade daquela região e requer **Two-Person Rule** (aprovação dupla via API) ou permissão de Admin.
+> **Alerta:** Esta operação é destrutiva para a disponibilidade daquela região e
+> requer **Two-Person Rule** (aprovação dupla via API) ou permissão de Admin.
 
 #### Fluxo de Evacuação
 
 1. **Trigger:** `sindri evacuate --region us-east-1`.
-2. **Mark Unhealthy:** O Sindri classifica **todos** os Stamps da região alvo como `Unhealthy`/`Isolating`.
-3. **Traffic Shift:** O Sindri notifica o Heimdall Global para remover as rotas para aquela região instantaneamente.
-4. **Draining (Opcional):** Se a região ainda estiver acessível (apenas degradada), tenta-se drenar o tráfego restante. Se inacessível, a remoção do DNS (passo 3) é a única ação possível imediata.
-5. **Failback:** Quando a região retorna, o comando `sindri restore --region us-east-1` reinicia o Health Check progressivo dos Stamps.
+2. **Mark Unhealthy:** O Sindri classifica **todos** os Stamps da região alvo
+   como `Unhealthy`/`Isolating`.
+3. **Traffic Shift:** O Sindri notifica o Heimdall Global para remover as rotas
+   para aquela região instantaneamente.
+4. **Draining (Opcional):** Se a região ainda estiver acessível (apenas
+   degradada), tenta-se drenar o tráfego restante. Se inacessível, a remoção do
+   DNS (passo 3) é a única ação possível imediata.
+5. **Failback:** Quando a região retorna, o comando `sindri restore --region
+   us-east-1` reinicia o Health Check progressivo dos Stamps.
 
 ### 6.3 Cost Management & FinOps
 
 O Sindri aplica controles estritos para evitar "Bill Shock":
 
-1. **Budget Guard:** Antes de provisionar qualquer Stamp, o Sindri consulta a API de Billing (ex: AWS Budgets) e bloqueia a criação se a projeção de custo exceder 90% do budget mensal.
-2. **Tagging Strategy:** Todo recurso criado (VPC, VM, LB) recebe tags obrigatórias para alocação de custos:
+1. **Budget Guard:** Antes de provisionar qualquer Stamp, o Sindri consulta a
+   API de Billing (ex: AWS Budgets) e bloqueia a criação se a projeção de custo
+   exceder 90% do budget mensal.
+2. **Tagging Strategy:** Todo recurso criado (VPC, VM, LB) recebe tags
+   obrigatórias para alocação de custos:
    - `bifrost:cost-center`: CC-1234
    - `bifrost:environment`: Production
    - `bifrost:stamp-id`: stamp-br-east-01
@@ -667,7 +767,8 @@ O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 ### 6.4 Multi-Cloud Strategy
 
 > [!NOTE]
-> O Sindri suporta provisionamento em múltiplos provedores de cloud usando abstrações do Crossplane.
+> O Sindri suporta provisionamento em múltiplos provedores de cloud usando
+> abstrações do Crossplane.
 
 #### 6.4.1 Providers Suportados
 
@@ -715,7 +816,8 @@ spec:
 
 ### 6.5 Rollback Procedures
 
-> [!CAUTION] > **Operação Destrutiva:** Rollback envolve destruição de recursos. Sempre execute com aprovação dupla.
+> [!CAUTION] > **Operação Destrutiva:** Rollback envolve destruição de recursos.
+> Sempre execute com aprovação dupla.
 
 #### 6.5.1 Rollback de Stamp Provisioning
 
@@ -763,11 +865,13 @@ sindri failback stamp-br-east-01 --force
 
 ## 7. Observabilidade e Telemetria
 
-O Sindri monitora a saúde da "Forja" globalmente, garantindo que a capacidade física acompanhe a demanda.
+O Sindri monitora a saúde da "Forja" globalmente, garantindo que a capacidade
+física acompanhe a demanda.
 
 ### 7.1 Métricas de Provisionamento
 
-O `sindri-controller` expõe métricas Prometheus que são raspadas localmente e depois agregadas pelo `thanos-querier` global.
+O `sindri-controller` expõe métricas Prometheus que são raspadas localmente e
+depois agregadas pelo `thanos-querier` global.
 
 | Métrica                             | Tipo      | Descrição                                            | Labels                   |
 | :---------------------------------- | :-------- | :--------------------------------------------------- | :----------------------- |
@@ -905,7 +1009,9 @@ Abaixo estão as decisões formais que fundamentam a arquitetura do Sindri.
 
 ## Anexo A: Persistência e Schema
 
-O schema oficial do Sindri (`sindri.*`) é mantido centralizadamente na documentação do [Yggdrasil Store](../../Yggdrasil/docs/yggdrasil-store.md#schema-sindri-infrastructure).
+O schema oficial do Sindri (`sindri.*`) é mantido centralizadamente na
+documentação do [Yggdrasil
+Store](../../Yggdrasil/docs/yggdrasil-store.md#schema-sindri-infrastructure).
 
 Consulte lá a definição das tabelas:
 

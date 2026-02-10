@@ -12,11 +12,15 @@ status: Final
 
 # Heimdall Core (Publisher)
 
-**Heimdall Core** é o mecanismo de trabalho (Publisher) responsável pela geração imutável de Mapas de Topologia. Ele transforma eventos dinâmicos de infraestrutura (do Brokkr/Vanir) em artefatos estáticos, criptograficamente verificáveis, servidos via CDN.
+**Heimdall Core** é o mecanismo de trabalho (Publisher) responsável pela geração
+imutável de Mapas de Topologia. Ele transforma eventos dinâmicos de
+infraestrutura (do Brokkr/Vanir) em artefatos estáticos, criptograficamente
+verificáveis, servidos via CDN.
 
 ## 1. Arquitetura Interna
 
-O Publisher opera como um processador de fluxo reativo, consumindo eventos e produzindo arquivos.
+O Publisher opera como um processador de fluxo reativo, consumindo eventos e
+produzindo arquivos.
 
 ### 1.1 Visão Modular
 
@@ -46,8 +50,10 @@ graph TD
 
 ### 1.2 Modelo de Concorrência
 
-- **Mensageria Reativa**: Usa SmallRye/Mutiny para consumo não-bloqueante de eventos.
-- **Virtual Threads**: Java 21 Virtual Threads para I/O bloqueante (Database/MinIO) dentro do pipeline reativo.
+- **Mensageria Reativa**: Usa SmallRye/Mutiny para consumo não-bloqueante de
+  eventos.
+- **Virtual Threads**: Java 21 Virtual Threads para I/O bloqueante
+  (Database/MinIO) dentro do pipeline reativo.
 
 ---
 
@@ -55,8 +61,10 @@ graph TD
 
 ### 2.1 Algoritmo: `BuildTopology(MerchantID)`
 
-1. **Busca Contexto**: Consulta `Vanir` para o `HomeStamp` e `FailoverStamps` do Merchant.
-2. **Resolve Endpoints**: Consulta `Yggdrasil Topology Store` para Células ativas nesses Stamps.
+1. **Busca Contexto**: Consulta `Vanir` para o `HomeStamp` e `FailoverStamps` do
+   Merchant.
+2. **Resolve Endpoints**: Consulta `Yggdrasil Topology Store` para Células
+   ativas nesses Stamps.
 3. **Filtra Saudáveis**: Remove Células marcadas como `Unhealthy` ou `Draining`.
 4. **Monta JSON**: Constrói o payload.
 5. **Assina**: Calcula Hash -> Assina com Chave da Região.
@@ -69,7 +77,8 @@ A estrutura é otimizada para serviço HTTP de alto throughput.
 `s3://topology-bucket/v1/{region}/{shard_id}/{merchant_id}.json`
 
 - **Region**: Geo-particionamento (ex: `us-east-1`).
-- **Shard ID**: `Hash(MerchantID) % 100` para evitar gargalos de listagem de diretório.
+- **Shard ID**: `Hash(MerchantID) % 100` para evitar gargalos de listagem de
+  diretório.
 - **Metadados do Objeto**:
   - `Content-Type`: `application/json`
   - `Content-Encoding`: `gzip`
@@ -85,7 +94,9 @@ A estrutura é otimizada para serviço HTTP de alto throughput.
 Heimdall usa o utilitário de criptografia `bifrost-common`.
 
 - **Algoritmo**: `ES256` (ECDSA usando P-256 e SHA-256).
-- **Armazenamento de Chaves**: Chaves são armazenadas no HashiCorp Vault (Transit Engine). O Publisher **não** tem acesso às chaves privadas; ele envia o hash para o Vault e recebe a assinatura.
+- **Armazenamento de Chaves**: Chaves são armazenadas no HashiCorp Vault
+  (Transit Engine). O Publisher **não** tem acesso às chaves privadas; ele envia
+  o hash para o Vault e recebe a assinatura.
 
 ```java
 // Logic snippet
@@ -123,4 +134,5 @@ public Signature sign(byte[] payload, String region) {
 ### 5.2 Alertas
 
 - **Alta Latência**: Se P99 generation > 5s.
-- **Mapas Obsoletos**: Se um evento `HomeAssigned` não resultar em novo arquivo em 30s.
+- **Mapas Obsoletos**: Se um evento `HomeAssigned` não resultar em novo arquivo
+  em 30s.

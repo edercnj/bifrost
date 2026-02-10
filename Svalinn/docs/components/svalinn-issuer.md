@@ -11,19 +11,27 @@ status: Draft
 ---
 
 **Tipo:** Componente (Service / K8s Controller)
-**Responsabilidade:** Serviço que implementa a interface de `ExternalIssuer` do cert-manager. Ele valida solicitações de certificado de Pods (convertendo tokens K8s Service Account em provas de identidade) e as encaminha para o Svalinn Core.
+**Responsabilidade:** Serviço que implementa a interface de `ExternalIssuer` do
+cert-manager. Ele valida solicitações de certificado de Pods (convertendo tokens
+K8s Service Account em provas de identidade) e as encaminha para o Svalinn Core.
 
 ---
 
 ## 1. Visão Geral
 
-O **Svalinn Issuer** (anteriormente referido como integração K8s ou Webhook) é um serviço dedicado que roda dentro do cluster Kubernetes. Ele atua como uma ponte segura entre a orquestração de containers e a autoridade certificadora central.
+O **Svalinn Issuer** (anteriormente referido como integração K8s ou Webhook) é
+um serviço dedicado que roda dentro do cluster Kubernetes. Ele atua como uma
+ponte segura entre a orquestração de containers e a autoridade certificadora
+central.
 
 ### 1.1 Objetivos (US-SVA-08)
 
-1. **Workload Identity:** Cada Pod possui uma identidade única e atestável (`SPIFFE ID`).
-2. **Automação:** Rotação automática antes da expiração, sem restart do Pod (via montagem de volume dinâmico).
-3. **Segurança:** Uso de _K8s Token Volume Projection_ para provar a identidade do Pod sem compartilhar segredos de longa duração.
+1. **Workload Identity:** Cada Pod possui uma identidade única e atestável
+   (`SPIFFE ID`).
+2. **Automação:** Rotação automática antes da expiração, sem restart do Pod (via
+   montagem de volume dinâmico).
+3. **Segurança:** Uso de _K8s Token Volume Projection_ para provar a identidade
+   do Pod sem compartilhar segredos de longa duração.
 
 ---
 
@@ -52,11 +60,13 @@ C4Container
 
 ## 3. Fluxo de Emissão
 
-O fluxo segue o padrão ACME/External Issuer do cert-manager, adaptado para usar Service Account Tokens como prova de identidade.
+O fluxo segue o padrão ACME/External Issuer do cert-manager, adaptado para usar
+Service Account Tokens como prova de identidade.
 
 ### 3.1 Construção do SPIFFE ID
 
-O Svalinn impõe uma estrutura rígida para o _Subject Alternative Name (SAN)_ do tipo URI (SPIFFE), garantindo consistência:
+O Svalinn impõe uma estrutura rígida para o _Subject Alternative Name (SAN)_ do
+tipo URI (SPIFFE), garantindo consistência:
 
 `spiffe://bifrost.io/ns/{namespace}/sa/{service_account}`
 
@@ -64,7 +74,9 @@ O Svalinn impõe uma estrutura rígida para o _Subject Alternative Name (SAN)_ d
 - **Namespace:** K8s Namespace do Pod (ex: `payments`)
 - **Service Account:** Nome da Service Account (ex: `checkout-api`)
 
-> **Nota:** Identificadores adicionais, como `pod-name` ou `node-name`, podem ser incluídos nos metadados de auditoria, mas não compõem a identidade base de autorização para evitar explosão de cardinalidade em políticas de ACL.
+> **Nota:** Identificadores adicionais, como `pod-name` ou `node-name`, podem
+> ser incluídos nos metadados de auditoria, mas não compõem a identidade base de
+> autorização para evitar explosão de cardinalidade em políticas de ACL.
 
 ### 3.2 Diagrama de Sequência
 
@@ -106,7 +118,8 @@ sequenceDiagram
 
 ### 4.1 Custom Resource Definition (Issuer)
 
-O `SvalinnIssuer` é um recurso customizado que configura a conexão com o control plane.
+O `SvalinnIssuer` é um recurso customizado que configura a conexão com o control
+plane.
 
 ```yaml
 apiVersion: cert-manager.bifrost.io/v1

@@ -12,11 +12,15 @@ status: Final
 
 # Bifrost Controller
 
-O **Bifrost Controller** é o **Operador Global** que reside no `Stamp-MGMT` (Plano de Controle). Ele é responsável pelo Gerenciamento de Ciclo de Vida da plataforma em si, aplicando políticas através de todos os Stamps regionais e coordenando operações complexas entre componentes.
+O **Bifrost Controller** é o **Operador Global** que reside no `Stamp-MGMT`
+(Plano de Controle). Ele é responsável pelo Gerenciamento de Ciclo de Vida da
+plataforma em si, aplicando políticas através de todos os Stamps regionais e
+coordenando operações complexas entre componentes.
 
 ## 1. Arquitetura Interna
 
-O controlador segue o **Kubernetes Operator Pattern**, observando recursos customizados (CRs) e reconciliando o estado real para o estado desejado.
+O controlador segue o **Kubernetes Operator Pattern**, observando recursos
+customizados (CRs) e reconciliando o estado real para o estado desejado.
 
 ### 1.1 Visão Modular
 
@@ -52,8 +56,10 @@ flowchart TD
 ### 1.2 Modelo de Concorrência
 
 - **Workqueues**: Filas de trabalho padrão do K8s com rate limiting.
-- **Workers**: Número configurável de workers concorrentes por Controlador (padrão: 2).
-- **Eleição de Líder**: Usa Kubernetes Leases para garantir HA (execução ativo-passivo).
+- **Workers**: Número configurável de workers concorrentes por Controlador
+  (padrão: 2).
+- **Eleição de Líder**: Usa Kubernetes Leases para garantir HA (execução
+  ativo-passivo).
 
 ---
 
@@ -113,7 +119,8 @@ status:
 #### 2.1.1 Tipos de Condição (Status Conditions)
 
 - **Ready**: Plataforma operacional e atendendo tráfego.
-- **Degraded**: Um ou mais componentes críticos (Sindri/Vanir) falharam. Operation intervention needed.
+- **Degraded**: Um ou mais componentes críticos (Sindri/Vanir) falharam.
+  Operation intervention needed.
 - **Progressing**: Mudança de configuração (Rollout) em andamento.
 - **Maintenance**: Plataforma em modo de manutenção programada.
 
@@ -164,10 +171,12 @@ flowchart TD
 Lógica para coordenar atualizações sem downtime.
 
 **Máquina de Estados:**
-`Scheduled` -> `Active` -> `Draining` -> `Upgrading` -> `Verifying` -> `Completed`
+`Scheduled` -> `Active` -> `Draining` -> `Upgrading` -> `Verifying` ->
+`Completed`
 
 1. **Active**: Janela abre.
-2. **Draining**: Controlador instrui Sindri/Brokkr a drenar Células/Stamps alvo (Blue/Green).
+2. **Draining**: Controlador instrui Sindri/Brokkr a drenar Células/Stamps alvo
+   (Blue/Green).
 3. **Upgrading**: Aplica novas versões.
 4. **Verifying**: Roda testes de fumaça usando sondas do `bifrost-cli`.
 5. **Completed**: Restaura tráfego.
@@ -227,7 +236,8 @@ stateDiagram-v2
 
 O controlador emite eventos padrão do K8s:
 
-- `Type: Normal, Reason: SyncSuccess, Message: "Config sincronizada para 12 stamps"`
+- `Type: Normal, Reason: SyncSuccess, Message: "Config sincronizada para 12
+  stamps"`
 - `Type: Warning, Reason: SyncFailed, Message: "Sindri indisponível"`
 
 ## 6. Registros de Decisão Arquitetural (ADRs)

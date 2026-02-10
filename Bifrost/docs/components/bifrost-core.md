@@ -12,15 +12,23 @@ status: Final
 
 # Bifrost Core & Common Libs
 
-**Bifrost Core** não é um serviço implantável, mas a **Standard Library** (shared kernel) e as **Definições de Protocolo** que unem o ecossistema. Ele garante consistência em logging, tratamento de erros, concorrência e segurança através de todos os microsserviços Poliglotas (Go e Java).
+**Bifrost Core** não é um serviço implantável, mas a **Standard Library**
+(shared kernel) e as **Definições de Protocolo** que unem o ecossistema. Ele
+garante consistência em logging, tratamento de erros, concorrência e segurança
+através de todos os microsserviços Poliglotas (Go e Java).
 
-> [!NOTE] > **Versioning**: A versão `3.0.0` da lib `bifrost-core` deve ser compatível com a release `3.0.x` da Plataforma. Mudanças na lib que quebrem contratos (Protobuf) forçam um bump de versão major na plataforma.
+> [!NOTE] > **Versioning**: A versão `3.0.0` da lib `bifrost-core` deve ser
+> compatível com a release `3.0.x` da Plataforma. Mudanças na lib que quebrem
+> contratos (Protobuf) forçam um bump de versão major na plataforma.
 
-> [!NOTE] > **Versioning**: A versão `3.0.0` da lib `bifrost-core` deve ser compatível com a release `3.0.x` da Plataforma. Mudanças na lib que quebrem contratos (Protobuf) forçam um bump de versão major na plataforma.
+> [!NOTE] > **Versioning**: A versão `3.0.0` da lib `bifrost-core` deve ser
+> compatível com a release `3.0.x` da Plataforma. Mudanças na lib que quebrem
+> contratos (Protobuf) forçam um bump de versão major na plataforma.
 
 ## 1. Arquitetura Interna (Common Libs)
 
-A biblioteca `bifrost-common` implementa interesses transversais padronizados para a plataforma.
+A biblioteca `bifrost-common` implementa interesses transversais padronizados
+para a plataforma.
 
 ### 1.1 Visão Modular (Go & Java)
 
@@ -72,7 +80,8 @@ classDiagram
 
 ### 2.1 Envelope de Resposta Padrão
 
-Todos os métodos gRPC unários geralmente retornam entidades, mas para gateways REST/GraphQL, envelopes encapsulados são usados.
+Todos os métodos gRPC unários geralmente retornam entidades, mas para gateways
+REST/GraphQL, envelopes encapsulados são usados.
 
 **Estrutura de Envelope JSON:**
 
@@ -133,7 +142,8 @@ Lógica compartilhada para deduplicação usando Redis/Dragonfly.
 
 ### 3.2 Utilitários Criptográficos (ECDSA)
 
-Wrapper padrão para assinar/verificar payloads (usado por Heimdall, Svalinn, Muninn).
+Wrapper padrão para assinar/verificar payloads (usado por Heimdall, Svalinn,
+Muninn).
 
 - **Curva**: NIST P-256 (secp256r1).
 - **Formato**: ASN.1 DER para assinaturas.
@@ -143,7 +153,8 @@ Wrapper padrão para assinar/verificar payloads (usado por Heimdall, Svalinn, Mu
 
 ## 4. Configuração
 
-A biblioteca `bifrost-common` lê estas variáveis para se configurar automaticamente na inicialização.
+A biblioteca `bifrost-common` lê estas variáveis para se configurar
+automaticamente na inicialização.
 
 | Variável                 | Tipo   | Padrão | Descrição                        |
 | :----------------------- | :----- | :----- | :------------------------------- |

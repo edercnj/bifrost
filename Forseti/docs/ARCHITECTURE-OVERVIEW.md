@@ -26,7 +26,11 @@ status: Final
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Status:** Final
 
-> **"The God of Justice and Reconciliation"** — Na mitologia nórdica, Forseti é o deus da justiça, da verdade e da reconciliação. Ele preside o salão Glitnir, onde resolve disputas de forma justa. Analogamente, este componente garante que "o que foi vendido" (Huginn) bata com "o que será pago" (Settlement), reconciliando todas as partes do fluxo financeiro.
+> **"The God of Justice and Reconciliation"** — Na mitologia nórdica, Forseti é
+> o deus da justiça, da verdade e da reconciliação. Ele preside o salão Glitnir,
+> onde resolve disputas de forma justa. Analogamente, este componente garante
+> que "o que foi vendido" (Huginn) bata com "o que será pago" (Settlement),
+> reconciliando todas as partes do fluxo financeiro.
 
 ---
 
@@ -70,17 +74,25 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Forseti** é o **Financial Settlement Engine** do Bifrost, responsável por transformar autorizações em dinheiro real. Ele opera **fora do caminho crítico** (hot path), processando eventos de forma assíncrona para garantir que o fluxo transacional não seja impactado por operações de cálculo pesadas.
+O **Forseti** é o **Financial Settlement Engine** do Bifrost, responsável por
+transformar autorizações em dinheiro real. Ele opera **fora do caminho crítico**
+(hot path), processando eventos de forma assíncrona para garantir que o fluxo
+transacional não seja impactado por operações de cálculo pesadas.
 
 ### 1.1 Problema Resolvido
 
 O Forseti resolve três problemas críticos:
 
-1. **Isolamento do Hot Path:** Cálculos de taxa, agendamento e reconciliação são pesados. Se feitos inline na autorização, adicionariam latência inaceitável.
+1. **Isolamento do Hot Path:** Cálculos de taxa, agendamento e reconciliação são
+   pesados. Se feitos inline na autorização, adicionariam latência inaceitável.
 
-2. **Integridade Financeira:** Sistemas de pagamento precisam de garantias contábeis fortes. O Forseti implementa double-entry bookkeeping onde toda transação deve ter débitos = créditos.
+2. **Integridade Financeira:** Sistemas de pagamento precisam de garantias
+   contábeis fortes. O Forseti implementa double-entry bookkeeping onde toda
+   transação deve ter débitos = créditos.
 
-3. **Compliance e Auditoria:** Reguladores exigem rastros completos de como valores foram calculados. O ledger imutável do Forseti fornece essa auditoria.
+3. **Compliance e Auditoria:** Reguladores exigem rastros completos de como
+   valores foram calculados. O ledger imutável do Forseti fornece essa
+   auditoria.
 
 ### 1.2 Responsabilidades Principais
 
@@ -146,13 +158,20 @@ O Forseti resolve três problemas críticos:
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Double-Entry Bookkeeping :** Toda transação financeira gera lançamentos contábeis balanceados (débito = crédito). Isso garante que o sistema seja matematicamente consistente e auditável.
+1. **Double-Entry Bookkeeping :** Toda transação financeira gera lançamentos
+   contábeis balanceados (débito = crédito). Isso garante que o sistema seja
+   matematicamente consistente e auditável.
 
-2. **Immutable Ledger :** O ledger é append-only. Correções são feitas via transações de ajuste, nunca por UPDATE/DELETE. Isso garante trilha de auditoria completa.
+2. **Immutable Ledger :** O ledger é append-only. Correções são feitas via
+   transações de ajuste, nunca por UPDATE/DELETE. Isso garante trilha de
+   auditoria completa.
 
-3. **Event Sourcing for Ingest :** Eventos do Huginn são a fonte de verdade. O Forseti reconstrói estado a partir desses eventos, permitindo replay e reconciliação.
+3. **Event Sourcing for Ingest :** Eventos do Huginn são a fonte de verdade. O
+   Forseti reconstrói estado a partir desses eventos, permitindo replay e
+   reconciliação.
 
-4. **Separation of Hot/Warm/Cold :** O processamento é claramente separado por latência:
+4. **Separation of Hot/Warm/Cold :** O processamento é claramente separado por
+   latência:
    - Hot Path (Huginn): < 100ms
    - Warm Path (Forseti Ingest): segundos
    - Cold Path (Clearing/Payout): horas/dias
@@ -357,7 +376,8 @@ sequenceDiagram
 
 ### 4.3 Fluxo de Antecipação de Recebíveis
 
-Processo onde o Lojista solicita o recebimento antecipado de valores futuros mediante taxa de desconto.
+Processo onde o Lojista solicita o recebimento antecipado de valores futuros
+mediante taxa de desconto.
 
 ```mermaid
 sequenceDiagram
@@ -428,7 +448,8 @@ sequenceDiagram
 
 ### 4.5 Fluxo de Reconciliação Diária
 
-Processo batch que garante a integridade entre o mundo interno (Bifrost) e externo (Bancos/Adquirentes).
+Processo batch que garante a integridade entre o mundo interno (Bifrost) e
+externo (Bancos/Adquirentes).
 
 ```mermaid
 flowchart TD
@@ -757,7 +778,9 @@ message SettlementEntry {
 
 ## 12. Referências Técnicas
 
-- **CNAB 240/400:** Especificação FEBRABAN para arquivos bancários. O Forseti prioriza **CNAB 240** por ser mais moderno e suportar segmentação detalhada de pagamentos, usando CNAB 400 apenas para bancos legados.
+- **CNAB 240/400:** Especificação FEBRABAN para arquivos bancários. O Forseti
+  prioriza **CNAB 240** por ser mais moderno e suportar segmentação detalhada de
+  pagamentos, usando CNAB 400 apenas para bancos legados.
 - **ISO 20022:** Padrão internacional para mensagens financeiras
 - **Double-Entry Bookkeeping:** Padrão contábil GAAP/IFRS
 - **Circular BCB 4.015/2020:** Registro de recebíveis

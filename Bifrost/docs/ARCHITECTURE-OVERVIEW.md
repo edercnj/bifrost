@@ -88,30 +88,47 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, desenhada sob uma **Arquitetura Celular Bio‑Inspirada**.
+O **Bifrost** é uma plataforma global de _Payments-as-Infrastructure_, desenhada
+sob uma **Arquitetura Celular Bio‑Inspirada**.
 
-Na mitologia nórdica, Bifrost é a ponte arco‑íris que conecta Midgard (Terra) a Asgard (Reino dos Deuses). Analogamente, esta plataforma é a ponte segura e resiliente que conecta o mundo físico dos pagamentos (Lojistas / Portadores) ao mundo digital do processamento financeiro (Bancos / Adquirentes).
+Na mitologia nórdica, Bifrost é a ponte arco‑íris que conecta Midgard (Terra) a
+Asgard (Reino dos Deuses). Analogamente, esta plataforma é a ponte segura e
+resiliente que conecta o mundo físico dos pagamentos (Lojistas / Portadores) ao
+mundo digital do processamento financeiro (Bancos / Adquirentes).
 
-Diferente de gateways monolíticos ou topologias de microsserviços centradas em grandes load balancers, o Bifrost opera como um organismo descentralizado, onde:
+Diferente de gateways monolíticos ou topologias de microsserviços centradas em
+grandes load balancers, o Bifrost opera como um organismo descentralizado, onde:
 
 - a **inteligência de roteamento** é empurrada para a borda (Muninn + Heimdall),
 - a **memória de dados** é imutável e verificável (Yggdrasil Chain),
 - a **infraestrutura física** se auto‑organiza em Stamps (Sindri + Brokkr),
 - e a **segurança** é garantida por consenso e identidade (Svalinn PoA).
 
-A solução entrega infraestrutura lógica dedicada (Single‑Tenant Logic) sobre um substrato físico compartilhado (Multi‑Tenant Physical), alicerçada em quatro pilares:
+A solução entrega infraestrutura lógica dedicada (Single‑Tenant Logic) sobre um
+substrato físico compartilhado (Multi‑Tenant Physical), alicerçada em quatro
+pilares:
 
-1. **Inteligência na Borda (Edge‑First) **  
-   Eliminamos Load Balancers centralizados como SPOF. O roteamento é resolvido no dispositivo pelo **Muninn SDK** (CSLB), guiado por mapas estáticos assinados do **Heimdall**. Isso remove gargalos de rede e reduz o tempo do primeiro salto.
+1. **Inteligência na Borda (Edge‑First)**  
+   Eliminamos Load Balancers centralizados como SPOF. O roteamento é resolvido
+   no dispositivo pelo **Muninn SDK** (CSLB), guiado por mapas estáticos
+   assinados do **Heimdall**. Isso remove gargalos de rede e reduz o tempo do
+   primeiro salto.
 
 2. **Gravidade de Dados (Locality‑Aware)**  
-   Adotamos o paradigma _Bring Compute to Data_. O processamento ocorre fisicamente na região de domicílio do Merchant (Home Stamp), garantindo latência sub‑200ms e conformidade nativa com leis de residência de dados (LGPD/GDPR).
+   Adotamos o paradigma _Bring Compute to Data_. O processamento ocorre
+   fisicamente na região de domicílio do Merchant (Home Stamp), garantindo
+   latência sub‑200ms e conformidade nativa com leis de residência de dados
+   (LGPD/GDPR).
 
 3. **Sobrevivência Autônoma (Survival Units)**  
-   Cada Cell é desenhada para processar vendas localmente (Offline/SiP) mesmo desconectada do backbone global, maximizando disponibilidade (AP) em cenários de partição de rede.
+   Cada Cell é desenhada para processar vendas localmente (Offline/SiP) mesmo
+   desconectada do backbone global, maximizando disponibilidade (AP) em cenários
+   de partição de rede.
 
 4. **Infraestrutura Orgânica**  
-   O sistema escala via mitose em dois níveis: Cells (geridas pelo **Brokkr**) e Stamps (Stamps físicos, forjados pelo **Sindri**). A decisão de criar novos Stamps considera métricas agregadas via Thanos/Prometheus no Stamp‑MGMT.
+   O sistema escala via mitose em dois níveis: Cells (geridas pelo **Brokkr**) e
+   Stamps (Stamps físicos, forjados pelo **Sindri**). A decisão de criar novos
+   Stamps considera métricas agregadas via Thanos/Prometheus no Stamp‑MGMT.
 
 ### 1.1 Component Index (Documentação Detalhada)
 
@@ -131,13 +148,16 @@ Para documentação técnica detalhada de cada componente, consulte os documento
 | ⚖️ **Forseti**   | Data Plane     | Financial Settlement Engine                              | [Forseti.md](../../Forseti/docs/Forseti.md)       |
 
 > [!TIP]
-> Cada documento de componente segue o **Golden Template** com seções padronizadas: Glossário, Sumário Executivo, Stack, Arquitetura, Fluxos, Resiliência, Governança, Observabilidade, Interfaces, Dependências e ADRs.
+> Cada documento de componente segue o **Golden Template** com seções
+> padronizadas: Glossário, Sumário Executivo, Stack, Arquitetura, Fluxos,
+> Resiliência, Governança, Observabilidade, Interfaces, Dependências e ADRs.
 
 ---
 
 ## 2. Stack Tecnológico
 
-A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnologias Cloud‑Native, Open Source e **_Everything on Kubernetes_**.
+A plataforma adota uma estratégia **polyglot controlada**, priorizando
+tecnologias Cloud‑Native, Open Source e **_Everything on Kubernetes_**.
 
 | Domínio           | Componente                  | Tecnologia / Padrão                                           | Justificativa Arquitetural                                                                                                                                               |
 | :---------------- | :-------------------------- | :------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,7 +179,10 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 |                   | **Object Storage**          | MinIO (Stamp‑MGMT)                                            | Armazenamento S3‑compatível para Topology Maps, CRLs, artefatos do Sindri e backups.                                                                                     |
 | **Observability** | **Stack Global**            | Prometheus, Thanos, Loki, Tempo/Jaeger                        | Telemetria unificada com retenção e consulta global via Stamp‑MGMT.                                                                                                      |
 
-> **Dev/CI:** serviços que dependem de APIs AWS (ex.: S3, STS) devem usar **LocalStack** como backend simulado, conforme . Em **staging/prod**, todos os componentes globais utilizam apenas recursos Kubernetes‑native no Stamp‑MGMT (Yugabyte, MinIO, Vault).
+> **Dev/CI:** serviços que dependem de APIs AWS (ex.: S3, STS) devem usar
+> **LocalStack** como backend simulado, conforme . Em **staging/prod**, todos os
+> componentes globais utilizam apenas recursos Kubernetes‑native no Stamp‑MGMT
+> (Yugabyte, MinIO, Vault).
 
 ### 2.1 Componentes Globais & Ferramentas
 
@@ -182,11 +205,15 @@ A plataforma adota uma estratégia **polyglot controlada**, priorizando tecnolog
 
 A estratégia oficial é **"Everything on Kubernetes"**, aplicada de forma consistente:
 
-- todo serviço global roda em **Pods** no Stamp‑MGMT (incluindo bancos, filas, object storage e Vault),
+- todo serviço global roda em **Pods** no Stamp‑MGMT (incluindo bancos, filas,
+  object storage e Vault),
 - todos os Stamps regionais são clusters Kubernetes geridos via **Stamp API**,
-- qualquer dependência externa (cloud provider) é encapsulada via **Operators** ou Crossplane.
+- qualquer dependência externa (cloud provider) é encapsulada via **Operators**
+  ou Crossplane.
 
-Cargas stateful críticas (Yugabyte, RabbitMQ, MinIO, Vault) são executadas como **StatefulSets** com **Local PV** ou storage de alta performance, gerenciadas por Operators. O Stamp é tratado como um "computador único" com self‑healing.
+Cargas stateful críticas (Yugabyte, RabbitMQ, MinIO, Vault) são executadas como
+**StatefulSets** com **Local PV** ou storage de alta performance, gerenciadas
+por Operators. O Stamp é tratado como um "computador único" com self‑healing.
 
 ### 2.4 Configurações de Infraestrutura
 
@@ -208,17 +235,21 @@ Cargas stateful críticas (Yugabyte, RabbitMQ, MinIO, Vault) são executadas com
 ### 3.1 Drivers Arquiteturais
 
 1. **Locality‑Aware (Geo‑Partitioning)**  
-   O tráfego de entrada é roteado para a região onde os dados residem. Não há transações síncronas intercontinentais.
+   O tráfego de entrada é roteado para a região onde os dados residem. Não há
+   transações síncronas intercontinentais.
 
 2. **CQRS & Event Sourcing**  
-   Escrita sempre _append‑only_ em Journal sequencial (`payment_events`). O estado atual é uma projeção reconstruída.
+   Escrita sempre _append‑only_ em Journal sequencial (`payment_events`). O
+   estado atual é uma projeção reconstruída.
 
 3. **Universal Compute Plane (Kubernetes)**  
-   Nenhum componente crítico depende de bancos ou filas gerenciadas externos. Tudo é orquestrado via Kubernetes (Stamps + Stamp‑MGMT).
+   Nenhum componente crítico depende de bancos ou filas gerenciadas externos.
+   Tudo é orquestrado via Kubernetes (Stamps + Stamp‑MGMT).
 
 ### 3.1.1 Otimização de Storage LSM
 
-O modelo de persistência alinha **Event Sourcing** com a estrutura **LSM‑Tree** do YugabyteDB:
+O modelo de persistência alinha **Event Sourcing** com a estrutura **LSM‑Tree**
+do YugabyteDB:
 
 - eventos são gravados como inserts imutáveis (sem UPDATE destrutivo),
 - correções são eventos compensatórios (`PaymentReversed`, `MerchantSuspended`),
@@ -304,11 +335,13 @@ Topologia em "camadas concêntricas":
    - Foco em latência, proteção e resiliência de bootstrapping.
 
 2. **Nível 2 – Control Plane Global (Stamp‑MGMT)**
-   - Vanir, Sindri, Heimdall Publisher + Origin, Yggdrasil Topology Store, Svalinn, MinIO Global, RabbitMQ Global, Observabilidade Global.
+   - Vanir, Sindri, Heimdall Publisher + Origin, Yggdrasil Topology Store,
+     Svalinn, MinIO Global, RabbitMQ Global, Observabilidade Global.
    - Otimizado para **Consistência (CP)** e governança.
 
 3. **Nível 3 – Regional Infrastructure Stamps**
-   - Vários Stamps por região: cada um com Brokkr, Huginn, Sidecars, Dragonfly, YugabyteDB, Keycloak local (opcional) e stack de observabilidade local.
+   - Vários Stamps por região: cada um com Brokkr, Huginn, Sidecars, Dragonfly,
+     YugabyteDB, Keycloak local (opcional) e stack de observabilidade local.
    - Otimizados para **Disponibilidade (AP)** e baixa latência.
 
 ```mermaid
@@ -359,28 +392,41 @@ graph TB
 - 1 VPC isolada,
 - e um conjunto mínimo de _base apps_ (Brokkr, Ingress, observabilidade local).
 
-Stamps podem ser criados, drenados e destruídos **atomicamente** pelo Sindri, permitindo rotação de versão de cluster (_Cluster Blue/Green_) sem expor os tenants à complexidade de infraestrutura.
+Stamps podem ser criados, drenados e destruídos **atomicamente** pelo Sindri,
+permitindo rotação de versão de cluster (_Cluster Blue/Green_) sem expor os
+tenants à complexidade de infraestrutura.
 
 ### 3.4 Topologia de Deployment (Kubernetes)
 
-- Cada Stamp possui um namespace administrativo (`bifrost-system`) com Brokkr, Ingress, Sidecars base, observabilidade local e agentes de segurança (SPIRE).
+- Cada Stamp possui um namespace administrativo (`bifrost-system`) com Brokkr,
+  Ingress, Sidecars base, observabilidade local e agentes de segurança (SPIRE).
 - Cada Cell é materializada como um **namespace lógico** (`cell-<tenant>-<n>`) contendo:
   - StatefulSet `huginn-core`,
   - container sidecar `yggdrasil-sidecar`,
   - ConfigMaps/Secrets isolados,
   - Services de entrada internos.
 
-No Stamp‑MGMT, todos os componentes globais seguem o mesmo padrão (Operators + StatefulSets) em namespaces como `bifrost-control-plane`, `bifrost-security`, `bifrost-observability`.
+No Stamp‑MGMT, todos os componentes globais seguem o mesmo padrão (Operators +
+StatefulSets) em namespaces como `bifrost-control-plane`, `bifrost-security`,
+`bifrost-observability`.
 
 ### 3.5 Modelo de Consenso (Bifrost Chain)
 
-A plataforma evoluiu para uma arquitetura de **Consórcio Privado (Proof-of-Authority)**, onde a integridade dos dados não depende apenas de replicação de banco de dados, mas de provas criptográficas verificáveis.
+A plataforma evoluiu para uma arquitetura de **Consórcio Privado
+(Proof-of-Authority)**, onde a integridade dos dados não depende apenas de
+replicação de banco de dados, mas de provas criptográficas verificáveis.
 
-- **Authority (Svalinn):** Atua como Autoridade de Certificação e Consenso. Emite identidades de "Validator" para os Sidecars autorizados a selar blocos.
-- **Ledger (Yggdrasil):** Mantém a cadeia imutável de blocos selados (`BlockHeader`) e o World State (Dados consultáveis).
-- **Proposer (Huginn/Sidecar):** O Sidecar agrupa transações em micro-blocos, calcula a Merkle Root e assina o header com sua chave privada (Validator Key), criando uma prova irrefutável de autoria.
+- **Authority (Svalinn):** Atua como Autoridade de Certificação e Consenso.
+  Emite identidades de "Validator" para os Sidecars autorizados a selar blocos.
+- **Ledger (Yggdrasil):** Mantém a cadeia imutável de blocos selados
+  (`BlockHeader`) e o World State (Dados consultáveis).
+- **Proposer (Huginn/Sidecar):** O Sidecar agrupa transações em micro-blocos,
+  calcula a Merkle Root e assina o header com sua chave privada (Validator Key),
+  criando uma prova irrefutável de autoria.
 
-> **Benefício:** Isso garante que cada transação financeira seja parte de uma cadeia auditável e imutável. Um Stamp comprometido não consegue forjar histórico sem invalidar as assinaturas criptográficas verificadas globalmente.
+> **Benefício:** Isso garante que cada transação financeira seja parte de uma
+> cadeia auditável e imutável. Um Stamp comprometido não consegue forjar
+> histórico sem invalidar as assinaturas criptográficas verificadas globalmente.
 
 ---
 
@@ -433,7 +479,8 @@ sequenceDiagram
 
 ### 4.2 Ciclo de Selagem de Bloco (Consenso PoA)
 
-Enquanto a resposta síncrona é enviada ao cliente, o Sidecar trabalha em background para garantir a imutabilidade do dado na chain:
+Enquanto a resposta síncrona é enviada ao cliente, o Sidecar trabalha em
+background para garantir a imutabilidade do dado na chain:
 
 ```mermaid
 sequenceDiagram
@@ -474,13 +521,17 @@ Fluxo completo consolida Vanir, Sindri, Brokkr, Heimdall e Svalinn:
    Brokkr cria uma nova Cell ou reutiliza uma existente, aplicando o _Cell Template_.
 
 4. **Publicação de Topologia (Brokkr/Vanir → Heimdall)**  
-   Eventos `CellUp` e `HomeAssigned` alimentam o Heimdall Publisher, que escreve mapas JSON no MinIO Global.
+   Eventos `CellUp` e `HomeAssigned` alimentam o Heimdall Publisher, que
+   escreve mapas JSON no MinIO Global.
 
 5. **Ativação de Dispositivo (Muninn ↔ Svalinn)**  
-   Terminal ou app gera par de chaves no Secure Enclave, envia CSR + ActivationCode para o Svalinn, que valida o Merchant via Vanir e emite certificado X.509.
+   Terminal ou app gera par de chaves no Secure Enclave, envia CSR +
+   ActivationCode para o Svalinn, que valida o Merchant via Vanir e emite
+   certificado X.509.
 
 6. **Primeira Transação**  
-   Muninn baixa mapa do Heimdall, estabelece mTLS com a Home Cell no Stamp e começa a transacionar.
+   Muninn baixa mapa do Heimdall, estabelece mTLS com a Home Cell no Stamp e
+   começa a transacionar.
 
 ### 4.4 Fluxo de Leitura Otimizado (Query)
 
@@ -498,8 +549,10 @@ Leituras de portais e relatórios são servidas via projeções otimizadas:
 
 Cada Cell é desenhada para operar isoladamente:
 
-- **Dependências mínimas:** Huginn + Yggdrasil Sidecar + DB regional + cache local.
-- **Isolamento de falhas:** problemas em um Stamp não propagam para outros; problemas em uma Cell não derrubam o Stamp.
+- **Dependências mínimas:** Huginn + Yggdrasil Sidecar + DB regional + cache
+  local.
+- **Isolamento de falhas:** problemas em um Stamp não propagam para outros;
+  problemas em uma Cell não derrubam o Stamp.
 
 ### 5.2 Stand-in Processing (SiP)
 
@@ -511,27 +564,36 @@ Quando o Sidecar detecta falha do YugabyteDB regional ou latência excessiva:
 
 ### 5.3 Redução de Blast Radius
 
-- **No nível de Stamp:** uso de múltiplos Stamps por região, com limites claros de capacidade.
-- **No nível de Cell:** tenants ruidosos podem ser deslocados para novas Cells via Brokkr (Cell Splitting), sem afetar vizinhos.
+- **No nível de Stamp:** uso de múltiplos Stamps por região, com limites claros
+  de capacidade.
+- **No nível de Cell:** tenants ruidosos podem ser deslocados para novas Cells
+  via Brokkr (Cell Splitting), sem afetar vizinhos.
 
 ### 5.4 Circuit Breakers e Fallbacks
 
 - Circuit breakers entre Huginn e conectores ISO8583, com timeouts de negócio rígidos.
-- Failover automático de Muninn da Home Cell para Spare Cells com header `x-failover-origin` para indicar a origem da migração.
+- Failover automático de Muninn da Home Cell para Spare Cells com header
+  `x-failover-origin` para indicar a origem da migração.
 
 ### 5.5 Consistência Eventual e Garantias
 
-- **Master Data (Vanir):** consistência forte no Stamp‑MGMT; consistência eventual (segundos) nos Stamps regionais.
-- **Topologia (Yggdrasil):** controlada por Epoch; Sidecars recusam operar se drift > limiar configurado.
-- **Transações:** forte consistência por partição/stamp; inter‑Stamp multi‑region apenas via processos assíncronos.
+- **Master Data (Vanir):** consistência forte no Stamp‑MGMT; consistência
+  eventual (segundos) nos Stamps regionais.
+- **Topologia (Yggdrasil):** controlada por Epoch; Sidecars recusam operar se
+  drift > limiar configurado.
+- **Transações:** forte consistência por partição/stamp; inter‑Stamp
+  multi‑region apenas via processos assíncronos.
 
 ### 5.6 Disaster Recovery (DR)
 
-- Stamp‑MGMT possui replicação intra‑AZ síncrona (Yugabyte) e replicação xCluster para um Stamp‑MGMT secundário.
-- Stamps regionais podem ser recriados a partir de estado no Sindri + metadados no Yggdrasil e Vanir.
+- Stamp‑MGMT possui replicação intra‑AZ síncrona (Yugabyte) e replicação
+  xCluster para um Stamp‑MGMT secundário.
+- Stamps regionais podem ser recriados a partir de estado no Sindri + metadados
+  no Yggdrasil e Vanir.
 - Objetivo de RPO/RTO:
   - **Control Plane:** RPO ≈ 0, RTO < 15 min.
-  - **Stamps regionais:** RPO de minutos, RTO dependente de infraestrutura (ordem de horas).
+  - **Stamps regionais:** RPO de minutos, RTO dependente de infraestrutura
+    (ordem de horas).
 
 ### 5.7 SLIs/SLAs de Resiliência e Roteamento
 
@@ -551,7 +613,8 @@ Exemplos de SLIs:
 
 ### 5.9 Ciclo de Vida de Entidades (State Machine)
 
-Entidades como Merchant e Device seguem máquinas de estado explícitas, com eventos de transição registrados no Journal e refletidos no Vanir.
+Entidades como Merchant e Device seguem máquinas de estado explícitas, com
+eventos de transição registrados no Journal e refletidos no Vanir.
 
 ```mermaid
 stateDiagram-v2
@@ -581,27 +644,37 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 - **Sindri:** orquestração de Stamps físicos.
 - **Heimdall Publisher + Origin:** geração e exposição de mapas de topologia.
 - **Svalinn:** PKI e ciclo de vida de certificados.
-- **MinIO Global:** origem S3‑compatível para mapas Heimdall, CRLs de Svalinn, estado de Sindri, artefatos de provisionamento.
+- **MinIO Global:** origem S3‑compatível para mapas Heimdall, CRLs de Svalinn,
+  estado de Sindri, artefatos de provisionamento.
 - **RabbitMQ Global:** barramento de eventos cross‑Stamp.
 - **Observabilidade Global:** Thanos, Loki, Tempo/Jaeger.
 
 ### 6.1 Matriz de Autenticação (Zero Trust)
 
-- **Dispositivos (Muninn) → Bifrost:** mTLS com certificados emitidos pelo Svalinn (Device Identity).
+- **Dispositivos (Muninn) → Bifrost:** mTLS com certificados emitidos pelo
+  Svalinn (Device Identity).
 - **Workloads → Workloads:** mTLS via SPIFFE/SPIRE + cert‑manager (Workload Identity).
-- **Usuários Humanos:** OIDC via Keycloak; tokens de acesso utilizados apenas em APIs administrativas (nunca no caminho de autorização de pagamentos).
+- **Usuários Humanos:** OIDC via Keycloak; tokens de acesso utilizados apenas
+  em APIs administrativas (nunca no caminho de autorização de pagamentos).
 
 ### 6.2 Governança de Tenants
 
-- **Identidade Lógica:** Vanir mantém a verdade sobre Merchant, Store, Terminal, Products e Activation Policies.
-- **Alocação Física:** Placement Rules determinam Home Stamp; Scope pode ser expandido para múltiplos Stamps.
-- **Isolamento:** cada Cell processa um subconjunto controlado de tenants, evitando vizinhos ruidosos.
+- **Identidade Lógica:** Vanir mantém a verdade sobre Merchant, Store,
+  Terminal, Products e Activation Policies.
+- **Alocação Física:** Placement Rules determinam Home Stamp; Scope pode ser
+  expandido para múltiplos Stamps.
+- **Isolamento:** cada Cell processa um subconjunto controlado de tenants,
+  evitando vizinhos ruidosos.
 
 ### 6.3 Estratégia de Deployment Zero-Downtime
 
-- **Huginn / Sidecars:** deployment canário + feature flags + shift gradual via Heimdall (alterando pesos de Cells).
-- **Heimdall Maps:** versionamento de mapas (`version`, `ttl_seconds`) e rollbacks via Publisher.
-- **Vanir / Svalinn / Yggdrasil:** upgrades coordenados no Stamp‑MGMT com janelas de manutenção planejadas, mas sem impacto transacional direto (via cache e SiP).
+- **Huginn / Sidecars:** deployment canário + feature flags + shift gradual via
+  Heimdall (alterando pesos de Cells).
+- **Heimdall Maps:** versionamento de mapas (`version`, `ttl_seconds`) e
+  rollbacks via Publisher.
+- **Vanir / Svalinn / Yggdrasil:** upgrades coordenados no Stamp‑MGMT com
+  janelas de manutenção planejadas, mas sem impacto transacional direto (via
+  cache e SiP).
 
 ---
 
@@ -609,7 +682,8 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 
 ### 7.1 Tracing Distribuído (W3C Trace Context)
 
-- `traceparent` propagado do Muninn até Huginn, Sidecar, conectores ISO8583 e DB (quando aplicável).
+- `traceparent` propagado do Muninn até Huginn, Sidecar, conectores ISO8583 e
+  DB (quando aplicável).
 - integração com Tempo/Jaeger via OTEL Exporter em todos os serviços Go.
 
 ### 7.2 Logs Estruturados
@@ -628,8 +702,10 @@ No Stamp‑MGMT rodam todos os componentes "cérebro" da plataforma:
 Exemplos de SLOs:
 
 - 99.95% de disponibilidade mensal no endpoint `/authorize`.
-- 99.9% de sucesso na publicação de mapas do Heimdall em < 5s após eventos críticos (CellUp/HomeAssigned).
-- 99.99% de integridade de assinatura dos mapas (nenhum mapa inválido aceito pelo SDK).
+- 99.9% de sucesso na publicação de mapas do Heimdall em < 5s após eventos
+  críticos (CellUp/HomeAssigned).
+- 99.99% de integridade de assinatura dos mapas (nenhum mapa inválido aceito
+  pelo SDK).
 
 ---
 
@@ -641,7 +717,8 @@ Exemplos de SLOs:
 - Operações principais:
   - `Authorize`, `Capture`, `Cancel`, `Refund`.
 - Campos core:
-  - `merchant_id`, `device_id`, `idempotency_key`, `amount`, `currency`, `pan_token`, `product`, `installments`.
+  - `merchant_id`, `device_id`, `idempotency_key`, `amount`, `currency`,
+    `pan_token`, `product`, `installments`.
 - Regras:
   - `idempotency_key` obrigatória (Exactly‑Once).
   - campos de Risco/Telemetry opcionais mas recomendados (geo, device, network).
@@ -650,21 +727,25 @@ Exemplos de SLOs:
 
 - Protocolo: HTTPS GET (CDN ou Origin).
 - Payload: JSON assinado (ES256) com:
-  - `home_cell`, `spare_cells`, `ttl_seconds`, `strategy`, `integrity` (alg, kid, signature, issued_at, expires_at).
+  - `home_cell`, `spare_cells`, `ttl_seconds`, `strategy`, `integrity` (alg,
+    kid, signature, issued_at, expires_at).
 - SDK:
   - valida assinatura com chave pública embarcada,
   - aplica algoritmo de CSLB descrito em .
 
 ### 8.3 APIs de Gestão (REST/OpenAPI/GraphQL)
 
-- **Vanir GraphQL:** operações de Master Data (`createMerchant`, `updateMerchant`, `listDevices`).
-- **Sindri API (gRPC/REST):** políticas de infraestrutura, rotação de Stamps, inspeção de capacidade.
+- **Vanir GraphQL:** operações de Master Data (`createMerchant`,
+  `updateMerchant`, `listDevices`).
+- **Sindri API (gRPC/REST):** políticas de infraestrutura, rotação de Stamps,
+  inspeção de capacidade.
 - **Heimdall API:** rebuild de mapas, operação sobre Seed Nodes.
 - **Svalinn API:** emissão, rotação e revogação de certificados.
 
 ### 8.5 Estruturas da Cadeia (Protobuf)
 
-Os contratos abaixo definem a estrutura fundamental da **Bifrost Chain**, garantindo interoperabilidade no consenso.
+Os contratos abaixo definem a estrutura fundamental da **Bifrost Chain**,
+garantindo interoperabilidade no consenso.
 
 ```protobuf
 syntax = "proto3";

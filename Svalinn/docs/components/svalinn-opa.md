@@ -12,23 +12,31 @@ status: Approved
 
 ## 1. Definições Fundamentais: OPA e Rego
 
-Para garantir o alinhamento técnico no projeto Bifrost, este componente baseia-se em dois pilares fundamentais:
+Para garantir o alinhamento técnico no projeto Bifrost, este componente
+baseia-se em dois pilares fundamentais:
 
 ### 1.1 O que é o Open Policy Agent (OPA)?
 
-O OPA é um motor de políticas de código aberto, de uso geral, que desacopla a tomada de decisão da lógica de negócio.
+O OPA é um motor de políticas de código aberto, de uso geral, que desacopla a
+tomada de decisão da lógica de negócio.
 
-- **Policy Decision Point (PDP):** Ele atua como uma autoridade local que responde "sim" ou "não" para requisições.
-- **Desempenho Crítico:** No Bifrost, ele é executado como sidecar para garantir decisões em latência sub-milissegundo.
-- **Independência:** Permite que o serviço Huginn continue operando mesmo se o plano de controle global estiver inacessível (Modo de Sobrevivência).
+- **Policy Decision Point (PDP):** Ele atua como uma autoridade local que
+  responde "sim" ou "não" para requisições.
+- **Desempenho Crítico:** No Bifrost, ele é executado como sidecar para garantir
+  decisões em latência sub-milissegundo.
+- **Independência:** Permite que o serviço Huginn continue operando mesmo se o
+  plano de controle global estiver inacessível (Modo de Sobrevivência).
 
 ### 1.2 O que é a Linguagem Rego?
 
 Rego é a linguagem de consulta declarativa do OPA, inspirada no Datalog.
 
-- **Declarativa:** Você descreve _o que_ a política deve permitir, não _como_ processar a lógica.
-- **Focada em Dados:** Trata entradas (JSON) e dados externos (Bundles) como cidadãos de primeira classe.
-- **Hierárquica:** Ideal para navegar em estruturas complexas de metadados de lojistas (Merchants) e configurações de células de processamento.
+- **Declarativa:** Você descreve _o que_ a política deve permitir, não _como_
+  processar a lógica.
+- **Focada em Dados:** Trata entradas (JSON) e dados externos (Bundles) como
+  cidadãos de primeira classe.
+- **Hierárquica:** Ideal para navegar em estruturas complexas de metadados de
+  lojistas (Merchants) e configurações de células de processamento.
 
 ---
 
@@ -38,7 +46,8 @@ O **Svalinn OPA Sidecar** é o cérebro de autorização local do Pod **Huginn**
 
 ### 2.1 Topologia do Pod (Deployment)
 
-O componente é injetado como um container lateral, compartilhando o ciclo de vida e o contexto de rede (localhost) com o Huginn.
+O componente é injetado como um container lateral, compartilhando o ciclo de
+vida e o contexto de rede (localhost) com o Huginn.
 
 ```mermaid
 graph LR
@@ -56,7 +65,8 @@ graph LR
 
 ## 3. Políticas Rego Refatoradas (REST & gRPC)
 
-Abaixo estão as regras fundamentais ajustadas para representar padrões de mercado e a lógica do domínio Bifrost.
+Abaixo estão as regras fundamentais ajustadas para representar padrões de
+mercado e a lógica do domínio Bifrost.
 
 ### 3.1 Política para API REST (Autorização de Transação)
 
@@ -111,7 +121,8 @@ system_maintenance_active if {
 
 ### 3.2 Política para gRPC (Workload Identity)
 
-Garante que apenas identidades autorizadas acessem métodos específicos entre sidecars.
+Garante que apenas identidades autorizadas acessem métodos específicos entre
+sidecars.
 
 ```rego
 package bifrost.authz.workload
@@ -136,7 +147,8 @@ is_valid_huginn_identity if {
 
 ## 4. Contrato de Interface (Protobuf)
 
-O Huginn utiliza gRPC para consultar o OPA, garantindo tipagem forte e performance superior ao HTTP/JSON.
+O Huginn utiliza gRPC para consultar o OPA, garantindo tipagem forte e
+performance superior ao HTTP/JSON.
 
 ```proto
 syntax = "proto3";

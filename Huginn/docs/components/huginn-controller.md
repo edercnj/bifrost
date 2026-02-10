@@ -12,9 +12,13 @@ status: Final
 
 ## 1. Visão Geral
 
-**Huginn Controller** lida com o pós-processamento assíncrono técnico. Enquanto a autorização deve ser rápida, a geração de arquivos de lote (CNAB/ISO) para envio às adquirentes ocorre aqui.
+**Huginn Controller** lida com o pós-processamento assíncrono técnico. Enquanto
+a autorização deve ser rápida, a geração de arquivos de lote (CNAB/ISO) para
+envio às adquirentes ocorre aqui.
 
-> **Nota:** Este componente NÃO realiza a liquidação financeira (pagamento aos lojistas), que é responsabilidade do **Forseti**. Ele apenas fecha o lote técnico com a Adquirente.
+> **Nota:** Este componente NÃO realiza a liquidação financeira (pagamento aos
+> lojistas), que é responsabilidade do **Forseti**. Ele apenas fecha o lote
+> técnico com a Adquirente.
 
 ## 1. Arquitetura Interna
 
@@ -36,9 +40,11 @@ graph TD
 
 ### 1.2 Regras de Liquidação
 
-1. **Captura**: Transações "Pre-Auth" devem ser confirmadas no arquivo de remessa.
+1. **Captura**: Transações "Pre-Auth" devem ser confirmadas no arquivo de
+   remessa.
 2. **Frotas**: Agrupamento técnico de transações por TID/EC.
-3. **Protocolo**: Gera arquivos nos formatos CNAB 400, CNAB 240 ou ISO Batch, conforme exigido pela Adquirente.
+3. **Protocolo**: Gera arquivos nos formatos CNAB 400, CNAB 240 ou ISO Batch,
+   conforme exigido pela Adquirente.
 
 ---
 

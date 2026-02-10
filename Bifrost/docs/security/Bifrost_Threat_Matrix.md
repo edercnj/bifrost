@@ -1,4 +1,5 @@
 # Bifrost Threat Matrix  
+
 Generated: 2025-11-25
 
 | Ameaça | Probabilidade | Impacto | Severidade (PxI) | Mitigações |

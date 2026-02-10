@@ -16,7 +16,9 @@
 
 ## 3. Descrição
 
-Como **Desenvolvedor Core**, eu quero implementar o Driver ISO8583 capaz de realizar o `Unpack` e `Pack` de mensagens, validando tipos de dados (n, an, ans) e tamanhos conforme a norma 1993.
+Como **Desenvolvedor Core**, eu quero implementar o Driver ISO8583 capaz de
+realizar o `Unpack` e `Pack` de mensagens, validando tipos de dados (n, an, ans)
+e tamanhos conforme a norma 1993.
 
 ## 4. Definições de Qualidade Locais
 
@@ -34,7 +36,8 @@ Como **Desenvolvedor Core**, eu quero implementar o Driver ISO8583 capaz de real
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).

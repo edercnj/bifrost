@@ -22,7 +22,8 @@ Como **Analista**, quero processar Vouchers e retornar o saldo (DE 54).
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Layout exato do campo DE 54 (Saldo) definido conforme a ISO (Currency Code + Amount + Sign).
+- [ ] Layout exato do campo DE 54 (Saldo) definido conforme
+      a ISO (Currency Code + Amount + Sign).
 
 ### DoD Local (Definition of Done)
 
@@ -31,7 +32,8 @@ Como **Analista**, quero processar Vouchers e retornar o saldo (DE 54).
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).

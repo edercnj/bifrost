@@ -12,7 +12,8 @@ status: Final
 
 # Forseti API (Financial Gateway)
 
-**Forseti API** provê acesso aos dados financeiros para o Portal do Lojista e sistemas internos de Backoffice. Foca em consultas analíticas e agregação.
+**Forseti API** provê acesso aos dados financeiros para o Portal do Lojista e
+sistemas internos de Backoffice. Foca em consultas analíticas e agregação.
 
 ## 1. Arquitetura Interna
 
@@ -59,7 +60,8 @@ type Mutation {
 
 ### 2.2 Lógica de Dados
 
-Leituras são feitas com nível de isolamento `Read Committed` para evitar leituras sujas, mas sem bloqueio.
+Leituras são feitas com nível de isolamento `Read Committed` para evitar
+leituras sujas, mas sem bloqueio.
 
 ---
 

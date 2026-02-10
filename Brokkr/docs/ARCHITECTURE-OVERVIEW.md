@@ -59,25 +59,39 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Brokkr** é o componente de orquestração local da plataforma Bifrost. Ele opera como um "zelador autônomo" dentro de cada **Infrastructure Stamp**, garantindo que a capacidade de processamento (Cells) acompanhe a demanda transacional sem intervenção humana direta.
+O **Brokkr** é o componente de orquestração local da plataforma Bifrost. Ele
+opera como um "zelador autônomo" dentro de cada **Infrastructure Stamp**,
+garantindo que a capacidade de processamento (Cells) acompanhe a demanda
+transacional sem intervenção humana direta.
 
-Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam réplicas de pods, o Brokkr gerencia unidades lógicas completas. Ele não escala microsserviços; ele escala arquiteturas inteiras.
+Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam
+réplicas de pods, o Brokkr gerencia unidades lógicas completas. Ele não escala
+microsserviços; ele escala arquiteturas inteiras.
 
 ### Origem do Nome
 
-> **Nota:** O nome **Brokkr** é uma referência ao ferreiro da mitologia nórdica que forjou o Mjölnir. Analogamente, este componente "forja" as Células (Unidades de Negócio) garantindo precisão e replicação perfeita.
+> **Nota:** O nome **Brokkr** é uma referência ao ferreiro da mitologia nórdica
+> que forjou o Mjölnir. Analogamente, este componente "forja" as Células
+> (Unidades de Negócio) garantindo precisão e replicação perfeita.
 
 ### Pilares Estratégicos
 
-1. **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
-2. **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Stamp) coincidir com o desejo (Manifesto).
-3. **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
+1. **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele
+   não depende de conectividade constante com o plano de controle global para
+   curar ou escalar cells locais.
+2. **Operação Declarativa:** O estado do sistema é definido por _Custom Resource
+   Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade
+   (Stamp) coincidir com o desejo (Manifesto).
+3. **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo
+   do Brokkr. As cells de aplicação (Huginn) são proibidas de se
+   auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
 
 ## 2. Stack Tecnológico
 
-O Brokkr é um componente de infraestrutura crítica, construído sobre o ecossistema Cloud Native para máxima integração com o Kubernetes.
+O Brokkr é um componente de infraestrutura crítica, construído sobre o
+ecossistema Cloud Native para máxima integração com o Kubernetes.
 
 | Domínio          | Componente          | Tecnologia / Padrão              | Justificativa Arquitetural                                                                |
 | :--------------- | :------------------ | :------------------------------- | :---------------------------------------------------------------------------------------- |
@@ -105,29 +119,41 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 
 - **Nome Técnico:** `brokkr-operator`
 - **Papel:** O Gerente do Ciclo de Vida.
-- **Responsabilidade:** Loop principal de reconciliação. Monitora os CRDs (`Cell`, `CellAutoscaler`) e orquestra os demais sub-componentes. Garante que o estado desejado (Manifesto) seja aplicado ao cluster.
-- **Por que existe:** Para implementar o padrão _Kubernetes Operator_ e automatizar operações complexas que seriam manuais.
+- **Responsabilidade:** Loop principal de reconciliação. Monitora os CRDs
+  (`Cell`, `CellAutoscaler`) e orquestra os demais sub-componentes. Garante que
+  o estado desejado (Manifesto) seja aplicado ao cluster.
+- **Por que existe:** Para implementar o padrão _Kubernetes Operator_ e
+  automatizar operações complexas que seriam manuais.
 
 #### 2. Brokkr Reconciler (The Brain)
 
 - **Nome Técnico:** `brokkr-reconciler` (Componente Lógico Interno)
 - **Papel:** Cérebro Decisório.
-- **Responsabilidade:** Executa a lógica de decisão. Compara métricas (TPS/CPU) com políticas (Thresholds), verifica _Safety Rails_ (Cooldown, Stamp Cap) e decide se uma ação de Mitose é necessária.
-- **Por que existe:** Isola a lógica de "decisão" da lógica de "execução" e "observação".
+- **Responsabilidade:** Executa a lógica de decisão. Compara métricas (TPS/CPU)
+  com políticas (Thresholds), verifica _Safety Rails_ (Cooldown, Stamp Cap) e
+  decide se uma ação de Mitose é necessária.
+- **Por que existe:** Isola a lógica de "decisão" da lógica de "execução" e
+  "observação".
 
 #### 3. Brokkr Forge (The Builder)
 
 - **Nome Técnico:** `brokkr-forge` (Pacote Interno)
 - **Papel:** Motor de Provisionamento (Mitose).
-- **Responsabilidade:** Executa as ações "físicas" de criação. Cria Namespaces, usuários no YugabyteDB, Segredos e Deployments. Realiza o provisionamento atômico das Cells.
-- **Por que existe:** Abstrai a complexidade de infraestrutura. Funciona como um "Terraform interno" especializado em criar Cells padronizadas.
+- **Responsabilidade:** Executa as ações "físicas" de criação. Cria Namespaces,
+  usuários no YugabyteDB, Segredos e Deployments. Realiza o provisionamento
+  atômico das Cells.
+- **Por que existe:** Abstrai a complexidade de infraestrutura. Funciona como um
+  "Terraform interno" especializado em criar Cells padronizadas.
 
 #### 4. Brokkr Metrics Server (The Signal)
 
 - **Nome Técnico:** `brokkr-metrics-server`
 - **Papel:** Expositor de Telemetria.
-- **Responsabilidade:** Coleta métricas internas do operador (erros de provisionamento, tempo de mitose, saturação) e as expõe para o Prometheus em `/metrics`.
-- **Por que existe:** Garante observabilidade sobre o próprio _Control Plane_ local, permitindo alertas sobre a saúde da automação.
+- **Responsabilidade:** Coleta métricas internas do operador (erros de
+  provisionamento, tempo de mitose, saturação) e as expõe para o Prometheus em
+  `/metrics`.
+- **Por que existe:** Garante observabilidade sobre o próprio _Control Plane_
+  local, permitindo alertas sobre a saúde da automação.
 
 ### 2.3 Recursos Customizados (CRDs)
 
@@ -140,15 +166,19 @@ Para clarificar as responsabilidades dentro do ecossistema Brokkr:
 
 ## 3. Princípios e Arquitetura (Visão Estática)
 
-O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a autoridade local de infraestrutura.
+O Brokkr reside dentro do cluster Kubernetes (Namespace de Admin) e atua como a
+autoridade local de infraestrutura.
 
 ### 3.1 Escopo e Hierarquia
 
 O sistema segue uma hierarquia estrita para limitar o _Blast Radius_:
 
 - **Global:** O **Sindri** gerencia Stamps (Stamps Físicos).
-- **Local:** O **Brokkr** gerencia Células (Unidades Lógicas) dentro de um Stamp.
-- **Isolamento:** O Brokkr A (no Stamp A) não tem visibilidade nem permissão sobre o Stamp B. Isso garante que um bug no operador não derrube a plataforma globalmente.
+- **Local:** O **Brokkr** gerencia Células (Unidades Lógicas) dentro de um
+  Stamp.
+- **Isolamento:** O Brokkr A (no Stamp A) não tem visibilidade nem permissão
+  sobre o Stamp B. Isso garante que um bug no operador não derrube a plataforma
+  globalmente.
 
 ```mermaid
 graph TD
@@ -174,7 +204,8 @@ graph TD
 
 ### 3.2 Anatomia do Operador
 
-O Brokkr é composto por múltiplos loops de controle e servidores auxiliares rodando em um único Pod.
+O Brokkr é composto por múltiplos loops de controle e servidores auxiliares
+rodando em um único Pod.
 
 ```mermaid
 graph TB
@@ -203,7 +234,8 @@ graph TB
 
 ### 3.3 O Ciclo de Reconciliação (The Loop)
 
-O coração do Brokkr é o _Reconciliation Loop_. A cada alteração no cluster ou periodicamente, o Brokkr executa um ciclo de observação e reação.
+O coração do Brokkr é o _Reconciliation Loop_. A cada alteração no cluster ou
+periodicamente, o Brokkr executa um ciclo de observação e reação.
 
 ```mermaid
 graph TD
@@ -249,20 +281,26 @@ sequenceDiagram
 
 ## 4. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação de novas Cells.
+Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a criação
+de novas Cells.
 
 ### 4.1 Processo de Mitose - `brokkr-forge` (The Forge)
 
-A criação de uma Cell é um processo transacional e atômico. Ou a Cell é criada completamente funcional, ou é revertida. Não existem "meias-cells".
+A criação de uma Cell é um processo transacional e atômico. Ou a Cell é criada
+completamente funcional, ou é revertida. Não existem "meias-cells".
 
-1. **Detecção:** O Brokkr detecta que a `Cell-01` excedeu o _Threshold_ definido no CRD (ex: 300 TPS por 30s).
-2. **Validação:** Verifica _Safety Rails_ (Existe quota no Stamp? Estamos em Cool-down?).
+1. **Detecção:** O Brokkr detecta que a `Cell-01` excedeu o _Threshold_ definido
+   no CRD (ex: 300 TPS por 30s).
+2. **Validação:** Verifica _Safety Rails_ (Existe quota no Stamp? Estamos em
+   Cool-down?).
 3. **Execução (Atomic Rollout):**
    - **Identidade:** Criação do Namespace `bifrost-cell-02`.
-   - **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados. Credenciais salvas em Secret.
+   - **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados.
+     Credenciais salvas em Secret.
    - **Compute:** Deploy dos StatefulSets (Huginn + `yggdrasil-sidecar`).
    - **Rede:** Criação de Services e Ingress.
-4. **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o Heimdall para registrar a nova Cell na topologia global.
+4. **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o
+   Heimdall para registrar a nova Cell na topologia global.
 
 #### Fluxo de Decisão (Mitose)
 
@@ -288,11 +326,13 @@ flowchart TD
 
 ### 4.2 Estratégias de Dados
 
-Ao criar uma nova Cell, o Brokkr aplica uma das seguintes estratégias baseadas na configuração do Tenant:
+Ao criar uma nova Cell, o Brokkr aplica uma das seguintes estratégias baseadas
+na configuração do Tenant:
 
 #### A. Fresh Start (Padrão)
 
-A nova Cell nasce vazia. O Heimdall começa a rotear novos clientes ou transações "sem estado" para esta nova unidade.
+A nova Cell nasce vazia. O Heimdall começa a rotear novos clientes ou transações
+"sem estado" para esta nova unidade.
 
 - **Caso de Uso:** Crescimento orgânico, Black Friday.
 - **Vantagem:** Zero risco de migração de dados.
@@ -301,13 +341,23 @@ A nova Cell nasce vazia. O Heimdall começa a rotear novos clientes ou transaç�
 
 Usado quando um único Tenant satura uma Cell ("Vizinho Barulhento").
 
-- **Ação:** O Brokkr provisiona a `Cell-02` e sinaliza que o Tenant X é um hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
+- **Ação:** O Brokkr provisiona a `Cell-02` e sinaliza que o Tenant X é um
+  hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece
+  no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
 - **Mecanismo:**
   1. O Brokkr cria a nova Cell `Cell-02`.
-  2. Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente, rótulos de tenants quentes (`tenant_id="X"`).
-  3. Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> Cell-02)` para o Heimdall.
-  4. O Heimdall recalcula o mapa global e propaga a mudança para os SDKs (Muninn) via os mecanismos padrão de distribuição de topologia.
-- **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física de dados imediata, apenas o _Compute_ é segregado. O acesso aos dados antigos continua via camada de dados distribuída, garantindo consistência imediata durante a migração.
+  2. Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em
+     `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente,
+     rótulos de tenants quentes (`tenant_id="X"`).
+  3. Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de
+     hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o
+     evento `HomeAssigned(Merchant -> Cell-02)` para o Heimdall.
+  4. O Heimdall recalcula o mapa global e propaga a mudança para os SDKs
+     (Muninn) via os mecanismos padrão de distribuição de topologia.
+- **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física
+  de dados imediata, apenas o _Compute_ é segregado. O acesso aos dados antigos
+  continua via camada de dados distribuída, garantindo consistência imediata
+  durante a migração.
 
 ### 4.3 Fluxo de Decisão (Estratégia de Dados)
 
@@ -327,7 +377,9 @@ flowchart TD
 
 ### 4.5 Eventos de Integração (RabbitMQ)
 
-O Brokkr emite eventos de ciclo de vida para notificar sistemas globais (Sindri/Heimdall) sobre mudanças na topologia, complementando a chamada síncrona gRPC.
+O Brokkr emite eventos de ciclo de vida para notificar sistemas globais
+(Sindri/Heimdall) sobre mudanças na topologia, complementando a chamada síncrona
+gRPC.
 
 | Tópico / Subject     | Tipo      | Produtores        | Consumidores                              | Origem      | Descrição                                                                 |
 | :------------------- | :-------- | :---------------- | :---------------------------------------- | :---------- | :------------------------------------------------------------------------ |
@@ -377,21 +429,28 @@ sequenceDiagram
 
 ## 5. Resiliência e Proteção (Safety Rails)
 
-A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosas para evitar o efeito "Aprendiz de Feiticeiro" (criação infinita de recursos).
+A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosas
+para evitar o efeito "Aprendiz de Feiticeiro" (criação infinita de recursos).
 
 ### 5.1 Mecanismos de Controle
 
 1. **Stamp Cap (Teto Físico):**
-   - Define o número máximo de células suportadas pelo hardware atual (ex: 50 UBCs).
-   - Ao atingir o teto, o Brokkr **interrompe a mitose** e emite um alerta crítico para o Sindri provisionar um novo Stamp físico.
+   - Define o número máximo de células suportadas pelo hardware atual (ex: 50
+     UBCs).
+   - Ao atingir o teto, o Brokkr **interrompe a mitose** e emite um alerta
+     crítico para o Sindri provisionar um novo Stamp físico.
 2. **Cool-down Period:**
-   - Após uma ação de escala, o sistema impõe um tempo de silêncio (ex: 10 min) antes de considerar nova expansão. Isso permite que a carga se estabilize na nova célula.
+   - Após uma ação de escala, o sistema impõe um tempo de silêncio (ex: 10 min)
+     antes de considerar nova expansão. Isso permite que a carga se estabilize
+     na nova célula.
 3. **Anti-Flapping:**
-   - Exige que o pico de carga se sustente por uma janela de tempo (ex: 60s) para diferenciar um pico real de um ruído transiente.
+   - Exige que o pico de carga se sustente por uma janela de tempo (ex: 60s)
+     para diferenciar um pico real de um ruído transiente.
 
 ### 5.2 Self-Healing
 
-Além de escalar, o Brokkr protege a integridade. Se um operador humano deletar acidentalmente um Service ou ConfigMap de uma célula:
+Além de escalar, o Brokkr protege a integridade. Se um operador humano deletar
+acidentalmente um Service ou ConfigMap de uma célula:
 
 - O _Reconciliation Loop_ detecta a ausência do recurso na próxima iteração.
 - O recurso é recriado imediatamente conforme a definição do `UBC Template`.
@@ -428,7 +487,8 @@ stateDiagram-v2
 
 ## 6. Governança e Operação
 
-O comportamento do Brokkr não é _hardcoded_; é governado via políticas aplicadas no cluster.
+O comportamento do Brokkr não é _hardcoded_; é governado via políticas aplicadas
+no cluster.
 
 ### 6.1 Permissões (RBAC)
 
@@ -436,7 +496,8 @@ O Brokkr roda com uma ServiceAccount privilegiada (`ClusterRole`), permitindo:
 
 - Gerenciar Namespaces.
 - Criar/Editar/Deletar Deployments, Services, Secrets, Ingresses.
-- Não possui acesso a dados sensíveis de negócio (conteúdo das tabelas), apenas DDL.
+- Não possui acesso a dados sensíveis de negócio (conteúdo das tabelas), apenas
+  DDL.
 
 #### 6.1.1 RBAC Manifests Completos
 
@@ -510,7 +571,8 @@ roleRef:
 
 ### 6.2 Upgrade Guide
 
-> [!IMPORTANT] > **Procedimento de Upgrade:** A atualização do Brokkr Operator requer planejamento para evitar interrupção de Cells.
+> [!IMPORTANT] > **Procedimento de Upgrade:** A atualização do Brokkr Operator
+> requer planejamento para evitar interrupção de Cells.
 
 #### 6.2.1 Compatibilidade de Versões
 
@@ -560,29 +622,40 @@ kubectl get unifiedbusinesscells -A -o wide
 
 ### 6.3 Auditoria e Rastreabilidade
 
-Todas as ações do Brokkr são auditáveis para fins de compliance e troubleshooting.
+Todas as ações do Brokkr são auditáveis para fins de compliance e
+troubleshooting.
 
-- **Kubernetes Events:** Cada ação de reconciliação (ex: `ScalingUp`, `ProvisioningFailed`) gera um Evento nativo no Kubernetes, visível via `kubectl get events`.
-- **Structured Logs:** Logs JSON detalhados são enviados para o Loki, contendo `reconcile_id`, `crd_name` e `reason` para cada operação.
-- **Audit Trail:** O Brokkr registra a "intenção" (CRD Spec) e o "resultado" (CRD Status), permitindo reconstruir o histórico de mudanças de estado de qualquer célula.
+- **Kubernetes Events:** Cada ação de reconciliação (ex: `ScalingUp`,
+  `ProvisioningFailed`) gera um Evento nativo no Kubernetes, visível via
+  `kubectl get events`.
+- **Structured Logs:** Logs JSON detalhados são enviados para o Loki, contendo
+  `reconcile_id`, `crd_name` e `reason` para cada operação.
+- **Audit Trail:** O Brokkr registra a "intenção" (CRD Spec) e o "resultado"
+  (CRD Status), permitindo reconstruir o histórico de mudanças de estado de
+  qualquer célula.
 
 ### 6.3 Gestão de Configuração (GitOps)
 
 As políticas que governam o Brokkr não são manuais.
 
-- **Versionamento:** Os CRDs `CellAutoscaler` são armazenados em repositórios Git.
-- **Aplicação:** O ArgoCD sincroniza as políticas do Git para o Stamp. O Brokkr então lê essas políticas para decidir quando escalar.
-- **Imutabilidade:** Ninguém altera configurações diretamente no cluster ("ClickOps" é proibido). Mudanças devem passar por Pull Request e aprovação.
+- **Versionamento:** Os CRDs `CellAutoscaler` são armazenados em repositórios
+  Git.
+- **Aplicação:** O ArgoCD sincroniza as políticas do Git para o Stamp. O Brokkr
+  então lê essas políticas para decidir quando escalar.
+- **Imutabilidade:** Ninguém altera configurações diretamente no cluster
+  ("ClickOps" é proibido). Mudanças devem passar por Pull Request e aprovação.
 
 ---
 
 ## 7. Observabilidade e Telemetria
 
-O Brokkr não apenas consome métricas, mas também é uma fonte rica de telemetria sobre a saúde da infraestrutura local.
+O Brokkr não apenas consome métricas, mas também é uma fonte rica de telemetria
+sobre a saúde da infraestrutura local.
 
 ### 7.1 Métricas do Operador (Prometheus)
 
-O operador expõe métricas no endpoint `/metrics` (porta 8080) seguindo as práticas do Prometheus Operator.
+O operador expõe métricas no endpoint `/metrics` (porta 8080) seguindo as
+práticas do Prometheus Operator.
 
 | Métrica                             | Tipo      | Descrição                                               | Labels                                 |
 | :---------------------------------- | :-------- | :------------------------------------------------------ | :------------------------------------- |
@@ -593,7 +666,8 @@ O operador expõe métricas no endpoint `/metrics` (porta 8080) seguindo as prá
 
 ### 7.2 Logs Estruturados
 
-Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pelo Fluentbit/Loki.
+Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pelo
+Fluentbit/Loki.
 
 ```json
 {
@@ -614,19 +688,28 @@ Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pe
 
 ### 7.3 Arquitetura de Observabilidade (HA & Scope)
 
-Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um gargalo de escala, adotamos uma estratégia descentralizada:
+Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um
+gargalo de escala, adotamos uma estratégia descentralizada:
 
-1. **Escopo Limitado (Per-Stamp):** Não existe um "Prometheus Global" para autoscaling. Cada Stamp possui seu próprio stack de métricas. O volume de dados é finito e previsível (limitado pelo _Stamp Cap_).
-2. **Alta Disponibilidade (HA):** O Prometheus roda em par (`prometheus-0`, `prometheus-1`) com deduplicação. Se uma réplica falhar, a outra garante a continuidade da Mitose.
-3. **Modo Fail-Static:** Se _ambas_ as réplicas falharem (Cegueira Total), o Brokkr entra em modo de segurança:
+1. **Escopo Limitado (Per-Stamp):** Não existe um "Prometheus Global" para
+   autoscaling. Cada Stamp possui seu próprio stack de métricas. O volume de
+   dados é finito e previsível (limitado pelo _Stamp Cap_).
+2. **Alta Disponibilidade (HA):** O Prometheus roda em par (`prometheus-0`,
+   `prometheus-1`) com deduplicação. Se uma réplica falhar, a outra garante a
+   continuidade da Mitose.
+3. **Modo Fail-Static:** Se _ambas_ as réplicas falharem (Cegueira Total), o
+   Brokkr entra em modo de segurança:
    - **Ação:** Congela a escala (não cria nem remove células).
-   - **Impacto:** A elasticidade é perdida temporariamente, mas o **processamento de transações (Huginn) continua inalterado**. O plano de dados não depende do plano de controle para funcionar.
+   - **Impacto:** A elasticidade é perdida temporariamente, mas o
+     **processamento de transações (Huginn) continua inalterado**. O plano de
+     dados não depende do plano de controle para funcionar.
 
 ---
 
 ## 8. Especificações de Interfaces (CRDs e Protocolos)
 
-A interface do Brokkr são os Custom Resources e as chamadas gRPC para serviços externos.
+A interface do Brokkr são os Custom Resources e as chamadas gRPC para serviços
+externos.
 
 ### 8.1 CellAutoscaler (Policy)
 
@@ -696,7 +779,8 @@ stateDiagram-v2
 
 ### 8.3 Interface Externa (Heimdall)
 
-O Brokkr comunica-se com o Heimdall via **gRPC** na porta **50051** [INFERIDO] para registrar novas células na topologia global.
+O Brokkr comunica-se com o Heimdall via **gRPC** na porta **50051** [INFERIDO]
+para registrar novas células na topologia global.
 
 **Protocolo:** gRPC / Protobuf
 **Endpoint:** `Register_Topology`

@@ -12,7 +12,8 @@ status: Final
 
 ## 1. Visão Geral
 
-**Forseti Controller** gerencia Jobs agendados críticos para a operação financeira, como geraão de arquivos de remessa bancária e conciliação.
+**Forseti Controller** gerencia Jobs agendados críticos para a operação
+financeira, como geraão de arquivos de remessa bancária e conciliação.
 
 ## 1. Arquitetura Interna
 
@@ -39,8 +40,13 @@ graph TD
 
 ### 1.2 Estratégia de Concorrência e Resiliência
 
-- **Locking Distribuído**: Para evitar "Double Payment" em ambiente clusterizado, utilizamos tabelas de controle do JBeret (`JOB_INSTANCE`, `JOB_EXECUTION`) combinadas com Locking Otimista no Banco de Dados. Apenas uma instância do Scheduler consegue iniciar o Job do dia.
-- **Checkpointing**: Jobs longos realizam _commit_ parcial a cada N chunks (ex: 100 pagamentos). Em caso de crash, o Job reinicia do último checkpoint válido, sem reprocessar itens pagos.
+- **Locking Distribuído**: Para evitar "Double Payment" em ambiente
+  clusterizado, utilizamos tabelas de controle do JBeret (`JOB_INSTANCE`,
+  `JOB_EXECUTION`) combinadas com Locking Otimista no Banco de Dados. Apenas uma
+  instância do Scheduler consegue iniciar o Job do dia.
+- **Checkpointing**: Jobs longos realizam _commit_ parcial a cada N chunks (ex:
+  100 pagamentos). Em caso de crash, o Job reinicia do último checkpoint válido,
+  sem reprocessar itens pagos.
 
 ```mermaid
 sequenceDiagram

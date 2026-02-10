@@ -12,11 +12,13 @@ status: Final
 
 ## Huginn API (Gateway)
 
-**Huginn API** é a porta de entrada de alta performance para transações financeiras. Otimizada para baixa latência e alto throughput.
+**Huginn API** é a porta de entrada de alta performance para transações
+financeiras. Otimizada para baixa latência e alto throughput.
 
 ## 1. Arquitetura Interna
 
-O Gateway faz validações sintáticas (Schema) e de Segurança (mTLS) antes de chamar o Core.
+O Gateway faz validações sintáticas (Schema) e de Segurança (mTLS) antes de
+chamar o Core.
 
 ### 1.1 Visão Modular
 
@@ -38,7 +40,8 @@ graph TD
 
 ## 2. Especificações da API
 
-Aceita múltiplos protocolos para compatibilidade com legados (ISO8583) e modernidade (gRPC).
+Aceita múltiplos protocolos para compatibilidade com legados (ISO8583) e
+modernidade (gRPC).
 
 ### 2.1 gRPC (Recomendado)
 

@@ -16,7 +16,8 @@
 
 ## 3. Descrição
 
-Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos (ECs), Terminais (TIDs) e configurar regras de simulação (como Timeouts).
+Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos
+(ECs), Terminais (TIDs) e configurar regras de simulação (como Timeouts).
 
 ## 4. Definições de Qualidade Locais
 
@@ -34,7 +35,8 @@ Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos 
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).
@@ -118,7 +120,9 @@ Cenario: Configuração de Timeout no Terminal
 - [ ] [Dev] Definir Spec OpenAPI para Cadastro.
 - [ ] [Dev] Implementar CRUD de Merchant.
 - [ ] [Dev] Implementar CRUD de Terminal com flag de Timeout.
-- [ ] [Test] Unitário: Validar regras de validação de campos obrigatórios (Merchant/Terminal).
-- [ ] [Test] Unitário: Validar lógica de default e persistência de `timeoutEnabled`.
+- [ ] [Test] Unitário: Validar regras de validação de campos obrigatórios
+  (Merchant/Terminal).
+- [ ] [Test] Unitário: Validar lógica de default e persistência de
+  `timeoutEnabled`.
 - [ ] [Test] Automatizado: Validar persistência e unicidade de chaves.
 - [ ] [Doc] Publicar Swagger.

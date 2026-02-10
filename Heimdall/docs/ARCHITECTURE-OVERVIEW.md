@@ -47,22 +47,39 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Heimdall** é o componente que materializa a visão de "Inteligência na Borda" do Bifrost. Na mitologia nórdica, Heimdall é o guardião que tudo vê, vigiando a ponte Bifrost contra invasores. Analogamente, este serviço possui a **onisciência da infraestrutura**: ele sabe exatamente onde cada Cell está, se está saudável e qual é a melhor rota para alcançá-la.
+O **Heimdall** é o componente que materializa a visão de "Inteligência na Borda"
+do Bifrost. Na mitologia nórdica, Heimdall é o guardião que tudo vê, vigiando a
+ponte Bifrost contra invasores. Analogamente, este serviço possui a
+**onisciência da infraestrutura**: ele sabe exatamente onde cada Cell está, se
+está saudável e qual é a melhor rota para alcançá-la.
 
-Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha (SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing**. Ele entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado criptograficamente.
+Diferente de arquiteturas tradicionais que dependem de Load Balancers de
+Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha
+(SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing**. Ele
+entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado
+criptograficamente.
 
 A arquitetura é **Híbrida e Assimétrica**:
 
-1. **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON distribuídos via CDN Global, garantindo latência de milissegundos e custo próximo a zero para bilhões de requisições.
-2. **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr** e decisões de placement do **Vanir**.
+1. **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON
+   distribuídos via CDN Global, garantindo latência de milissegundos e custo
+   próximo a zero para bilhões de requisições.
+2. **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo
+   **Publisher**, reagindo a eventos de provisionamento do orquestrador
+   **Brokkr** e decisões de placement do **Vanir**.
 
-Esta abordagem remove o "Middleman" da transação crítica, permitindo que o App do cliente conecte diretamente na Cell de processamento, reduzindo hops de rede e aumentando a disponibilidade global.
+Esta abordagem remove o "Middleman" da transação crítica, permitindo que o App
+do cliente conecte diretamente na Cell de processamento, reduzindo hops de rede
+e aumentando a disponibilidade global.
 
 ---
 
 ## 2. Stack Tecnológico
 
-O Heimdall prioriza tecnologias de distribuição estática e criptografia padrão de mercado para garantir segurança e escala infinita. A origem dos mapas é 100% Kubernetes-native: o Publisher sempre publica em MinIO Global rodando no Stamp‑MGMT, e a CDN, quando presente, atua apenas como camada de cache na borda.
+O Heimdall prioriza tecnologias de distribuição estática e criptografia padrão
+de mercado para garantir segurança e escala infinita. A origem dos mapas é 100%
+Kubernetes-native: o Publisher sempre publica em MinIO Global rodando no
+Stamp‑MGMT, e a CDN, quando presente, atua apenas como camada de cache na borda.
 
 | Domínio          | Componente                     | Tecnologia / Padrão                                         | Justificativa Arquitetural                                                                                                                             |
 | :--------------- | :----------------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,11 +92,14 @@ O Heimdall prioriza tecnologias de distribuição estática e criptografia padr�
 | **Resilience**   | **Fallback**                   | **Seed Nodes (GeoDNS)**                                     | Infraestrutura DNS pura para garantir o "Ovo e a Galinha" (Bootstrapping inicial).                                                                     |
 | **Messaging**    | **Event Bus**                  | **RabbitMQ 3.13.x**                                         | Transporte de eventos de infraestrutura (`CellUp`, `CellDown`) e placement.                                                                            |
 
-> Ambiente dev/CI: usar **LocalStack** como endpoint S3 compatível para publicação/consumo dos mapas (mock AWS) conforme ; CDN pode ser mock/noop local.
+> Ambiente dev/CI: usar **LocalStack** como endpoint S3 compatível para
+> publicação/consumo dos mapas (mock AWS) conforme ; CDN pode ser mock/noop
+> local.
 
 ### 2.1 Componentes do Control Plane
 
-O Heimdall é composto por serviços de gerenciamento centralizados e componentes de borda distribuídos:
+O Heimdall é composto por serviços de gerenciamento centralizados e componentes
+de borda distribuídos:
 
 | Nome Técnico           | Tipo                     | Stack      | Responsabilidade                                                                                                                                                                   | Origem / ADR |
 | :--------------------- | :----------------------- | :--------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------- |
@@ -95,30 +115,40 @@ Para clarificar as responsabilidades dentro do ecossistema Heimdall:
 
 - **Nome Técnico:** `heimdall-publisher`
 - **Papel:** Orquestrador de Topologia.
-- **Responsabilidade:** Escuta eventos de infraestrutura (do Brokkr) e regras de negócio (do Vanir). Regera os mapas estáticos, assina criptograficamente e publica no Origin.
-- **Por que existe:** Transforma o estado dinâmico e caótico da infraestrutura em arquivos estáticos e seguros para consumo em massa.
+- **Responsabilidade:** Escuta eventos de infraestrutura (do Brokkr) e regras de
+  negócio (do Vanir). Regera os mapas estáticos, assina criptograficamente e
+  publica no Origin.
+- **Por que existe:** Transforma o estado dinâmico e caótico da infraestrutura
+  em arquivos estáticos e seguros para consumo em massa.
 
 #### 2. Heimdall Origin (The Source)
 
 - **Nome Técnico:** `heimdall-origin`
 - **Papel:** Fonte da Verdade HTTP.
-- **Responsabilidade:** Stamp MinIO + Ingress no Stamp‑MGMT. Armazena os mapas JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
-- **Por que existe:** Garante que haja um local centralizado e durável para buscar a topologia, independente de caches de borda.
+- **Responsabilidade:** Stamp MinIO + Ingress no Stamp‑MGMT. Armazena os mapas
+  JSON e as CRLs, servindo como a "Origin" canônica para a CDN e fallback.
+- **Por que existe:** Garante que haja um local centralizado e durável para
+  buscar a topologia, independente de caches de borda.
 
 #### 3. Heimdall API (The Manager)
 
 - **Nome Técnico:** `heimdall-api`
 - **Papel:** Plano de Controle (Backoffice).
-- **Responsabilidade:** Permite intervenção humana e automação de CI/CD. Força rebuild de mapas, invalidação de cache (Purge) e rotação de chaves.
-- **Por que existe:** Para governança e operação de emergência, permitindo correções manuais na topologia.
+- **Responsabilidade:** Permite intervenção humana e automação de CI/CD. Força
+  rebuild de mapas, invalidação de cache (Purge) e rotação de chaves.
+- **Por que existe:** Para governança e operação de emergência, permitindo
+  correções manuais na topologia.
 
 #### 4. Heimdall Seed Server (The Survival Kit)
 
 - **Nome Técnico:** `heimdall-seed-server`
 - **Papel:** Infraestrutura de Último Recurso.
-- **Responsabilidade:** Servidor HTTP minimalista deployado globalmente via GeoDNS. Serve uma cópia da topologia quando a CDN falha.
-- **GeoDNS Strategy:** Utiliza políticas de roteamento baseadas em latência (AWS Route53 / NS1) para direcionar o cliente ao Seed Node mais próximo.
-- **Por que existe:** Resolve o problema do "Ovo e a Galinha" (Bootstrapping) e garante resiliência catastrófica.
+- **Responsabilidade:** Servidor HTTP minimalista deployado globalmente via
+  GeoDNS. Serve uma cópia da topologia quando a CDN falha.
+- **GeoDNS Strategy:** Utiliza políticas de roteamento baseadas em latência (AWS
+  Route53 / NS1) para direcionar o cliente ao Seed Node mais próximo.
+- **Por que existe:** Resolve o problema do "Ovo e a Galinha" (Bootstrapping) e
+  garante resiliência catastrófica.
 
 ### 2.3 Bibliotecas e SDKs Internos
 
@@ -133,15 +163,22 @@ Para clarificar as responsabilidades dentro do ecossistema Heimdall:
 
 ### 3.1 Drivers Arquiteturais
 
-A construção do Heimdall é guiada por três decisões fundamentais (ADRs) que moldam sua estrutura:
+A construção do Heimdall é guiada por três decisões fundamentais (ADRs) que
+moldam sua estrutura:
 
-1. **Integridade sobre Confidencialidade :** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
-2. **Disponibilidade sobre Consistência :** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
-3. **Segregação de Blast Radius :** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
+1. **Integridade sobre Confidencialidade :** Não nos importamos se alguém ler o
+   mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso,
+   focamos em Assinatura Digital e não em Encriptação do payload.
+2. **Disponibilidade sobre Consistência :** É preferível que o cliente use um
+   mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque
+   o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
+3. **Segregação de Blast Radius :** O compromisso de uma chave de assinatura não
+   pode afetar o sistema global. Usamos chaves regionais isoladas.
 
 ### 3.2 Diagrama de Contexto (C4 Nível 1)
 
-O Heimdall atua como o desacoplador entre a volatilidade da infraestrutura (Cells nascendo e morrendo) e a estabilidade necessária ao Cliente.
+O Heimdall atua como o desacoplador entre a volatilidade da infraestrutura
+(Cells nascendo e morrendo) e a estabilidade necessária ao Cliente.
 
 ```mermaid
 C4Context
@@ -175,18 +212,28 @@ C4Context
 
 ### 3.4 Arquitetura de Segurança
 
-A segurança do Heimdall é baseada na premissa de que a rede de distribuição (CDN) é não-confiável e pública. A confiança reside na criptografia, não no transporte.
+A segurança do Heimdall é baseada na premissa de que a rede de distribuição
+(CDN) é não-confiável e pública. A confiança reside na criptografia, não no
+transporte.
 
 #### Modelo de Assinatura
 
-- **Algoritmo:** ECDSA P-256 com SHA-256. Escolhido por oferecer segurança equivalente a RSA-3072 com chaves muito menores (64 bytes vs 384 bytes), ideal para mobile.
-- **Payload:** O JSON inteiro é hasheado e assinado. A assinatura é anexada no campo `integrity.signature`.
+- **Algoritmo:** ECDSA P-256 com SHA-256. Escolhido por oferecer segurança
+  equivalente a RSA-3072 com chaves muito menores (64 bytes vs 384 bytes), ideal
+  para mobile.
+- **Payload:** O JSON inteiro é hasheado e assinado. A assinatura é anexada no
+  campo `integrity.signature`.
 
 #### Gestão de Chaves (Key Management)
 
-- **Isolamento Regional:** Cada região geográfica (ex: `us-east-1`, `sa-east-1`) possui seu próprio par de chaves. O comprometimento da chave da América do Sul não afeta a Europa.
-- **Chain of Trust:** O SDK possui embarcado ("pinned") apenas a chave raiz ou um conjunto inicial de chaves públicas.
-- **Rotação:** Quando o Publisher rotaciona uma chave, ele assina a nova chave pública com a chave antiga. O SDK, ao ver um `kid` (Key ID) desconhecido, busca a nova chave e valida essa "cadeia de confiança" antes de aceitá-la.
+- **Isolamento Regional:** Cada região geográfica (ex: `us-east-1`, `sa-east-1`)
+  possui seu próprio par de chaves. O comprometimento da chave da América do Sul
+  não afeta a Europa.
+- **Chain of Trust:** O SDK possui embarcado ("pinned") apenas a chave raiz ou
+  um conjunto inicial de chaves públicas.
+- **Rotação:** Quando o Publisher rotaciona uma chave, ele assina a nova chave
+  pública com a chave antiga. O SDK, ao ver um `kid` (Key ID) desconhecido,
+  busca a nova chave e valida essa "cadeia de confiança" antes de aceitá-la.
 
 ---
 
@@ -194,7 +241,9 @@ A segurança do Heimdall é baseada na premissa de que a rede de distribuição 
 
 ### 4.0 Visão Geral do Fluxo de Dados
 
-O fluxo de informação flui do "Centro" (Control Plane) para a "Borda" (CDN/Clientes). Não existe fluxo reverso; o Heimdall não recebe dados dos clientes.
+O fluxo de informação flui do "Centro" (Control Plane) para a "Borda"
+(CDN/Clientes). Não existe fluxo reverso; o Heimdall não recebe dados dos
+clientes.
 
 ```mermaid
 graph LR
@@ -249,7 +298,12 @@ flowchart LR
 
 ### 4.1 Fluxo de Publicação de Topologia (The Publisher)
 
-Este processo ocorre quando o **Brokkr** escala a infraestrutura ou quando o **Vanir** muda o Home Stamp de um Merchant. A publicação sempre acontece em **MinIO Global** no **Stamp‑MGMT** (StatefulSet em Kubernetes), que atua como origin HTTP canônico do Heimdall. A **CDN**, se configurada, faz cache desse origin; o fallback em caso de falha ocorre via Seed Node controlado pelo próprio Heimdall.
+Este processo ocorre quando o **Brokkr** escala a infraestrutura ou quando o
+**Vanir** muda o Home Stamp de um Merchant. A publicação sempre acontece em
+**MinIO Global** no **Stamp‑MGMT** (StatefulSet em Kubernetes), que atua como
+origin HTTP canônico do Heimdall. A **CDN**, se configurada, faz cache desse
+origin; o fallback em caso de falha ocorre via Seed Node controlado pelo próprio
+Heimdall.
 
 ```mermaid
 sequenceDiagram
@@ -285,7 +339,9 @@ sequenceDiagram
 ```
 
 > [!NOTE]
-> Este fluxo é etapa obrigatória do onboarding de tenant: Brokkr envia `CellUp` e Vanir envia `HomeAssigned` para que o Publisher reconstrua e publique o mapa antes do tenant operar.
+> Este fluxo é etapa obrigatória do onboarding de tenant: Brokkr envia `CellUp`
+> e Vanir envia `HomeAssigned` para que o Publisher reconstrua e publique o mapa
+> antes do tenant operar.
 
 #### Detalhe da Assinatura Digital
 
@@ -322,7 +378,8 @@ sequenceDiagram
 
 ### 4.2 Fluxo de Bootstrapping do Cliente (Smart SDK)
 
-Como o SDK descobre onde conectar na primeira vez que o App é aberto ("Cold Boot")? E como ele se recupera se a CDN falhar?
+Como o SDK descobre onde conectar na primeira vez que o App é aberto ("Cold
+Boot")? E como ele se recupera se a CDN falhar?
 
 ```mermaid
 flowchart TD
@@ -348,14 +405,25 @@ flowchart TD
 
 ### 4.3 Distribuição de CRLs (Integração com Svalinn)
 
-As **CRLs (Certificate Revocation Lists)** são geradas periodicamente pelo **Svalinn** e publicadas no **MinIO Global** do Stamp‑MGMT, usando o mesmo padrão de origin HTTP que o `topology-bucket`. O Heimdall não interpreta o conteúdo da CRL, mas atua como **canal de distribuição**:
+As **CRLs (Certificate Revocation Lists)** são geradas periodicamente pelo
+**Svalinn** e publicadas no **MinIO Global** do Stamp‑MGMT, usando o mesmo
+padrão de origin HTTP que o `topology-bucket`. O Heimdall não interpreta o
+conteúdo da CRL, mas atua como **canal de distribuição**:
 
-- o `svalinn-crl-distributor` grava os arquivos de CRL em um prefixo dedicado dentro do bucket (`crl/region/*.pem`), versionado por `issued_at`;
-- o **Heimdall Origin** expõe esses objetos via HTTP(S) sob caminhos bem conhecidos, e a CDN (quando configurada) apenas os cacheia, assim como faz com os mapas de topologia;
-- **Yggdrasil Sidecars** e gateways na borda podem buscar a CRL no boot, em intervalos configuráveis e durante _handshakes_ críticos (por exemplo, ao validar sessões mTLS de longa duração).
+- o `svalinn-crl-distributor` grava os arquivos de CRL em um prefixo dedicado
+  dentro do bucket (`crl/region/*.pem`), versionado por `issued_at`;
+- o **Heimdall Origin** expõe esses objetos via HTTP(S) sob caminhos bem
+  conhecidos, e a CDN (quando configurada) apenas os cacheia, assim como faz com
+  os mapas de topologia;
+- **Yggdrasil Sidecars** e gateways na borda podem buscar a CRL no boot, em
+  intervalos configuráveis e durante _handshakes_ críticos (por exemplo, ao
+  validar sessões mTLS de longa duração).
 
 > [!NOTE]
-> Do ponto de vista de contrato, a CRL é um artefato estático adicional publicado no mesmo domínio e plano de versionamento dos mapas (`topology-bucket`). A decisão de bloquear ou não um certificado permanece no domínio do **Svalinn** e dos consumidores (Sidecars/SDKs), não do Heimdall.
+> Do ponto de vista de contrato, a CRL é um artefato estático adicional
+> publicado no mesmo domínio e plano de versionamento dos mapas
+> (`topology-bucket`). A decisão de bloquear ou não um certificado permanece no
+> domínio do **Svalinn** e dos consumidores (Sidecars/SDKs), não do Heimdall.
 
 ---
 
@@ -363,12 +431,15 @@ As **CRLs (Certificate Revocation Lists)** são geradas periodicamente pelo **Sv
 
 ### 5.1 Seed Nodes: O Último Recurso
 
-O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é resolvido pelos **Seed Nodes**.
+O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é
+resolvido pelos **Seed Nodes**.
 
 - **Componente:** `heimdall-seed-server` (Nginx/Go).
 - **O que são:** Endereços DNS hardcoded no SDK (ex: `seed-us.bifrost.io`).
-- **Infraestrutura:** Apontam para um cluster minimalista e isolado, separado da CDN principal.
-- **GeoDNS:** O DNS resolve para o IP do Seed Node mais próximo geograficamente, garantindo resiliência contra falhas de fibra transoceânica.
+- **Infraestrutura:** Apontam para um cluster minimalista e isolado, separado da
+  CDN principal.
+- **GeoDNS:** O DNS resolve para o IP do Seed Node mais próximo geograficamente,
+  garantindo resiliência contra falhas de fibra transoceânica.
 
 ### 5.2 Estratégia de Fallback em Camadas
 
@@ -380,8 +451,10 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
    - **TTL DNS:** 60 segundos.
    - **Réplicas:** Mínimo de 3 réplicas por região.
    - **Health Check:** HTTP `/health` a cada 10s.
-   - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
-4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Cell conhecida se ela conhece outras (P2P).
+   - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para
+     `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
+4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Cell
+   conhecida se ela conhece outras (P2P).
 
 ### 5.3 SLIs/SLAs de Publicação e Cache
 
@@ -439,8 +512,12 @@ flowchart LR
 
 Para evitar que o vazamento de uma chave comprometa toda a plataforma global:
 
-- **Chaves Regionais:** A região `BR` usa uma chave diferente da região `EU`. O SDK do Brasil só confia na chave `BR`.
-- **Rotação sem Update:** O JSON de topologia contém o `kid` (Key ID). O SDK pode baixar novas chaves públicas de uma URL segura (Key Distribution Center) se encontrar um `kid` desconhecido, validando a nova chave com a antiga (Chain of Trust).
+- **Chaves Regionais:** A região `BR` usa uma chave diferente da região `EU`. O
+  SDK do Brasil só confia na chave `BR`.
+- **Rotação sem Update:** O JSON de topologia contém o `kid` (Key ID). O SDK
+  pode baixar novas chaves públicas de uma URL segura (Key Distribution Center)
+  se encontrar um `kid` desconhecido, validando a nova chave com a antiga (Chain
+  of Trust).
 
 ### Sequência de Rotação de Chaves
 
@@ -502,7 +579,9 @@ bifrost-cli keys rotate --region=br --grace-period=24h
 
 ## 7. Observabilidade e Telemetria
 
-O Heimdall é monitorado tanto pelo lado do servidor (Publisher) quanto pelo lado do cliente (SDK), garantindo visibilidade ponta a ponta da distribuição de topologia.
+O Heimdall é monitorado tanto pelo lado do servidor (Publisher) quanto pelo lado
+do cliente (SDK), garantindo visibilidade ponta a ponta da distribuição de
+topologia.
 
 ### 7.1 Métricas do Publisher (Server-Side)
 
@@ -514,7 +593,8 @@ O Heimdall é monitorado tanto pelo lado do servidor (Publisher) quanto pelo lad
 
 ### 7.2 Métricas do SDK (Client-Side)
 
-O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da distribuição na "última milha".
+O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da
+distribuição na "última milha".
 
 | Métrica                            | Descrição                                                   |
 | :--------------------------------- | :---------------------------------------------------------- |
@@ -561,7 +641,8 @@ O Muninn SDK reporta métricas anonimizadas para monitorar a eficácia da distri
 
 ## 8. Especificações de Interfaces (Contratos)
 
-O contrato é definido via **JSON Schema**, priorizando legibilidade e compatibilidade web.
+O contrato é definido via **JSON Schema**, priorizando legibilidade e
+compatibilidade web.
 
 ### 8.1 Modelo de Topologia (Response)
 
@@ -664,8 +745,10 @@ message CellUpEvent {
 ### 8.5 Políticas de Rotação de Chaves e TTLs
 
 - **TTL CDN:** 60s; **TTL Cache Local (SDK):** 24h (revalidação em background).
-- **Grace-period de rotação:** 24h com coexistência das chaves `old` + `new`; nova chave sempre assinada pela anterior.
-- **Rollback:** Em caso de assinatura inválida, Publisher rejeita e mantém chave anterior; SDK mantém keyring até expirar grace.
+- **Grace-period de rotação:** 24h com coexistência das chaves `old` + `new`;
+  nova chave sempre assinada pela anterior.
+- **Rollback:** Em caso de assinatura inválida, Publisher rejeita e mantém chave
+  anterior; SDK mantém keyring até expirar grace.
 
 ---
 
@@ -673,9 +756,16 @@ message CellUpEvent {
 
 ### 9.1 Compatibilidade de Versão (Baseline 2.2)
 
-Heimdall 2.3.0 é compatível com SDKs Muninn 2.2+ e com o contrato de Control Plane Bifrost 2.2+. Evoluções posteriores do Bifrost, Brokkr e Vanir são tratadas como **backwards‑compatible** enquanto mantiverem o mesmo formato lógico do `topology-bucket` (layout dos mapas e semântica dos campos). Quebras de compatibilidade nesse formato devem sempre resultar em uma nova linha de compatibilidade (por exemplo, `heimdall-v3.x / muninn-v3.x`) e em migração coordenada de SDKs.
+Heimdall 2.3.0 é compatível com SDKs Muninn 2.2+ e com o contrato de Control
+Plane Bifrost 2.2+. Evoluções posteriores do Bifrost, Brokkr e Vanir são
+tratadas como **backwards‑compatible** enquanto mantiverem o mesmo formato
+lógico do `topology-bucket` (layout dos mapas e semântica dos campos). Quebras
+de compatibilidade nesse formato devem sempre resultar em uma nova linha de
+compatibilidade (por exemplo, `heimdall-v3.x / muninn-v3.x`) e em migração
+coordenada de SDKs.
 
-O Heimdall depende de serviços externos para operar, mas é desenhado para degradar graciosamente.
+O Heimdall depende de serviços externos para operar, mas é desenhado para
+degradar graciosamente.
 
 | Componente   | Dependência                                | Criticidade | Impacto da Falha                                                                                    | Mitigação                                                                                                         | Origem |
 | :----------- | :----------------------------------------- | :---------- | :-------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- | :----- |
@@ -685,7 +775,9 @@ O Heimdall depende de serviços externos para operar, mas é desenhado para degr
 | **Heimdall** | **Vault (KMS)**                            | **Crítica** | Incapacidade de assinar novos mapas.                                                                | N/A. O Publisher falha e alerta.                                                                                  |        |
 | **Heimdall** | **CDN Global (Cloudflare ou equivalente)** | **Baixa**   | Impacto apenas em latência/custo de leitura; mapas continuam disponíveis via origin (Ingress/Seed). | **Fallback nativo:** SDK consulta diretamente o Heimdall Origin/Seed Nodes.                                       |        |
 
-Em ambientes mínimos (lab, dev ou edge privado), é suficiente expor o Heimdall Origin via Ingress; a CDN pode ser completamente omitida sem afetar a correção funcional, apenas a latência/custo de leitura.
+Em ambientes mínimos (lab, dev ou edge privado), é suficiente expor o Heimdall
+Origin via Ingress; a CDN pode ser completamente omitida sem afetar a correção
+funcional, apenas a latência/custo de leitura.
 
 ### Mapa de Dependências
 

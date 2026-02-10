@@ -12,11 +12,13 @@ status: Final
 
 # Brokkr API (Webhooks)
 
-Ao contrário de serviços REST tradicionais, a "API" do Brokkr é primariamente composta de **Admission Webhooks** do Kubernetes.
+Ao contrário de serviços REST tradicionais, a "API" do Brokkr é primariamente
+composta de **Admission Webhooks** do Kubernetes.
 
 ## 1. Arquitetura Interna
 
-O servidor de Webhook intercepta requisições ao K8s API Server antes da persistência (etcd).
+O servidor de Webhook intercepta requisições ao K8s API Server antes da
+persistência (etcd).
 
 ### 1.1 Visão Modular
 
@@ -38,16 +40,20 @@ graph TD
 
 Injeta padrões automaticamente.
 
-- **Sidecar Injection**: Ouve por Pods com anotação `bifrost.io/inject-sidecar: true` e injeta o container `yggdrasil-sidecar`.
-- **Defaults**: Se `resources` não for especificado na Célula, aplica valores padrão do `StampConfig`.
+- **Sidecar Injection**: Ouve por Pods com anotação `bifrost.io/inject-sidecar:
+  true` e injeta o container `yggdrasil-sidecar`.
+- **Defaults**: Se `resources` não for especificado na Célula, aplica valores
+  padrão do `StampConfig`.
 
 ### 2.2 Validating Webhook (`/validate-v1-cell`)
 
 Impede configurações inválidas ou perigosas.
 
-- **Imutabilidade**: Impede mudança do `tenant` de uma Célula existente (requer recriação).
+- **Imutabilidade**: Impede mudança do `tenant` de uma Célula existente (requer
+  recriação).
 - **Verificação de Tier**: Garante que o `tier` solicitado existe no catalogo.
-- **Quota Check**: Impede criação se o Stamp estiver sem capacidade (embora o Sindri deva verificar isso antes).
+- **Quota Check**: Impede criação se o Stamp estiver sem capacidade (embora o
+  Sindri deva verificar isso antes).
 
 ---
 

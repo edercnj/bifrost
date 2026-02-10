@@ -23,27 +23,39 @@ status: Final
 
 **Nome Técnico:** `yggdrasil-sidecar`
 **Tipo:** Universal Data Agent / Zero-Trust Light Client
-**Tech Stack:** Java 21 / Quarkus, Caffeine 3.1.8 (L1), DragonflyDB 1.21.1 (L2), YugabyteDB 2.20.x (L3 Smart Client), **Merkle Prover Client**
+**Tech Stack:** Java 21 / Quarkus, Caffeine 3.1.8 (L1), DragonflyDB 1.21.1 (L2),
+YugabyteDB 2.20.x (L3 Smart Client), **Merkle Prover Client**
 
 ## 1. Visão Geral
 
-O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de **qualquer** aplicação Bifrost. Nesta nova versão, ele assume o papel de **Light Client**, removendo a confiança cega na infraestrutura.
+O **Yggdrasil Sidecar** é o agente de dados universal que roda junto ao Pod de
+**qualquer** aplicação Bifrost. Nesta nova versão, ele assume o papel de **Light
+Client**, removendo a confiança cega na infraestrutura.
 
-**Objetivo Principal:** Eliminar conexões diretas ao banco de dados e **verificar matematicamente** a integridade de qualquer dado recebido (Topologia ou Replicação) comparando-o contra um Root Hash confiável.
+**Objetivo Principal:** Eliminar conexões diretas ao banco de dados e
+**verificar matematicamente** a integridade de qualquer dado recebido (Topologia
+ou Replicação) comparando-o contra um Root Hash confiável.
 
-> **Zero Trust:** "Não confie, verifique." O Sidecar calcula `Hash(Data) + Proof == Root` antes de entregar o dado à aplicação.
+> **Zero Trust:** "Não confie, verifique." O Sidecar calcula `Hash(Data) + Proof
+> == Root` antes de entregar o dado à aplicação.
 
 ## 2. Responsabilidades
 
-1. **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder do Tablet no YugabyteDB, evitando hops internos.
-2. **Verifiable Reads:** Para dados críticos (Topologia), exige e valida provas Merkle antes de atualizar o cache local.
-3. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com políticas de eviction baseadas em integridade.
-4. **Stand-in Processing (SiP):** Detecta falhas e chaveia automaticamente para armazenamento local (PVC).
-5. **Security & Governance:** Opera em modelo "Zero-Trust". O servidor (Database) deve provar que é honesto.
+1. **Smart Routing (Tablet Aware):** Roteia queries diretamente para o nó líder
+   do Tablet no YugabyteDB, evitando hops internos.
+2. **Verifiable Reads:** Para dados críticos (Topologia), exige e valida provas
+   Merkle antes de atualizar o cache local.
+3. **Tiered Caching:** Gerencia cache L1 (Heap) e L2 (Regional Dragonfly) com
+   políticas de eviction baseadas em integridade.
+4. **Stand-in Processing (SiP):** Detecta falhas e chaveia automaticamente para
+   armazenamento local (PVC).
+5. **Security & Governance:** Opera em modelo "Zero-Trust". O servidor
+   (Database) deve provar que é honesto.
 
 ## 3. Arquitetura Interna
 
-O Sidecar é composto por módulos desacoplados de Roteamento, Cache e Persistência.
+O Sidecar é composto por módulos desacoplados de Roteamento, Cache e
+Persistência.
 
 <!-- DIAGRAM ADDED: C4 Component -->
 
@@ -81,7 +93,8 @@ C4Component
 ### 3.1 Mecânica de Roteamento (Routing Engine)
 
 Baseado no , o Sidecar mantém um mapa de topologia em memória.
-**Importante:** O mapa em memória agora é uma estrutura imutável linkada a um `BlockHeight`.
+**Importante:** O mapa em memória agora é uma estrutura imutável linkada a um
+`BlockHeight`.
 
 **Gestão do Mapa de Partições:**
 
@@ -93,22 +106,38 @@ Baseado no , o Sidecar mantém um mapa de topologia em memória.
 
 O Sidecar não consome JSON. Ele sincroniza **Blocos**.
 
-1. **Fetch Block Header:** O Sidecar pede o último cabeçalho de bloco assinado (`BlockHeight`).
+1. **Fetch Block Header:** O Sidecar pede o último cabeçalho de bloco assinado
+   (`BlockHeight`).
 2. **Verify Signature:** Verifica a assinatura ECDSA do Controller no Header.
 3. **Fetch Proof:** Pede o mapa de topologia + Prova de Inclusão naquele bloco.
 4. **Verify Inclusion:** `CalculateRoot(Map, Proof) == SignedRoot`.
    - **Sucesso:** Atualiza o Cache.
-   - **Falha:** Entra em **Panic Mode** (estado de circuito aberto) para não servir dados falsos.
+   - **Falha:** Entra em **Panic Mode** (estado de circuito aberto) para não
+     servir dados falsos.
 
 **Panic Mode (Comportamento Operacional)**
 
 Quando a validação falha (estado `Tampered`):
 
-- **Requests em andamento:** São concluídos apenas se já estiverem usando um **mapa previamente verificado**. Nenhuma nova rota é calculada com base em dados suspeitos.
-- **Novos requests:** O Sidecar entra em modo **circuit breaker** para Topologia: recusa usar o mapa recém‑obtido e tenta roteamento apenas com o **último mapa confiável** (`ReuseOld`). Se não houver mapa confiável disponível, as chamadas são **falhadas rapidamente** (fail‑fast) com erro de integridade.
-- **Sem loop de crash apertado:** Em vez de reiniciar em loop apertado, o Sidecar aplica **backoff exponencial com jitter** entre novas tentativas de `Fetch Block Header`/`Fetch Proof` para evitar tempestades coordenadas em grandes frotas.
-- **Fallback controlado:** Enquanto estiver em Panic Mode, o Sidecar continua operando **somente** com o estado previamente comprovado; qualquer tentativa de aplicar um novo mapa exige nova prova válida.
-- **Alertas e observabilidade:** A transição para `Panic Mode` dispara o estado `Alert` do diagrama abaixo, gerando **logs estruturados**, **métricas** (contadores de falhas de verificação, tempo em Panic Mode) e **alertas** (ex.: via Prometheus/Alertmanager) para operação investigar.
+- **Requests em andamento:** São concluídos apenas se já estiverem usando um
+  **mapa previamente verificado**. Nenhuma nova rota é calculada com base em
+  dados suspeitos.
+- **Novos requests:** O Sidecar entra em modo **circuit breaker** para
+  Topologia: recusa usar o mapa recém‑obtido e tenta roteamento apenas com o
+  **último mapa confiável** (`ReuseOld`). Se não houver mapa confiável
+  disponível, as chamadas são **falhadas rapidamente** (fail‑fast) com erro de
+  integridade.
+- **Sem loop de crash apertado:** Em vez de reiniciar em loop apertado, o
+  Sidecar aplica **backoff exponencial com jitter** entre novas tentativas de
+  `Fetch Block Header`/`Fetch Proof` para evitar tempestades coordenadas em
+  grandes frotas.
+- **Fallback controlado:** Enquanto estiver em Panic Mode, o Sidecar continua
+  operando **somente** com o estado previamente comprovado; qualquer tentativa
+  de aplicar um novo mapa exige nova prova válida.
+- **Alertas e observabilidade:** A transição para `Panic Mode` dispara o estado
+  `Alert` do diagrama abaixo, gerando **logs estruturados**, **métricas**
+  (contadores de falhas de verificação, tempo em Panic Mode) e **alertas** (ex.:
+  via Prometheus/Alertmanager) para operação investigar.
 
 ```mermaid
 stateDiagram-v2
@@ -130,7 +159,8 @@ stateDiagram-v2
 
 ### 4.1 Fluxo de Leitura e Escrita (Scope Awareness)
 
-O Sidecar detecta o escopo da operação baseado no cliente (mTLS Identity) ou no target solicitado.
+O Sidecar detecta o escopo da operação baseado no cliente (mTLS Identity) ou no
+target solicitado.
 
 ```mermaid
 flowchart TD
@@ -174,13 +204,18 @@ flowchart TD
     L3 -- Not Found --> 404[Retorna Erro]
 ```
 
-1. **L1 (Caffeine):** Memória local do processo. Ultra-rápido, mas sem consistência distribuída. Usado para "Hot Loops". <!-- FIXED: Otter → Caffeine -->
-2. **L2 (Dragonfly):** Cache distribuído regional. Compartilhado entre todas as réplicas do serviço. Evita ir ao banco.
-3. **L3 (YugabyteDB):** Fonte da verdade. Se o dado mudou, a consistência eventual é garantida pelo TTL ou Invalidação explícita no L2.
+1. **L1 (Caffeine):** Memória local do processo. Ultra-rápido, mas sem
+   consistência distribuída. Usado para "Hot Loops". <!-- FIXED: Otter →
+   Caffeine -->
+2. **L2 (Dragonfly):** Cache distribuído regional. Compartilhado entre todas as
+   réplicas do serviço. Evita ir ao banco.
+3. **L3 (YugabyteDB):** Fonte da verdade. Se o dado mudou, a consistência
+   eventual é garantida pelo TTL ou Invalidação explícita no L2.
 
 ### 4.3 Fluxo de Escrita "Write-Invalidate"
 
-Quando um dado é alterado (ex: Update Merchant), garantimos consistência via invalidação.
+Quando um dado é alterado (ex: Update Merchant), garantimos consistência via
+invalidação.
 
 ```mermaid
 sequenceDiagram
@@ -202,7 +237,9 @@ sequenceDiagram
     Sidecar-->>App: 200 OK
 ```
 
-> **Nota:** Não fazemos "Write-Through" (gravar no cache) na escrita para evitar _Race Conditions_. Simplesmente apagamos (DEL) e deixamos o próximo Read repopular (Lazy Loading).
+> **Nota:** Não fazemos "Write-Through" (gravar no cache) na escrita para evitar
+> _Race Conditions_. Simplesmente apagamos (DEL) e deixamos o próximo Read
+> repopular (Lazy Loading).
 
 ### 4.4 Fluxo de Comando e SiP (Write Path) <!-- REFACTORED: Renumbered from duplicate 4.3 -->
 
@@ -232,8 +269,10 @@ flowchart TD
 
 É crucial entender que o Sidecar mantém dois "canais" de comunicação distintos:
 
-1. **Control Plane Path (Lento/Periódico):** Fala com a **Topology** para entender o mapa.
-2. **Data Plane Path (Rápido/Contínuo):** Fala direto com o **YugabyteDB (T-Servers)** para operar.
+1. **Control Plane Path (Lento/Periódico):** Fala com a **Topology** para
+   entender o mapa.
+2. **Data Plane Path (Rápido/Contínuo):** Fala direto com o **YugabyteDB
+   (T-Servers)** para operar.
 
 ```mermaid
 flowchart TD
@@ -257,11 +296,13 @@ flowchart TD
     Sidecar ==>|"3. INSERT (Direct TCP)"| Shard1
 ```
 
-> **Regra de Ouro:** O Sidecar **NUNCA** passa dados de negócio (Cartão/Saldo) pela Topology. O serviço serve apenas para dizer "Onde conectar".
+> **Regra de Ouro:** O Sidecar **NUNCA** passa dados de negócio (Cartão/Saldo)
+> pela Topology. O serviço serve apenas para dizer "Onde conectar".
 
 ## 5. Especificação de Interfaces
 
-O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o container da aplicação.
+O Sidecar não expõe API pública, apenas gRPC local em _loopback_ para o
+container da aplicação.
 
 ### 5.1 Internal gRPC (Socket Local)
 
@@ -283,7 +324,8 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
 ### 6.1 Proteção de Memória L1
 
-- **Bounded Cache:** Uso estrito do Caffeine para evitar OOM no Pod. <!-- FIXED: Otter → Caffeine -->
+- **Bounded Cache:** Uso estrito do Caffeine para evitar OOM no Pod. <!-- FIXED:
+  Otter → Caffeine -->
 - **TTL Agressivo:** 60s para forçar revalidação frequente de topologia.
 
 ## 7. Resiliência e Continuidade
@@ -292,7 +334,8 @@ O Sidecar não possui banco próprio, mas gerencia camadas de cache agressivas.
 
 ### 7.1 Deep Dive: Stand-in Processing (SiP)
 
-O SiP não é apenas um "retry buffer"; é um **Storage Engine sequencial** completo embutido no Sidecar.
+O SiP não é apenas um "retry buffer"; é um **Storage Engine sequencial**
+completo embutido no Sidecar.
 
 <!-- DIAGRAM ADDED: SiP State Machine -->
 
@@ -349,7 +392,8 @@ stateDiagram-v2
 
 #### 7.1.1 Estrutura de Armazenamento (WAL)
 
-Utilizamos um formato de **Write-Ahead Log (WAL)** append-only para maximizar throughput de escrita em disco.
+Utilizamos um formato de **Write-Ahead Log (WAL)** append-only para maximizar
+throughput de escrita em disco.
 
 - **Diretório:** `/var/lib/yggdrasil/sip/data`
 - **Formato de Arquivo:** `wal_{timestamp}_{seq}.bin`
@@ -360,47 +404,61 @@ Utilizamos um formato de **Write-Ahead Log (WAL)** append-only para maximizar th
   ```
 
   - **Header:** Tamanho do payload para leitura eficiente.
-  - **Encryption:** Payload (Protobuf do Request original) é encriptado com **AES-256-GCM**.
-  - **Integridade:** CRC32 garante que não corrompemos dados por falhas de energia/crash no meio da escrita.
+  - **Encryption:** Payload (Protobuf do Request original) é encriptado com
+    **AES-256-GCM**.
+  - **Integridade:** CRC32 garante que não corrompemos dados por falhas de
+    energia/crash no meio da escrita.
 
 #### 7.1.2 Criptografia em Repouso (Encryption at Rest)
 
-Como o buffer contêm dados sensíveis (PII, PAN), o armazenamento em disco **deve** ser encriptado.
+Como o buffer contêm dados sensíveis (PII, PAN), o armazenamento em disco
+**deve** ser encriptado.
 
-- **Key Management:** A chave de encriptação (DEK) é injetada via **Kubernetes Secret** (`yggdrasil-sip-keys`) montado como variável de ambiente.
+- **Key Management:** A chave de encriptação (DEK) é injetada via **Kubernetes
+  Secret** (`yggdrasil-sip-keys`) montado como variável de ambiente.
 - **Rota:** O Sidecar nunca escreve _plaintext_ no PVC.
-- **Inicialização:** Se a chave não estiver presente ou for inválida, o Sidecar entra em _Panic Mode_ e recusa inicializar o SiP (falhando requests com 500 em vez de aceitar 202 inseguro).
+- **Inicialização:** Se a chave não estiver presente ou for inválida, o Sidecar
+  entra em _Panic Mode_ e recusa inicializar o SiP (falhando requests com 500 em
+  vez de aceitar 202 inseguro).
 
 #### 7.1.3 Proteção de Recursos (Backpressure & Limits)
 
 Para evitar que uma falha longa do banco encha o disco do Node ou o PVC:
 
 1. **Soft Limit (Warning):** A 70% de uso do PVC, emite alertas para o SRE.
-2. **Hard Limit (Rejeição):** A 90% (ou `MaxBufferSize` configurado), o Sidecar para de aceitar novos SiP Requests.
-   - **Comportamento:** Retorna **HTTP 507 Insufficient Storage** para a aplicação.
-   - **Racional:** É melhor negar serviço novo do que corromper o buffer existente por falta de espaço.
+2. **Hard Limit (Rejeição):** A 90% (ou `MaxBufferSize` configurado), o Sidecar
+   para de aceitar novos SiP Requests.
+   - **Comportamento:** Retorna **HTTP 507 Insufficient Storage** para a
+     aplicação.
+   - **Racional:** É melhor negar serviço novo do que corromper o buffer
+     existente por falta de espaço.
 
 #### 7.1.4 Estratégia de Drenagem (Hydraulics)
 
-Quando o sistema detecta que o banco está saudável (`HealthCheck` OK por 3 ciclos consecutivos), o **Drain Manager** é ativado.
+Quando o sistema detecta que o banco está saudável (`HealthCheck` OK por 3
+ciclos consecutivos), o **Drain Manager** é ativado.
 
 1. **Leitura Sequencial (FIFO):**
    - O Drainer lista os arquivos `.bin` no diretório, ordenados por timestamp.
    - O arquivo mais antigo é bloqueado (`flock`) para processamento exclusivo.
 
 2. **Rate Limiting Adaptativo:**
-   - Para não derrubar o banco recém-recuperado, o Drainer utiliza um _Token Bucket_.
+   - Para não derrubar o banco recém-recuperado, o Drainer utiliza um _Token
+     Bucket_.
    - **Start:** 100 TPS.
    - **Ramp-up:** Se latência < 10ms, aumenta 10% a cada ciclo.
    - **Max:** Teto configurável (ex: 2000 TPS).
 
 3. **Garantia de Entrega e Idempotência:**
    - O Sidecar envia o `RequestID` original do WAL.
-   - O banco deve suportar inserts idempotentes (ex: `ON CONFLICT DO NOTHING`) para evitar duplicação caso o Drainer reenvie um lote após um crash.
+   - O banco deve suportar inserts idempotentes (ex: `ON CONFLICT DO NOTHING`)
+     para evitar duplicação caso o Drainer reenvie um lote após um crash.
 
 4. **Handling de Poison Pills (Dados Corrompidos):**
-   - Se um registro falhar com erro **não-retentável** (ex: 400 Bad Request, violation de schema), ele não pode bloquear a fila.
-   - **Ação:** O registro é movido para uma _Dead Letter Queue_ em disco (`/var/lib/yggdrasil/sip/dlq`) e o Log de Erro é emitido.
+   - Se um registro falhar com erro **não-retentável** (ex: 400 Bad Request,
+     violation de schema), ele não pode bloquear a fila.
+   - **Ação:** O registro é movido para uma _Dead Letter Queue_ em disco
+     (`/var/lib/yggdrasil/sip/dlq`) e o Log de Erro é emitido.
    - O processamento segue para o próximo registro.
 
 5. **Checkpointing:**
@@ -455,6 +513,9 @@ O Sidecar emite métricas cruciais para a monitoria da saúde do Data Plane.
 
 ## 10. Governança e Operação
 
-- **Sidecar Injection:** Injetado automaticamente pelo _Brokkr_ (Operator) via Mutating Webhook.
-- **Lifecycle:** O ciclo de vida é atrelado ao Pod da aplicação (Pattern Sidecar).
-- **Upgrade:** Rolling update do Deployment da aplicação atualiza a versão do Sidecar.
+- **Sidecar Injection:** Injetado automaticamente pelo _Brokkr_ (Operator) via
+  Mutating Webhook.
+- **Lifecycle:** O ciclo de vida é atrelado ao Pod da aplicação (Pattern
+  Sidecar).
+- **Upgrade:** Rolling update do Deployment da aplicação atualiza a versão do
+  Sidecar.

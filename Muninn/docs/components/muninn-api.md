@@ -12,7 +12,9 @@ status: Final
 
 # Muninn API (Interface)
 
-**Muninn API** é a interface pública exposta para o Aplicativo Hospedeiro (o App Android/iOS que instala o SDK). Ela deve ser simples, à prova de falhas ("Hard to misuse") e fortemente tipada.
+**Muninn API** é a interface pública exposta para o Aplicativo Hospedeiro (o App
+Android/iOS que instala o SDK). Ela deve ser simples, à prova de falhas ("Hard
+to misuse") e fortemente tipada.
 
 ## 1. Arquitetura Interna
 
@@ -47,7 +49,8 @@ classDiagram
 
 ### 1.2 Diagrama de Integração (App Lifecycle)
 
-O fluxo típico de integração do App Host com o SDK segue o ciclo de vida do aplicativo.
+O fluxo típico de integração do App Host com o SDK segue o ciclo de vida do
+aplicativo.
 
 ```mermaid
 sequenceDiagram
@@ -98,7 +101,8 @@ client.addListener(object : StateListener { ... })
 
 ### 2.2 Deep Linking (App-to-App)
 
-O SDK suporta ser acordado por Deep Link para fluxos de pagamento iniciados por outros Apps (ex: Carteira Digital chamando App do Lojista).
+O SDK suporta ser acordado por Deep Link para fluxos de pagamento iniciados por
+outros Apps (ex: Carteira Digital chamando App do Lojista).
 
 **Android Intent:**
 
@@ -111,7 +115,8 @@ O SDK suporta ser acordado por Deep Link para fluxos de pagamento iniciados por 
 
 ### 2.2 Processamento de Transação
 
-Método bloqueante (ou Suspend Function/Async Await) que retorna apenas quando há certeza do resultado (ou armazenado offline).
+Método bloqueante (ou Suspend Function/Async Await) que retorna apenas quando há
+certeza do resultado (ou armazenado offline).
 
 `fun process(tx: Transaction): TransactionResult`
 
@@ -129,7 +134,8 @@ Método bloqueante (ou Suspend Function/Async Await) que retorna apenas quando h
 ### 3.1 Tratamento de Objetos
 
 - **Imutabilidade**: Todos os objetos de request/response são imutáveis.
-- **Validação**: O Builder lança exceções imediatas para dados inválidos (fail-fast) antes de tocar na rede/core.
+- **Validação**: O Builder lança exceções imediatas para dados inválidos
+  (fail-fast) antes de tocar na rede/core.
 
 ---
 
@@ -144,4 +150,5 @@ Método bloqueante (ou Suspend Function/Async Await) que retorna apenas quando h
 
 ## 5. Observabilidade
 
-O SDK expõe callbacks de log para o App integrar com seu próprio Analytics (ex: Firebase).
+O SDK expõe callbacks de log para o App integrar com seu próprio Analytics (ex:
+Firebase).

@@ -12,7 +12,8 @@ status: Final
 
 ## Mimir API (Parameter Gateway)
 
-**Mimir API** é o ponto de contato para terminais baixarem suas configurações. Otimizado para eficiência de banda (apenas deltas).
+**Mimir API** é o ponto de contato para terminais baixarem suas configurações.
+Otimizado para eficiência de banda (apenas deltas).
 
 ## 1. Arquitetura Interna
 

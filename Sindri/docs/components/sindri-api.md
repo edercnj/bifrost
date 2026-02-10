@@ -12,7 +12,9 @@ status: Final
 
 # Sindri API (Provisioner)
 
-**Sindri API** expõe as capacidades de infraestrutura para o restante da plataforma. É consumida principalmente pelo `Bifrost Controller` e pela CLI de Ops.
+**Sindri API** expõe as capacidades de infraestrutura para o restante da
+plataforma. É consumida principalmente pelo `Bifrost Controller` e pela CLI de
+Ops.
 
 ## 1. Arquitetura Interna
 

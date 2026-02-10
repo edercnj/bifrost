@@ -9,13 +9,16 @@ status: Complete
 # 🛡️ Bifrost Threat Model – Modelagem Completa de Ameaças
 
 **Especialista:** Cyber Security / Pagamentos  
-**Escopo:** Muninn, Huginn, Yggdrasil, Heimdall, Brokkr, Sindri, Svalinn, Infraestrutura e Fluxos de Pagamento
+**Escopo:** Muninn, Huginn, Yggdrasil, Heimdall, Brokkr, Sindri, Svalinn,
+Infraestrutura e Fluxos de Pagamento
 
 ---
 
 ## 1. Visão Geral da Arquitetura
 
-A plataforma **Bifrost** é composta por um ecossistema de serviços altamente distribuídos, alinhado a Zero Trust, mTLS universal, event sourcing, PKI própria, multi‑cloud e multi‑tenant.
+A plataforma **Bifrost** é composta por um ecossistema de serviços altamente
+distribuídos, alinhado a Zero Trust, mTLS universal, event sourcing, PKI
+própria, multi‑cloud e multi‑tenant.
 
 Componentes avaliados:
 
@@ -28,7 +31,8 @@ Componentes avaliados:
 - **Sindri** – Provisionamento global de Stamps multi‑cloud.
 - **YugabyteDB** – Banco distribuído multi‑região.
 
-Cada bloco analisa ameaças usando **STRIDE**, **OWASP**, **MITRE ATT&CK**, **PCI-DSS** e práticas de redes de pagamento.
+Cada bloco analisa ameaças usando **STRIDE**, **OWASP**, **MITRE ATT&CK**,
+**PCI-DSS** e práticas de redes de pagamento.
 
 ---
 
@@ -412,7 +416,8 @@ Roubo Leaf Cert     Clonar Intermediate       Poisoning do Heimdall
 
 ### 8. Conclusão
 
-A plataforma **Bifrost** apresenta maturidade superior à maioria das arquiteturas de pagamento atuais, com:
+A plataforma **Bifrost** apresenta maturidade superior à maioria das
+arquiteturas de pagamento atuais, com:
 
 - Zero Trust real,
 - PKI própria,
@@ -420,7 +425,8 @@ A plataforma **Bifrost** apresenta maturidade superior à maioria das arquitetur
 - Banco distribuído com isolamento multi‑stamp,
 - Event Sourcing imutável.
 
-Com as recomendações deste documento, o risco residual cai para níveis equivalentes às redes adquirentes e bandeiras internacionais.
+Com as recomendações deste documento, o risco residual cai para níveis
+equivalentes às redes adquirentes e bandeiras internacionais.
 
 ---
 

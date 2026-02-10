@@ -12,7 +12,8 @@ status: Final
 
 # Mimir Core (Config Engine)
 
-**Mimir Core** é a fonte da verdade para parametrização de terminais. Ele gerencia tabelas EMV, faixas de BIN, e configurações de UX do terminal.
+**Mimir Core** é a fonte da verdade para parametrização de terminais. Ele
+gerencia tabelas EMV, faixas de BIN, e configurações de UX do terminal.
 
 ## 1. Arquitetura Interna
 
@@ -37,9 +38,9 @@ graph TD
 
 Uma configuração final é o merge de várias camadas:
 
-1.  **Global**: Todas os terminais (ex: BINs Master).
-2.  **Group**: Terminais de um Merchant (ex: Aceita Voucher).
-3.  **Terminal**: Override específico (ex: TID lógico).
+1. **Global**: Todas os terminais (ex: BINs Master).
+2. **Group**: Terminais de um Merchant (ex: Aceita Voucher).
+3. **Terminal**: Override específico (ex: TID lógico).
 
 `FinalConfig = Global + Group + Terminal`
 
@@ -49,9 +50,11 @@ Uma configuração final é o merge de várias camadas:
 
 ### 2.1 Tabelas EMV (CAPK/AID)
 
-O Mimir mantém a versão mais recente das chaves públicas das bandeiras (CAPKs) e IDs de Aplicação (AIDs).
+O Mimir mantém a versão mais recente das chaves públicas das bandeiras (CAPKs) e
+IDs de Aplicação (AIDs).
 
-- **Rotação**: Quando uma bandeira expira uma chave, o Mimir agenda a remoção e push da nova chave.
+- **Rotação**: Quando uma bandeira expira uma chave, o Mimir agenda a remoção e
+  push da nova chave.
 
 ---
 

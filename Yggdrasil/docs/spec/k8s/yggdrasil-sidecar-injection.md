@@ -11,11 +11,16 @@ status: Draft
 
 ## 1. Visão Geral
 
-O **Yggdrasil Sidecar** é o agente de dados universal que deve acompanhar obrigatoriamente qualquer serviço que necessite de persistência no ecossistema Bifrost. A injeção automatizada via **Mutating Admission Webhook** garante que os desenvolvedores não precisem configurar drivers de banco ou chaves de criptografia SiP manualmente.
+O **Yggdrasil Sidecar** é o agente de dados universal que deve acompanhar
+obrigatoriamente qualquer serviço que necessite de persistência no ecossistema
+Bifrost. A injeção automatizada via **Mutating Admission Webhook** garante que
+os desenvolvedores não precisem configurar drivers de banco ou chaves de
+criptografia SiP manualmente.
 
 ## 2. Fluxo de Mutação
 
-O **Brokkr (Operator Local)** intercepta a criação do Pod e aplica as modificações necessárias para garantir o **Data Path** local.
+O **Brokkr (Operator Local)** intercepta a criação do Pod e aplica as
+modificações necessárias para garantir o **Data Path** local.
 
 ```mermaid
 sequenceDiagram
@@ -36,7 +41,8 @@ sequenceDiagram
 
 ## 3. Especificação do Container Injetado
 
-Abaixo, a definição técnica do container que será injetado em paralelo ao Huginn.
+Abaixo, a definição técnica do container que será injetado em paralelo ao
+Huginn.
 
 ```yaml
 containers:
@@ -69,7 +75,9 @@ containers:
 
 ## 4. Gerenciamento de Volumes (SiP Persistence)
 
-Para o funcionamento do modo **SiP (Stand-in Processing)**, o webhook deve garantir a presença de um volume persistente (PVC) de alta performance (Local PV).
+Para o funcionamento do modo **SiP (Stand-in Processing)**, o webhook deve
+garantir a presença de um volume persistente (PVC) de alta performance (Local
+PV).
 
 | Recurso       | Tipo            | Ponto de Montagem        | Finalidade                                                |
 | :------------ | :-------------- | :----------------------- | :-------------------------------------------------------- |
@@ -81,7 +89,9 @@ Para o funcionamento do modo **SiP (Stand-in Processing)**, o webhook deve garan
 
 ## 5. Estratégia de Readiness (Health Check)
 
-O container principal (**Huginn**) só deve ser considerado `Ready` após o **Yggdrasil Sidecar** confirmar que o mapa de topologia foi baixado e o cache L1 está aquecido.
+O container principal (**Huginn**) só deve ser considerado `Ready` após o
+**Yggdrasil Sidecar** confirmar que o mapa de topologia foi baixado e o cache L1
+está aquecido.
 
 - **Liveness Probe:** Verifica o socket gRPC em `localhost:50052`.
 - **Readiness Probe:** Valida se `ygg_sidecar_topology_version` > 0.
@@ -90,11 +100,15 @@ O container principal (**Huginn**) só deve ser considerado `Ready` após o **Yg
 
 ## 6. Configurações de Resiliência Injetadas
 
-O webhook configura limites agressivos para proteger o nó em caso de falha massiva:
+O webhook configura limites agressivos para proteger o nó em caso de falha
+massiva:
 
-1. **Soft Limit (70% PVC):** O Sidecar começa a emitir alertas de "Disk Pressure".
-2. **Hard Limit (90% PVC):** O Sidecar retorna `HTTP 507` e para de aceitar novos eventos no buffer SiP para evitar corrupção de dados.
-3. **Poison Pill:** Se um registro no buffer falhar repetidamente, ele é movido para `/var/lib/yggdrasil/sip/dlq`.
+1. **Soft Limit (70% PVC):** O Sidecar começa a emitir alertas de "Disk
+   Pressure".
+2. **Hard Limit (90% PVC):** O Sidecar retorna `HTTP 507` e para de aceitar
+   novos eventos no buffer SiP para evitar corrupção de dados.
+3. **Poison Pill:** Se um registro no buffer falhar repetidamente, ele é movido
+   para `/var/lib/yggdrasil/sip/dlq`.
 
 ---
 

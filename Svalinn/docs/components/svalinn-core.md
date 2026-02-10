@@ -12,7 +12,9 @@ status: Final
 
 # Svalinn Core (Trust Broker)
 
-**Svalinn Core** é a Autoridade de Certificação (CA) interna e Motor de Políticas. Ele não gerencia usuários (isso é Keycloak), mas gerencia **Identidades de Máquina** (mTLS) e integridade de Regras de Negócio.
+**Svalinn Core** é a Autoridade de Certificação (CA) interna e Motor de
+Políticas. Ele não gerencia usuários (isso é Keycloak), mas gerencia
+**Identidades de Máquina** (mTLS) e integridade de Regras de Negócio.
 
 ## 1. Arquitetura Interna
 
@@ -40,9 +42,9 @@ graph TD
 
 Antes de assinar um CSR, o Svalinn verifica:
 
-1.  **Merchant Status**: O merchant está `ACTIVE` no Vanir?
-2.  **Device Limit**: O merchant já atingiu o limite de 5 terminais?
-3.  **Risk Profile**: O perfil de risco permite auto-aprovação?
+1. **Merchant Status**: O merchant está `ACTIVE` no Vanir?
+2. **Device Limit**: O merchant já atingiu o limite de 5 terminais?
+3. **Risk Profile**: O perfil de risco permite auto-aprovação?
 
 ---
 
@@ -52,10 +54,10 @@ Antes de assinar um CSR, o Svalinn verifica:
 
 Svalinn age como uma RA que delega a assinatura real para o Vault.
 
-1.  **Valida**: Checa Prova de Posse (PoP) da chave privada.
-2.  **Autoriza**: Checa regras de negócio.
-3.  **Assina**: Envia hash para Vault.
-4.  **Emite**: Retorna X.509 cert.
+1. **Valida**: Checa Prova de Posse (PoP) da chave privada.
+2. **Autoriza**: Checa regras de negócio.
+3. **Assina**: Envia hash para Vault.
+4. **Emite**: Retorna X.509 cert.
 
 ---
 

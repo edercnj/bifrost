@@ -12,19 +12,25 @@ status: Draft
 ## 🌊 Yggdrasil Streamer
 
 **Tipo:** Infrastructure Service / Cryptographic Prover
-**Responsabilidade:** Capturar mudanças, consultar o Ledger para obter **Merkle Paths** e propagar **Envelopes Assinados**.
+**Responsabilidade:** Capturar mudanças, consultar o Ledger para obter **Merkle
+Paths** e propagar **Envelopes Assinados**.
 
 ---
 
 ## 1. Visão Geral
 
-O **Yggdrasil Streamer** não é mais apenas um replicador; ele é o **Provedor de Integridade** da rede. Ele conecta o mundo auditável (Ledger) ao mundo distribuído (Data Plane).
+O **Yggdrasil Streamer** não é mais apenas um replicador; ele é o **Provedor de
+Integridade** da rede. Ele conecta o mundo auditável (Ledger) ao mundo
+distribuído (Data Plane).
 
-> **Filosofia:** "O Streamer é o carteiro da prova." Ele não gera a verdade, apenas transporta a evidência criptográfica (Inclusion Proof) do Ledger até o Sidecar.
+> **Filosofia:** "O Streamer é o carteiro da prova." Ele não gera a verdade,
+> apenas transporta a evidência criptográfica (Inclusion Proof) do Ledger até o
+> Sidecar.
 
 ## 2. Arquitetura Interna
 
-O Streamer roda como um **Deployment Kubernetes** dedicado no `Stamp-MGMT`, colocalizado com o cluster global de banco de dados.
+O Streamer roda como um **Deployment Kubernetes** dedicado no `Stamp-MGMT`,
+colocalizado com o cluster global de banco de dados.
 
 ```mermaid
 flowchart LR
@@ -54,14 +60,18 @@ flowchart LR
 
 1. **Capture:** Leitura do WAL do YugabyteDB ou Follower do immuDB.
 2. **Oracle Request (The Heavy Lift):**
-   - Para toda transação detectada `TxID`, o Streamer consulta o Ledger: `GetInclusionProof(TxID)`.
+   - Para toda transação detectada `TxID`, o Streamer consulta o Ledger:
+     `GetInclusionProof(TxID)`.
    - O Ledger retorna o `MerklePath` (ex: 20 hashes irmãos).
-3. **Envelope Construction:** Empacota `{Data, MerklePath, GlobalRoot, ProducerSignature}`.
-4. **Publish:** Envia para o RabbitMQ no formato `application/vnd.yggdrasil.verifiable+proto`.
+3. **Envelope Construction:** Empacota `{Data, MerklePath, GlobalRoot,
+   ProducerSignature}`.
+4. **Publish:** Envia para o RabbitMQ no formato
+   `application/vnd.yggdrasil.verifiable+proto`.
 
 ## 3. Topologia do RabbitMQ (Internal Bus)
 
-O RabbitMQ aqui não é um "Message Broker de Aplicação", mas sim uma extensão do Storage.
+O RabbitMQ aqui não é um "Message Broker de Aplicação", mas sim uma extensão do
+Storage.
 
 | Componente   | Nome                           | Tipo     | Propósito                                                                |
 | :----------- | :----------------------------- | :------- | :----------------------------------------------------------------------- |
@@ -72,42 +82,58 @@ O RabbitMQ aqui não é um "Message Broker de Aplicação", mas sim uma extensã
 
 ### 3.1 Garantias de Entrega
 
-- **At-Least-Once:** O Streamer mantém o offset (LSN) do WAL. Só comita o avanço do offset após receber o `Publisher Confirm` do RabbitMQ.
-- **Idempotência:** Os consumidores (Sidecars) devem ser idempotentes, pois podem receber o mesmo evento duplicado em caso de falha de rede.
+- **At-Least-Once:** O Streamer mantém o offset (LSN) do WAL. Só comita o avanço
+  do offset após receber o `Publisher Confirm` do RabbitMQ.
+- **Idempotência:** Os consumidores (Sidecars) devem ser idempotentes, pois
+  podem receber o mesmo evento duplicado em caso de falha de rede.
 
 ## 4. Estratégia de Re-homing (Streamer View)
 
-Quando um **Update de Escopo** ocorre (ex: `UPDATE merchants SET scope = ['StampB']`):
+Quando um **Update de Escopo** ocorre (ex: `UPDATE merchants SET scope =
+['StampB']`):
 
 1. O Streamer detecta que a coluna `scope` mudou.
 2. Ele gera um evento especial `ReplicationControl`.
-3. **Payload:** Contém o estado _completo_ da linha (Snapshot) para permitir que o Stamp B (novo dono) faça a carga inicial (Bootstrap) sem precisar consultar o Global novamente.
+3. **Payload:** Contém o estado _completo_ da linha (Snapshot) para permitir que
+   o Stamp B (novo dono) faça a carga inicial (Bootstrap) sem precisar consultar
+   o Global novamente.
 
 ## 5. Resiliência e Recuperação (Failure Handling)
 
-O mecanismo de CDC é desenhado para ser resiliente a falhas de processo, rede e armazenamento (Zero Data Loss).
+O mecanismo de CDC é desenhado para ser resiliente a falhas de processo, rede e
+armazenamento (Zero Data Loss).
 
 ### 5.1 Mecanismo de Checkpoint (Offset) com SiP
 
-O Streamer implementa o padrão **Stand-in Processing (SiP)** para garantir a persistência do **Log Sequence Number (LSN)** mesmo se o banco de controle estiver instável.
+O Streamer implementa o padrão **Stand-in Processing (SiP)** para garantir a
+persistência do **Log Sequence Number (LSN)** mesmo se o banco de controle
+estiver instável.
 
-1. **Primary Path:** Tenta commitar o LSN na tabela `yggdrasil_control.streamer_offsets`.
-2. **SiP Fallback (Local):** Se o banco falhar (Timeout/Unavailable), grava o LSN em disco criptografado (`/var/lib/yggdrasil/sip/offsets/lsn.bin`).
-3. **Crash Recovery:** Ao reiniciar, o Streamer compara o LSN do Banco vs LSN Local e **sempre escolhe o maior (mais recente)** para retomar a leitura do WAL.
+1. **Primary Path:** Tenta commitar o LSN na tabela
+   `yggdrasil_control.streamer_offsets`.
+2. **SiP Fallback (Local):** Se o banco falhar (Timeout/Unavailable), grava o
+   LSN em disco criptografado (`/var/lib/yggdrasil/sip/offsets/lsn.bin`).
+3. **Crash Recovery:** Ao reiniciar, o Streamer compara o LSN do Banco vs LSN
+   Local e **sempre escolhe o maior (mais recente)** para retomar a leitura do
+   WAL.
 
-> **Robustez:** Isso impede que uma falha momentânea de escrita no banco cause um "Restart Loop" ou reprocessamento desnecessário de eventos já propagados.
+> **Robustez:** Isso impede que uma falha momentânea de escrita no banco cause
+> um "Restart Loop" ou reprocessamento desnecessário de eventos já propagados.
 
 ### 5.2 Expiração de Log e Snapshotting (The Nuclear Option)
 
-Se o Streamer ficar indisponível por tempo superior à retenção CONFIGURADA do WAL (ex: > 7 dias), o offset antigo se torna inválido.
+Se o Streamer ficar indisponível por tempo superior à retenção CONFIGURADA do
+WAL (ex: > 7 dias), o offset antigo se torna inválido.
 
 - **Detecção:** O YugabyteDB retorna erro `WAL_SEGMENT_NOT_FOUND`.
-- **Ação (Snapshot Mode):** O Streamer entra em modo de recuperação automática (Bootstrap).
+- **Ação (Snapshot Mode):** O Streamer entra em modo de recuperação automática
+  (Bootstrap).
   1. Limpa os buffers internos.
   2. Executa um `SELECT *` paginado nas tabelas (Backfill).
   3. Emite eventos de `Upsert` para todo o dataset.
   4. Ao terminar, transiciona para o streaming do "agora".
-- **Garantia:** Isso assegura que mesmo em desastres totais, o sistema converge para a consistência correta.
+- **Garantia:** Isso assegura que mesmo em desastres totais, o sistema converge
+  para a consistência correta.
 
 ### 5.3 Backpressure (Proteção)
 
@@ -115,7 +141,8 @@ Se o RabbitMQ cair ou ficar lento ("Entupido"):
 
 1. O Streamer PAUSA a leitura do WAL (para não estourar memória).
 2. O débito técnico acumula no disco do YugabyteDB (WAL Retention).
-3. Quando o RabbitMQ volta, o Streamer processa o atraso (Catch-up) na velocidade máxima da rede.
+3. Quando o RabbitMQ volta, o Streamer processa o atraso (Catch-up) na
+   velocidade máxima da rede.
 
 ## 6. Observabilidade
 
@@ -131,7 +158,8 @@ Exporta métricas críticas para monitorar a saúde da replicação global.
 
 ## 7. Fluxos de Dados (Lifecycle)
 
-Abaixo detalhamos os fluxos críticos, integrando a lógica de resiliência (SiP) e recuperação.
+Abaixo detalhamos os fluxos críticos, integrando a lógica de resiliência (SiP) e
+recuperação.
 
 ### 7.1 Inception (Placement Inicial)
 
@@ -184,14 +212,18 @@ flowchart TD
 
 **Algoritmo de Decisão (High Water Mark):**
 
-1. **Dual Read:** O processo lê simultaneamente o `streamer_offsets` (DB) e o arquivo `lsn.bin` (PVC).
+1. **Dual Read:** O processo lê simultaneamente o `streamer_offsets` (DB) e o
+   arquivo `lsn.bin` (PVC).
 2. **Resolution:** Aplica a regra `START_LSN = MAX(DB.LSN, PVC.LSN)`.
-   - Isso protege contra "voltar no tempo" se o DB não tiver gravado o último checkpoint mas o SiP local tiver.
-3. **Self-Repair:** Se `PVC > DB`, o Streamer atualiza a tabela do DB imediatamente para sincronizar o estado antes de iniciar.
+   - Isso protege contra "voltar no tempo" se o DB não tiver gravado o último
+     checkpoint mas o SiP local tiver.
+3. **Self-Repair:** Se `PVC > DB`, o Streamer atualiza a tabela do DB
+   imediatamente para sincronizar o estado antes de iniciar.
 
 ### 7.3 Disaster Recovery (Snapshot Mode)
 
-O "Botão Nuclear" para quando o histórico de logs é perdido (Retention Exceeded).
+O "Botão Nuclear" para quando o histórico de logs é perdido (Retention
+Exceeded).
 
 ```mermaid
 stateDiagram-v2
@@ -212,17 +244,22 @@ stateDiagram-v2
 
 **Protocolo de Backfill (Zero Downtime):**
 
-1. **Flush:** Descarta buffers de eventos pendentes para evitar duplicação ou desordem.
-2. **Snapshot Paginado:** Executa `SELECT * FROM table ORDER BY PK` em chunks (ex: 1000 linhas).
+1. **Flush:** Descarta buffers de eventos pendentes para evitar duplicação ou
+   desordem.
+2. **Snapshot Paginado:** Executa `SELECT * FROM table ORDER BY PK` em chunks
+   (ex: 1000 linhas).
 3. **Event Marking:** Emite eventos com header metadata `is_snapshot: true`.
-   - Permite que consumidores (Sidecars) optem por _Bulk Import_ (mais rápido) em vez de aplicar row-by-row.
-4. **Cutover:** Ao fim do scan, o Streamer muda para modo CDC capturando mudanças a partir do `timestamp` atual (Now).
+   - Permite que consumidores (Sidecars) optem por _Bulk Import_ (mais rápido)
+     em vez de aplicar row-by-row.
+4. **Cutover:** Ao fim do scan, o Streamer muda para modo CDC capturando
+   mudanças a partir do `timestamp` atual (Now).
 
 ---
 
 ### 7.4 Upstream Replication (Regional -> Global)
 
-O fluxo crítico de **Data Safety**. Garante que transações nascidas no Stamp (Regional) sejam salvas no Data Lake (Global) antes da destruição do Stamp.
+O fluxo crítico de **Data Safety**. Garante que transações nascidas no Stamp
+(Regional) sejam salvas no Data Lake (Global) antes da destruição do Stamp.
 
 > **Diferença Chave:** Aqui, cada Stamp possui seu **próprio** Streamer Local.
 
@@ -247,7 +284,9 @@ sequenceDiagram
 ```
 
 **Regra de Drenagem (Safety Lock):**
-O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser destruído se `lag < 500ms` por uma janela contínua de 1 minuto (Near-Zero Data Loss).
+O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser
+destruído se `lag < 500ms` por uma janela contínua de 1 minuto (Near-Zero Data
+Loss).
 
 #### 7.4.1 Mecânica Detalhada (Deep Dive)
 
@@ -255,15 +294,19 @@ O Sindri monitora a métrica `streamer_replication_lag`. Um Stamp só pode ser d
 O processo de replicação não é mágico, é baseado na leitura contínua do WAL:
 
 - **API:** `GetChanges(StreamID, TabletID, Term, Index)`.
-- **Frequência:** O Streamer realiza polling a cada **250ms** perguntando "Tem algo novo desde o checkpoint X?".
-- **Garantia:** O YugabyteDB garante a entrega ordenada de eventos por Primary Key.
+- **Frequência:** O Streamer realiza polling a cada **250ms** perguntando "Tem
+  algo novo desde o checkpoint X?".
+- **Garantia:** O YugabyteDB garante a entrega ordenada de eventos por Primary
+  Key.
 
 **2. A Métrica (Lag Calculation)**
 Como sabemos se é seguro desligar o Stamp?
 
 - **Fórmula:** `Replication Lag = Now() - EventTimestamp`.
-- **Exemplo:** Se o relógio marca 14:05:10 e o Streamer acabou de processar um evento que ocorreu no banco às 14:05:00, o **Lag é de 10 segundos**.
-- **Segurança:** O Sindri considera `Safe to Drain` apenas quando `Lag < 500ms` por uma janela contínua de 1 minuto.
+- **Exemplo:** Se o relógio marca 14:05:10 e o Streamer acabou de processar um
+  evento que ocorreu no banco às 14:05:00, o **Lag é de 10 segundos**.
+- **Segurança:** O Sindri considera `Safe to Drain` apenas quando `Lag < 500ms`
+  por uma janela contínua de 1 minuto.
 
 **3. Caminho da Observabilidade**
 Onde o Sindri lê essa informação?
@@ -314,4 +357,5 @@ message SignedEnvelope {
 }
 ```
 
-> **Nota:** O Sidecar recusa qualquer mensagem que não consiga reconstruir o `global_root_hash` usando `payload` + `merkle_path`.
+> **Nota:** O Sidecar recusa qualquer mensagem que não consiga reconstruir o
+> `global_root_hash` usando `payload` + `merkle_path`.

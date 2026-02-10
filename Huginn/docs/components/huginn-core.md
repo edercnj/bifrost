@@ -12,11 +12,13 @@ status: Final
 
 ## Huginn Core (Orchestrator)
 
-**Huginn Core** é o coração transacional. Ele orquestra o fluxo de autorização síncrono, garantindo atomicidade, isolamento e durabilidade (via Yggdrasil).
+**Huginn Core** é o coração transacional. Ele orquestra o fluxo de autorização
+síncrono, garantindo atomicidade, isolamento e durabilidade (via Yggdrasil).
 
 ## 1. Arquitetura Interna
 
-O Core implementa o padrão **Saga (Orchestration)** para coordenar etapas de validação e execução.
+O Core implementa o padrão **Saga (Orchestration)** para coordenar etapas de
+validação e execução.
 
 ### 1.1 Visão Modular
 
@@ -36,17 +38,20 @@ graph TD
 
 ### 1.2 Sandbox de Contratos Inteligentes
 
-Regras de negócio (ex: "Bloquear transações acima de R$500 em MT") não são hardcoded. Elas rodam em uma Sandbox.
+Regras de negócio (ex: "Bloquear transações acima de R$500 em MT") não são
+hardcoded. Elas rodam em uma Sandbox.
 
 - **Tecnologia**: LuaJIT (Performance) ou WebAssembly (Segurança).
-- **Isolamento**: O script, não tem acesso a rede/disco, apenas ao Contexto da Transação.
+- **Isolamento**: O script, não tem acesso a rede/disco, apenas ao Contexto da
+  Transação.
 - **Timeout**: Hard limit de 10ms de CPU por script.
 
 ---
 
 ## 2. Integração com Ledger
 
-Huginn não escreve SQL diretamente. Ele emite **Eventos de Contabilidade de Dupla Entrada**.
+Huginn não escreve SQL diretamente. Ele emite **Eventos de Contabilidade de
+Dupla Entrada**.
 
 Exemplo de Transação Aprovada:
 

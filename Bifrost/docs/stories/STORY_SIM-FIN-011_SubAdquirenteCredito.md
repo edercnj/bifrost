@@ -17,7 +17,8 @@
 
 ## 3. Descrição
 
-Como **Facilitador de Pagamentos**, quero processar vendas de crédito (à vista ou parcelado) enviando dados do Sub-Adquirente.
+Como **Facilitador de Pagamentos**, quero processar vendas de crédito (à vista
+ou parcelado) enviando dados do Sub-Adquirente.
 
 ## 4. Definições de Qualidade Locais
 
@@ -32,7 +33,8 @@ Como **Facilitador de Pagamentos**, quero processar vendas de crédito (à vista
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).
@@ -87,5 +89,6 @@ Cenario: Aprovação Crédito Parcelado com Sub-Adquirente
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Evoluir Parser DE 48 para suportar múltiplas Tags TLV.
-- [ ] [Test] Unitário: Validar Parsing de DE 48 com múltiplas tags (Parcelamento + Sub).
+- [ ] [Test] Unitário: Validar Parsing de DE 48 com
+      múltiplas tags (Parcelamento + Sub).
 - [ ] [Test] Automatizado: Venda a Crédito Sub-Adquirente.

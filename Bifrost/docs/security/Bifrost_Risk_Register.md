@@ -1,4 +1,5 @@
 # Bifrost Risk Register – PCI-DSS / ISO 27001  
+
 Generated: 2025-11-25
 
 | ID | Risco | Descrição | Probabilidade | Impacto | Classificação | Controles Existentes | Controles Recomendados |

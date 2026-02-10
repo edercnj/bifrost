@@ -15,7 +15,8 @@ status: Complete
 
 ## 1. Visão Geral do Componente
 
-O **Heimdall** é o serviço de descoberta de topologia da plataforma Bifrost, responsável por:
+O **Heimdall** é o serviço de descoberta de topologia da plataforma Bifrost,
+responsável por:
 
 - Publicar mapas de topologia (JSON assinados) para os SDKs Muninn
 - Gerenciar Seed Servers para bootstrapping

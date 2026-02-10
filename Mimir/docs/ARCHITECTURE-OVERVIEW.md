@@ -25,7 +25,11 @@ status: Final
 **Versão:** 3.0.0 (Bifrost Chain Architecture)
 **Status:** Final
 
-> **"The Well of Wisdom"** — Na mitologia nórdica, Mimir era o guardião do poço da sabedoria sob as raízes de Yggdrasil. Odin sacrificou seu olho para beber de suas águas e obter conhecimento. Analogamente, este componente detém o conhecimento técnico profundo sobre protocolos de pagamento — a sabedoria necessária para que transações sejam processadas corretamente.
+> **"The Well of Wisdom"** — Na mitologia nórdica, Mimir era o guardião do poço
+> da sabedoria sob as raízes de Yggdrasil. Odin sacrificou seu olho para beber
+> de suas águas e obter conhecimento. Analogamente, este componente detém o
+> conhecimento técnico profundo sobre protocolos de pagamento — a sabedoria
+> necessária para que transações sejam processadas corretamente.
 
 ---
 
@@ -69,17 +73,22 @@ status: Final
 
 ## 1. Sumário Executivo
 
-O **Mimir** é o **Payment Protocol Center** do ecossistema Bifrost, responsável por centralizar e gerenciar todo o conhecimento técnico necessário para o processamento de transações com cartões — desde parâmetros EMV até configurações de bandeiras.
+O **Mimir** é o **Payment Protocol Center** do ecossistema Bifrost, responsável
+por centralizar e gerenciar todo o conhecimento técnico necessário para o
+processamento de transações com cartões — desde parâmetros EMV até configurações
+de bandeiras.
 
 ### 1.1 Problema Resolvido
 
-Em arquiteturas de pagamento tradicionais, as configurações técnicas (AIDs, CAPKs, BINs, regras de chip) ficam fragmentadas entre:
+Em arquiteturas de pagamento tradicionais, as configurações técnicas (AIDs,
+CAPKs, BINs, regras de chip) ficam fragmentadas entre:
 
 - Terminais (tabelas locais desatualizadas)
 - Adquirentes (configurações inconsistentes)
 - Bandeiras (mandates não aplicados)
 
-O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo que todos os participantes tenham configurações consistentes e atualizadas.
+O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo
+que todos os participantes tenham configurações consistentes e atualizadas.
 
 ### 1.2 Responsabilidades Principais
 
@@ -122,13 +131,20 @@ O Mimir resolve isso centralizando a **fonte de verdade técnica** e garantindo 
 
 ### 3.1 Drivers Arquiteturais
 
-1. **Separation of Concerns :** Mimir separa a complexidade técnica (EMV, criptografia) do domínio de negócio (Vanir). Isso permite que times especializados evoluam cada domínio independentemente.
+1. **Separation of Concerns :** Mimir separa a complexidade técnica (EMV,
+   criptografia) do domínio de negócio (Vanir). Isso permite que times
+   especializados evoluam cada domínio independentemente.
 
-2. **Global Deployment :** Dados de protocolo são globais — não existem "BINs regionais" na camada de abstração. O Mimir opera como singleton lógico, replicado globalmente via YugabyteDB.
+2. **Global Deployment :** Dados de protocolo são globais — não existem "BINs
+   regionais" na camada de abstração. O Mimir opera como singleton lógico,
+   replicado globalmente via YugabyteDB.
 
-3. **Low-Latency Lookup :** Consultas de BIN durante autorização devem ter latência < 5ms (P99). Implementado com cache L1 (in-memory) e L2 (Dragonfly).
+3. **Low-Latency Lookup :** Consultas de BIN durante autorização devem ter
+   latência < 5ms (P99). Implementado com cache L1 (in-memory) e L2 (Dragonfly).
 
-4. **Mandate-Driven Updates :** Atualizações de bandeiras são tratadas como eventos críticos com auditoria completa e rollback automático em caso de falha.
+4. **Mandate-Driven Updates :** Atualizações de bandeiras são tratadas como
+   eventos críticos com auditoria completa e rollback automático em caso de
+   falha.
 
 ### 3.1.1 Configuração em Camadas (Inheritance Config)
 
@@ -265,7 +281,8 @@ erDiagram
 
 ### 4.1 Parameter Load (Download de Tabelas)
 
-O fluxo de download de tabelas é crítico para garantir que terminais operem com configurações atualizadas.
+O fluxo de download de tabelas é crítico para garantir que terminais operem com
+configurações atualizadas.
 
 ```mermaid
 sequenceDiagram
@@ -398,7 +415,8 @@ sequenceDiagram
 Se o Mimir estiver indisponível durante Parameter Load:
 
 1. **Terminal mantém tabelas locais** — Operação continua com versão anterior
-2. **Retry com backoff exponencial** — Terminal tenta novamente em 5min, 15min, 1h
+2. **Retry com backoff exponencial** — Terminal tenta novamente em 5min, 15min,
+   1h
 3. **Alerta para SRE** — Métricas de "stale tables" disparam alertas
 
 ### 5.3 Consistência de Dados

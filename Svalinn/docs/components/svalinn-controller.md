@@ -12,7 +12,9 @@ status: Final
 
 # Svalinn Controller (CRL Distributor)
 
-**Svalinn Controller** é responsável por garantir que a "Lista Negra" (CRL) esteja atualizada e distribuída globalmente. Ele também age como auditor de expiração.
+**Svalinn Controller** é responsável por garantir que a "Lista Negra" (CRL)
+esteja atualizada e distribuída globalmente. Ele também age como auditor de
+expiração.
 
 ## 1. Arquitetura Interna
 
@@ -41,18 +43,20 @@ graph TD
 
 Roda a cada 10 minutos ou via Trigger de Evento.
 
-1.  **Snapshot**: Busca todos `serial_number` com status `REVOKED` no banco `svalinn`.
-2.  **Format**: Cria estrutura X.509 v2 CRL.
-3.  **Sign**: Solicita assinatura da CA (Svalinn Core).
-4.  **Publish**: Salva em `s3://pki/crl/master.crl`.
+1. **Snapshot**: Busca todos `serial_number` com status `REVOKED` no banco
+   `svalinn`.
+2. **Format**: Cria estrutura X.509 v2 CRL.
+3. **Sign**: Solicita assinatura da CA (Svalinn Core).
+4. **Publish**: Salva em `s3://pki/crl/master.crl`.
 
 ### 2.2 Auditoria de Expiração
 
 Roda diariamente.
 
-1.  Busca certificados expirados (`expires_at < NOW`).
-2.  Marca status como `EXPIRED` (para analytics).
-3.  Emite alerta se certificados de infraestrutura crítica (ex: Sindri Root) estiverem para expirar em < 30 dias.
+1. Busca certificados expirados (`expires_at < NOW`).
+2. Marca status como `EXPIRED` (para analytics).
+3. Emite alerta se certificados de infraestrutura crítica (ex: Sindri Root)
+   estiverem para expirar em < 30 dias.
 
 ---
 

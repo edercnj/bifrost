@@ -11,18 +11,22 @@ owner: Platform Engineering
 
 ## (Everything in Kubernetes + Terraform‑First)
 
-Este documento define o **plano de provisionamento** do ecossistema Bifrost em **AWS, GCP e Azure**, seguindo a máxima:
+Este documento define o **plano de provisionamento** do ecossistema Bifrost em
+**AWS, GCP e Azure**, seguindo a máxima:
 
-> **Everything in Kubernetes – a nuvem fornece infraestrutura bruta; o resto é pod.**
+> **Everything in Kubernetes – a nuvem fornece infraestrutura bruta; o resto é
+> pod.**
 
-Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contrato mental” do que existe e de como deve ser criado via Terraform).
+Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contrato
+mental” do que existe e de como deve ser criado via Terraform).
 
 ---
 
 ## 1. Premissas Gerais
 
 - Toda a lógica de plataforma roda em **Kubernetes**:
-  - Vault, Keycloak, YugabyteDB, RabbitMQ, MinIO, Svalinn, Vanir, Sindri, Heimdall, Brokkr, Huginn, Muninn etc.
+  - Vault, Keycloak, YugabyteDB, RabbitMQ, MinIO, Svalinn, Vanir, Sindri,
+    Heimdall, Brokkr, Huginn, Muninn etc.
 - Cada **Stamp** é uma unidade completa:
   - 1 cluster K8s + 1 cluster Yugabyte + rede + observabilidade local.
 - A nuvem (AWS/GCP/Azure) é usada para:
@@ -31,7 +35,8 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
   - Storage (EBS/PD/Managed Disks, buckets)
   - DNS
   - IAM/KMS equivalentes
-- Tudo é provisionado via **Terraform**, com modules reutilizáveis e backends por ambiente/região.
+- Tudo é provisionado via **Terraform**, com modules reutilizáveis e backends
+  por ambiente/região.
 
 ---
 
@@ -51,7 +56,8 @@ Ele é pensado para ser consumido tanto por humanos quanto por IA (como “contr
 - **Svalinn (PKI Global / Cert Authority)**
 
   - API + distribuidores de CRL.
-  - Integração com Vault e com clusters dos Stamps para mTLS/rotina de certificados.
+  - Integração com Vault e com clusters dos Stamps para mTLS/rotina de
+    certificados.
 
 - **Keycloak**
   - Realms de backoffice, operadores e serviços internos.
@@ -114,7 +120,8 @@ Cada Stamp é um cluster K8s completo (EKS/GKE/AKS ou K8s self‑managed) com:
 
 - **RabbitMQ**
 
-  - Barramento de eventos interno: replication, projeções, integrações assíncronas.
+  - Barramento de eventos interno: replication, projeções, integrações
+    assíncronas.
 
 - **MinIO**
   - Buckets locais para anexos, logs, backups, buffers, etc.
@@ -310,7 +317,8 @@ Camadas:
 ## 5. Boas Práticas Críticas
 
 - **Everything in Kubernetes**:  
-  Evitar RDS, MSK, etc. para manter consistência multi‑cloud (Yugabyte, RabbitMQ, MinIO como pods/statefulsets).
+  Evitar RDS, MSK, etc. para manter consistência multi‑cloud (Yugabyte,
+  RabbitMQ, MinIO como pods/statefulsets).
 
 - **Cloud como infra bruta**:  
   Rede, cluster, disco, DNS, object storage e KMS.
@@ -320,7 +328,8 @@ Camadas:
   Diferentes repositórios de state para evitar “big bang applies”.
 
 - **Outputs padronizados** dos módulos:  
-  `cluster_name`, `cluster_endpoint`, `kubeconfig`, `region`, `dns_zone`, etc., para ajudar automações e IA.
+  `cluster_name`, `cluster_endpoint`, `kubeconfig`, `region`, `dns_zone`, etc.,
+  para ajudar automações e IA.
 
 ---
 
@@ -630,7 +639,8 @@ resource "helm_release" "nginx_ingress" {
 
 ### 7.5 Addons do Data Plane (`k8s-addons/data-plane`)
 
-Aqui entram Yugabyte, RabbitMQ, MinIO, Dragonfly, etc., todos via Helm/manifesto:
+Aqui entram Yugabyte, RabbitMQ, MinIO, Dragonfly, etc., todos via
+Helm/manifesto:
 
 ```hcl
 resource "helm_release" "yugabyte" {
@@ -687,11 +697,15 @@ resource "helm_release" "brokkr" {
 ## 8. Próximos Passos
 
 - Refinar **módulos** (variáveis, outputs, naming convention).
-- Adicionar **módulo de control-plane** com Vault, Keycloak, Sindri, Svalinn, Vanir, Heimdall Publisher e observabilidade global.
-- Criar **valores de exemplo** (`*.tfvars`) por ambiente (dev/staging/prod) e por cloud.
-- Integrar estes módulos nos **pipelines de CI/CD**, para que a IA possa planejar/rodar:
+- Adicionar **módulo de control-plane** com Vault, Keycloak, Sindri, Svalinn,
+  Vanir, Heimdall Publisher e observabilidade global.
+- Criar **valores de exemplo** (`*.tfvars`) por ambiente (dev/staging/prod) e
+  por cloud.
+- Integrar estes módulos nos **pipelines de CI/CD**, para que a IA possa
+  planejar/rodar:
   - `terraform plan` / `apply`
   - Deploy de charts Bifrost
   - Testes de sanidade do Stamp (health check completo).
 
-Este `.md` serve como blueprint do que provisionar, onde provisionar e como organizar o código Terraform para que humanos e IA falem a mesma língua.
+Este `.md` serve como blueprint do que provisionar, onde provisionar e como
+organizar o código Terraform para que humanos e IA falem a mesma língua.

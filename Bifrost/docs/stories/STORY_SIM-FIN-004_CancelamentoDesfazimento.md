@@ -32,7 +32,8 @@ Como **Suporte**, quero desfazer transações anteriores (Reversal).
 ### Global Definition of Done (DoD)
 
 - **Cobertura:** > 90% Testes Unitários.
-- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Testes Automatizados:** Testes de integração cobrindo fluxos de Sucesso,
+  Erro de Negócio e Timeout.
 - **Documentação:** Diagrama C4 e Diagrama de Sequência atualizados.
 - **Persistência:** 100% das Requests e Responses salvas no banco.
 - **Performance:** < 1s (exceto timeouts forçados).
@@ -69,6 +70,7 @@ Cenario: Tentativa de Desfazimento de Transação Inexistente
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Implementar Handler 1420 e Lógica de Reconciliação.
-- [ ] [Test] Integração: Criar transação original, enviar Reversal e validar Sucesso.
+- [ ] [Test] Integração: Criar transação original, enviar Reversal e validar
+  Sucesso.
 - [ ] [Test] Unitário: Enviar Reversal randômico e validar Response 25.
 - [ ] [Doc] Atualizar Especificação de Reversal.
