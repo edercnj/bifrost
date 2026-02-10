@@ -170,9 +170,9 @@ graph TD
 
 A arquitetura do Sindri é guiada pela necessidade de elasticidade infinita e isolamento de falhas:
 
-1. **Global Orchestrator ():** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
-2. **Universal Compute Plane ():** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
-3. **Infrastructure Stamps ():** A unidade atômica de escala não é o servidor, mas o Stamp (Stamp + Dados + Rede), garantindo isolamento total.
+1. **Global Orchestrator:** O Sindri atua como um plano de controle global, gerenciando recursos em múltiplas regiões e nuvens a partir de um ponto central.
+2. **Universal Compute Plane:** Padronização do Kubernetes como a camada de abstração de computação, independentemente do provedor de nuvem subjacente.
+3. **Infrastructure Stamps:** A unidade atômica de escala não é o servidor, mas o Stamp (Stamp + Dados + Rede), garantindo isolamento total.
 
 ### 3.2 Componentes e Serviços
 
@@ -248,7 +248,7 @@ graph TB
     Ingress -- "Routes" --> Brokkr
 ```
 
-### 3.3 Máquina de Estados de Provisionamento ()
+### 3.3 Máquina de Estados de Provisionamento
 
 O Sindri opera em um loop de controle global, observando métricas agregadas de todos os Stamps existentes.
 
@@ -330,14 +330,14 @@ graph TB
 
 O Sindri não age aleatoriamente. Cada ação de infraestrutura é resposta a um gatilho explícito.
 
-| Gatilho              | Tipo                | Fonte                | Ação do Sindri                                 | Link                                                                  |
-| :------------------- | :------------------ | :------------------- | :--------------------------------------------- | :-------------------------------------------------------------------- |
-| **Capacidade > 80%** | **Automático**      | **Metrics (Thanos)** | Inicia "The Forge" para criar novo Stamp.      | [The Forge](#41-the-forge-pipeline-de-criação-de-stamp-adr-sindri-05) |
-| **Policy Change**    | **Manual (Config)** | **API (SRE)**        | Se versão mudou, inicia Rotation (Blue/Green). | [Sindri API](./sindri-api.md)                                         |
-| **Emergency Halt**   | **Manual (Panic)**  | **API (SRE)**        | Para imediatamente qualquer provisionamento.   | [Sindri API](./sindri-api.md)                                         |
-| **Force Rotation**   | **Manual (Fix)**    | **API (SRE)**        | Marca Stamp para Draining e cria substituto.   | [Sindri API](./sindri-api.md)                                         |
+| Gatilho              | Tipo                | Fonte                | Ação do Sindri                                 | Link                                                    |
+| :------------------- | :------------------ | :------------------- | :--------------------------------------------- | :------------------------------------------------------ |
+| **Capacidade > 80%** | **Automático**      | **Metrics (Thanos)** | Inicia "The Forge" para criar novo Stamp.      | [The Forge](#41-the-forge-pipeline-de-criação-de-stamp) |
+| **Policy Change**    | **Manual (Config)** | **API (SRE)**        | Se versão mudou, inicia Rotation (Blue/Green). | [Sindri API](./sindri-api.md)                           |
+| **Emergency Halt**   | **Manual (Panic)**  | **API (SRE)**        | Para imediatamente qualquer provisionamento.   | [Sindri API](./sindri-api.md)                           |
+| **Force Rotation**   | **Manual (Fix)**    | **API (SRE)**        | Marca Stamp para Draining e cria substituto.   | [Sindri API](./sindri-api.md)                           |
 
-### 4.1 The Forge: Pipeline de Criação de Stamp ()
+### 4.1 The Forge: Pipeline de Criação de Stamp
 
 O Sindri abstrai a complexidade de múltiplos provedores de nuvem através de um pipeline de provisionamento robusto.
 
@@ -416,7 +416,7 @@ sequenceDiagram
 
 Além de crescer, o Sindri é responsável pela manutenção segura da infraestrutura via **Immutable Infrastructure**.
 
-### 5.1 Stamp Rotation (Blue/Green Stamps) ()
+### 5.1 Stamp Rotation (Blue/Green Stamps)
 
 Jamais atualizamos um cluster Kubernetes em produção "in-place" (arriscado). O Sindri executa a rotação:
 
@@ -504,7 +504,7 @@ sequenceDiagram
     Sindri-->>Brokkr: Register Stamp
 ```
 
-### 5.2 Alta Disponibilidade (Disaster Recovery) ()
+### 5.2 Alta Disponibilidade (Disaster Recovery)
 
 O Sindri é um componente crítico, mas não está no "Hot Path" das transações. Sua indisponibilidade impede _autoscale_, mas não para as vendas.
 
@@ -645,16 +645,16 @@ Em casos extremos (ex: Região AWS inteira fora do ar), o Sindri possui um mecan
 
 O Sindri aplica controles estritos para evitar "Bill Shock":
 
-1.  **Budget Guard:** Antes de provisionar qualquer Stamp, o Sindri consulta a API de Billing (ex: AWS Budgets) e bloqueia a criação se a projeção de custo exceder 90% do budget mensal.
-2.  **Tagging Strategy:** Todo recurso criado (VPC, VM, LB) recebe tags obrigatórias para alocação de custos:
-    - `bifrost:cost-center`: CC-1234
-    - `bifrost:environment`: Production
-    - `bifrost:stamp-id`: stamp-br-east-01
-    - `bifrost:owner`: platform-team
+1. **Budget Guard:** Antes de provisionar qualquer Stamp, o Sindri consulta a API de Billing (ex: AWS Budgets) e bloqueia a criação se a projeção de custo exceder 90% do budget mensal.
+2. **Tagging Strategy:** Todo recurso criado (VPC, VM, LB) recebe tags obrigatórias para alocação de custos:
+   - `bifrost:cost-center`: CC-1234
+   - `bifrost:environment`: Production
+   - `bifrost:stamp-id`: stamp-br-east-01
+   - `bifrost:owner`: platform-team
 
 ---
 
-### 6.4 Padronização de T-Shirt Sizing ()
+### 6.4 Padronização de T-Shirt Sizing
 
 O Sindri não cria clusters aleatórios. Ele usa templates pré-definidos:
 
