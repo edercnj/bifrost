@@ -278,10 +278,10 @@ O SDK não consulta o Gateway para saber onde conectar. Ele consulta o Heimdall 
 
 Ao receber o mapa, o Muninn deve implementar a seguinte lógica de seleção:
 
-1.  **Validação ():** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
-2.  **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
-3.  **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
-4.  **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
+1. **Validação ():** Verificar assinatura (`integrity.signature`) usando a Chave Pública embarcada no binário do SDK. Se inválida, descartar e entrar em Panic Mode.
+2. **Home First:** Tentar sempre a `home_cell` (Sticky Session por design).
+3. **Failover:** Em caso de erro de rede (Timeout/5xx), iterar sobre `spare_cells` na ordem da lista.
+4. **Sticky Context:** Ao mudar para uma Spare Cell, adicionar o header `x-failover-origin: {Home-Cell-ID}` para avisar o backend que ele precisa buscar dados de outra região (Blind Reversal).
 
 > [!NOTE]
 > Durante failover para uma Spare Cell, a transação original pode não estar lá. O SDK deve enviar o **Merkle Proof** armazenado no Journal junto com o pedido de estorno (Blind Reversal Verificado).
@@ -507,7 +507,7 @@ Para garantir a responsividade e evitar travamentos, o SDK impõe limites estrit
 
 ## 6. Diagramas Dinâmicos (Safe-Mode)
 
-#### Bootstrapping com Jitter (Cache → CDN → Seed)
+### Bootstrapping com Jitter (Cache → CDN → Seed)
 
 ```mermaid
 flowchart LR
@@ -619,9 +619,9 @@ Mantemos suporte ativo para as versões **N-2** (Current, Previous, Legacy). Ver
 
 Features obsoletas seguem um ciclo de 6 meses:
 
-1.  **Announcement:** Aviso nos logs e documentação.
-2.  **Soft-Block:** Retorno de _Warning_ em ambiente de Sandbox.
-3.  **Hard-Block:** Remoção da feature em nova Major Version.
+1. **Announcement:** Aviso nos logs e documentação.
+2. **Soft-Block:** Retorno de _Warning_ em ambiente de Sandbox.
+3. **Hard-Block:** Remoção da feature em nova Major Version.
 
 ---
 

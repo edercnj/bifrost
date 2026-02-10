@@ -49,12 +49,12 @@ status: Final
 
 O **Heimdall** é o componente que materializa a visão de "Inteligência na Borda" do Bifrost. Na mitologia nórdica, Heimdall é o guardião que tudo vê, vigiando a ponte Bifrost contra invasores. Analogamente, este serviço possui a **onisciência da infraestrutura**: ele sabe exatamente onde cada Cell está, se está saudável e qual é a melhor rota para alcançá-la.
 
-Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha (SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing **. Ele entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado criptograficamente.
+Diferente de arquiteturas tradicionais que dependem de Load Balancers de Hardware (F5, ALB) — que introduzem latência, custo e Pontos Únicos de Falha (SPOF) —, o Heimdall habilita o padrão **Client-Side Load Balancing**. Ele entrega ao **Muninn SDK** um "mapa do tesouro" (Topology Map) assinado criptograficamente.
 
 A arquitetura é **Híbrida e Assimétrica**:
 
-1.  **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON distribuídos via CDN Global, garantindo latência de milissegundos e custo próximo a zero para bilhões de requisições.
-2.  **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr** e decisões de placement do **Vanir**.
+1. **Leitura Massiva (The Edge):** Os mapas são arquivos estáticos JSON distribuídos via CDN Global, garantindo latência de milissegundos e custo próximo a zero para bilhões de requisições.
+2. **Escrita Controlada (The Core):** A atualização é gerada centralmente pelo **Publisher**, reagindo a eventos de provisionamento do orquestrador **Brokkr** e decisões de placement do **Vanir**.
 
 Esta abordagem remove o "Middleman" da transação crítica, permitindo que o App do cliente conecte diretamente na Cell de processamento, reduzindo hops de rede e aumentando a disponibilidade global.
 
@@ -135,9 +135,9 @@ Para clarificar as responsabilidades dentro do ecossistema Heimdall:
 
 A construção do Heimdall é guiada por três decisões fundamentais (ADRs) que moldam sua estrutura:
 
-1.  **Integridade sobre Confidencialidade :** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
-2.  **Disponibilidade sobre Consistência :** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
-3.  **Segregação de Blast Radius :** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
+1. **Integridade sobre Confidencialidade :** Não nos importamos se alguém ler o mapa de IPs (é público), mas é catastrófico se alguém _alterá-lo_. Por isso, focamos em Assinatura Digital e não em Encriptação do payload.
+2. **Disponibilidade sobre Consistência :** É preferível que o cliente use um mapa "velho" (de 1 minuto atrás) e consiga transacionar, do que falhar porque o serviço de Discovery está fora. O uso de CDN e Cache Local reflete isso.
+3. **Segregação de Blast Radius :** O compromisso de uma chave de assinatura não pode afetar o sistema global. Usamos chaves regionais isoladas.
 
 ### 3.2 Diagrama de Contexto (C4 Nível 1)
 
@@ -372,16 +372,16 @@ O problema do "Ovo e a Galinha" (preciso de um IP para buscar o mapa de IPs) é 
 
 ### 5.2 Estratégia de Fallback em Camadas
 
-1.  **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
-    - **TTL Cache Local:** 24 horas (com revalidação em background).
-2.  **CDN Global:** Caminho feliz, otimizado para performance.
-    - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
-3.  **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
-    - **TTL DNS:** 60 segundos.
-    - **Réplicas:** Mínimo de 3 réplicas por região.
-    - **Health Check:** HTTP `/health` a cada 10s.
-    - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
-4.  **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Cell conhecida se ela conhece outras (P2P).
+1. **Memória/Disco Local:** O SDK sempre tenta usar o que já sabe.
+   - **TTL Cache Local:** 24 horas (com revalidação em background).
+2. **CDN Global:** Caminho feliz, otimizado para performance.
+   - **TTL CDN:** 60 segundos (propagação rápida de mudanças).
+3. **Seed Nodes:** Caminho de emergência, otimizado para disponibilidade.
+   - **TTL DNS:** 60 segundos.
+   - **Réplicas:** Mínimo de 3 réplicas por região.
+   - **Health Check:** HTTP `/health` a cada 10s.
+   - **Acesso:** Sempre via HTTP GET iniciado pelo SDK (pull) para `seed.bifrost.io`; os Seed Nodes nunca iniciam conexões com o cliente.
+4. **Direct Cell (Gossip):** _Futuro:_ O SDK pode perguntar para uma Cell conhecida se ela conhece outras (P2P).
 
 ### 5.3 SLIs/SLAs de Publicação e Cache
 

@@ -613,11 +613,11 @@ O Huginn segue práticas rigorosas de governança para garantir conformidade e a
 
 As regras de roteamento (JSON) são tratadas como código, não configuração dinâmica solta.
 
-1.  **Authoring:** Engenheiro cria/altera regra em branch `feature/new-rule`.
-2.  **Validation:** CI executa `huginn-cli validate` para checar sintaxe e conflitos lógicos.
-3.  **Approval:** Requer Code Review de 2 Tech Leads + 1 Negócio.
-4.  **Signing:** Após merge na `main`, o pipeline chama o Svalinn para assinar o artefato.
-5.  **Release:** O artefato assinado é publicado no Yggdrasil Ledger (Bloco da Chain).
+1. **Authoring:** Engenheiro cria/altera regra em branch `feature/new-rule`.
+2. **Validation:** CI executa `huginn-cli validate` para checar sintaxe e conflitos lógicos.
+3. **Approval:** Requer Code Review de 2 Tech Leads + 1 Negócio.
+4. **Signing:** Após merge na `main`, o pipeline chama o Svalinn para assinar o artefato.
+5. **Release:** O artefato assinado é publicado no Yggdrasil Ledger (Bloco da Chain).
 
 ### 6.2 SLAs e Níveis de Serviço
 

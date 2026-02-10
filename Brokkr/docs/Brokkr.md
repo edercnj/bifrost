@@ -69,9 +69,9 @@ Diferente de sistemas de _Auto-Scaling_ tradicionais (HPA) que apenas adicionam 
 
 ### Pilares Estratégicos
 
-1.  **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
-2.  **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Stamp) coincidir com o desejo (Manifesto).
-3.  **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
+1. **Soberania Local:** Cada Brokkr é mestre de seu próprio cluster físico. Ele não depende de conectividade constante com o plano de controle global para curar ou escalar cells locais.
+2. **Operação Declarativa:** O estado do sistema é definido por _Custom Resource Definitions_ (CRDs). O Brokkr trabalha incessantemente para fazer a realidade (Stamp) coincidir com o desejo (Manifesto).
+3. **Segurança por Design:** A criação de infraestrutura é privilégio exclusivo do Brokkr. As cells de aplicação (Huginn) são proibidas de se auto-replicarem, prevenindo ataques de _resource exhaustion_.
 
 ---
 
@@ -255,14 +255,14 @@ Esta seção detalha como o Brokkr reage às mudanças de carga e gerencia a cri
 
 A criação de uma Cell é um processo transacional e atômico. Ou a Cell é criada completamente funcional, ou é revertida. Não existem "meias-cells".
 
-1.  **Detecção:** O Brokkr detecta que a `Cell-01` excedeu o _Threshold_ definido no CRD (ex: 300 TPS por 30s).
-2.  **Validação:** Verifica _Safety Rails_ (Existe quota no Stamp? Estamos em Cool-down?).
-3.  **Execução (Atomic Rollout):**
-    - **Identidade:** Criação do Namespace `bifrost-cell-02`.
-    - **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados. Credenciais salvas em Secret.
-    - **Compute:** Deploy dos StatefulSets (Huginn + `yggdrasil-sidecar`).
-    - **Rede:** Criação de Services e Ingress.
-4.  **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o Heimdall para registrar a nova Cell na topologia global.
+1. **Detecção:** O Brokkr detecta que a `Cell-01` excedeu o _Threshold_ definido no CRD (ex: 300 TPS por 30s).
+2. **Validação:** Verifica _Safety Rails_ (Existe quota no Stamp? Estamos em Cool-down?).
+3. **Execução (Atomic Rollout):**
+   - **Identidade:** Criação do Namespace `bifrost-cell-02`.
+   - **Dados:** Conexão no YugabyteDB para criar Role e Schema isolados. Credenciais salvas em Secret.
+   - **Compute:** Deploy dos StatefulSets (Huginn + `yggdrasil-sidecar`).
+   - **Rede:** Criação de Services e Ingress.
+4. **Publicação:** Somente após os _Readiness Probes_ passarem, o Brokkr chama o Heimdall para registrar a nova Cell na topologia global.
 
 #### Fluxo de Decisão (Mitose)
 
@@ -303,10 +303,10 @@ Usado quando um único Tenant satura uma Cell ("Vizinho Barulhento").
 
 - **Ação:** O Brokkr provisiona a `Cell-02` e sinaliza que o Tenant X é um hotspot elegível para realocação. A decisão de alterar a "Home Cell" permanece no domínio do **Vanir** (Placement Engine) e do **Heimdall** (Publisher).
 - **Mecanismo:**
-  1.  O Brokkr cria a nova Cell `Cell-02`.
-  2.  Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente, rótulos de tenants quentes (`tenant_id="X"`).
-  3.  Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> Cell-02)` para o Heimdall.
-  4.  O Heimdall recalcula o mapa global e propaga a mudança para os SDKs (Muninn) via os mecanismos padrão de distribuição de topologia.
+  1. O Brokkr cria a nova Cell `Cell-02`.
+  2. Após o _Health Check_ positivo, o Brokkr publica um evento `CellReady` em `brokkr.cell.events`, incluindo metadados de capacidade e, opcionalmente, rótulos de tenants quentes (`tenant_id="X"`).
+  3. Um worker do Vanir consome o evento `CellReady` em conjunto com métricas de hotspot e decide se move parcial ou totalmente o Tenant X, emitindo o evento `HomeAssigned(Merchant -> Cell-02)` para o Heimdall.
+  4. O Heimdall recalcula o mapa global e propaga a mudança para os SDKs (Muninn) via os mecanismos padrão de distribuição de topologia.
 - **Dados:** Como o YugabyteDB é compartilhado no backend, não há cópia física de dados imediata, apenas o _Compute_ é segregado. O acesso aos dados antigos continua via camada de dados distribuída, garantindo consistência imediata durante a migração.
 
 ### 4.3 Fluxo de Decisão (Estratégia de Dados)
@@ -381,13 +381,13 @@ A automação sem limites é perigosa. O Brokkr implementa salvaguardas rigorosa
 
 ### 5.1 Mecanismos de Controle
 
-1.  **Stamp Cap (Teto Físico):**
-    - Define o número máximo de células suportadas pelo hardware atual (ex: 50 UBCs).
-    - Ao atingir o teto, o Brokkr **interrompe a mitose** e emite um alerta crítico para o Sindri provisionar um novo Stamp físico.
-2.  **Cool-down Period:**
-    - Após uma ação de escala, o sistema impõe um tempo de silêncio (ex: 10 min) antes de considerar nova expansão. Isso permite que a carga se estabilize na nova célula.
-3.  **Anti-Flapping:**
-    - Exige que o pico de carga se sustente por uma janela de tempo (ex: 60s) para diferenciar um pico real de um ruído transiente.
+1. **Stamp Cap (Teto Físico):**
+   - Define o número máximo de células suportadas pelo hardware atual (ex: 50 UBCs).
+   - Ao atingir o teto, o Brokkr **interrompe a mitose** e emite um alerta crítico para o Sindri provisionar um novo Stamp físico.
+2. **Cool-down Period:**
+   - Após uma ação de escala, o sistema impõe um tempo de silêncio (ex: 10 min) antes de considerar nova expansão. Isso permite que a carga se estabilize na nova célula.
+3. **Anti-Flapping:**
+   - Exige que o pico de carga se sustente por uma janela de tempo (ex: 60s) para diferenciar um pico real de um ruído transiente.
 
 ### 5.2 Self-Healing
 
@@ -616,11 +616,11 @@ Todos os logs são emitidos em `stdout` no formato JSON para fácil ingestão pe
 
 Para evitar que a observabilidade se torne um ponto único de falha (SPOF) ou um gargalo de escala, adotamos uma estratégia descentralizada:
 
-1.  **Escopo Limitado (Per-Stamp):** Não existe um "Prometheus Global" para autoscaling. Cada Stamp possui seu próprio stack de métricas. O volume de dados é finito e previsível (limitado pelo _Stamp Cap_).
-2.  **Alta Disponibilidade (HA):** O Prometheus roda em par (`prometheus-0`, `prometheus-1`) com deduplicação. Se uma réplica falhar, a outra garante a continuidade da Mitose.
-3.  **Modo Fail-Static:** Se _ambas_ as réplicas falharem (Cegueira Total), o Brokkr entra em modo de segurança:
-    - **Ação:** Congela a escala (não cria nem remove células).
-    - **Impacto:** A elasticidade é perdida temporariamente, mas o **processamento de transações (Huginn) continua inalterado**. O plano de dados não depende do plano de controle para funcionar.
+1. **Escopo Limitado (Per-Stamp):** Não existe um "Prometheus Global" para autoscaling. Cada Stamp possui seu próprio stack de métricas. O volume de dados é finito e previsível (limitado pelo _Stamp Cap_).
+2. **Alta Disponibilidade (HA):** O Prometheus roda em par (`prometheus-0`, `prometheus-1`) com deduplicação. Se uma réplica falhar, a outra garante a continuidade da Mitose.
+3. **Modo Fail-Static:** Se _ambas_ as réplicas falharem (Cegueira Total), o Brokkr entra em modo de segurança:
+   - **Ação:** Congela a escala (não cria nem remove células).
+   - **Impacto:** A elasticidade é perdida temporariamente, mas o **processamento de transações (Huginn) continua inalterado**. O plano de dados não depende do plano de controle para funcionar.
 
 ---
 
