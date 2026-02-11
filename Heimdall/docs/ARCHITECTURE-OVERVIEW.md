@@ -255,13 +255,13 @@ graph LR
     end
 
     subgraph Storage_Layer ["💾 Origin & Storage (Stamp‑MGMT)"]
-        Publisher -- "Upload JSON" --> MinIO[MinIO Global (K8s/Stamp‑MGMT)]
+        Publisher -- "Upload JSON" --> MinIO["MinIO Global (K8s/Stamp‑MGMT)"]
     end
 
     subgraph Edge_Layer ["🌍 Edge Layer"]
         SDK[📱 Muninn SDK]
         Origin["heimdall-origin (Ingress K8s)"]
-        CDN[☁️ Cloudflare (Opcional)]
+        CDN["☁️ Cloudflare (Opcional)"]
         Seed["Seed Node (Fallback)"]
     end
 
