@@ -416,7 +416,7 @@ flowchart LR
 > O `GetPaymentContext` retorna:
 >
 > 1. **Afiliações do Merchant:** Lista de adquirentes habilitadas e seus códigos
-> lógicos (Establishment Number).
+>    lógicos (Establishment Number).
 > 2. **Terminal Lógico:** O ID do terminal específico para aquela adquirente.
 > 3. **Regras de Roteamento:** Prioridades e bloqueios de BIN.
 
@@ -457,7 +457,7 @@ sequenceDiagram
     Sidecar-->>SDK: 200 OK (Approved)
 ```
 
-### 4.4 Gestão de Latência e "Ghost Transactions" ()
+### 4.4 Gestão de Latência e "Ghost Transactions"
 
 O mercado financeiro tem timeouts físicos longos (30s), mas a UX exige respostas
 rápidas (15s). Adotamos o padrão **"Reactive Sync with Late Reversal"**.
@@ -530,11 +530,11 @@ flowchart TD
     CheckType -- "5xx / Timeout" --> CanRetry{Tentativas < 3?}
     CheckType -- "4xx / Lógico" --> Fail[Retorna Erro]
 
-    CanRetry -- "Sim" --> Backoff[Calc Backoff (2^N)]
+    CanRetry -- "Sim" --> Backoff["Calc Backoff (2^N)"]
     Backoff --> Switch{Failover?}
 
     Switch -- "Sim (N=2)" --> ChangeConn[Muda Conector/Rota]
-    Switch -- "Não" --> Wait[Sleep(Jitter)]
+    Switch -- "Não" --> Wait["Sleep(Jitter)"]
 
     ChangeConn --> Retry[Reenvia Msg]
     Wait --> Retry
@@ -565,7 +565,7 @@ sequenceDiagram
     Huginn->>Sidecar: UpdateStatus(BATCH_CLOSED)
 ```
 
-### 4.5 Failover e Transações Órfãs (Blind Reversal) ()
+### 4.5 Failover e Transações Órfãs (Blind Reversal)
 
 **Problema:** Se a Cell-01 morre totalmente (crash) durante uma transação, o SDK
 migra para a Cell-02 pedindo cancelamento. A Cell-02 não tem acesso aos dados da
@@ -619,7 +619,7 @@ sequenceDiagram
 
 ## 5. Resiliência e Continuidade
 
-### 5.1 Modo Offline (Stand-in Processing - SiP) ()
+### 5.1 Modo Offline (Stand-in Processing - SiP)
 
 O mecanismo de sobrevivência é gerenciado pelo Sidecar, mas afeta o
 comportamento do Huginn.
@@ -648,7 +648,7 @@ stateDiagram-v2
 | **DEGRADED** | `probe_success`     | Fecha Circuit Breaker. Entra em DRAINING.             |
 | **DRAINING** | Background Worker   | Lê do PVC -> Insere no Banco (Rate Limited).          |
 
-### 5.2 Tratamento de Backpressure ()
+### 5.2 Tratamento de Backpressure
 
 O Huginn deve estar preparado para receber sinais de rejeição do Sidecar (`503
 Service Unavailable` ou `ResourceExhausted`):
@@ -656,7 +656,7 @@ Service Unavailable` ou `ResourceExhausted`):
 - **Comportamento:** Fail Fast. O Huginn não deve fazer retries infinitos em
   erros de recurso local.
 - **Resposta ao Cliente:** Retorna `429 Too Many Requests` ou `503 Service
-  Unavailable`.
+Unavailable`.
 - **Fallback:** Em caso de exaustão de memória local, não há fallback seguro; a
   prioridade é salvar o Pod.
 
