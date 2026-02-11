@@ -221,7 +221,7 @@ Armazena apenas a cadeia de headers.
 3. **Archive:** O Sidecar guarda o bloco completo (com transações) no Object
    Storage local (ou DB).
 4. **Prove:** Quando alguém precisa de um dado, o Sidecar entrega: `Dado +
-   Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está
+Merkle Proof`. O receptor verifica se a prova bate com o `RootHash` que está
    no Global Ledger.
 
 ```mermaid
@@ -306,11 +306,11 @@ sequenceDiagram
 > usando **Nginx** como Internal CDN.
 >
 > 1. **Topology Service:** Gera o mapa e define o header `Cache-Control: public,
-> max-age=600`.
+max-age=600`.
 > 2. **Nginx (Internal CDN):** Cacheia essa resposta na memória (Reverse Proxy
-> Cache).
+>    Cache).
 > 3. **Resultado:** 99.9% dos requests param no Nginx e não chegam no código do
-> serviço.
+>    serviço.
 >
 > **Decisão Formal:** Veja **ADR-DATA-023 (Internal CDN)** na seção de ADRs.
 >
@@ -435,18 +435,18 @@ acelerada.
 
 ```mermaid
 flowchart TD
-    Req[New Request] --> Queue{Queue Size < 10k?}
+    Req["New Request"] --> Queue{"Queue Size < 10k?"}
 
-    Queue -- "No (Full)" --> Drop[Reject immediately (503)]
-    Queue -- "Yes" --> Enqueue[Add to Queue]
+    Queue -- "No (Full)" --> Drop["Reject immediately (503)"]
+    Queue -- "Yes" --> Enqueue["Add to Queue"]
 
-    Enqueue --> Worker{Worker Available?}
-    Worker -- "Yes" --> Process[Execute Query]
-    Worker -- "No" --> Wait[Wait]
+    Enqueue --> Worker{"Worker Available?"}
+    Worker -- "Yes" --> Process["Execute Query"]
+    Worker -- "No" --> Wait["Wait"]
 
-    Process --> Latency{Latency > SLA?}
-    Latency -- "Yes" --> Degradation[Enable Graceful Degradation]
-    Latency -- "No" --> Response[Return Result]
+    Process --> Latency{"Latency > SLA?"}
+    Latency -- "Yes" --> Degradation["Enable Graceful Degradation"]
+    Latency -- "No" --> Response["Return Result"]
 ```
 
 ## 6. Governança de Dados
@@ -458,30 +458,29 @@ compliance.
 
 ```mermaid
 flowchart LR
-    Source[Transaction Data] --> Hot[Hot Storage (SSD)]
-    Hot -->|7 Days| Warm[Warm Storage (HDD)]
-    Warm -->|1 Year| Cold[Cold Archive (S3 Glacier)]
+    Source[Transaction Data] --> Hot["Hot Storage (SSD)"]
+    Hot -->|7 Days| Warm["Warm Storage (HDD)"]
+    Warm -->|1 Year| Cold["Cold Archive (S3 Glacier)"]
     Cold -->|7 Years| Purge((Delete))
 
     BlockHeaders[Block Headers] -->|Forever| Ledger[Immutable Ledger]
 
-    note right of Ledger
-        Headers nunca são deletados
-        para garantir a cadeia de hashes.
-    end note
+    Ledger -.- Note["Headers nunca são deletados<br/>para garantir a cadeia de hashes."]
 ```
 
 ### 6.2 Dependências Explícitas
 
-| **L3** | [YugabyteDB 2.20.x](https://docs.yugabyte.com) | N/A | < 15ms | 100K TPS | World State persistente |
-| **L4** | [immuDB 1.5.0](https://docs.immudb.io) | Permanente | < 10ms | 50K TPS | Ledger imutável, append-only |
+| **L3** | [YugabyteDB 2.20.x](https://docs.yugabyte.com)
+| N/A | < 15ms | 100K TPS | World State persistente |
+| **L4** | [immuDB 1.5.0](https://docs.immudb.io)
+| Permanente | < 10ms | 50K TPS | Ledger imutável, append-only |
 
 > [!TIP]
 > **Capacidade de Memória Recomendada** <!-- ENRICHED -->
 >
 > - L1 (Caffeine): 512 MB - 2 GB por pod (configurável via `maximumSize`)
 > - L2 (DragonflyDB): 16 GB - 64 GB por nó (suporta até 1TB em configurações
-> enterprise)
+>   enterprise)
 
 ### 5.3 Failover e Recovery <!-- ENRICHED -->
 
@@ -496,9 +495,9 @@ flowchart LR
 > **Referências de Implementação** <!-- ENRICHED -->
 >
 > - [YugabyteDB Disaster
-> Recovery](https://docs.yugabyte.com/latest/manage/backup-restore/)
+>   Recovery](https://docs.yugabyte.com/latest/manage/backup-restore/)
 > - [immuDB
-> Replication](https://docs.immudb.io/master/production/replication.html)
+>   Replication](https://docs.immudb.io/master/production/replication.html)
 > - [Quarkus Health Checks](https://quarkus.io/guides/smallrye-health)
 
 ### 5.4 Backpressure
@@ -593,11 +592,11 @@ A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
 > **Especificações de Protocolo**
 >
 > - Protobuf: [proto3 syntax](https://protobuf.dev/programming-guides/proto3/)
-> (Google Protocol Buffers v3)
+>   (Google Protocol Buffers v3)
 > - gRPC: [HTTP/2 (RFC 7540)](https://datatracker.ietf.org/doc/html/rfc7540) +
-> [gRPC Core](https://grpc.io/docs/)
+>   [gRPC Core](https://grpc.io/docs/)
 > - Assinatura: Ed25519 ([RFC
-> 8032](https://datatracker.ietf.org/doc/html/rfc8032))
+>   8032](https://datatracker.ietf.org/doc/html/rfc8032))
 
 ```protobuf
 syntax = "proto3";
