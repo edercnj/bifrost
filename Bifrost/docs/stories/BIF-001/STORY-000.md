@@ -1,12 +1,12 @@
 # História: Engine de Mensageria ISO8583 (Parser e Validação)
 
-**ID:** SIM-FIN-000
+**ID:** STORY-000
 
 ## 1. Dependências
 
-| Blocked By | Blocks                   |
-| :--------- | :----------------------- |
-| -          | SIM-FIN-001, SIM-FIN-002 |
+| Blocked By | Blocks               |
+| :--------- | :------------------- |
+| -          | STORY-001, STORY-002 |
 
 ## 2. Regras Transversais Aplicáveis
 

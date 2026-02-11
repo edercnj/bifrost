@@ -1,12 +1,12 @@
 # História: Venda Crédito Sub-Adquirente (1200)
 
-**ID:** SIM-FIN-011
+**ID:** STORY-011
 
 ## 1. Dependências
 
-| Blocked By               | Blocks |
-| :----------------------- | :----- |
-| SIM-FIN-003, SIM-FIN-010 | -      |
+| Blocked By           | Blocks |
+| :------------------- | :----- |
+| STORY-003, STORY-010 | -      |
 
 ## 2. Regras Transversais Aplicáveis
 

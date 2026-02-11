@@ -1,12 +1,12 @@
 # História: Venda Crédito e Parcelado (1200)
 
-**ID:** SIM-FIN-003
+**ID:** STORY-003
 
 ## 1. Dependências
 
-| Blocked By  | Blocks |
-| :---------- | :----- |
-| SIM-FIN-002 | -      |
+| Blocked By | Blocks |
+| :--------- | :----- |
+| STORY-002  | -      |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -94,7 +94,6 @@ Cenario: Venda Crédito Recusada
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Implementar Suporte a Crédito e Campo DE 48.
-- [ ] [Test] Unitário: Validar Venda Crédito Parcelado Aprovada com Echo de DE
-  48.
+- [ ] [Test] Unitário: Validar Venda Crédito Parcelado Aprovada com Echo de DE 48.
 - [ ] [Test] Unitário: Validar Venda Crédito Recusada.
 - [ ] [Doc] Documentar Estrutura DE 48.

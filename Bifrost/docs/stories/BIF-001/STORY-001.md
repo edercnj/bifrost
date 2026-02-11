@@ -1,12 +1,12 @@
 # História: Infraestrutura Socket e Echo Test (1804)
 
-**ID:** SIM-FIN-001
+**ID:** STORY-001
 
 ## 1. Dependências
 
-| Blocked By  | Blocks      |
-| :---------- | :---------- |
-| SIM-FIN-000 | SIM-FIN-002 |
+| Blocked By | Blocks    |
+| :--------- | :-------- |
+| STORY-000  | STORY-002 |
 
 ## 2. Regras Transversais Aplicáveis
 

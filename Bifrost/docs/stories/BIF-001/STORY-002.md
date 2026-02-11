@@ -1,12 +1,12 @@
 # História: Venda Financeira Débito (1200)
 
-**ID:** SIM-FIN-002
+**ID:** STORY-002
 
 ## 1. Dependências
 
-| Blocked By               | Blocks                                                          |
-| :----------------------- | :-------------------------------------------------------------- |
-| SIM-FIN-000, SIM-FIN-001 | SIM-FIN-003, SIM-FIN-004, SIM-FIN-005, SIM-FIN-007, SIM-FIN-008 |
+| Blocked By           | Blocks                                                |
+| :------------------- | :---------------------------------------------------- |
+| STORY-000, STORY-001 | STORY-003, STORY-004, STORY-005, STORY-007, STORY-008 |
 
 ## 2. Regras Transversais Aplicáveis
 

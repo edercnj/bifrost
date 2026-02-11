@@ -1,12 +1,12 @@
 # História: Pré-Auth (1100) e Captura (1200)
 
-**ID:** SIM-FIN-008
+**ID:** STORY-008
 
 ## 1. Dependências
 
-| Blocked By  | Blocks |
-| :---------- | :----- |
-| SIM-FIN-002 | -      |
+| Blocked By | Blocks |
+| :--------- | :----- |
+| STORY-002  | -      |
 
 ## 2. Regras Transversais Aplicáveis
 

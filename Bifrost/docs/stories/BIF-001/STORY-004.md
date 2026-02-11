@@ -1,12 +1,12 @@
 # História: Cancelamento e Desfazimento (1420)
 
-**ID:** SIM-FIN-004
+**ID:** STORY-004
 
 ## 1. Dependências
 
-| Blocked By  | Blocks |
-| :---------- | :----- |
-| SIM-FIN-002 | -      |
+| Blocked By | Blocks |
+| :--------- | :----- |
+| STORY-002  | -      |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -71,6 +71,6 @@ Cenario: Tentativa de Desfazimento de Transação Inexistente
 
 - [ ] [Dev] Implementar Handler 1420 e Lógica de Reconciliação.
 - [ ] [Test] Integração: Criar transação original, enviar Reversal e validar
-  Sucesso.
+      Sucesso.
 - [ ] [Test] Unitário: Enviar Reversal randômico e validar Response 25.
 - [ ] [Doc] Atualizar Especificação de Reversal.

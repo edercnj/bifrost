@@ -1,12 +1,12 @@
 # História: Venda Débito Sub-Adquirente (1200)
 
-**ID:** SIM-FIN-010
+**ID:** STORY-010
 
 ## 1. Dependências
 
-| Blocked By  | Blocks |
-| :---------- | :----- |
-| SIM-FIN-002 | -      |
+| Blocked By | Blocks |
+| :--------- | :----- |
+| STORY-002  | -      |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -99,4 +99,4 @@ Cenario: Rejeição por Formato Inválido
 - [ ] [Test] Unitário: Validar Parsing correto de Sub-Acquirer ID/Name/MCC.
 - [ ] [Test] Automatizado: Envio de Débito com Sub-Adquirente (Sucesso).
 - [ ] [Test] Automatizado: Envio de Débito sem Tag 92 (Falha ou Default
-  behavior).
+      behavior).

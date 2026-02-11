@@ -1,12 +1,12 @@
 # História: Recuperação de Débito em Transporte (Debit Recovery)
 
-**ID:** SIM-FIN-006
+**ID:** STORY-006
 
 ## 1. Dependências
 
-| Blocked By  | Blocks |
-| :---------- | :----- |
-| SIM-FIN-005 | -      |
+| Blocked By | Blocks |
+| :--------- | :----- |
+| STORY-005  | -      |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -24,7 +24,7 @@ Débito**.
 ### DoR Local (Definition of Ready)
 
 - [ ] Tabela de decisão por centavos para Recovery (.80, .81, .85) validada com
-  Product Owner.
+      Product Owner.
 
 ### DoD Local (Definition of Done)
 

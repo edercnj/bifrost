@@ -1,12 +1,12 @@
 # História: Venda Voucher Sub-Adquirente (1200)
 
-**ID:** SIM-FIN-012
+**ID:** STORY-012
 
 ## 1. Dependências
 
-| Blocked By               | Blocks |
-| :----------------------- | :----- |
-| SIM-FIN-007, SIM-FIN-010 | -      |
+| Blocked By           | Blocks |
+| :------------------- | :----- |
+| STORY-007, STORY-010 | -      |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -25,7 +25,7 @@ Como **Facilitador de Pagamentos**, quero processar vendas de Voucher
 ### DoR Local (Definition of Ready)
 
 - [ ] Regras de Voucher para Sub-Adquirente (ex: MCC específico de alimentação)
-  validadas.
+      validadas.
 
 ### DoD Local (Definition of Done)
 

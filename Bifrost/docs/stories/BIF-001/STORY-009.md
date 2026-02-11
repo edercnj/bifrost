@@ -1,12 +1,12 @@
 # História: API de Cadastro de Estabelecimentos e Terminais
 
-**ID:** SIM-FIN-009
+**ID:** STORY-009
 
 ## 1. Dependências
 
-| Blocked By | Blocks      |
-| :--------- | :---------- |
-| -          | SIM-FIN-002 |
+| Blocked By | Blocks    |
+| :--------- | :-------- |
+| -          | STORY-002 |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -121,8 +121,8 @@ Cenario: Configuração de Timeout no Terminal
 - [ ] [Dev] Implementar CRUD de Merchant.
 - [ ] [Dev] Implementar CRUD de Terminal com flag de Timeout.
 - [ ] [Test] Unitário: Validar regras de validação de campos obrigatórios
-  (Merchant/Terminal).
+      (Merchant/Terminal).
 - [ ] [Test] Unitário: Validar lógica de default e persistência de
-  `timeoutEnabled`.
+      `timeoutEnabled`.
 - [ ] [Test] Automatizado: Validar persistência e unicidade de chaves.
 - [ ] [Doc] Publicar Swagger.

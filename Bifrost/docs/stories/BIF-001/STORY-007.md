@@ -1,12 +1,12 @@
 # História: Transações de Voucher (Benefício)
 
-**ID:** SIM-FIN-007
+**ID:** STORY-007
 
 ## 1. Dependências
 
-| Blocked By  | Blocks |
-| :---------- | :----- |
-| SIM-FIN-002 | -      |
+| Blocked By | Blocks |
+| :--------- | :----- |
+| STORY-002  | -      |
 
 ## 2. Regras Transversais Aplicáveis
 

@@ -1,12 +1,12 @@
 # História: Transações de Transporte (MTT/KFT)
 
-**ID:** SIM-FIN-005
+**ID:** STORY-005
 
 ## 1. Dependências
 
-| Blocked By  | Blocks      |
-| :---------- | :---------- |
-| SIM-FIN-002 | SIM-FIN-006 |
+| Blocked By | Blocks    |
+| :--------- | :-------- |
+| STORY-002  | STORY-006 |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -88,7 +88,7 @@ Cenario: Rejeição por MCC Inválido
 ## 8. Sub-tarefas
 
 - [ ] [Dev] Implementar Validação de Transporte (Lista Branca de MCCs: 4111,
-  4789).
+      4789).
 - [ ] [Test] Unitário: Validar Transação de Transporte com MCC 4111 (Sucesso).
 - [ ] [Test] Unitário: Validar Transação de Transporte com MCC 4789 (Sucesso).
 - [ ] [Test] Unitário: Validar Rejeição de MCC Varejo (5411) com Response 57.
