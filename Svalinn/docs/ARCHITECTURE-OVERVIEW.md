@@ -90,7 +90,7 @@ O sistema opera sob dois princípios:
 
 ---
 
-## 2. Stack Tecnológico ()
+## 2. Stack Tecnológico
 
 A arquitetura de segurança utiliza componentes de mercado robustos para gestão
 de chaves e segredos, evitando implementações criptográficas proprietárias
@@ -240,15 +240,15 @@ O Bifrost não usa mineração (Proof-of-Work). O consenso é determinístico ba
 em identidade.
 
 1. **Emissão de Validator ID:**
-    - Um novo Stamp é provisionado pelo **Sindri**.
-    - O Sindri solicita ao Svalinn uma identidade de `Role=Validator`.
-    - Svalinn emite um certificado X.509 com a extensão OID
-      `1.3.6.1.4.1.BIFROST.VALIDATOR`.
+   - Um novo Stamp é provisionado pelo **Sindri**.
+   - O Sindri solicita ao Svalinn uma identidade de `Role=Validator`.
+   - Svalinn emite um certificado X.509 com a extensão OID
+     `1.3.6.1.4.1.BIFROST.VALIDATOR`.
 
 2. **Regra de Aceite Global:**
-    - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a
-      assinatura do remetente não corresponder a um certificado válido e não
-      revogado com a flag `VALIDATOR`.
+   - O Global Ledger (immuDB) rejeita qualquer tentativa de `AppendBlock` se a
+     assinatura do remetente não corresponder a um certificado válido e não
+     revogado com a flag `VALIDATOR`.
 
 #### 4.3.1 Fluxo de Emissão de Validator ID
 
@@ -275,10 +275,10 @@ sequenceDiagram
 ```
 
 1. **Governance & Revogação de Validators:**
-    - Se um Stamp for comprometido, sua identidade é revogada na CRL.
-    - Imediatamente, todos os outros Stamps e o Global Ledger param de aceitar
-      blocos daquele Stamp. O sistema entra em "Partition Mode" para aquela
-      região até a remediação.
+   - Se um Stamp for comprometido, sua identidade é revogada na CRL.
+   - Imediatamente, todos os outros Stamps e o Global Ledger param de aceitar
+     blocos daquele Stamp. O sistema entra em "Partition Mode" para aquela
+     região até a remediação.
 
 ### 4.4 Topologia de Infraestrutura
 
@@ -306,7 +306,7 @@ distinguir onde cada peça do quebra-cabeça de segurança é executada.
 
 ## 5. Fluxos e Ciclos de Vida (Visão Dinâmica)
 
-### 5.1 Onboarding (Ativação de Dispositivo) ()
+### 5.1 Onboarding (Ativação de Dispositivo)
 
 Este é o único momento em que a autenticação humana (Activation Code) é
 necessária para "bootstrapar" a confiança.
@@ -431,33 +431,28 @@ Mesmo com Svalinn Core indisponível:
 2. **Novas conexões aceitas** — Certificados válidos não expirados funcionam
 3. **Emissão de novos certificados pausada** — SDK retenta até Svalinn voltar
 
-#### 5.3.3 Runbook: Unseal Ceremony
+#### 5.4.3 Runbook: Unseal Ceremony
 
-    deactivate Forseti
-
-````
-
-### 5.4.3 Runbook: Unseal Ceremony
-
-> [!CAUTION] > **Procedimento Crítico:** O Unseal requer coordenação entre 3 operadores autorizados.
+> [!CAUTION] > **Procedimento Crítico:** O Unseal requer coordenação entre 3
+> operadores autorizados.
 
 ```mermaid
 flowchart TD
-    Start((Alert: Vault Sealed)) --> Ops{3 Operators Ready?}
+    Start(("Alert: Vault Sealed")) --> Ops{"3 Operators Ready?"}
 
-    Ops -- "No" --> Wait[Wait Team]
-    Ops -- "Yes" --> Op1[Operator 1: Insert Share 1]
-    Op1 --> Check1{Threshold Met (1/3)?}
+    Ops -- "No" --> Wait["Wait Team"]
+    Ops -- "Yes" --> Op1["Operator 1: Insert Share 1"]
+    Op1 --> Check1{"Threshold Met (1/3)?"}
 
-    Check1 -- "No" --> Op2[Operator 2: Insert Share 2]
-    Op2 --> Check2{Threshold Met (2/3)?}
+    Check1 -- "No" --> Op2["Operator 2: Insert Share 2"]
+    Op2 --> Check2{"Threshold Met (2/3)?"}
 
-    Check2 -- "No" --> Op3[Operator 3: Insert Share 3]
-    Op3 --> Unseal[Vault Unsealed!]
+    Check2 -- "No" --> Op3["Operator 3: Insert Share 3"]
+    Op3 --> Unseal["Vault Unsealed!"]
 
-    Unseal --> HealthCheck[System Health Check]
-    HealthCheck --> End((Service Restored))
-````
+    Unseal --> HealthCheck["System Health Check"]
+    HealthCheck --> End(("Service Restored"))
+```
 
 **Pré-requisitos:**
 
@@ -548,14 +543,18 @@ vault status
 
 ### 6.2 Revogação
 
-A revogação de identidade é o mecanismo de defesa contra dispositivos roubados ou comprometidos.
+A revogação de identidade é o mecanismo de defesa contra dispositivos roubados,
+ou comprometidos.
 
-- **[svalinn-core](./components/svalinn-core.md):** Service Layer (Issuer, Rotator & Policy Engine).
-- **[svalinn-crl-distributor](./components/svalinn-crl-distributor.md):** Worker de distribuição de revogações.
+- **[svalinn-core](./components/svalinn-core.md):
+  ** Service Layer (Issuer, Rotator & Policy Engine).
+- **[svalinn-crl-distributor](./components/svalinn-crl-distributor.md):
+  ** Worker de distribuição de revogações.
 
 #### 6.2.1 Bulk Revocation (Event Driven)
 
-Estratégia para bloqueio em massa de um Merchant sem o custo de CAs Intermediárias por tenant.
+Estratégia para bloqueio em massa de um Merchant sem o custo de
+CAs Intermediárias por tenant.
 
 ```mermaid
 sequenceDiagram
@@ -589,27 +588,38 @@ sequenceDiagram
 
 ### 6.4 Rotação de Raiz (Break-glass Procedure)
 
-Em conformidade com a `US-SVA-11`, o Svalinn suporta um procedimento de emergência para rotação da Root CA caso haja comprometimento suspeito ou confirmado.
+Em conformidade com a `US-SVA-11`, o Svalinn suporta um procedimento de emergência
+para rotação da Root CA caso haja comprometimento suspeito ou confirmado.
 
 1. **Trigger:** Decisão do CISO ou Comitê de Crise.
 2. **Cerimônia:** Execução de script de rotação no HSM/Vault (requer Quórum de Operadores).
-3. **Cross-Signing:** A nova Root assina a antiga (se possível) para transição suave, ou uma nova cadeia limpa é gerada.
+3. **Cross-Signing:** A nova Root assina a antiga (se possível) para transição suave,
+   ou uma nova cadeia limpa é gerada.
 4. **Distribuição (Trust Anchor Update):**
    - **Apps Móveis:** Atualização via App Stores (novo Trust Store no binário).
-   - **Serviços Internos:** Atualização via ConfigMap/Secret global (propagado para todos os Stamps).
+   - **Serviços Internos:** Atualização via ConfigMap/Secret global (propagado
+     para todos os Stamps).
    - **Sidecars:** Reload automático ao detectar mudança no bundle de CAs confiáveis.
 
-> **Impacto:** A rotação de raiz é disruptiva. O processo deve garantir que a nova raiz seja distribuída _antes_ de invalidar a antiga, num período de sobreposição (overlap).
+> **Impacto:** A rotação de raiz é disruptiva. O processo deve garantir que a
+> nova raiz seja distribuída _antes_ de invalidar a antiga, num período de
+> sobreposição (overlap).
 
 ### 6.5 Distribuição de Confiança (Trust Anchor)
 
-Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding), ele precisa conhecer previamente a Chave Pública da Root CA.
+Para que o **Muninn SDK** confie no Svalinn na "primeira conversa" (Onboarding),
+ele precisa conhecer previamente a Chave Pública da Root CA.
 
-- **SDK (Client-Side):** O certificado da Root CA (`ca.crt`) é **embarcado no binário** do aplicativo (Android/iOS/PoA) como um Asset protegido. O _Certificate Pinning_ é feito contra este arquivo ou seu Hash.
+- **SDK (Client-Side):** O certificado da Root CA (`ca.crt`) é
+  **embarcado no binário** do aplicativo (Android/iOS/PoA) como um Asset protegido.
+  O _Certificate Pinning_ é feito contra este arquivo ou seu Hash.
 - **Atualização de Confiança:**
   - **Rotina:** Atualização do App via Store (Play Store / App Store / TMS).
-  - **Emergência:** O SDK possui lógica para buscar novos Trust Anchors de uma URL pública segura (similar ao Heimdall Seed), verificado via Assinatura de Código (Code Signing) da plataforma, se suportado.
-- **Services (Server-Side):** Injetado via **ConfigMaps** ou **Vault Agent** durante o deploy do Pod. A atualização requer restart ou reload da aplicação.
+  - **Emergência:** O SDK possui lógica para buscar novos Trust Anchors de uma
+    URL pública segura (similar ao Heimdall Seed), verificado via Assinatura de
+    Código (Code Signing) da plataforma, se suportado.
+- **Services (Server-Side):** Injetado via **ConfigMaps** ou **Vault Agent**
+  durante o deploy do Pod. A atualização requer restart ou reload da aplicação.
 
 ---
 
@@ -675,5 +685,7 @@ message SignCertificateResponse {
 
 ## 10. Recomendações de Remoção
 
-- **Certificados RSA:** Descontinuar emissão de RSA-2048 em favor de ECDSA P-256/P-384 (menor overhead de rede e CPU).
-- **CRL Endpoint (Legacy):** Remover endpoint HTTP público de CRL; garantir que todos os clientes consumam via Heimdall/Sidecar.
+- **Certificados RSA:** Descontinuar emissão de RSA-2048
+  em favor de ECDSA P-256/P-384 (menor overhead de rede e CPU).
+- **CRL Endpoint (Legacy):** Remover endpoint HTTP público de CRL; garantir que
+  todos os clientes consumam via Heimdall/Sidecar.
