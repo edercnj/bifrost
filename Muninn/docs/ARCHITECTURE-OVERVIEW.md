@@ -381,7 +381,7 @@ Exemplo anotado do arquivo JSON baixado do Heimdall:
 }
 ```
 
-### 4.2 Fluxo de Inicialização e Segurança ()
+### 4.2 Fluxo de Inicialização e Segurança
 
 Este fluxo demonstra como o SDK utiliza o Mapa do Heimdall para encontrar o
 endereço e a Identidade do Svalinn para abrir a porta.
@@ -423,7 +423,7 @@ sequenceDiagram
     UBC1-->>SDK: 200 OK (Approved)
 ```
 
-### 4.3 Ciclo de Vida da Identidade (Auto-Rotation) ()
+### 4.3 Ciclo de Vida da Identidade (Auto-Rotation)
 
 O SDK deve monitorar a validade do seu próprio certificado e renová-lo
 automaticamente.
@@ -511,7 +511,7 @@ flowchart LR
     CheckCache -- "Sim" --> UseCache[Usa Local]
     CheckCache -- "Não" --> Download[GET heimdall/crl.pem]
 
-    Download --> Validate[Verifica Assinatura (Root CA)]
+    Download --> Validate["Verifica Assinatura (Root CA)"]
     Validate -- "Inválida" --> Panic[Panic Mode]
     Validate -- "Válida" --> UpdateDB[Atualiza SQLite]
 
@@ -521,16 +521,16 @@ flowchart LR
 
 ---
 
-## 5. Resiliência e Bootstrapping ()
+## 5. Resiliência e Bootstrapping
 
-### 5.1 Infraestrutura de Seed (DNS Rotativo) ()
+### 5.1 Infraestrutura de Seed (DNS Rotativo)
 
 O Muninn possui uma lista de **Root Hints** (DNS Records, ex: `seed.bifrost.io`)
 que apontam para a infraestrutura de emergência. Diferente da versão anterior,
 não usamos IPs fixos (Hardcoded) para permitir a mitigação de DDoS via troca de
 DNS (Sinkhole).
 
-### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório) ()
+### 5.2 Proteção Anti-Thundering Herd (Jitter Obrigatório)
 
 Em caso de falha massiva da CDN, milhões de dispositivos tentarão o fallback
 simultaneamente. Para evitar um DDoS autoinfligido nos Seed Nodes, o uso de
@@ -672,7 +672,7 @@ stateDiagram-v2
 
 ## 7. Governança e Operação
 
-### 7.1 Tratamento de Dados Sensíveis (panToken) ()
+### 7.1 Tratamento de Dados Sensíveis (panToken)
 
 O SDK trata o `panToken` como um **blob opaco**. Ele não possui as chaves para
 abrir esse envelope e não deve tentar interpretá-lo. Isso reduz o escopo PCI-DSS
@@ -974,21 +974,24 @@ O Muninn é a ponta da lança, mas depende de uma cadeia de confiança para oper
 
 ## 11. Registros de Decisão Arquitetural (ADRs)
 
-| ID  | Nome | Descrição | Justificativa |
-| :-- | :--- | :-------- | :------------ |
+<!-- markdownlint-disable MD013 -->
 
-| ADR-SDK-001 | **Thin Client** | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
-| ADR-SDK-002 | **Client-Side LB** | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall. | Elimina o gargalo e custo de Load Balancers de hardware centrais. |
-| ADR-SDK-003 | **Zero Trust Edge** | Todo dispositivo deve ter identidad (mTLS) e validar o servidor. | A rede pública (4G/WiFi) é hostil e insegura por definição. |
-| ADR-SDK-004 | **Map Integrity** | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall. | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos. |
-| ADR-SDK-005 | **Topology Fetch** | Download de arquivo JSON estático via CDN com cache agressivo. | Simples, escalável e barato de distribuir globalmente. |
-| ADR-SDK-006 | **Seed Nodes** | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência. | Garante recuperação se a CDN principal cair. |
-| ADR-SDK-007 | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries. | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas. |
-| ADR-SDK-008 | **Idempotency Key** | Geração de UUID v4 no cliente para cada intenção de transação. | Garante consistência (Exactly-Once) mesmo com retries de rede. |
-| ADR-SDK-009 | **Opaque panToken** | O SDK trata dados de cartão como blob criptografado sem tentar ler. | Reduz o escopo PCI do aplicativo integrador. |
-| ADR-SDK-010 | **Auto-Enrollment** | Fluxo automatizado de geração de chaves e CSR no dispositivo. | Escala a emissão de identidades sem intervenção manual para milhões de devices. |
-| ADR-SDK-011 | **Panic Mode** | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido). | Protege o ecossistema de dispositivos comprometidos. |
-| ADR-SDK-012 | **Auto-Rotation** | SDK renova seu próprio certificado antes da expiração. | Garante continuidade operacional sem exigir update do App. |
+| ID          | Nome                 | Descrição                                                                      | Justificativa                                                                                      |
+| :---------- | :------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| ADR-SDK-001 | **Thin Client**      | SDK focado em transporte seguro e telemetria, sem regras de negócio complexas. | Facilita a portabilidade entre plataformas (Android/iOS/PoA/Web) e centraliza a lógica no backend. |
+| ADR-SDK-002 | **Client-Side LB**   | O SDK decide para qual Cell enviar a transação com base no mapa do Heimdall.   | Elimina o gargalo e custo de Load Balancers de hardware centrais.                                  |
+| ADR-SDK-003 | **Zero Trust Edge**  | Todo dispositivo deve ter identidad (mTLS) e validar o servidor.               | A rede pública (4G/WiFi) é hostil e insegura por definição.                                        |
+| ADR-SDK-004 | **Map Integrity**    | O Mapa de Topologia deve ser assinado digitalmente (ECDSA) pelo Heimdall.      | Previne ataques de Man-in-the-Middle ou DNS Spoofing redirecionando para servidores falsos.        |
+| ADR-SDK-005 | **Topology Fetch**   | Download de arquivo JSON estático via CDN com cache agressivo.                 | Simples, escalável e barato de distribuir globalmente.                                             |
+| ADR-SDK-006 | **Seed Nodes**       | Uso de DNS rotativo para lista de servidores de bootstrapping de emergência.   | Garante recuperação se a CDN principal cair.                                                       |
+| ADR-SDK-007 | **Jitter & Backoff** | Uso obrigatório de atraso aleatório em retries.                                | Previne ataque DDoS autoinfligido (Thundering Herd) após falhas massivas.                          |
+| ADR-SDK-008 | **Idempotency Key**  | Geração de UUID v4 no cliente para cada intenção de transação.                 | Garante consistência (Exactly-Once) mesmo com retries de rede.                                     |
+| ADR-SDK-009 | **Opaque panToken**  | O SDK trata dados de cartão como blob criptografado sem tentar ler.            | Reduz o escopo PCI do aplicativo integrador.                                                       |
+| ADR-SDK-010 | **Auto-Enrollment**  | Fluxo automatizado de geração de chaves e CSR no dispositivo.                  | Escala a emissão de identidades sem intervenção manual para milhões de devices.                    |
+| ADR-SDK-011 | **Panic Mode**       | Estado de bloqueio total se a segurança for violada (Root/Cert Inválido).      | Protege o ecossistema de dispositivos comprometidos.                                               |
+| ADR-SDK-012 | **Auto-Rotation**    | SDK renova seu próprio certificado antes da expiração.                         | Garante continuidade operacional sem exigir update do App.                                         |
+
+<!-- markdownlint-enable MD013 -->
 
 ### Grafo de Dependências
 
