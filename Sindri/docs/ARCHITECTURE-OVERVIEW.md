@@ -89,7 +89,7 @@ seja limitado a um único Stamp, e não à região inteira.
 
 ---
 
-## 2. Stack Tecnológico ()
+## 2. Stack Tecnológico
 
 O Sindri utiliza ferramentas modernas de orquestração para abstrair a
 complexidade multi-cloud.
@@ -116,7 +116,7 @@ infraestrutura é persistido no **Yggdrasil Global Store** através do **Yggdras
 Sidecar**.
 
 - **Fluxo:** `Sindri Controller` -> `localhost:50051 (Sidecar)` -> `YugabyteDB
-  Global`.
+Global`.
 - **Schema:** O estado do Terraform/Crossplane é armazenado em tabelas BLOB
   dedicadas no schema `sindri` dentro do YugabyteDB Global.
 - **Racional:** O Sidecar gerencia a conexão, autenticação mTLS e retries,
@@ -485,17 +485,17 @@ Sindri executa a rotação:
 > **Nota sobre Dados (Data Lifecycle):**
 >
 > - **Stamp A (Antigo):** A instância local do YugabyteDB é **DESTRUÍDA** junto
-> com o cluster.
+>   com o cluster.
 >   - _Critérios de Segurança (Drenagem):_ O Sindri só autoriza a destruição
-> quando:
+>     quando:
 >     1. **Cell Count == 0:** Nenhuma transação ativa ou cliente conectado.
 >     2. **Replication Lag = 0 por 1 min contínuo:** O Streamer confirma que todos
-> os eventos do WAL foram ingeridos pelo Forseti (Global) dentro desse limite de
-> atraso.
+>        os eventos do WAL foram ingeridos pelo Forseti (Global) dentro desse
+>        limite de atraso.
 > - **Stamp B (Novo):** Nasce com um YugabyteDB **NOVO e VAZIO**.
 >   - _População:_ O Brokkr/Apps são responsáveis por re-hidratar caches ou dados
-> necessários a partir do Global Store (`vanir`) se necessário. O Stamp novo não
-> herda o disco do antigo.
+>     necessários a partir do Global Store (`vanir`) se necessário. O Stamp novo
+>     não herda o disco do antigo.
 
 #### Sequência de Rotação (Blue/Green)
 
@@ -540,13 +540,13 @@ sequenceDiagram
 > **Safety Measures (Decommissioning):**
 >
 > 1. **Draining:** O Sindri marca o Stamp como `DRAINING`. O Brokkr para de
-> aceitar novos workloads (Cells).
+>    aceitar novos workloads (Cells).
 > 2. **Grace Period:** Mesmo após o contador de Cells chegar a zero, o Sindri
-> aguarda um período de segurança (configurável, ex: 1h) para garantir que logs
-> finais sejam exportados e conexões residuais (long-lived) sejam encerradas
-> naturalmente.
+>    aguarda um período de segurança (configurável, ex: 1h) para garantir que logs
+>    finais sejam exportados e conexões residuais (long-lived) sejam encerradas
+>    naturalmente.
 > 3. **Hard Stop:** Se após o Grace Period ainda houver Cells "presas", o Sindri
-> força a destruição e emite um alerta de "Unclean Termination".
+>    força a destruição e emite um alerta de "Unclean Termination".
 
 ### Diagrama: Pipeline de Criação de Stamp
 
@@ -736,7 +736,7 @@ mecanismo de "Emergency Evacuation".
    degradada), tenta-se drenar o tráfego restante. Se inacessível, a remoção do
    DNS (passo 3) é a única ação possível imediata.
 5. **Failback:** Quando a região retorna, o comando `sindri restore --region
-   us-east-1` reinicia o Health Check progressivo dos Stamps.
+us-east-1` reinicia o Health Check progressivo dos Stamps.
 
 ### 6.3 Cost Management & FinOps
 
@@ -921,7 +921,7 @@ O Sindri é configurado via manifestos no Control Plane Global.
 | **YugabyteDB**       | **YSQL (YugabyteDB SQL)**   | **mTLS + User/Pass**             | Conexão direta com o banco global para Leader Election e persistência de estado.                                               |
 | **Leader Election**  | **YSQL Lock**               | **mTLS**                         | `SELECT pg_advisory_lock(id)` ou tabela de Lease com TTL de 30s. Renovação a cada 10s.                                         |
 
-### 8.1 InfrastructurePolicy ()
+### 8.1 InfrastructurePolicy
 
 Define as regras de engajamento para uma região.
 
