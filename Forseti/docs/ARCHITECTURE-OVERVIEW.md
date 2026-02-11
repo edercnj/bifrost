@@ -453,10 +453,10 @@ externo (Bancos/Adquirentes).
 
 ```mermaid
 flowchart TD
-    Start((Início)) --> GetInternal[Busca Registros Internos<br/>(Ledger/Journal)]
-    Start --> GetExternal[Busca Extratos Externos<br/>(CNAB/API Bancária)]
+    Start((Início)) --> GetInternal["Busca Registros Internos<br/>(Ledger/Journal)"]
+    Start --> GetExternal["Busca Extratos Externos<br/>(CNAB/API Bancária)"]
 
-    GetInternal --> Match{Comparação<br/>(Key: TxID/Amount/Date)}
+    GetInternal --> Match{"Comparação<br/>(Key: TxID/Amount/Date)"}
     GetExternal --> Match
 
     Match -- "Match Perfeito" --> MarkReconciled[Marca como: RECONCILED]
@@ -465,7 +465,7 @@ flowchart TD
     Match -- "Não encontrado Int." --> MissingTx[Transação Fantasma]
 
     DivergenceQueue --> ManualReview[Análise Humana]
-    MissingTx --> AutoInvestigate[Investigação Automática<br/>Check Logs/Huginn]
+    MissingTx --> AutoInvestigate["Investigação Automática<br/>Check Logs/Huginn"]
 
     MarkReconciled --> End((Fim))
 ```
