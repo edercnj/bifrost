@@ -40,9 +40,9 @@ formato simples de **String Posicional** para facilitar os testes:
 
 O simulador deve:
 
-1.  Receber o DE 48.
-2.  Validar se o formato está consistente (opcional).
-3.  **Ecoar** o DE 48 na resposta (1210) para confirmar o parcelamento.
+1. Receber o DE 48.
+2. Validar se o formato está consistente (opcional).
+3. **Ecoar** o DE 48 na resposta (1210) para confirmar o parcelamento.
 
 ## 4. Definições de Qualidade Locais
 

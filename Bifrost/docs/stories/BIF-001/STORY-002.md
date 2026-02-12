@@ -4,9 +4,9 @@
 
 ## 1. Dependências
 
-| Blocked By           | Blocks                                                |
-| :------------------- | :---------------------------------------------------- |
-| STORY-000, STORY-001 | STORY-003, STORY-004, STORY-005, STORY-007, STORY-008 |
+| Blocked By | Blocks                                                |
+| :--------- | :---------------------------------------------------- |
+| STORY-001  | STORY-003, STORY-004, STORY-005, STORY-007, STORY-008 |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -48,11 +48,13 @@ Exemplo:
 ### 3.2 Lógica de Timeout (RULE-02)
 
 Para testar a resiliência do client (Timeouts e Retries), o simulador deve
-introduzir latência artificial baseada no Terminal ID (DE 41) ou Merchant ID (DE 42).
+introduzir latência artificial baseada no Terminal ID (DE 41) ou Merchant
+ID (DE 42).
 
 - Se o TID estiver na lista de `TIMEOUT_TIDS` (configurada via env/db).
 - O simulador deve dormir (`Thread.sleep`) por **35 segundos** antes de responder.
-- Isso força o terminal a dar timeout (geralmente em 30s) e disparar um desfazimento.
+- Isso força o terminal a dar timeout (geralmente em 30s) e disparar um
+  desfazimento.
 
 ## 4. Definições de Qualidade Locais
 

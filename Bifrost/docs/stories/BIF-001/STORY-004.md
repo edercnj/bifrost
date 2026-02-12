@@ -24,11 +24,11 @@ O fluxo de Reversal é crítico. Ele ocorre quando o terminal envia uma transaç
 não recebe resposta (Timeout) e, consequentemente, envia um desfazimento automático.
 O simulador deve ser capaz de:
 
-1.  Receber o 1420.
-2.  Extrair a chave da transação original do campo **DE 90 (Original Data Elements)**.
-3.  Localizar a transação no banco de dados.
-4.  Marcar a transação como "Estornada/Reversada".
-5.  Responder com 1430.
+1. Receber o 1420.
+2. Extrair a chave da transação original do campo **DE 90 (Original Data Elements)**.
+3. Localizar a transação no banco de dados.
+4. Marcar a transação como "Estornada/Reversada".
+5. Responder com 1430.
 
 ### 3.1 Estrutura do DE 90 (Original Data Elements)
 
@@ -42,7 +42,9 @@ O DE 90 é composto por 42 dígitos numéricos que identificam a transação ori
 | 21-31   | Original AcqID | 11      | `00000099999` |
 | 32-42   | Original FwdID | 11      | `00000099999` |
 
-A chave de busca primária deve ser **Original STAN + Original Date (MMDDhhmmss) + Terminal ID**.
+A chave de busca primária deve ser \*\*Original STAN + Original Date (MMDDhhmmss)
+
+- Terminal ID\*\*.
 
 ## 4. Definições de Qualidade Locais
 

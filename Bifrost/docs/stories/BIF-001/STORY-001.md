@@ -6,7 +6,7 @@
 
 | Blocked By | Blocks    |
 | :--------- | :-------- |
-| STORY-000  | STORY-002 |
+| -          | STORY-002 |
 
 ## 2. Regras Transversais Aplicáveis
 
@@ -24,15 +24,16 @@ pelas bandeiras e adquirentes conectados.
 
 O **Echo Test** é o heartbeat do protocolo ISO 8583. Ele serve para:
 
-1.  Verificar se a aplicação está ativa.
-2.  Verificar se a base de dados está acessível (ao persistir o log).
-3.  Manter a conexão TCP ativa (keep-alive) em firewalls intermediários.
+1. **Verificar** se a aplicação está ativa.
+2. **Verificar** se a base de dados está acessível (ao persistir o log).
+3. **Manter** a conexão TCP ativa (keep-alive) em firewalls intermediários.
 
 ### 3.1 Requisitos de Infraestrutura Socket
 
 - **Protocolo:** TCP/IP.
-- **Framing:** As mensagens ISO 8583 devem ser precedidas por um **Header de Tamanho**
-  de 2 bytes (big-endian), indicando o comprimento total da mensagem (excluindo o header).
+- **Framing:** As mensagens ISO 8583 devem ser precedidas por um **Header de
+  Tamanho** de 2 bytes (big-endian), indicando o comprimento total da mensagem
+  (excluindo o header).
 - **Concorrência:** O servidor deve suportar múltiplas conexões simultâneas (Múltiplos
   Sockets ou NIO).
 - **Timeouts:** Deve haver um Read Timeout configurável para evitar conexões
@@ -42,14 +43,14 @@ O **Echo Test** é o heartbeat do protocolo ISO 8583. Ele serve para:
 
 Ao receber uma mensagem `1804` (Network Management Request), o simulador deve:
 
-1.  **Parsear** a mensagem.
-2.  **Validar** se é um Echo (`Function Code 831` no DE 24 — opcional, mas boa prática).
-3.  **Persistir** a requisição no banco de dados (`ISO_LOGS`).
-4.  **Gerar** a resposta `1814` (Network Management Response).
-5.  **Copiar (Echo)** os campos mandatórios: DE 7, DE 11, DE 70.
-6.  **Gerar** o código de resposta (DE 39) como `'00'` (Aprovado).
-7.  **Persistir** a resposta no banco de dados.
-8.  **Enviar** a resposta.
+1. **Parsear** a mensagem.
+2. **Validar** se é um Echo (`Function Code 831` no DE 24 — opcional, mas boa prática).
+3. **Persistir** a requisição no banco de dados (`ISO_LOGS`).
+4. **Gerar** a resposta `1814` (Network Management Response).
+5. **Copiar (Echo)** os campos mandatórios: DE 7, DE 11, DE 70.
+6. **Gerar** o código de resposta (DE 39) como `'00'` (Aprovado).
+7. **Persistir** a resposta no banco de dados.
+8. **Enviar** a resposta.
 
 ## 4. Definições de Qualidade Locais
 
