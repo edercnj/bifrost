@@ -1,0 +1,316 @@
+# História: Camada de Tipos e Formatação de Primitivos ISO
+
+**ID:** STORY-001
+
+## 1. Dependências
+
+| Blocked By | Blocks                          |
+| :--------- | :------------------------------ |
+| -          | STORY-003, STORY-005, STORY-006 |
+
+## 2. Regras Transversais Aplicáveis
+
+| ID      | Título                |
+| :------ | :-------------------- |
+| RULE-03 | Alinhamento e Padding |
+
+## 3. Descrição
+
+Como **desenvolvedor da biblioteca ISO 8583**, eu quero uma camada
+de utilitários que represente e formate todos os tipos primitivos
+definidos na norma ISO 8583, garantindo que cada campo respeite
+seu tipo de dado, tamanho, alinhamento e regras de padding para
+evitar corrupção do offset da mensagem.
+
+A norma ISO 8583 (versões 1987, 1993 e 2003) define os seguintes
+**tipos primitivos de conteúdo** para os data elements:
+
+### 3.1 Tipos de Conteúdo (Content Types)
+
+| Tipo | Nome Completo           | Caracteres Permitidos                      |
+| :--- | :---------------------- | :----------------------------------------- |
+| a    | Alphabetic              | A-Z, a-z e espaço em branco                |
+| n    | Numeric                 | 0-9                                        |
+| s    | Special                 | Caracteres especiais (pontuação, símbolos) |
+| an   | Alphanumeric            | a + n (letras e dígitos)                   |
+| as   | Alpha-Special           | a + s (letras e especiais)                 |
+| ns   | Numeric-Special         | n + s (dígitos e especiais)                |
+| ans  | Alphanumeric-Special    | a + n + s (letras, dígitos e especiais)    |
+| b    | Binary                  | Dados binários brutos (bytes/octetos)      |
+| z    | Track 2 / Track 3       | Charset ISO/IEC 7813 (Track 2) e 4909      |
+| x+n  | Signed Numeric (Amount) | 'C' (crédito) ou 'D' (débito) + dígitos    |
+
+### 3.2 Detalhamento por Tipo
+
+#### `a` — Alphabetic
+
+- **Caracteres:** letras do alfabeto latino (A-Z, a-z) e espaço.
+- **Alinhamento:** left-justified (alinhado à esquerda).
+- **Padding:** preenchido com espaços `' '` à direita.
+- **Exemplo:** Campo `a 10` com valor `"VISA"` →
+  `"VISA      "` (6 espaços à direita).
+
+#### `n` — Numeric
+
+- **Caracteres:** somente dígitos (0-9).
+- **Alinhamento:** right-justified (alinhado à direita).
+- **Padding:** preenchido com zeros `'0'` à esquerda.
+- **Encoding ASCII:** cada dígito ocupa 1 byte (ex: `"12"` =
+  `0x31 0x32`).
+- **Encoding BCD (Packed):** dois dígitos por byte
+  (ex: `"12"` = `0x12`). Para quantidade ímpar de dígitos,
+  o nibble superior do primeiro byte é preenchido com `0x0`
+  (ex: `"123"` = `0x01 0x23`).
+- **Exemplo:** Campo `n 12` com valor `"15050"` →
+  `"000000015050"`.
+
+#### `s` — Special Characters
+
+- **Caracteres:** caracteres especiais e de pontuação
+  (ex: `.`, `,`, `-`, `/`, `@`, `#`, `*`, `(`, `)`, etc.).
+- **Alinhamento:** left-justified.
+- **Padding:** preenchido com espaços `' '` à direita.
+- **Uso:** raramente sozinho; mais comum em combinação
+  (`as`, `ns`, `ans`).
+
+#### `an` — Alphanumeric
+
+- **Caracteres:** letras (A-Z, a-z) e dígitos (0-9).
+- **Alinhamento:** left-justified.
+- **Padding:** preenchido com espaços `' '` à direita.
+- **Exemplo:** Campo `an 16` com valor `"POS01A"` →
+  `"POS01A          "` (10 espaços à direita).
+
+#### `as` — Alpha-Special
+
+- **Caracteres:** letras (A-Z, a-z) e caracteres especiais.
+- **Alinhamento:** left-justified.
+- **Padding:** preenchido com espaços `' '` à direita.
+- **Uso:** campos com nomes que podem conter acentos ou
+  hifens, mas sem dígitos.
+
+#### `ns` — Numeric-Special
+
+- **Caracteres:** dígitos (0-9) e caracteres especiais.
+- **Alinhamento:** left-justified.
+- **Padding:** preenchido com espaços `' '` à direita.
+- **Uso:** campos como datas formatadas (`"2026-02-11"`),
+  valores com separador decimal, etc.
+
+#### `ans` — Alphanumeric-Special
+
+- **Caracteres:** letras, dígitos e caracteres especiais.
+  É o tipo mais permissivo para dados textuais.
+- **Alinhamento:** left-justified.
+- **Padding:** preenchido com espaços `' '` à direita.
+- **Exemplo:** Campo `ans 40` com valor `"Rua ABC, 123"` →
+  `"Rua ABC, 123"` + 28 espaços à direita.
+
+#### `b` — Binary
+
+- **Caracteres:** dados binários puros (sequência de bytes).
+- **Comprimento:** sempre medido em **bytes** (8 bits),
+  com mínimo de 1 byte.
+- **Alinhamento:** sem alinhamento (passthrough).
+- **Padding:** sem padding — o dado deve ter o tamanho exato.
+- **Representação:** geralmente serializado/deserializado como
+  array de bytes ou string hexadecimal.
+- **Uso:** bitmaps, PINs criptografados, MACs, hashes.
+- **Exemplo:** Bitmap primário (campo 1, `b 8`) →
+  8 bytes = 64 bits representando campos 1-64.
+
+#### `z` — Track 2 / Track 3 Data
+
+- **Charset:** definido pela ISO/IEC 7813 (Track 2) e
+  ISO/IEC 4909 (Track 3).
+- **Caracteres:** dígitos 0-9, separadores `=` (ou `D`),
+  e caracteres de controle de trilha.
+- **Encoding:** pode ser transmitido em BCD onde cada
+  caractere ocupa um nibble (4 bits).
+- **Alinhamento:** left-justified.
+- **Padding:** preenchido com `'F'` (nibble `0xF`) à
+  direita para completar o último byte quando ímpar.
+- **Uso:** campo 35 (Track 2) e campo 36 (Track 3).
+- **Exemplo:** `"4111111111111111=2612"` (PAN + separador
+  - data de expiração).
+
+#### `x+n` — Signed Numeric (Amount)
+
+- **Formato:** 1 byte de sinal + `n` dígitos numéricos.
+- **Sinal:** `'C'` para valores positivos (crédito) ou
+  `'D'` para valores negativos (débito).
+- **Alinhamento dos dígitos:** right-justified, zero-padded.
+- **Uso:** campos de valor financeiro com indicação de
+  direção (ex: campo 17 no padrão de conciliação).
+- **Exemplo:** Campo `x+n 16` com valor crédito de 1500 →
+  `"C000000000001500"`.
+
+### 3.3 Tipos de Comprimento (Length Types)
+
+| Tipo    | Descrição                      | Tamanho Máx. |
+| :------ | :----------------------------- | :----------- |
+| Fixed   | Comprimento fixo (sem prefixo) | Definido     |
+| LVAR    | Prefixo de 1 dígito            | 9            |
+| LLVAR   | Prefixo de 2 dígitos           | 99           |
+| LLLVAR  | Prefixo de 3 dígitos           | 999          |
+| LLLLVAR | Prefixo de 4 dígitos           | 9999         |
+
+Para campos de comprimento variável, o prefixo indica
+a quantidade de caracteres (ou bytes, para binário) que
+se seguem.
+
+**Encoding do prefixo:**
+
+- **ASCII:** cada dígito do prefixo ocupa 1 byte.
+- **BCD:** o prefixo é compactado (2 dígitos por byte).
+
+### 3.4 Encodings Suportados
+
+| Encoding | Aplicação                        | Detalhe                          |
+| :------- | :------------------------------- | :------------------------------- |
+| ASCII    | Campos textuais (a, an, ans)     | 1 byte por caractere             |
+| EBCDIC   | Sistemas legados mainframe       | Tabela de codificação IBM        |
+| BCD      | Campos numéricos (n) compactados | 2 dígitos por byte (packed)      |
+| Binary   | Dados brutos (b)                 | Bytes diretos, sem transformação |
+
+## 4. Definições de Qualidade Locais
+
+### DoR Local (Definition of Ready)
+
+- [ ] Especificação dos tipos primitivos ISO
+      (a, n, s, an, as, ns, ans, b, z, x+n) definida.
+- [ ] Regras de padding e alinhamento por tipo documentadas.
+- [ ] Comportamento de encoding (ASCII, BCD, Binary)
+      por tipo documentado.
+- [ ] Regras para campos de comprimento variável
+      (LLVAR, LLLVAR) definidas.
+
+### DoD Local (Definition of Done)
+
+- [ ] Formatação de todos os tipos primitivos
+      (a, n, s, an, as, ns, ans, b, z, x+n)
+      implementada e validada.
+- [ ] Tratamento de valores nulos ou vazios coberto.
+- [ ] Validação por tipo implementada (rejeitar caracteres
+      inválidos para cada tipo).
+- [ ] Suporte a encoding ASCII e BCD para tipo `n`.
+- [ ] Suporte a encoding BCD para tipo `z`.
+- [ ] Classe `IsoFormatter` documentada com Javadoc.
+
+### Global Definition of Done (DoD)
+
+- **Cobertura:** > 90% Testes Unitários.
+- **Testes Automatizados:** Testes de integração cobrindo
+  fluxos de Sucesso, Erro de Negócio e Timeout.
+- **Documentação:** Diagrama C4 e Diagrama de Sequência
+  atualizados.
+- **Persistência:** 100% das Requests e Responses salvas
+  no banco.
+- **Performance:** < 1s (exceto timeouts forçados).
+
+## 5. Contratos de Dados (Data Contract)
+
+**Especificação Técnica dos Tipos:**
+
+| Tipo | Descrição            | Charset                  | Padding        | Direção   |
+| :--- | :------------------- | :----------------------- | :------------- | :-------- |
+| a    | Alphabetic           | A-Z, a-z, espaço         | `' '` direita  | Left-pad  |
+| n    | Numeric              | 0-9                      | `'0'` esquerda | Right-pad |
+| s    | Special              | Especiais                | `' '` direita  | Left-pad  |
+| an   | Alphanumeric         | A-Z, a-z, 0-9            | `' '` direita  | Left-pad  |
+| as   | Alpha-Special        | A-Z, a-z, especiais      | `' '` direita  | Left-pad  |
+| ns   | Numeric-Special      | 0-9, especiais           | `' '` direita  | Left-pad  |
+| ans  | Alphanumeric-Special | A-Z, a-z, 0-9, especiais | `' '` direita  | Left-pad  |
+| b    | Binary               | Bytes (0x00-0xFF)        | Sem padding    | -         |
+| z    | Track 2/3            | 0-9, =, D, ctrl          | `'F'` direita  | Left-pad  |
+| x+n  | Signed Numeric       | C/D + 0-9                | `'0'` esquerda | Right-pad |
+
+## 6. Diagramas
+
+```mermaid
+flowchart LR
+    Input["Valor Raw"] --> Formatter["IsoFormatter"]
+    Formatter --> TypeA["Tipo a: Right-pad ' '"]
+    Formatter --> TypeN["Tipo n: Left-pad '0'"]
+    Formatter --> TypeAN["Tipo an: Right-pad ' '"]
+    Formatter --> TypeANS["Tipo ans: Right-pad ' '"]
+    Formatter --> TypeB["Tipo b: Passthrough"]
+    Formatter --> TypeZ["Tipo z: Right-pad 'F'"]
+    Formatter --> TypeXN["Tipo x+n: Sinal + Left-pad '0'"]
+    TypeA --> Output["Campo ISO Formatado"]
+    TypeN --> Output
+    TypeAN --> Output
+    TypeANS --> Output
+    TypeB --> Output
+    TypeZ --> Output
+    TypeXN --> Output
+```
+
+## 7. Critérios de Aceite (Gherkin)
+
+```gherkin
+Cenario: Formatação de campo Alphabetic (a 10)
+  DADO o valor "VISA"
+  QUANDO formatado para campo ISO tipo a com tamanho 10
+  ENTÃO o resultado deve ser "VISA      "
+    com 6 espaços à direita
+
+Cenario: Formatação de Valor Monetário (n 12)
+  DADO o valor decimal "150.50"
+  QUANDO formatado para o campo ISO tipo n com tamanho 12
+  ENTÃO o resultado deve ser "000000015050"
+
+Cenario: Formatação de ID de Terminal (ans 8)
+  DADO o valor "POS01"
+  QUANDO formatado para o campo ISO tipo ans com tamanho 8
+  ENTÃO o resultado deve ser "POS01   "
+    com 3 espaços no final
+
+Cenario: Formatação de Track 2 (z 37)
+  DADO o valor "4111111111111111=2612"
+  QUANDO formatado para campo ISO tipo z com tamanho 37
+  ENTÃO o resultado deve conter o dado original
+    seguido de nibbles 'F' para completar o byte
+
+Cenario: Formatação de Amount com sinal (x+n 16)
+  DADO o valor crédito de "1500"
+  QUANDO formatado para campo ISO tipo x+n com tamanho 16
+  ENTÃO o resultado deve ser "C000000000001500"
+
+Cenario: Formatação de campo Alphanumeric (an 16)
+  DADO o valor "POS01A"
+  QUANDO formatado para campo ISO tipo an com tamanho 16
+  ENTÃO o resultado deve ser "POS01A          "
+    com 10 espaços à direita
+
+Cenario: Rejeição de caractere inválido para tipo n
+  DADO o valor "12A45"
+  QUANDO formatado para campo ISO tipo n com tamanho 10
+  ENTÃO deve lançar exceção informando caractere inválido
+
+Cenario: Encoding BCD para campo numérico
+  DADO o valor "123"
+  QUANDO formatado para campo ISO tipo n com encoding BCD
+  ENTÃO o resultado binário deve ser 0x01 0x23
+
+Cenario: Tratamento de valor nulo
+  DADO um valor nulo
+  QUANDO formatado para qualquer tipo ISO
+  ENTÃO deve aplicar padding padrão do tipo
+    preenchendo o campo inteiro
+```
+
+## 8. Sub-tarefas
+
+- [ ] [Dev] Criar enum `IsoFieldType` com todos os tipos
+      primitivos (a, n, s, an, as, ns, ans, b, z, x+n).
+- [ ] [Dev] Criar classe `IsoFormatter` com métodos de
+      formatação por tipo.
+- [ ] [Dev] Implementar validação de charset por tipo.
+- [ ] [Dev] Implementar suporte a encoding ASCII e BCD.
+- [ ] [Dev] Implementar padding/alinhamento por tipo.
+- [ ] [Test] Validar comportamento com strings nulas
+      ou vazias.
+- [ ] [Test] Validar rejeição de caracteres inválidos
+      para cada tipo.
+- [ ] [Test] Validar encoding BCD para tipo n e z.

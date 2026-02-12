@@ -2,7 +2,7 @@
   "meta": {
     "prompt_name": "user-story-generator-multifile-architect",
     "version": "3.0.0",
-    "author": "Conecta Architecture Guild",
+    "author": "Architecture Guild",
     "target_model": "gpt-4 | claude-3.5-sonnet",
     "description": "Gera uma suite de documentação técnica modular: Épico (Source of Truth) e arquivos de Histórias separados, com gestão de dependências, DoR/DoD multinível e rastreabilidade total."
   },
