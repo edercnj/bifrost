@@ -10,26 +10,48 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                         |
-| :------- | :----------------------------- |
-| RULE-001 | Regra dos Centavos (Aprovação) |
-| RULE-002 | Regra de Timeout               |
+| ID      | Título                                 |
+| :------ | :------------------------------------- |
+| RULE-01 | Regra dos Centavos (Aprovação)         |
+| RULE-08 | Tratamento de Campos Privados (Tag 92) |
 
 ## 3. Descrição
 
 Como **Facilitador de Pagamentos (Sub-Adquirente)**, quero processar vendas de
-débito enviando meus dados identificadores no campo DE 48 (Tag 92).
+débito enviando os dados do estabelecimento final (Sub-Merchant) dentro do campo
+privado DE 48 (Tag 92), para que o portador do cartão identifique corretamente
+a compra em seu extrato ("Soft Descriptor").
+
+Em arranjos de pagamento, o Adquirente (Credenciadora) processa a transação em
+nome do Sub-Adquirente (Facilitador), que por sua vez processa para o Lojista.
+Os dados do Lojista devem trafegar na mensagem.
+
+### 3.1 Estrutura da Tag 92 (DE 48)
+
+O campo 48 deve parsear a Tag 92 em formato **TLV**:
+
+| Tag | Len | Value (Estrutura Interna)     |
+| :-- | :-- | :---------------------------- |
+| 92  | LL  | `01LL[ID]02LL[Name]03LL[MCC]` |
+
+Sub-campos:
+
+- **01 (ID):** CPF/CNPJ do Lojista.
+- **02 (Name):** Nome na Fatura (Soft Descriptor).
+- **03 (MCC):** Categoria do Lojista real.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Estrutura TLV da Tag 92 validada.
+- [ ] Parser TLV recursivo (Tag 92 dentro de DE 48) implementado.
+- [ ] Regra de validação: Tag 92 é obrigatória para MIDs configurados como Sub-Adquirentes.
 
 ### DoD Local (Definition of Done)
 
-- [ ] Transação aprovada ecoando dados do Sub-Adquirente.
-- [ ] Validação de formato dos sub-campos (01, 02, 03).
+- [ ] Handler 1200 extraindo dados da Tag 92.
+- [ ] Log de auditoria registrando o "Sub-Merchant Name".
+- [ ] Eco da Tag 92 na resposta.
 
 ### Global Definition of Done (DoD)
 
@@ -42,38 +64,41 @@ débito enviando meus dados identificadores no campo DE 48 (Tag 92).
 
 ## 5. Contratos de Dados (Data Contract)
 
-**Mapa de Bits Completo (1200 -> 1210 - Débito Sub-Adq):**
+**Mapa de Bits Completo (1200 -> 1210 - Débito Sub):**
 
-| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra           |
-| :------ | :------------ | :------ | :--------- | :---------- | :----------------------- |
-| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`)    |
-| **3**   | Proc Code     | n 6     | M          | M           | **Echo** (Débito)        |
-| **4**   | Amount        | n 12    | M          | M           | **Echo**                 |
-| **39**  | Response Code | an 2    | -          | M           | **Generate**             |
-| **48**  | **Add. Data** | ans...  | M          | M           | **Echo** (Contém Tag 92) |
+| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra                         |
+| :------ | :------------ | :------ | :--------- | :---------- | :------------------------------------- |
+| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`)                  |
+| **4**   | Amount        | n 12    | M          | M           | **Echo**                               |
+| **48**  | **Add. Data** | ans...  | M          | M           | **Echo** (Deve conter Tag 92 validada) |
 
-**Estrutura DE 48 (TLV):**
+**Exemplo Hex Tag 92:**
+`921C010E123456780001990206LOJA0103045411`
 
-| Tag    | Nome                  | Formato   | Descrição                          |
-| :----- | :-------------------- | :-------- | :--------------------------------- |
-| **92** | **Sub-Acquirer Info** | Container | Dados do Sub-Adquirente            |
-| .01    | Sub-Acquirer ID       | n 15      | Identificador do Sub (CNPJ/Código) |
-| .02    | Sub-Acquirer Name     | an 20     | Nome Comercial do Sub              |
-| .03    | Sub-Acquirer MCC      | n 4       | MCC do Sub-Adquirente              |
+- Tag 92, Len 28 bytes.
+- Tag 01, Len 14 (CNPJ).
+- Tag 02, Len 06 (LOJA01).
+- Tag 03, Len 04 (5411).
 
 ## 6. Diagramas
+
+### 6.1 Fluxo com Soft Descriptor
 
 ```mermaid
 sequenceDiagram
     participant SubAcq
     participant Simulator
 
-    SubAcq->>Simulator: 1200 (Debit + DE 48.92)
-    Simulator->>Simulator: Parse DE 48.92 (Sub info)
-    Simulator->>Simulator: Process Debit Logic
+    SubAcq->>Simulator: 1200 (DE 48.92="LOJA01")
+
+    Simulator->>Simulator: Parse TLV
+    Simulator->>Simulator: Extract SubName="LOJA01"
+
+    Simulator->>Simulator: Apply Debit Rules
+
     alt Approved
-        Simulator-->>SubAcq: 1210 (Response '00' + Echo DE 48.92)
-    else Invalid Format
+        Simulator-->>SubAcq: 1210 (Response '00')
+    else Tag 92 Missing
         Simulator-->>SubAcq: 1210 (Response '30' - Format Error)
     end
 ```
@@ -81,22 +106,23 @@ sequenceDiagram
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Aprovação Débito Sub-Adquirente
-  DADO que recebo 1200 de Débito
-  E o campo DE 48 contém a Tag 92 com ID, Nome e MCC válidos
-  QUANDO processo a transação
-  ENTÃO devo retornar "00" e ecoar os dados do Sub-Adquirente
+Cenario: Débito Sub-Adquirente Valido
+  DADO uma transação onde o Merchant é Sub-Adquirente
+  E o campo DE 48 contém a Tag 92 corretamente formatada
+  QUANDO processada
+  ENTÃO deve aprovar com "00"
+  E os logs devem indicar que a venda foi para o Sub-Merchant informado
 
-Cenario: Rejeição por Formato Inválido
-  DADO que recebo 1200 de Débito com DE 48 mal formado (sem Tag 92)
-  QUANDO processo a transação
-  ENTÃO devo retornar "30" (Format Error)
+Cenario: Débito Sub-Adquirente sem Identificação do Lojista
+  DADO uma transação de Sub-Adquirente
+  MAS o campo DE 48 não possui a Tag 92
+  QUANDO processada
+  ENTÃO deve recusar com "30" (Format Error) ou "58" (Terminal Not Permitted)
+  Pois a bandeira exige a identificação do lojista final
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Implementar Parser para DE 48 Tag 92 (TLV).
-- [ ] [Test] Unitário: Validar Parsing correto de Sub-Acquirer ID/Name/MCC.
-- [ ] [Test] Automatizado: Envio de Débito com Sub-Adquirente (Sucesso).
-- [ ] [Test] Automatizado: Envio de Débito sem Tag 92 (Falha ou Default
-      behavior).
+- [ ] [Dev] Implementar validador de obrigatoriedade da Tag 92.
+- [ ] [Test] Unitário: Parser de Tag 92 complexa.
+- [ ] [Test] Integração: Sub-Adquirente envia venda e recebe aprovação.

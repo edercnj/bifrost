@@ -10,25 +10,53 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                         |
-| :------- | :----------------------------- |
-| RULE-001 | Regra dos Centavos (Aprovação) |
+| ID      | Título                              |
+| :------ | :---------------------------------- |
+| RULE-01 | Regra dos Centavos (Authorizer Sim) |
+| RULE-08 | Tratamento de Campos Privados (TLV) |
 
 ## 3. Descrição
 
-Como **Analista**, quero processar vendas de Crédito, garantindo o eco dos dados
-de parcelamento (DE 48).
+Como **Analista de Qualidade**, quero processar transações de Venda a Crédito
+(à vista e parcelado), garantindo o correto manuseio dos dados de parcelamento
+no campo privado (DE 48), para validar fluxos de compra parcelada sem juros e
+com juros no emissor.
+
+A lógica de aprovação segue a mesma **Regra dos Centavos** do débito, mas a
+estrutura da mensagem inclui campos adicionais obrigatórios para o crédito,
+especificamente o DE 48 (Additional Data - Private), que carrega a quantidade
+de parcelas.
+
+### 3.1 Estrutura de Parcelamento (DE 48)
+
+O campo 48 será tratado como um container **TLV (Tag-Length-Value)** ou
+**Posicional**, dependendo do dialeto. Para este simulador, assumiremos um
+formato simples de **String Posicional** para facilitar os testes:
+
+**Formato Simples (exemplo):** `II00`
+
+- Pos 1-2: Número de parcelas (ex: `01`, `12`).
+- Pos 3-4: Tipo de parcelamento (`00`=Sem Juros, `01`=Com Juros).
+
+O simulador deve:
+
+1.  Receber o DE 48.
+2.  Validar se o formato está consistente (opcional).
+3.  **Ecoar** o DE 48 na resposta (1210) para confirmar o parcelamento.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Estrutura interna do DE 48 (TLV ou String fixa) especificada.
+- [ ] Estrutura exata do DE 48 definida (ou assumida padrão simples).
+- [ ] Processing Codes de Crédito definidos (se diferente de Débito, geralmente
+      diferencia-se pelo Account Type ou no DE 3).
 
 ### DoD Local (Definition of Done)
 
-- [ ] Campo DE 48 sendo retornado integralmente na resposta 1210.
-- [ ] Estrutura DE 48 documentada.
+- [ ] Handler 1200 estendido para suportar fluxo de Crédito.
+- [ ] Parsing e Echo do DE 48 implementado.
+- [ ] Validação de "Parcelado" no comprovante (simulado via log).
 
 ### Global Definition of Done (DoD)
 
@@ -43,57 +71,74 @@ de parcelamento (DE 48).
 
 **Mapa de Bits Completo (1200 -> 1210 - Crédito):**
 
-| Bit     | Nome            | Formato | Req (1200) | Resp (1210) | Origem / Regra                |
-| :------ | :-------------- | :------ | :--------- | :---------- | :---------------------------- |
-| **MTI** | Message Type    | n 4     | M          | M           | **Generate** (`1210`)         |
-| **3**   | Processing Code | n 6     | M          | M           | **Echo** (Validar Crédito)    |
-| **4**   | Amount          | n 12    | M          | M           | **Echo** (Regra Centavos)     |
-| **38**  | Auth Code       | an 6    | -          | C           | **Generate** (Se Aprovado)    |
-| **39**  | Response Code   | an 2    | -          | M           | **Generate**                  |
-| **48**  | **Add. Data**   | ans...  | C          | C           | **Echo** (Dados Parcelamento) |
+As diferenças principais para o Débito estão destacadas.
 
-| Campo | Descrição                |
-| :---- | :----------------------- |
-| DE 48 | Adicional Data - Private |
+| Bit     | Nome            | Formato | Req (1200) | Resp (1210) | Origem / Regra                                      |
+| :------ | :-------------- | :------ | :--------- | :---------- | :-------------------------------------------------- |
+| **MTI** | Message Type    | n 4     | M          | M           | **Generate** (`1210`)                               |
+| **3**   | Processing Code | n 6     | M          | M           | **Echo** (Geralmente `003000` para Crédito)         |
+| **4**   | Amount          | n 12    | M          | M           | **Echo** (Regra dos Centavos)                       |
+| **38**  | Auth Code       | an 6    | -          | C           | **Generate** (Se Aprovado)                          |
+| **39**  | Response Code   | an 2    | -          | M           | **Generate**                                        |
+| **48**  | **Add. Data**   | ans...  | **C**      | **C**       | **Echo** (Dados Parcelamento - Mandatório se Parc.) |
+| **49**  | Currency Code   | n 3     | M          | M           | **Echo**                                            |
+
+**Estrutura do DE 48 (Simulação):**
+
+| Posição | Nome              | Tamanho | Exemplo |
+| :------ | :---------------- | :------ | :------ |
+| 1-2     | Qtd Parcelas      | 2       | `12`    |
+| 3-4     | Tipo Parcelamento | 2       | `02`    |
 
 ## 6. Diagramas
 
+### 6.1 Fluxo de Venda Parcelada
+
 ```mermaid
 sequenceDiagram
-    participant Client
+    participant POS
     participant Simulator
 
-    Client->>Simulator: 1200 (Credit - Installments)
-    Simulator->>Simulator: Check Timeout Rule
-    Simulator->>Simulator: Apply Cents Logic
-    Simulator->>Simulator: Parse DE 48 (Installment Data)
+    POS->>Simulator: 1200 (Credit) [DE48="1202"]
+
+    Simulator->>Simulator: Parse DE 48
+    Note right of Simulator: 12 Parcelas, Tipo 02
+
+    Simulator->>Simulator: Apply Cents Rule (DE 4)
+
     alt Approved
-        Simulator-->>Client: 1210 (Response '00' + DE 48 Echo)
+        Simulator-->>POS: 1210 (RC 00) [DE48="1202"]
     else Denied
-        Simulator-->>Client: 1210 (Response '51')
+        Simulator-->>POS: 1210 (RC 51)
     end
 ```
 
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Venda Crédito Parcelado Aprovada
-  DADO que recebo uma transação 1200 de Crédito
-  E o campo DE 48 contém a estrutura de parcelamento
+Cenario: Crédito Parcelado Aprovado (12x)
+  DADO uma transação 1200 de Crédito
   E o valor termina em ".00"
-  QUANDO processo a aprovação
-  ENTÃO devo retornar "00" e ecoar o campo DE 48 idêntico na resposta
+  E o campo DE 48 contém "1202" (12 parcelas)
+  QUANDO processada
+  ENTÃO deve retornar Response Code "00"
+  E o campo DE 48 deve ser retornado idêntico na resposta
+  Para confirmar que o parcelamento foi aceito
 
-Cenario: Venda Crédito Recusada
-  DADO que recebo uma transação 1200 de Crédito
-  E o valor termina em ".51"
-  QUANDO processo a transação
-  ENTÃO devo retornar o código "51"
+Cenario: Crédito à Vista Aprovado
+  DADO uma transação 1200 de Crédito
+  E o campo DE 48 está ausente ou contém "0100" (1 parcela)
+  QUANDO processada
+  ENTÃO deve retornar Response Code "00"
+
+Cenario: Erro na Regra de Centavos (Crédito)
+  DADO uma transação 1200 de Crédito com valor ".51"
+  QUANDO processada
+  ENTÃO deve retornar Response Code "51"
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Implementar Suporte a Crédito e Campo DE 48.
-- [ ] [Test] Unitário: Validar Venda Crédito Parcelado Aprovada com Echo de DE 48.
-- [ ] [Test] Unitário: Validar Venda Crédito Recusada.
-- [ ] [Doc] Documentar Estrutura DE 48.
+- [ ] [Dev] Adicionar gestão de campo opcional DE 48 no `GenericHandler` ou específico.
+- [ ] [Test] Unitário: Validar presença/ausência de DE 48.
+- [ ] [Test] Integração: Transação parcelada (verificar se DE 48 volta no response).

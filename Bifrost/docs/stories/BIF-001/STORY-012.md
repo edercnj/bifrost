@@ -10,26 +10,34 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                         |
-| :------- | :----------------------------- |
-| RULE-001 | Regra dos Centavos (Aprovação) |
-| RULE-002 | Regra de Timeout               |
+| ID      | Título                         |
+| :------ | :----------------------------- |
+| RULE-01 | Regra dos Centavos (Aprovação) |
+| RULE-16 | Validação de MCC Alimentação   |
 
 ## 3. Descrição
 
-Como **Facilitador de Pagamentos**, quero processar vendas de Voucher
-(Alimentação/Refeição) enviando dados do Sub-Adquirente.
+Como **Facilitador de Pagamentos**, quero processar vendas de Voucher (Alimentação/
+Refeição) para meus lojistas, enviando os dados do Sub-Merchant (Tag 92).
+
+O ponto crítico aqui é a validação do MCC do Sub-Merchant.
+
+- Se for **Voucher Alimentação**, o MCC do Sub-Merchant deve ser `5411` (Mercado).
+- Se for **Voucher Refeição**, o MCC do Sub-Merchant deve ser `5812` (Restaurante).
+
+O simulador deve validar o MCC dentro da Tag 92 contra o Produto (Account Type 60)
+para garantir a conformidade (PAT).
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Regras de Voucher para Sub-Adquirente (ex: MCC específico de alimentação)
-      validadas.
+- [ ] Matriz de MCC x Produto Voucher definida.
 
 ### DoD Local (Definition of Done)
 
-- [ ] Transação de Voucher processada com dados de Sub-Adquirente.
+- [ ] Validação cruzada (MCC da Tag 92 vs Tipo de Voucher) implementada.
+- [ ] Retorno de saldo (DE 54) funcionando para Sub-Adquirente.
 
 ### Global Definition of Done (DoD)
 
@@ -42,44 +50,58 @@ Como **Facilitador de Pagamentos**, quero processar vendas de Voucher
 
 ## 5. Contratos de Dados (Data Contract)
 
-**Mapa de Bits Completo (1200 -> 1210 - Voucher Sub-Adq):**
+**Mapa de Bits Completo (1200 -> 1210 - Voucher Sub):**
 
-| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra        |
-| :------ | :------------ | :------ | :--------- | :---------- | :-------------------- |
-| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`) |
-| **3**   | Proc Code     | n 6     | M          | M           | **Echo** (Voucher)    |
-| **4**   | Amount        | n 12    | M          | M           | **Echo**              |
-| **48**  | **Add. Data** | ans...  | M          | M           | **Echo** (Tag 92)     |
-
-**Estrutura DE 48 (Tag 92):**
-Identificador do Sub-Adquirente.
+| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra                    |
+| :------ | :------------ | :------ | :--------- | :---------- | :-------------------------------- |
+| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`)             |
+| **3**   | Proc Code     | n 6     | M          | M           | **Echo** (Account Type `60`)      |
+| **48**  | **Add. Data** | ans...  | M          | M           | **Echo** (Tag 92 com MCC correto) |
+| **54**  | **Balance**   | ans...  | -          | C           | **Generate** (Saldo se Aprovada)  |
 
 ## 6. Diagramas
 
-```mermaid
-sequenceDiagram
-    participant SubAcq
-    participant Simulator
+### 6.1 Fluxo de Validação PAT
 
-    SubAcq->>Simulator: 1200 (Voucher + DE 48.92)
-    Simulator->>Simulator: Parse DE 48.92
-    Simulator->>Simulator: Validate Voucher Rules
-    alt Approved
-        Simulator-->>SubAcq: 1210 (Response '00')
-    end
+```mermaid
+flowchart TD
+    Req[Request 1200 Voucher] --> ParseTag92[Parse Tag 92]
+    ParseTag92 --> GetMCC[Get Sub-Merchant MCC]
+    GetMCC --> CheckType{Tipo Voucher?}
+
+    CheckType -- Alimentação --> CheckFood{MCC Mercado?}
+    CheckType -- Refeição --> CheckMeal{MCC Restaurante?}
+
+    CheckFood -- Sim --> Approve
+    CheckFood -- Não --> Deny[Response 57]
+
+    CheckMeal -- Sim --> Approve
+    CheckMeal -- Não --> Deny
 ```
 
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Aprovação Voucher Sub-Adquirente
-  DADO que recebo 1200 de Voucher
-  E o DE 48 contém a Tag 92 com MCC de Alimentação/Refeição
-  QUANDO processo a transação
-  ENTÃO devo retornar "00"
+Cenario: Voucher Alimentação em Mercado (Sucesso)
+  DADO Transação Voucher Alimentação
+  E Tag 92 informa MCC "5411" (Mercado)
+  QUANDO processada
+  ENTÃO deve aprovar e retornar Saldo (DE 54)
+
+Cenario: Voucher Refeição em Mercado (Erro PAT)
+  DADO Transação Voucher Refeição
+  E Tag 92 informa MCC "5411" (Mercado)
+  QUANDO processada
+  ENTÃO deve rejeitar com "57" (Transaction not permitted)
+
+Cenario: Voucher Refeição em Restaurante (Sucesso)
+  DADO Transação Voucher Refeição
+  E Tag 92 informa MCC "5812" (Restaurante)
+  QUANDO processada
+  ENTÃO deve aprovar
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Validar Regras de Voucher com Sub-Adquirente.
-- [ ] [Test] Automatizado: Venda Voucher Sub-Adquirente.
+- [ ] [Dev] Implementar Validator de MCC x Voucher Type.
+- [ ] [Test] Unitário: Validar matriz de rejeição PAT.

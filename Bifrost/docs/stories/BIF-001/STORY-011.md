@@ -10,25 +10,40 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                         |
-| :------- | :----------------------------- |
-| RULE-001 | Regra dos Centavos (Aprovação) |
-| RULE-002 | Regra de Timeout               |
+| ID      | Título                              |
+| :------ | :---------------------------------- |
+| RULE-01 | Regra dos Centavos (Aprovação)      |
+| RULE-08 | Tratamento de Campos Privados (TLV) |
 
 ## 3. Descrição
 
-Como **Facilitador de Pagamentos**, quero processar vendas de crédito (à vista
-ou parcelado) enviando dados do Sub-Adquirente.
+Como **Facilitador de Pagamentos**, quero processar vendas de crédito (Sub-Adquirente),
+suportando simultaneamente os dados de **Parcelamento** e **Identificação do Lojista**
+no mesmo campo (DE 48).
+
+Este cenário é complexo pois exige que o parser do campo 48 suporte múltiplas tags
+TLV coexistindo no mesmo payload, sem que uma sobrescreva a outra.
+
+### 3.1 Coexistência de Tags
+
+O DE 48 deve conter:
+
+- **Tag 92:** Dados do Sub-Adquirente (ID/Nome/MCC).
+- **Tag 01 (Exemplo):** Dados de Parcelamento (Qtd Parcelas).
+
+O simulador deve ler todas as tags, processar a lógica de crédito (parcelado ou não)
+e registrar o Sub-Merchant.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Coexistência de dados de Parcelamento e Sub-Adquirente no DE 48 definida.
+- [ ] Especificação de tags concorrentes definida (ordem não importa).
 
 ### DoD Local (Definition of Done)
 
-- [ ] Transação de Crédito processada com sucesso contendo dados do Sub.
+- [ ] Handler capaz de ler Tag 92 e Tag Parcelamento na mesma mensagem.
+- [ ] Echo de todas as tags na resposta.
 
 ### Global Definition of Done (DoD)
 
@@ -41,54 +56,49 @@ ou parcelado) enviando dados do Sub-Adquirente.
 
 ## 5. Contratos de Dados (Data Contract)
 
-**Mapa de Bits Completo (1200 -> 1210 - Crédito Sub-Adq):**
+**Mapa de Bits Completo (1200 -> 1210 - Crédito Sub):**
 
-| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra                           |
-| :------ | :------------ | :------ | :--------- | :---------- | :--------------------------------------- |
-| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`)                    |
-| **3**   | Proc Code     | n 6     | M          | M           | **Echo** (Crédito)                       |
-| **4**   | Amount        | n 12    | M          | M           | **Echo**                                 |
-| **48**  | **Add. Data** | ans...  | M          | M           | **Echo** (Tags de Parcelamento + Tag 92) |
+| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra                |
+| :------ | :------------ | :------ | :--------- | :---------- | :---------------------------- |
+| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`)         |
+| **48**  | **Add. Data** | ans...  | M          | M           | **Echo** (Tags 92 + Tag Parc) |
 
-**Estrutura DE 48 (TLV Composta):**
-Deve suportar múltiplas tags simultâneas.
-
-| Tag    | Nome                  | Descrição                               |
-| :----- | :-------------------- | :-------------------------------------- |
-| **92** | **Sub-Acquirer Info** | Dados do Sub-Adquirente (ID, Nome, MCC) |
-| **XX** | **Installment Info**  | Dados de Parcelamento (se houver)       |
+**Exemplo Payload DE 48:**
+`921C...(SubInfo)...010212...(12 Parcelas)`
 
 ## 6. Diagramas
+
+### 6.1 Fluxo Multi-Tag
 
 ```mermaid
 sequenceDiagram
     participant SubAcq
     participant Simulator
 
-    SubAcq->>Simulator: 1200 (Credit + DE 48 [Tag 92 + Tag Installments])
-    Simulator->>Simulator: Parse DE 48 (Multipart TLV)
-    Simulator->>Simulator: Process Credit Logic
-    alt Approved
-        Simulator-->>SubAcq: 1210 (Response '00')
-    else Parsing Error
-        Simulator-->>SubAcq: 1210 (Response '30')
-    end
+    SubAcq->>Simulator: 1200 (Credit) [DE48 = Tag92 + Tag01]
+
+    Simulator->>Simulator: Parse TLV List
+    Simulator->>Simulator: Found Tag 92 -> Set Merchant Context
+    Simulator->>Simulator: Found Tag 01 -> Set Installment Context
+
+    Simulator->>Simulator: Apply Credit Rules
+
+    Simulator-->>SubAcq: 1210 (Response '00') [Echo DE 48]
 ```
 
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Aprovação Crédito Parcelado com Sub-Adquirente
+Cenario: Crédito Parcelado Sub-Adquirente
   DADO que recebo 1200 de Crédito
-  E o DE 48 contém dados de Parcelamento
-  E o DE 48 contém a Tag 92 (Sub-Adquirente)
+  E o DE 48 contém Tag 92 (Lojista) e Tag 01 (12 Parcelas)
   QUANDO processo a transação
-  ENTÃO devo retornar "00" e preservar todas as tags do DE 48
+  ENTÃO deve aprovar "00"
+  E registrar corretamente o parcelamento E o lojista
+  E retornar ambas as tags no DE 48 da resposta
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Evoluir Parser DE 48 para suportar múltiplas Tags TLV.
-- [ ] [Test] Unitário: Validar Parsing de DE 48 com
-      múltiplas tags (Parcelamento + Sub).
-- [ ] [Test] Automatizado: Venda a Crédito Sub-Adquirente.
+- [ ] [Dev] Testar parser TLV com múltiplas tags concatenadas.
+- [ ] [Test] Automatizado: Envio de payload misto (92 + 01).

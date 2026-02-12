@@ -10,26 +10,49 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                                     |
-| :------- | :----------------------------------------- |
-| RULE-005 | Validação de MCC de Transporte (4111/4789) |
+| ID      | Título                                     |
+| :------ | :----------------------------------------- |
+| RULE-10 | Validação de MCC de Transporte (4111/4789) |
+| RULE-11 | Regra de Centavos para Recovery (.8x)      |
 
 ## 3. Descrição
 
 Como **Operador de Transporte**, quero processar transações de **Recuperação de
-Débito**.
+Débito (Debt Recovery)** para liquidar dívidas de viagens anteriores onde o
+cartão foi negado (Deny List), permitindo que o usuário volte a utilizar o sistema.
+
+A recuperação de débito ocorre geralmente quando um cartão que estava bloqueado
+no sistema de bilhetagem (por falta de saldo anterior) é reapresentado. O validador
+envia uma transação online forçada para tentar cobrar o valor pendente.
+
+O simulador deve reconhecer esses cenários através de valores de centavos específicos
+(série `.80`), simulando o sucesso ou falha da recuperação da dívida.
+
+### 3.1 Regra de Centavos para Recovery (RULE-11)
+
+| Final (Centavos) | Resposta (DE 39) | Ação de Negócio                |
+| :--------------- | :--------------- | :----------------------------- |
+| `.80`            | `00`             | Dívida Total Recuperada        |
+| `.81`            | `00`             | Dívida Parcialmente Recuperada |
+| `.85`            | `51`             | Saldo ainda insuficiente       |
+
+**Nota sobre Recuperação Parcial (.81):**
+Nesse cenário, o Emissor cobra o que é possível. A resposta `1210` deve retornar
+no DE 4 (Amount) um valor **menor** que o solicitado no `1200`, indicando que
+apenas uma parte foi liquidada.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Tabela de decisão por centavos para Recovery (.80, .81, .85) validada com
-      Product Owner.
+- [ ] Matriz de decisão de centavos (.8x) aprovada.
+- [ ] Comportamento de Partial Approval (alteração do DE 4) definido.
 
 ### DoD Local (Definition of Done)
 
-- [ ] Lógica de "Force Approval" para centavos .80 implementada e testada.
-- [ ] Tabela de Recovery documentada na Wiki.
+- [ ] Lógica de Recovery implementada.
+- [ ] Suporte a Partial Approval (modificação do DE 4 no response) implementado.
+- [ ] Persistência do valor original vs valor aprovado.
 
 ### Global Definition of Done (DoD)
 
@@ -44,46 +67,58 @@ Débito**.
 
 **Mapa de Bits Completo (1200 -> 1210 - Recovery):**
 
-| Bit     | Nome              | Formato | Req (1200) | Resp (1210) | Origem / Regra                              |
-| :------ | :---------------- | :------ | :--------- | :---------- | :------------------------------------------ |
-| **MTI** | Message Type      | n 4     | M          | M           | **Generate** (`1210`)                       |
-| **4**   | **Amount**        | n 12    | M          | M           | **Echo** (Centavos .8x)                     |
-| **18**  | **MCC**           | n 4     | M          | M           | **Echo** (Validar 4111/4789)                |
-| **39**  | **Response Code** | an 2    | -          | M           | **Generate** (Regra Específica Recovery)    |
-| **48**  | **Add. Data**     | ans...  | O          | O           | **Echo** (Tag de "Debt Recovery" se houver) |
+| Bit     | Nome          | Formato | Req (1200) | Resp (1210) | Origem / Regra                                  |
+| :------ | :------------ | :------ | :--------- | :---------- | :---------------------------------------------- |
+| **MTI** | Message Type  | n 4     | M          | M           | **Generate** (`1210`)                           |
+| **4**   | **Amount**    | n 12    | M          | M           | **Modify** (Se final .81, retornar valor menor) |
+| **18**  | MCC           | n 4     | M          | M           | **Echo** (4111/4789)                            |
+| **39**  | Response Code | an 2    | -          | M           | **Generate** (00 ou 51 conf. centavos)          |
 
 ## 6. Diagramas
 
-N/A
+### 6.1 Fluxo de Partial Recovery
+
+```mermaid
+sequenceDiagram
+    participant Validator
+    participant Simulator
+
+    Validator->>Simulator: 1200 [Amount=100.81]
+
+    Simulator->>Simulator: Detect Recovery (.81)
+    Simulator->>Simulator: Calculate Partial (e.g. 50%)
+
+    Simulator-->>Validator: 1210 [Amount=50.00, RC=00]
+
+    Note right of Validator: Validador abate 50.00 da dívida
+```
 
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Recuperação de Débito com Sucesso
-  DADO que recebo Recovery com valor final ".80"
-  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
-  ENTÃO Response Code deve ser "00" (Liquidada)
-
-Cenario: Falha na Recuperação de Débito
-  DADO que recebo Recovery com valor final ".85"
-  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
-  ENTÃO Response Code deve ser "51" (Insuficiente)
+Cenario: Recuperação Total com Sucesso
+  DADO uma transação de recovery com valor "25.80"
+  QUANDO processada
+  ENTÃO deve retornar Response Code "00"
+  E o valor (DE 4) na resposta deve ser "25.80" (Integral)
 
 Cenario: Recuperação Parcial
-  DADO que recebo Recovery com valor final ".81"
-  E o Estabelecimento possui MCC de Transporte (4111 ou 4789)
-  ENTÃO Response Code deve ser "00" com log de Parcial
+  DADO uma transação de recovery com valor "100.81"
+  QUANDO processada
+  ENTÃO deve retornar Response Code "00"
+  E o valor (DE 4) na resposta deve ser menor que "100.81" (ex: "50.00")
+  Indicando que apenas parte da dívida foi paga
 
-Cenario: Rejeição por MCC Inválido (Non-Transport)
-  DADO que o EC da transação possui MCC "5411" (Varejo)
-  QUANDO processo o Recovery
-  ENTÃO devo negar com Response Code "57" (Transaction not permitted to cardholder)
+Cenario: Recuperação Falha (Ainda sem saldo)
+  DADO uma transação de recovery com valor "10.85"
+  QUANDO processada
+  ENTÃO deve retornar Response Code "51" (Insufficient Funds)
+  E a dívida permanece pendente no validador
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Implementar Estratégia de Recovery (Centavos .8x).
-- [ ] [Test] Automatizado: Validar Recovery Sucesso Total - Final .80.
-- [ ] [Test] Automatizado: Validar Recovery Falha - Final .85.
-- [ ] [Test] Automatizado: Validar Recovery Parcial - Final .81.
-- [ ] [Doc] Documentar Tabela de Recovery.
+- [ ] [Dev] Implementar lógica de detecção de Recovery (sufixo .8x).
+- [ ] [Dev] Implementar lógica de alteração do DE 4 para Partial Approval.
+- [ ] [Test] Unitário: Validar cálculo de Partial Approval.
+- [ ] [Test] Integração: Fluxo completo de Recovery Total e Parcial.

@@ -10,27 +10,44 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título           |
-| :------- | :--------------- |
-| RULE-002 | Regra de Timeout |
+| ID      | Título                   |
+| :------ | :----------------------- |
+| RULE-14 | Unicidade de Merchant ID |
+| RULE-15 | Validação de CPF/CNPJ    |
 
 ## 3. Descrição
 
-Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos
-(ECs), Terminais (TIDs) e configurar regras de simulação (como Timeouts).
+Como **DevOps / Developer**, quero uma API RESTful para gerenciar o cadastro de
+Estabelecimentos (ECs) e Terminais (TIDs) no simulador, permitindo a configuração
+dinâmica de regras de comportamento (como Timeouts e Soft Descriptors) sem necessidade
+de acesso direto ao banco de dados.
+
+O simulador precisa conhecer os estabelecimentos para:
+
+1.  Validar se o `Card Acceptor ID` (DE 42) existe.
+2.  Validar se o `Terminal ID` (DE 41) pertence ao EC.
+3.  Aplicar regras específicas (ex: Timeout, MCC Permitido).
+
+### 3.1 Arquitetura da API
+
+- **Protocolo:** HTTP/1.1 (REST).
+- **Formato:** JSON.
+- **Autenticação:** Basic Auth ou API Key (Internal).
+- **Documentação:** OpenAPI 3.0 (Swagger).
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Contrato de Interface (Swagger/OpenAPI) definido.
-- [ ] Definição de banco de dados (Schema) para ECs e TIDs.
+- [ ] Contrato OpenAPI (Swagger) definido.
+- [ ] Modelo de Dados (Relacional ou NoSQL) definido.
 
 ### DoD Local (Definition of Done)
 
-- [ ] API implementada e funcional (Create, Read, Update, Delete).
-- [ ] Validações de campos obrigatórios implementadas.
-- [ ] Testes de integração cobrindo fluxos de sucesso e erro.
+- [ ] CRUD de Merchants (`/merchants`) implementado.
+- [ ] CRUD de Terminais (`/merchants/{id}/terminals`) implementado.
+- [ ] Validação de CNPJ/CPF e Unicidade de ID.
+- [ ] Collection do Postman exportada.
 
 ### Global Definition of Done (DoD)
 
@@ -43,76 +60,97 @@ Como **DevOps / Developer**, quero uma API CRUD para cadastrar Estabelecimentos
 
 ## 5. Contratos de Dados (API Contract)
 
-**Recurso:** `/v1/merchants` (`POST`, `PUT`, `GET`)
+**Recurso:** `POST /v1/merchants`
 
-| Campo                    | Tipo    | Obrigatório | Descrição                                             | Origem / Exemplo (Recibo)                      |
-| :----------------------- | :------ | :---------- | :---------------------------------------------------- | :--------------------------------------------- |
-| **merchantId**           | String  | S           | Identificador único do Estabelecimento (EC).          | `EC: 2807643730`                               |
-| **type**                 | Enum    | S           | Tipo de Pessoa (`PF`, `PJ`).                          | -                                              |
-| **documentNumber**       | String  | S           | CPF (11) ou CNPJ (14).                                | `CNPJ: 00.000.955/0240-80`                     |
-| **legalName**            | String  | S           | Razão Social (PJ) ou Nome Completo (PF).              | `EDER CELESTE NUNES JUNIOR`                    |
-| **tradeName**            | String  | S           | Nome Fantasia (usado no recibo/fatura).               | Ex: `CIELO`, `MERCADO DO ZÉ`                   |
-| **status**               | Enum    | S           | Status do lojista (`ACTIVE`, `SUSPENDED`, `BLOCKED`). | -                                              |
-| **mcc**                  | String  | S           | Merchant Category Code (4 dígitos).                   | Define Ramo de Atividade (ex: `5411`)          |
-| **currencyCode**         | String  | S           | Código da Moeda (ISO 4217).                           | Default: `986` (BRL)                           |
-| **isSubAcquirer**        | Boolean | N           | Define se é um Sub-Adquirente.                        | Default: `false`. Usado para regras de Tag 92. |
-| **countryCode**          | String  | S           | Código do País (ISO 3166).                            | Default: `076` (BRA)                           |
-| **website**              | String  | N           | Site do estabelecimento (PJ).                         | -                                              |
-| **birthDate**            | Date    | C           | Data de Nascimento (Obrigatório se PF).               | -                                              |
-| **motherName**           | String  | C           | Nome da Mãe (Obrigatório se PF).                      | -                                              |
-| **foundationDate**       | Date    | C           | Data de Fundação (Obrigatório se PJ).                 | -                                              |
-| **address.street**       | String  | S           | Logradouro.                                           | -                                              |
-| **address.number**       | String  | S           | Número.                                               | -                                              |
-| **address.complement**   | String  | N           | Complemento.                                          | -                                              |
-| **address.neighborhood** | String  | S           | Bairro.                                               | -                                              |
-| **address.city**         | String  | S           | Cidade.                                               | Important for Data Analytics                   |
-| **address.state**        | String  | S           | Estado (UF).                                          | Ex: `SP`                                       |
-| **address.zipCode**      | String  | S           | CEP.                                                  | -                                              |
+**Request:**
 
-**Recurso:** `/v1/merchants/{merchantId}/terminals` (`POST`, `GET`)
+```json
+{
+  "merchantId": "2800000001",
+  "document": "12345678000199",
+  "legalName": "Simulated Store LTDA",
+  "tradeName": "SimStore",
+  "mcc": "5411",
+  "address": {
+    "street": "Rua Exemplo",
+    "number": "100",
+    "city": "Sao Paulo",
+    "state": "SP",
+    "zip": "01000-000",
+    "country": "076"
+  },
+  "configurations": {
+    "forceTimeout": false,
+    "allowedMccs": ["*"]
+  }
+}
+```
 
-| Campo              | Tipo    | Obrigatório | Descrição                                         | Origem / Exemplo (Recibo)     |
-| :----------------- | :------ | :---------- | :------------------------------------------------ | :---------------------------- |
-| **terminalId**     | String  | S           | Identificador único do Terminal (TID).            | `Número da máquina: 25431550` |
-| **status**         | Enum    | S           | Status do terminal (`ACTIVE`, `BLOCKED`).         | -                             |
-| **model**          | String  | N           | Modelo do Terminal.                               | Ex: `POS Android`, `TEF`      |
-| **serialNumber**   | String  | N           | Número de Série Físico.                           | -                             |
-| **timeoutEnabled** | Boolean | N           | (Default: `false`) Se `true`, força delay de 35s. | Regra de Simulação            |
-| **capabilities**   | List    | N           | Lista de capacidades (Chip, Magstripe, NFC).      | `Leitura de chip`             |
+**Validation Rules:**
+
+- `merchantId`: Deve ser único. Max 15 chars.
+- `mcc`: Deve ser numérico, 4 dígitos.
+- `document`: Deve passar na validação de dígito verificador (luhn/mod11).
+
+**Recurso:** `POST /v1/merchants/{merchantId}/terminals`
+
+**Request:**
+
+```json
+{
+  "terminalId": "TERM0001",
+  "model": "SmartPOS",
+  "serialNumber": "SN123456",
+  "configurations": {
+    "forceTimeout": true, // Overrides merchant config
+    "timeoutSeconds": 35
+  }
+}
+```
 
 ## 6. Diagramas
 
+### 6.1 Fluxo de Cadastro
+
 ```mermaid
 sequenceDiagram
-    participant User
+    participant Client
     participant API
     participant DB
 
-    User->>API: POST /v1/merchants (Payload)
-    API->>API: Validate Mandatory Fields
-    API->>DB: Save Merchant
-    API-->>User: 201 Created
+    Client->>API: POST /merchants
+    API->>API: Validate Document (CNPJ)
+    API->>DB: Check Duplicate ID
 
-    User->>API: POST /v1/merchants/{mid}/terminals (Payload with Timeout=true)
-    API->>DB: Save Terminal Config
-    API-->>User: 201 Created
+    alt Exists
+        DB-->>API: Found
+        API-->>Client: 409 Conflict
+    else New
+        API->>DB: Insert Merchant
+        API-->>Client: 201 Created
+    end
 ```
 
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Cadastro de Estabelecimento com Sucesso
-  DADO que informo um Merchant ID inédito e MCC válido
-  QUANDO submeto o cadastro via API
-  ENTÃO o registro deve ser salvo
-  E retornada a confirmação 201 Created
+Cenario: Cadastro de Novo Estabelecimento
+  DADO um payload de Merchant válido com ID inédito
+  QUANDO submeto ao endpoint POST /merchants
+  ENTÃO deve persistir os dados
+  E retornar HTTP 201 com o recurso criado
 
-Cenario: Configuração de Timeout no Terminal
-  DADO que cadastro um Terminal para um Merchant existente
-  E informo "timeoutEnabled": true
-  OBTENDO sucesso na criação
-  QUANDO o simulador receber uma transação para este TID
-  ENTÃO deve ocorerr o delay configurado (Regra Global de Timeout)
+Cenario: Tentativa de Duplicidade de ID
+  DADO um Merchant já cadastrado com ID "100"
+  QUANDO tento cadastrar outro Merchant com ID "100"
+  ENTÃO deve rejeitar com HTTP 409 Conflict
+  E retornar mensagem "Merchant ID already exists"
+
+Cenario: Cadastro de Terminal com Timeout
+  DADO um Merchant existente
+  QUANDO cadastro um Terminal com "forceTimeout": true
+  ENTÃO o terminal deve ser salvo com essa flag
+  E transações futuras para este terminal devem sofrer latência
 ```
 
 ## 8. Sub-tarefas

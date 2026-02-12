@@ -10,27 +10,44 @@
 
 ## 2. Regras Transversais Aplicáveis
 
-| ID       | Título                         |
-| :------- | :----------------------------- |
-| RULE-001 | Regra dos Centavos (Aprovação) |
+| ID      | Título                         |
+| :------ | :----------------------------- |
+| RULE-01 | Regra dos Centavos (Aprovação) |
+| RULE-13 | Ciclo de Vida de Autorização   |
 
 ## 3. Descrição
 
-Como **Analista**, quero suportar o fluxo de Autorização Inicial (1100) e
-Captura (1200).
+Como **HOSP (Hotelaria e Serviços)**, quero suportar o fluxo de **Pré-Autorização
+(1100)** seguida de **Captura (1200)** (Sales Completion), permitindo que hotéis
+e locadoras reservem fundos no cartão do cliente e confirmem o valor final apenas
+no checkout.
+
+O simulador deve manter o estado das transações. Uma captura só pode ocorrer
+se houver uma pré-autorização "Pending" correspondente.
+
+### 3.1 Ciclo de Vida (State Machine)
+
+1. **Authorization Request (1100):** Cliente solicita reserva. Simulador aprova
+   e gera `Auth Code`. Estado: `PENDING`.
+2. **Financial Transaction Advice/Request (1200/1220):** Cliente confirma valor final.
+   Simulador busca pela transação original (via Auth Code/RRN). Estado: `CAPTURED`.
+
+Se o `Auth Code` da captura não existir ou já tiver sido capturado, o simulador
+deve rejeitar.
 
 ## 4. Definições de Qualidade Locais
 
 ### DoR Local (Definition of Ready)
 
-- [ ] Máquina de Estados definida (Pending -> Captured).
-- [ ] Regra de expiração de Pré-Auth (se houver) definida.
+- [ ] Chave de correlação definida (Auth Code + RRN ou só Auth Code).
+- [ ] Comportamento para captura parcial definido (Aceitar valor <= Auth).
 
 ### DoD Local (Definition of Done)
 
-- [ ] Fluxo completo de duas pernas (1100 + 1200) funcionando com sucesso.
-- [ ] Tentativa de capturar transação inexistente retorna erro tratado.
-- [ ] Fluxo documentado.
+- [ ] Handler 1100 implementado (Gera estado PENDING).
+- [ ] Handler 1200 adaptado para verificar estado se for Captura.
+- [ ] Persistência de Estado (PENDING -> CAPTURED).
+- [ ] Rejeição de captura duplicada.
 
 ### Global Definition of Done (DoD)
 
@@ -43,60 +60,75 @@ Captura (1200).
 
 ## 5. Contratos de Dados (Data Contract)
 
-**Mapa de Bits Resumido (1100 & 1200):**
+**1100 - Authorization Request:**
 
-| Msg      | Bit | Nome      | Origem / Regra                                       |
-| :------- | :-- | :-------- | :--------------------------------------------------- |
-| **1100** | 38  | Auth Code | **Generate** (Gera código único para reserva)        |
-| **1100** | 39  | Resp Code | **Generate** ('00')                                  |
-| **1200** | 38  | Auth Code | **Consume** (Deve dar match com o da 1100)           |
-| **1200** | 39  | Resp Code | **Generate** ('00' se match, '21' se não encontrado) |
+| Bit | Req (1100) | Resp (1110)   | Regra                         |
+| :-- | :--------- | :------------ | :---------------------------- |
+| MTI | `1100`     | `1110`        | -                             |
+| 38  | -          | **Generated** | Gera Auth Code (ex: `A1B2C3`) |
+| 39  | -          | `00`          | Reserva Aprovada              |
+
+**1200 - Capture (Sales Completion):**
+
+| Bit | Req (1200)    | Resp (1210) | Regra                            |
+| :-- | :------------ | :---------- | :------------------------------- |
+| MTI | `1200`        | `1210`      | -                                |
+| 38  | **Mandatory** | **Echo**    | Deve ser igual ao gerado no 1110 |
+| 90  | Optional      | Optional    | Referência à original            |
 
 ## 6. Diagramas
 
+### 6.1 Fluxo Hotelaria
+
 ```mermaid
 sequenceDiagram
-    participant Client
+    participant Hotel
     participant Simulator
+    participant DB
 
-    Client->>Simulator: 1100 (Pre-Auth)
-    Simulator->>Simulator: Generate Auth Code, Status=PENDING
-    Simulator-->>Client: 1110 (Response '00')
+    Hotel->>Simulator: 1100 (Estimate: 500.00)
+    Simulator->>Simulator: Generate Auth "AUTH01"
+    Simulator->>DB: Insert (Status=PENDING, Auth="AUTH01")
+    Simulator-->>Hotel: 1110 (Approved, Auth="AUTH01")
 
-    Client->>Simulator: 1200 (Capture)
-    Simulator->>Simulator: Find Pre-Auth
+    Note over Hotel: 3 dias depois...
+
+    Hotel->>Simulator: 1200 (Final: 450.00, Auth="AUTH01")
+    Simulator->>DB: Select where Auth="AUTH01" AND Status=PENDING
+
     alt Found
-        Simulator->>Simulator: Status=CAPTURED
-        Simulator-->>Client: 1210 (Response '00')
-    else Not Found
-        Simulator-->>Client: 1210 (Response '21')
+        Simulator->>DB: Update Status=CAPTURED
+        Simulator-->>Hotel: 1210 (Approved "00")
+    else Not Found / Already Captured
+        Simulator-->>Hotel: 1210 (Denied "21" - Unable to Locate)
     end
 ```
-
-_(Diagram inferred from Gherkin as none was explicitly provided in source but
-text asked to "Support flow")_
 
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin
-Cenario: Pré-Autorização (1100) com Sucesso
-  DADO que recebo 1100
-  ENTÃO gero Auth Code, salvo como PENDING e retorno "00"
+Cenario: Pré-Autorização com Sucesso
+  DADO que recebo 1100 com valor "500.00"
+  QUANDO aprovada
+  ENTÃO devo retornar Auth Code gerado
+  E a transação deve ficar com status "PENDING" no banco
 
-Cenario: Captura (1200) de Transação Pré-Autorizada
-  DADO que recebo 1200 com Auth Code PENDING
-  ENTÃO atualizo para CAPTURED e retorno "00"
+Cenario: Captura de Transação Pendente
+  DADO que existe uma transação PENDING com Auth Code "XYZ123"
+  QUANDO recebo 1200 informando Auth Code "XYZ123"
+  ENTÃO devo aprovar a captura com "00"
+  E atualizar o status para "CAPTURED"
 
 Cenario: Captura de Transação Inexistente
-  DADO que recebo 1200 com Auth Code desconhecido
-  ENTÃO retorno "21" (Not Found)
+  DADO que recebo 1200 com Auth Code "999999"
+  E não existe registro desse código
+  ENTÃO devo recusar com response "25" (Record Not Found) ou "21"
 ```
 
 ## 8. Sub-tarefas
 
-- [ ] [Dev] Implementar Handler 1100 (Pré-Auth).
-- [ ] [Dev] Implementar Lógica de Captura (Handler 1200 Extendido).
-- [ ] [Test] Integração: Validar fluxo completo 1100 -> PENDING -> 1110.
-- [ ] [Test] Integração: Validar Captura de transação PENDING -> CAPTURED.
-- [ ] [Test] Unitário: Validar erro '21' ao capturar transação inexistente.
-- [ ] [Doc] Documentar Fluxo de Captura.
+- [ ] [Dev] Implementar Handler 1100 (Authorization).
+- [ ] [Dev] Implementar lógica de correlação na Captura (1200).
+- [ ] [Test] Integração: Fluxo feliz (1100 -> 1200).
+- [ ] [Test] Unitário: Tentativa de Captura sem Pré-Auth.
+- [ ] [Test] Unitário: Tentativa de Dupla Captura.
