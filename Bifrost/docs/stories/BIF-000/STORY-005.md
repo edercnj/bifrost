@@ -158,46 +158,159 @@ Caller
 | 5     | Para cada LLLVAR: len + dados  | 3 + L          |
 | 6     | Para cada LLLLVAR: len + dados | 4 + L          |
 
-### Exemplo Completo de Serialização
+### Exemplo 1 — Transação Financeira (Bitmap Primário)
 
-**Entrada:**
+**Dados de entrada:**
 
 ```text
-MTI:  "1200"
-DE-3: "000000"          (ProcCode, n 6, FIXED)
-DE-4: "000000001000"    (Amount, n 12, FIXED)
-DE-11: "123456"         (STAN, n 6, FIXED)
-DE-41: "TERM0001"       (TerminalID, ans 8, FIXED)
+MTI:   "1200"  (Financial Request, ISO 1993)
+DE-2:  "4111111111111111"    (PAN, n ..19, LLVAR)
+DE-3:  "003000"              (ProcCode, n 6, FIXED)
+DE-4:  "000000015050"        (Amount, n 12, FIXED)
+DE-7:  "0212073000"          (Transmission DT, n 10, FIXED)
+DE-11: "123456"              (STAN, n 6, FIXED)
+DE-14: "2612"                (Expiration Date, n 4, FIXED)
+DE-22: "051"                 (POS Entry Mode, n 3, FIXED)
+DE-25: "00"                  (POS Condition, n 2, FIXED)
+DE-37: "000000123456"        (RRN, an 12, FIXED)
+DE-41: "TERM0001"            (Terminal ID, ans 8, FIXED)
+DE-42: "000000000012345"     (Merchant ID, ans 15, FIXED)
+DE-49: "986"                 (Currency Code, n 3, FIXED)
 ```
 
-**Saída serializada (ASCII):**
+**Passo 1 — Derivação do Bitmap:**
 
 ```text
-┌──────┬──────────────────┬──────┬──────────────┬──────┬────────┐
-│ MTI  │ Bitmap (16 hex)  │ DE-3 │ DE-4         │DE-11 │ DE-41  │
-│ 1200 │ 3020000008800000 │000000│000000001000  │123456│TERM0001│
-└──────┴──────────────────┴──────┴──────────────┴──────┴────────┘
-Total: 4 + 16 + 6 + 12 + 6 + 8 = 52 bytes
+Campos presentes: 2, 3, 4, 7, 11, 14, 22, 25, 37, 41, 42, 49
+Todos ≤ 64 → somente bitmap primário (Bit 1 = 0)
+
+Bit:  1  2  3  4  5  6  7  8
+      0  1  1  1  0  0  1  0  = 0x72
+Bit:  9 10 11 12 13 14 15 16
+      0  0  1  0  0  1  0  0  = 0x24
+Bit: 17 18 19 20 21 22 23 24
+      0  0  0  0  0  1  0  0  = 0x04
+Bit: 25 26 27 28 29 30 31 32
+      1  0  0  0  0  0  0  0  = 0x80
+Bit: 33 34 35 36 37 38 39 40
+      0  0  0  0  1  0  0  0  = 0x08
+Bit: 41 42 43 44 45 46 47 48
+      1  1  0  0  0  0  0  0  = 0xC0
+Bit: 49 50 51 52 53 54 55 56
+      1  0  0  0  0  0  0  0  = 0x80
+Bit: 57 58 59 60 61 62 63 64
+      0  0  0  0  0  0  0  0  = 0x00
+
+Bitmap Primário: "72240480 08C08000"
+                  (sem espaços: "7224048008C08000")
 ```
 
-### Exemplo com Campo Variável
-
-**Entrada:**
+**Passo 2 — Serialização campo a campo:**
 
 ```text
-MTI:  "1200"
-DE-2: "4111111111111111" (PAN, n LLVAR, max 19)
-DE-3: "000000"
+Offset  Tam  Componente        Valor
+------  ---  ----------------  ---------------------------
+0       4    MTI               "1200"
+4       16   Bitmap Primário   "7224048008C08000"
+20      2    DE-2  LL (LLVAR)  "16"
+22      16   DE-2  dados       "4111111111111111"
+38      6    DE-3  (FIXED)     "003000"
+44      12   DE-4  (FIXED)     "000000015050"
+56      10   DE-7  (FIXED)     "0212073000"
+66      6    DE-11 (FIXED)     "123456"
+72      4    DE-14 (FIXED)     "2612"
+76      3    DE-22 (FIXED)     "051"
+79      2    DE-25 (FIXED)     "00"
+81      12   DE-37 (FIXED)     "000000123456"
+93      8    DE-41 (FIXED)     "TERM0001"
+101     15   DE-42 (FIXED)     "000000000012345"
+116     3    DE-49 (FIXED)     "986"
+------  ---
+Total:  119 bytes
 ```
 
-**Saída serializada:**
+**Mensagem final (string contínua):**
 
 ```text
-┌──────┬──────────────────┬──┬──────────────────┬──────┐
-│ MTI  │ Bitmap           │LL│ DE-2 (PAN)       │ DE-3 │
-│ 1200 │ 6000000000000000 │16│4111111111111111  │000000│
-└──────┴──────────────────┴──┴──────────────────┴──────┘
-LL = "16" (comprimento do PAN em 2 dígitos ASCII)
+12007224048008C0800016411111111111111100300
+0000000015050021207300012345626120510000000
+0123456TERM0001000000000012345986
+```
+
+### Exemplo 2 — Network Mgmt (Dois Bitmaps)
+
+**Dados de entrada:**
+
+```text
+MTI:   "1804"  (Network Mgmt Request, ISO 1993, Other)
+DE-7:  "0212080000"          (Transmission DT, n 10, FIXED)
+DE-11: "000001"              (STAN, n 6, FIXED)
+DE-48: "NETWORK TEST DATA"   (AddData, ans ..999, LLLVAR)
+DE-70: "301"                 (Network Mgmt Code, n 3, FIXED)
+```
+
+**Passo 1 — Derivação do Bitmap:**
+
+```text
+Campos presentes: 7, 11, 48, 70
+DE-70 é bit 70 → campo > 64 → Bit 1 ATIVO automaticamente
+
+═══ BITMAP PRIMÁRIO (bits 1-64) ═══
+Bit:  1  2  3  4  5  6  7  8
+      1  0  0  0  0  0  1  0  = 0x82
+Bit:  9 10 11 12 13 14 15 16
+      0  0  1  0  0  0  0  0  = 0x20
+Bit: 17-40: todos 0           = 0x00 0x00 0x00
+Bit: 41 42 43 44 45 46 47 48
+      0  0  0  0  0  0  0  1  = 0x01
+Bit: 49-64: todos 0           = 0x00 0x00
+
+Bitmap Primário: "8220000001000000"
+
+═══ BITMAP SECUNDÁRIO (bits 65-128) ═══
+Bit: 65 66 67 68 69 70 71 72
+      0  0  0  0  0  1  0  0  = 0x04
+Bit: 73-128: todos 0
+      = 0x00 0x00 0x00 0x00 0x00 0x00 0x00
+
+Bitmap Secundário: "0400000000000000"
+```
+
+**Passo 2 — Serialização campo a campo:**
+
+```text
+Offset  Tam  Componente          Valor
+------  ---  ------------------  -------------------------
+0       4    MTI                 "1804"
+4       16   Bitmap Primário     "8220000001000000"
+20      16   Bitmap Secundário   "0400000000000000"
+36      10   DE-7   (FIXED)     "0212080000"
+46      6    DE-11  (FIXED)     "000001"
+52      3    DE-48  LLL (LLLVAR) "017"
+55      17   DE-48  dados        "NETWORK TEST DATA"
+72      3    DE-70  (FIXED)     "301"
+------  ---
+Total:  75 bytes
+```
+
+**Mensagem final (string contínua):**
+
+```text
+180482200000010000000400000000000000021208
+0000000001017NETWORK TEST DATA301
+```
+
+**Visualização estrutural:**
+
+```text
+┌────┬────────────────┬────────────────┬──────────┬──────┐
+│MTI │Bitmap Primário │Bitmap Secund.  │ DE-7     │DE-11 │
+│1804│8220000001000000│0400000000000000│0212080000│000001│
+└────┴────────────────┴────────────────┴──────────┴──────┘
+┌───┬─────────────────┬───┐
+│LLL│ DE-48           │D70│
+│017│NETWORK TEST DATA│301│
+└───┴─────────────────┴───┘
 ```
 
 ## 6. Diagramas

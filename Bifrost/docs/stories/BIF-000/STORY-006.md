@@ -190,60 +190,204 @@ Após extrair os bytes brutos de um campo, o Unpacker deve
 | 6     | Para cada LLLVAR: Ler 3 + L  | pos → pos+3+L |
 | 7     | Para cada LLLLVAR: Ler 4 + L | pos → pos+4+L |
 
-### Exemplo Completo de Parsing
+### Exemplo 1 — Parse de Transação Financeira (1200)
 
-**Entrada (raw message):**
-
-```text
-"12003020000008800000000000000000001000123456TERM0001"
-```
-
-**Processamento passo-a-passo:**
+**Mensagem bruta recebida (119 bytes):**
 
 ```text
-Cursor 0-3:   "1200"           → MTI = 1200
-Cursor 4-19:  "3020000008800000" → Bitmap
-  Bits ativos: 3, 4, 11, 41
-  Bit 1 = 0 → sem bitmap secundário
-
-Cursor 20-25: "000000"         → DE-3 (n 6, FIXED)
-Cursor 26-37: "000000001000"   → DE-4 (n 12, FIXED)
-Cursor 38-43: "123456"         → DE-11 (n 6, FIXED)
-Cursor 44-51: "TERM0001"       → DE-41 (ans 8, FIXED)
-
-Cursor final: 52 = length do buffer ✓
+12007224048008C08000164111111111111111003000
+000000015050021207300012345626120510000000012
+3456TERM0001000000000012345986
 ```
 
-**Resultado:**
+**Processamento passo-a-passo com IsoCursor:**
+
+```text
+═══ ETAPA 1: Ler MTI ═══
+Cursor [0..3]:  "1200"
+  → MTI = 1200 (Financial Request, ISO 1993)
+
+═══ ETAPA 2: Ler Bitmap Primário ═══
+Cursor [4..19]: "7224048008C08000"
+
+  Conversão Hex → Binário:
+    7    2    2    4    0    4    8    0
+   0111 0010 0010 0100 0000 0100 1000 0000
+
+    0    8    C    0    8    0    0    0
+   0000 1000 1100 0000 1000 0000 0000 0000
+
+  Bit 1 = 0 → SEM bitmap secundário
+  Bits ativos: 2, 3, 4, 7, 11, 14, 22, 25,
+               37, 41, 42, 49
+
+═══ ETAPA 3: Ler campos (ordem crescente) ═══
+
+Bit 2 — PAN (n ..19, LLVAR)
+  Cursor [20..21]: "16"     → prefixo: len = 16
+  Cursor [22..37]: "4111111111111111"
+  → DE-2 = "4111111111111111"
+
+Bit 3 — Processing Code (n 6, FIXED)
+  Cursor [38..43]: "003000"
+  → DE-3 = "003000"
+
+Bit 4 — Amount, Transaction (n 12, FIXED)
+  Cursor [44..55]: "000000015050"
+  → DE-4 = "000000015050"
+
+Bit 7 — Transmission Date and Time (n 10, FIXED)
+  Cursor [56..65]: "0212073000"
+  → DE-7 = "0212073000"
+
+Bit 11 — STAN (n 6, FIXED)
+  Cursor [66..71]: "123456"
+  → DE-11 = "123456"
+
+Bit 14 — Expiration Date (n 4, FIXED)
+  Cursor [72..75]: "2612"
+  → DE-14 = "2612"
+
+Bit 22 — POS Entry Mode (n 3, FIXED)
+  Cursor [76..78]: "051"
+  → DE-22 = "051"
+
+Bit 25 — POS Condition Code (n 2, FIXED)
+  Cursor [79..80]: "00"
+  → DE-25 = "00"
+
+Bit 37 — RRN (an 12, FIXED)
+  Cursor [81..92]: "000000123456"
+  → DE-37 = "000000123456"
+
+Bit 41 — Terminal ID (ans 8, FIXED)
+  Cursor [93..100]: "TERM0001"
+  → DE-41 = "TERM0001"
+
+Bit 42 — Merchant ID (ans 15, FIXED)
+  Cursor [101..115]: "000000000012345"
+  → DE-42 = "000000000012345"
+
+Bit 49 — Currency Code (n 3, FIXED)
+  Cursor [116..118]: "986"
+  → DE-49 = "986"
+
+═══ ETAPA 4: Verificação ═══
+  Cursor final: 119 = buffer length ✓
+  remaining() = 0 → mensagem completa ✓
+```
+
+**Resultado (Map):**
 
 ```text
 {
   MTI:  "1200",
-  3:    "000000",
-  4:    "000000001000",
+  2:    "4111111111111111",
+  3:    "003000",
+  4:    "000000015050",
+  7:    "0212073000",
   11:   "123456",
-  41:   "TERM0001"
+  14:   "2612",
+  22:   "051",
+  25:   "00",
+  37:   "000000123456",
+  41:   "TERM0001",
+  42:   "000000000012345",
+  49:   "986"
 }
 ```
 
-### Exemplo com Campo Variável
+### Exemplo 2 — Parse de Network Mgmt (Dois Bitmaps)
 
-**Entrada:**
+**Mensagem bruta recebida (75 bytes):**
 
 ```text
-"12006000000000000000164111111111111111000000"
+1804822000000100000004000000000000000212080
+000000001017NETWORK TEST DATA301
 ```
 
-**Processamento:**
+**Processamento passo-a-passo com IsoCursor:**
 
 ```text
-Cursor 0-3:   "1200"           → MTI
-Cursor 4-19:  "6000000000000000" → Bitmap
-  Bits ativos: 2, 3
+═══ ETAPA 1: Ler MTI ═══
+Cursor [0..3]:  "1804"
+  → MTI = 1804 (Network Mgmt, ISO 1993, Other)
 
-Cursor 20-21: "16"             → Prefixo LLVAR: len=16
-Cursor 22-37: "4111111111111111" → DE-2 (PAN)
-Cursor 38-43: "000000"         → DE-3 (ProcCode)
+═══ ETAPA 2: Ler Bitmap Primário ═══
+Cursor [4..19]: "8220000001000000"
+
+  Conversão Hex → Binário:
+    8    2    2    0    0    0    0    0
+   1000 0010 0010 0000 0000 0000 0000 0000
+
+    0    1    0    0    0    0    0    0
+   0000 0001 0000 0000 0000 0000 0000 0000
+
+  Bit 1 = 1 → BITMAP SECUNDÁRIO PRESENTE!
+  Bits ativos primário: 1, 7, 11, 48
+
+═══ ETAPA 3: Ler Bitmap Secundário ═══
+Cursor [20..35]: "0400000000000000"
+
+  Conversão Hex → Binário:
+    0    4    0    0    ...
+   0000 0100 0000 0000 ...
+
+  Bits ativos secundário: 70
+
+  Lista completa de bits: 7, 11, 48, 70
+  (Bit 1 é controle, não é campo de negócio)
+
+═══ ETAPA 4: Ler campos (ordem crescente) ═══
+
+Bit 7 — Transmission Date and Time (n 10, FIXED)
+  Cursor [36..45]: "0212080000"
+  → DE-7 = "0212080000"
+
+Bit 11 — STAN (n 6, FIXED)
+  Cursor [46..51]: "000001"
+  → DE-11 = "000001"
+
+Bit 48 — Additional Data (ans ..999, LLLVAR)
+  Cursor [52..54]: "017"   → prefixo: len = 17
+  Cursor [55..71]: "NETWORK TEST DATA"
+  → DE-48 = "NETWORK TEST DATA"
+
+Bit 70 — Network Management Info Code (n 3, FIXED)
+  Cursor [72..74]: "301"
+  → DE-70 = "301"
+
+═══ ETAPA 5: Verificação ═══
+  Cursor final: 75 = buffer length ✓
+  remaining() = 0 → mensagem completa ✓
+```
+
+**Resultado (Map):**
+
+```text
+{
+  MTI:  "1804",
+  7:    "0212080000",
+  11:   "000001",
+  48:   "NETWORK TEST DATA",
+  70:   "301"
+}
+```
+
+**Visualização do parsing (cursor x buffer):**
+
+```text
+Pos: 0    4                   20
+     ├────┼───────────────────┼──────────────────┤
+     │MTI │ Bitmap Primário   │ Bitmap Secund.   │
+     │1804│8220000001000000   │0400000000000000   │
+     ├────┼───────────────────┼──────────────────┤
+
+Pos: 36         46      52  55                72 75
+     ├──────────┼───────┼───┼─────────────────┼──┤
+     │ DE-7     │ DE-11 │LLL│ DE-48           │70│
+     │0212080000│000001 │017│NETWORK TEST DATA│301
+     ├──────────┼───────┼───┼─────────────────┼──┤
 ```
 
 ## 6. Diagramas
