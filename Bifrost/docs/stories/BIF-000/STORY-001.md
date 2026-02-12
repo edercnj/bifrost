@@ -164,13 +164,125 @@ se seguem.
 - **ASCII:** cada dígito do prefixo ocupa 1 byte.
 - **BCD:** o prefixo é compactado (2 dígitos por byte).
 
-### 3.4 Encodings Suportados
+### 3.4 Representações de Dados na ISO 8583
+
+Na ISO 8583, um mesmo dado pode ser **representado** de
+formas diferentes dependendo do contexto: armazenamento,
+transmissão, debug ou visualização humana. Entender as
+representações é fundamental para implementar conversões
+corretas — especialmente entre **hexadecimal e binário**,
+essencial para a leitura de bitmaps.
+
+**Representação** é a forma como um valor é expresso em
+um determinado sistema numérico ou codificação. O valor
+subjacente é o mesmo; o que muda é como ele é escrito,
+transmitido ou exibido.
+
+#### 3.4.1 Sistemas Numéricos
+
+| Sistema     | Base | Símbolos         | Uso na ISO 8583      |
+| :---------- | :--- | :--------------- | :------------------- |
+| Binário     | 2    | `0`, `1`         | Bitmaps (bit a bit)  |
+| Decimal     | 10   | `0`-`9`          | Campos numéricos (n) |
+| Hexadecimal | 16   | `0`-`9`, `A`-`F` | Bitmaps serializados |
+
+#### 3.4.2 Tabela de Conversão Hex ↔ Binário
+
+Esta tabela é a referência essencial para interpretar
+bitmaps. Cada caractere hexadecimal corresponde a
+exatamente **4 bits** (1 nibble):
+
+| Hex | Binário | Dec | Hex | Binário | Dec |
+| :-- | :------ | :-- | :-- | :------ | :-- |
+| `0` | `0000`  | 0   | `8` | `1000`  | 8   |
+| `1` | `0001`  | 1   | `9` | `1001`  | 9   |
+| `2` | `0010`  | 2   | `A` | `1010`  | 10  |
+| `3` | `0011`  | 3   | `B` | `1011`  | 11  |
+| `4` | `0100`  | 4   | `C` | `1100`  | 12  |
+| `5` | `0101`  | 5   | `D` | `1101`  | 13  |
+| `6` | `0110`  | 6   | `E` | `1110`  | 14  |
+| `7` | `0111`  | 7   | `F` | `1111`  | 15  |
+
+**Exemplo prático — leitura de bitmap:**
+
+```text
+Bitmap Hex: "7220000000800000"
+
+Conversão char a char:
+  7    2    2    0    0    0    0    0
+ 0111 0010 0010 0000 0000 0000 0000 0000
+
+  0    0    8    0    0    0    0    0
+ 0000 0000 1000 0000 0000 0000 0000 0000
+
+Bits ativos (posição 1-based, MSB first):
+  Bit 2 ✓  Bit 3 ✓  Bit 4 ✓
+  Bit 7 ✓  Bit 11 ✓  Bit 41 ✓
+```
+
+#### 3.4.3 Codificações de Caracteres
+
+Diferente dos sistemas numéricos, as **codificações**
+definem como caracteres são mapeados para bytes:
+
+| Codificação | Descrição                     | Bytes/Char |
+| :---------- | :---------------------------- | :--------- |
+| ASCII       | Padrão americano (7 bits)     | 1          |
+| EBCDIC      | Padrão IBM mainframe (8 bits) | 1          |
+
+**Exemplo — caractere `'5'`:**
+
+| Codificação | Valor do Byte |
+| :---------- | :------------ |
+| ASCII       | `0x35`        |
+| EBCDIC      | `0xF5`        |
+
+#### 3.4.4 Formatos de Compactação
+
+A ISO 8583 usa formatos de **compactação** que alteram
+quantos bytes um dado ocupa:
+
+| Formato    | Descrição                     | Exemplo          |
+| :--------- | :---------------------------- | :--------------- |
+| ASCII      | 1 dígito = 1 byte             | `"12"` = 2 bytes |
+| BCD Packed | 2 dígitos = 1 byte (compacto) | `"12"` = 1 byte  |
+| Binary Raw | Bytes diretos, sem conversão  | `0xAB` = 1 byte  |
+| Hex String | 1 nibble = 1 char ASCII (0-F) | `0xAB` = `"AB"`  |
+
+#### 3.4.5 De-Para por Componente ISO
+
+Cada parte da mensagem ISO pode usar uma combinação
+diferente de representação e compactação:
+
+| Componente     | Representação comum           | Alternativa             |
+| :------------- | :---------------------------- | :---------------------- |
+| MTI            | ASCII (`0x31 0x32 0x30 0x30`) | BCD (`0x12 0x00`)       |
+| Bitmap         | Hex String (16/32 chars)      | Binary Raw (8/16 bytes) |
+| Campos `n`     | ASCII (1 byte/dígito)         | BCD (2 dígitos/byte)    |
+| Campos `a/ans` | ASCII (1 byte/char)           | EBCDIC (1 byte/char)    |
+| Campos `b`     | Binary Raw (N bytes)          | Hex String (2N chars)   |
+| Campos `z`     | ASCII (1 byte/char)           | BCD (2 chars/byte)      |
+| Prefixo LLVAR  | ASCII (`0x31 0x36` = "16")    | BCD (`0x16`)            |
+| Prefixo LLLVAR | ASCII (`0x30 0x31 0x36`)      | BCD (`0x00 0x16`)       |
+
+**Exemplo — valor `"1500"` em cada representação:**
+
+```text
+ASCII:      0x31 0x35 0x30 0x30  (4 bytes)
+BCD Packed: 0x15 0x00            (2 bytes)
+Hex String: "31353030"           (8 chars)
+Binário:    00010101 00000000    (2 bytes)
+Decimal:    1500                 (valor numérico)
+```
+
+### 3.5 Encodings Suportados pela Biblioteca
 
 | Encoding | Aplicação                        | Detalhe                          |
 | :------- | :------------------------------- | :------------------------------- |
 | ASCII    | Campos textuais (a, an, ans)     | 1 byte por caractere             |
 | EBCDIC   | Sistemas legados mainframe       | Tabela de codificação IBM        |
 | BCD      | Campos numéricos (n) compactados | 2 dígitos por byte (packed)      |
+| Hex      | Bitmaps e campos binários (b)    | 1 nibble por char hex (0-F)      |
 | Binary   | Dados brutos (b)                 | Bytes diretos, sem transformação |
 
 ## 4. Definições de Qualidade Locais
