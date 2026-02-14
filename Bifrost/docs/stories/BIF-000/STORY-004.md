@@ -279,6 +279,131 @@ classDiagram
     MessageTypeIndicator --> MtiOrigin
 ```
 
+### 3.8 MTI na ISO 8583:2021 (3 posições)
+
+A versão 2021 elimina o dígito de versão, reduzindo
+o MTI para **3 posições**:
+
+```text
+MTI 2021 = [C] [F] [O]
+            │   │   └── Posição 3: Originator
+            │   └────── Posição 2: Function
+            └────────── Posição 1: Message Class
+```
+
+A biblioteca deve suportar ambas as formas:
+
+- 4 posições (ISO 1987/1993): `VCFO`
+- 3 posições (ISO 2021): `CFO`
+
+#### Message Classes (Posição 1 — Annex E)
+
+| Dígito | Classe                | Descrição             |
+| :----- | :-------------------- | :-------------------- |
+| 1      | Authorization         | Autorização de fundos |
+| 2      | Financial Presentment | Transação financeira  |
+| 3      | File Action           | Ações sobre arquivos  |
+| 4      | Reversal/Chargeback   | Reversão e estorno    |
+| 5      | Reconciliation        | Conciliação           |
+| 6      | Administrative        | Mensagens admin.      |
+| 7      | Fee Collection        | Cobrança de taxas     |
+| 8      | Network Management    | Gestão de rede        |
+
+#### Message Function (Posição 2 — Annex E)
+
+| Dígito | Função                       |
+| :----- | :--------------------------- |
+| 0      | Request                      |
+| 1      | Request Response             |
+| 2      | Advice / Notification        |
+| 3      | Advice/Notification Resp.    |
+| 4      | Notification                 |
+| 5      | Notification Acknowledgement |
+
+#### Transaction Originator (Posição 3)
+
+| Dígito | Originador         |
+| :----- | :----------------- |
+| 0      | Acquirer           |
+| 1      | Acquirer Repeat    |
+| 2      | Card Issuer        |
+| 3      | Card Issuer Repeat |
+| 4      | Other              |
+| 5      | Other Repeat       |
+
+#### MTIs na versão 2021 (Annex E)
+
+| MTI | Mensagem                         | De          | Para        |
+| :-- | :------------------------------- | :---------- | :---------- |
+| 100 | Authorization Request            | Acquirer    | Card Issuer |
+| 110 | Authorization Request Response   | Card Issuer | Acquirer    |
+| 120 | Authorization Advice             | Acquirer    | Card Issuer |
+| 130 | Authorization Advice Response    | Card Issuer | Acquirer    |
+| 140 | Authorization Notification       | Acquirer    | Card Issuer |
+| 150 | Auth. Notification Ack           | Card Issuer | Acquirer    |
+| 200 | Financial Presentment Request    | Acquirer    | Card Issuer |
+| 210 | Financial Present. Request Resp. | Card Issuer | Acquirer    |
+| 220 | Financial Presentment Advice     | Acquirer    | Card Issuer |
+| 240 | Financial Present. Notification  | Acquirer    | Card Issuer |
+| 420 | Reversal Advice                  | Acquirer    | Card Issuer |
+| 430 | Reversal Advice Response         | Card Issuer | Acquirer    |
+| 800 | Network Management Request       | Any         | Any         |
+| 810 | Network Management Response      | Any         | Any         |
+
+#### Novas classes de mensagem (2021)
+
+**Verification** (usa MTIs da classe Authorization
+com Function Code 108-113):
+
+- Usada para autenticação, verificação de endereço,
+  transações de caixa, cheques, e operações que não
+  requerem financial presentment subsequente.
+- MTIs: 104/105 (request), 114 (response),
+  124/125 (advice), 134 (advice response).
+
+**Instruction** (na classe Financial Presentment):
+
+- MTIs 240/250: notification e acknowledgement.
+- Usada quando o acquirer envia notificações em
+  batch, com acknowledgement periódico.
+
+### 3.9 Function Codes (bit 24, Annex D)
+
+O bit 24 (Function Code) detalha o tipo de operação
+dentro de cada message class:
+
+#### Authorization Function Codes
+
+| Code    | Tipo                      |
+| :------ | :------------------------ |
+| 100-101 | Original Authorization    |
+| 102-103 | Replacement Authorization |
+| 104-105 | Resubmission              |
+| 106-107 | Supplementary             |
+| 108     | Inquiry                   |
+| 109-113 | Verification              |
+
+#### Financial Presentment Function Codes
+
+| Code    | Tipo                           |
+| :------ | :----------------------------- |
+| 200-201 | Original Financial Presentment |
+| 202-203 | Previously Authorised          |
+| 204-205 | Retrieval                      |
+| 206     | Representment                  |
+| 210-211 | Chargeback                     |
+
+#### Amounts no contexto de Authorization (E.2)
+
+| Tipo          | Function Code | Amount Tx       | Original Amount |
+| :------------ | :------------ | :-------------- | :-------------- |
+| Original      | 100,101       | Valor transação | —               |
+| Replacement   | 102,103       | Novo valor      | Valor original  |
+| Resubmission  | 104,105       | Valor transação | —               |
+| Supplementary | 106,107       | Valor adicional | Soma anterior   |
+| Inquiry       | 108           | —               | —               |
+| Verification  | 109-113       | —               | —               |
+
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin

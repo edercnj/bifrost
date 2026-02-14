@@ -485,6 +485,46 @@ classDiagram
     IsoUnpacker --> ValidationMode
 ```
 
+### 3.8 Notas para Unpacking ISO 8583:2021
+
+#### Detecção de versão pelo MTI
+
+O Unpacker deve determinar a versão da mensagem com
+base no tamanho do MTI ou na configuração do dialeto:
+
+```text
+Estratégia 1 (por dialeto):
+  O registry informa se o dialeto é 2021 (MTI 3 pos.)
+  ou 1987/1993 (MTI 4 pos.).
+
+Estratégia 2 (auto-detect):
+  Se o primeiro byte do MTI for 0-2 → assume 4 pos.
+  (versão 0/1/2 nas versões 1987/1993/2003).
+  Senão → assume 3 pos. (classe 1-8 na versão 2021).
+```
+
+A estratégia recomendada é **por dialeto**, pois a
+auto-detecção pode ser ambígua em alguns casos.
+
+#### Exceção: VersionMismatchException
+
+Quando o formato da mensagem não corresponde à versão
+esperada pelo dialeto configurado:
+
+```java
+throw new VersionMismatchException(
+    "Expected 2021 (3-pos MTI) but received "
+    + "4-position MTI: " + mtiString
+);
+```
+
+#### Campos LLLLVAR no unpacking
+
+Ao encontrar um campo LLLLVAR, o cursor deve ler
+4 bytes de prefixo (ASCII) ou 2 bytes (BCD) para
+obter o comprimento real. Os campos LLLLVAR na
+versão 2021 podem conter até 9999 bytes de dados.
+
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin

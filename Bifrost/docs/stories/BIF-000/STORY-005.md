@@ -366,6 +366,44 @@ classDiagram
     IsoPacker --> MessageTypeIndicator
 ```
 
+### 3.8 Notas para Packing ISO 8583:2021
+
+#### MTI de 3 posições
+
+O Packer deve detectar o dialeto configurado e
+serializar o MTI no formato correto:
+
+```text
+Versão 1987/1993: 4 bytes (ex: "1200")
+Versão 2021:      3 bytes (ex: "200")
+```
+
+#### LLLLVAR (prefixo de 4 dígitos)
+
+Na versão 2021, vários campos passaram a LLLLVAR
+(comprimento máximo 9999):
+
+| Bit | Nome                     | Formato 2021       |
+| :-- | :----------------------- | :----------------- |
+| 34  | Electronic Commerce Data | b..9999 LLLLVAR    |
+| 43  | Card Acceptor Name/Loc   | ansb..9999 LLLLVAR |
+| 44  | Additional Response Data | ansb..9999 LLLLVAR |
+| 49  | Verification Data        | ans..9999 LLLLVAR  |
+| 50  | Reserved for ISO         | ansb..9999 LLLLVAR |
+| 51  | Customer Related Data    | ansb..9999 LLLLVAR |
+| 55  | ICC System Related Data  | b..9999 LLLLVAR    |
+
+O prefixo LLLLVAR ocupa 4 bytes ASCII (ex: `"0127"`)
+ou 2 bytes BCD (ex: `0x01 0x27`).
+
+#### Mandatory/Conditional Data Elements (E.4)
+
+Ao empacotar mensagens na versão 2021, o Packer deve
+ser capaz de validar a presença de campos obrigatórios
+e condicionais conforme o MTI e as tabelas do Annex E.
+Códigos relevantes: M (mandatory), ME (mandatory echo),
+07, 15, 26, 30, 33 (ver STORY-003, seção 3.8).
+
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin

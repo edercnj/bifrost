@@ -636,6 +636,127 @@ flowchart TD
     Bmp --> DE127["DE-127: sub-bitmap + campos"]
 ```
 
+### 3.7 Diferenças ISO 8583:2021 (Annex C)
+
+Campos que mudaram significativamente entre as versões
+1987/1993 e 2021. A biblioteca deve suportar ambas as
+definições via dialetos configuráveis.
+
+| Bit | Nome (1993)        | Formato 1993 | Formato 2021         |
+| :-- | :----------------- | :----------- | :------------------- |
+| 3   | Processing Code    | n 6 (fixo)   | an 6 (constructed)   |
+| 4   | Amount Transaction | n 12         | n 16 (c/ currency)   |
+| 5   | Amount Reconcil.   | n 12         | n 16 (c/ currency)   |
+| 6   | Amount Billing     | n 12         | n 16 (c/ currency)   |
+| 11  | STAN               | n 6          | n 12                 |
+| 12  | Date/Time Local    | n 12         | n 14 (CCYYMM...)     |
+| 18  | Merchant Cat. Code | n 4 (fixo)   | ansb..140 (LLLVAR)   |
+| 22  | POS Entry Mode     | n 3          | b 16 (constructed)   |
+| 25  | POS Condition Code | n 2          | n 4 (Message Rsn)    |
+| 37  | Retrieval Ref. Nr. | an 12        | anp 12               |
+| 38  | Approval Code      | an 6         | anp 6                |
+| 39  | Response Code      | an 2         | n 4 (Action Code)    |
+| 41  | Terminal ID        | ans 8        | ans 16               |
+| 42  | Merchant ID        | ans 15       | ans..35 (LLVAR)      |
+| 43  | Name/Location      | ans 40       | ansb..9999 (LLLLVAR) |
+| 55  | ICC Data           | b..255       | b..9999 (LLLLVAR)    |
+
+> **Nota:** o bit 18 na versão 2021 tornou-se
+> "Message Error Indicator" (construído com
+> sub-elementos 18-1 a 18-6). O MCC migrou para
+> o bit 26.
+
+#### DE-43 na versão 2021 (Datasets)
+
+Na versão 2021, o bit 43 utiliza datasets com
+sub-campos via tags numéricos (43-01/71):
+
+| Sub-campo                  | Formato         |
+| :------------------------- | :-------------- |
+| Card Acceptor Name         | ans..50 LLVAR   |
+| Card Acceptor City         | ans..50 LLVAR   |
+| Card Acceptor Country Code | a 3             |
+| Card Acceptor Street Addr  | ans..99 LLVAR   |
+| Card Acceptor Postal Code  | ans 10          |
+| Card Acceptor Phone        | ans 16          |
+| Card Acceptor E-mail       | ans..99 LLVAR   |
+| Card Acceptor URL          | ans..255 LLLVAR |
+
+### 3.8 Códigos Relevantes (Annex D)
+
+Resumo dos code listings do Annex D mais relevantes
+para a engine de parsing e validação.
+
+#### Action Codes (bit 39, 4 dígitos — versão 2021)
+
+| Range     | Significado                      |
+| :-------- | :------------------------------- |
+| 0000-0999 | Aprovado                         |
+| 1000-1999 | Negado (sem captura de cartão)   |
+| 2000-2999 | Negado (com captura de cartão)   |
+| 3000-3999 | Resultado de File Action         |
+| 4000-4999 | Resultado de Reversal/Chargeback |
+| 5000-5999 | Resultado de Reconciliação       |
+| 6000-6999 | Resultado Administrativo         |
+| 7000-7999 | Resultado de Fee Collection      |
+| 8000-8999 | Resultado de Network Management  |
+| 9000-9999 | Erros e ações de resposta        |
+
+Códigos de aprovação mais comuns:
+
+| Código | Descrição                   |
+| :----- | :-------------------------- |
+| 0000   | Approved or completed       |
+| 0001   | Honour with identification  |
+| 0002   | Approved for partial amount |
+| 0085   | No reason to decline        |
+
+Códigos de negação mais comuns:
+
+| Código | Descrição                  |
+| :----- | :------------------------- |
+| 1000   | Do not honour              |
+| 1001   | Expired card               |
+| 1002   | Suspected fraud            |
+| 1011   | Invalid card number        |
+| 1016   | Not sufficient funds       |
+| 1017   | Incorrect PIN              |
+| 1029   | Suspected counterfeit card |
+
+#### Account Type Codes (bits 3, 54)
+
+| Range | Tipo de conta        |
+| :---- | :------------------- |
+| 00    | Default (não espec.) |
+| 10-1Z | Savings Account      |
+| 20-2Z | Cheque Account       |
+| 30-3Z | Credit Facility      |
+| 40-4Z | Universal Account    |
+| 50-5Z | Investment Account   |
+| 60-6Z | Electronic Purse     |
+| 70-7Z | Benefit Account      |
+
+> **Nota:** na versão 2021, os códigos usam o range
+> alfanumérico estendido (0-9, A-Z), permitindo
+> sub-tipos como `1A-1Z` para reservas ISO.
+
+#### Condition Codes (Annex E, Tabela E.1)
+
+Códigos usados nas tabelas de mandatory/conditional
+data elements para cada message class:
+
+| Código | Condição                          |
+| :----- | :-------------------------------- |
+| M      | Mandatory (obrigatório)           |
+| ME     | Mandatory echo (ecoar inalterado) |
+| 07     | Mandatory se PAN ISO 7812         |
+| 08     | Mandatory em replacement/reversal |
+| 15     | Mandatory if available            |
+| 16     | Echo if present em resposta       |
+| 26     | Mandatory exceto inquiry (3xxx)   |
+| 30     | Mandatory em tempo real           |
+| 33     | Mandatory em toda vida do ciclo   |
+
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin

@@ -36,9 +36,12 @@ A norma ISO 8583 (versões 1987, 1993 e 2003) define os seguintes
 | as   | Alpha-Special           | a + s (letras e especiais)                 |
 | ns   | Numeric-Special         | n + s (dígitos e especiais)                |
 | ans  | Alphanumeric-Special    | a + n + s (letras, dígitos e especiais)    |
+| anp  | Alphanum. + Pad (2021)  | a + n + pad char (espaço ou zero)          |
+| ansb | Alphanum. + Binary      | a + n + s + b (misto texto/binário)        |
 | b    | Binary                  | Dados binários brutos (bytes/octetos)      |
 | z    | Track 2 / Track 3       | Charset ISO/IEC 7813 (Track 2) e 4909      |
 | x+n  | Signed Numeric (Amount) | 'C' (crédito) ou 'D' (débito) + dígitos    |
+| xn   | Fee Amount (2021)       | Sinal implícito + n (sem separador '+')    |
 
 ### 3.2 Detalhamento por Tipo
 
@@ -144,6 +147,42 @@ A norma ISO 8583 (versões 1987, 1993 e 2003) define os seguintes
   direção (ex: campo 17 no padrão de conciliação).
 - **Exemplo:** Campo `x+n 16` com valor crédito de 1500 →
   `"C000000000001500"`.
+
+#### `anp` — Alphanumeric with Pad Character (2021)
+
+- **Introduzido na ISO 8583:2021** para campos que
+  permitem caracteres alfanuméricos com preenchimento
+  por pad character (espaço ou zero).
+- **Alinhamento:** depende do contexto — pode ser
+  left-justified ou right-justified.
+- **Uso:** Retrieval Reference Number (bit 37, `anp 12`)
+  e Approval Code (bit 38, `anp 6`).
+- **Diferença do `an`:** o `anp` explicita que o
+  caractere de padding faz parte da representação
+  válida do campo.
+
+#### `ansb` — Alphanumeric-Special-Binary (2021)
+
+- **Introduzido na ISO 8583:2021** para campos compostos
+  que misturam dados textuais e binários.
+- **Caracteres:** letras, dígitos, especiais e bytes
+  binários brutos.
+- **Uso:** campos compostos com datasets/sub-elementos
+  como Message Error Indicator (bit 18, `ansb..140`),
+  Card Acceptor Name/Location (bit 43, `ansb..9999`),
+  e Additional Response Data (bit 44, `ansb..9999`).
+- **Regra de parsing:** o conteúdo interno é estruturado
+  via datasets (sub-elementos com tags numéricos).
+
+#### `xn` — Fee Amount (2021)
+
+- **Variante da ISO 8583:2021** para sub-elementos de
+  fee amounts (ex: bit 46, sub-elemento 46-2).
+- **Formato:** `xn 13` — 1 byte de sinal (`C`/`D`) +
+  12 dígitos numéricos (currency + minor unit + value).
+- **Diferença do `x+n`:** na versão 2021, a notação
+  omite o `+`, e o campo inclui currency code e minor
+  unit embutidos no valor.
 
 ### 3.3 Tipos de Comprimento (Length Types)
 
@@ -284,6 +323,65 @@ Decimal:    1500                 (valor numérico)
 | BCD      | Campos numéricos (n) compactados | 2 dígitos por byte (packed)      |
 | Hex      | Bitmaps e campos binários (b)    | 1 nibble por char hex (0-F)      |
 | Binary   | Dados brutos (b)                 | Bytes diretos, sem transformação |
+
+### 3.6 Constructed e Composite Data Elements (2021)
+
+A ISO 8583:2021 introduz dois conceitos importantes
+que afetam o parsing e a formatação de campos:
+
+#### Constructed Data Elements
+
+Marcados com `X` na coluna "Cons" do Annex C, são
+campos cujos **sub-elementos possuem semântica fixa**
+definida pela norma. Exemplos:
+
+| Bit | Nome            | Sub-elementos                            |
+| :-- | :-------------- | :--------------------------------------- |
+| 3   | Processing Code | 3-1 (TxType), 3-2/3-3 (AccType)          |
+| 4   | Amount Tx       | 4-1 (Currency), 4-2 (Minor), 4-3 (Value) |
+| 12  | Date/Time Local | 12-1 (Date), 12-2 (Time)                 |
+| 22  | POS Data Code   | 22-1 a 22-4 (4 nibbles de 4b)            |
+| 46  | Amounts Fees    | 46-1 (Fee Type), 46-2 (Amount)           |
+
+A biblioteca deve suportar parsing posicional desses
+sub-elementos quando operando no dialeto 2021.
+
+#### Composite Data Elements (Datasets)
+
+Marcados com `X` na coluna "Comp" do Annex C, são
+campos que usam **datasets** (conjuntos de sub-campos
+com tags numéricos). Os datasets seguem a convenção:
+
+- Tags `XX-01` a `XX-69`: dados de request.
+- Tags `XX-71` a `XX-73`: dados de request (alias).
+- Tags `XX-02` a `XX-70`: dados de response.
+- Tags `XX-72` a `XX-74`: dados de response (alias).
+
+Exemplos de campos com datasets:
+
+| Bit | Nome                   | Datasets             |
+| :-- | :--------------------- | :------------------- |
+| 34  | E-Commerce Data        | 34-01..05, 34-71..77 |
+| 43  | Card Acceptor Name/Loc | 43-01/71             |
+| 44  | Additional Response    | 44-71                |
+| 49  | Verification Data      | 49-01..02, 49-71..72 |
+| 51  | Customer Related Data  | 51-01..03, 51-71..73 |
+
+### 3.7 Referência: Annex B.1 (Símbolos)
+
+As colunas "Format" e "Representation" do Annex C
+usam as seguintes convenções:
+
+| Símbolo   | Significado                       |
+| :-------- | :-------------------------------- |
+| `..`      | Comprimento variável (até máx.)   |
+| `LLVAR`   | Prefixo de 2 dígitos              |
+| `LLLVAR`  | Prefixo de 3 dígitos              |
+| `LLLLVAR` | Prefixo de 4 dígitos (2021)       |
+| `X`       | Constructed (sub-elementos fixos) |
+| `Comp`    | Composite (datasets)              |
+| `n 16`    | Numérico fixo de 16 posições      |
+| `ans..99` | Alfanum-especial variável até 99  |
 
 ## 4. Definições de Qualidade Locais
 
