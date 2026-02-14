@@ -346,6 +346,14 @@ definida pela norma. Exemplos:
 A biblioteca deve suportar parsing posicional desses
 sub-elementos quando operando no dialeto 2021.
 
+> **Annex J — Retroporte para versões anteriores:**
+> O Annex J recomenda explicitamente que implementações
+> das versões 1987 e 1993 que desejem usar os novos
+> data elements **adicionem suporte ao tipo Composite**
+> (Clause 4.4.3). Portanto, a engine de parsing deve
+> suportar Constructed e Composite DEs em **todos os
+> dialetos**, não apenas no 2021.
+
 #### Composite Data Elements (Datasets)
 
 Marcados com `X` na coluna "Comp" do Annex C, são

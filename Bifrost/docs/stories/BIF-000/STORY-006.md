@@ -525,6 +525,18 @@ Ao encontrar um campo LLLLVAR, o cursor deve ler
 obter o comprimento real. Os campos LLLLVAR na
 versão 2021 podem conter até 9999 bytes de dados.
 
+#### Response Code vs Action Code (bit 39)
+
+O bit 39 muda de formato entre versões:
+
+- **1987:** `an 2` (alfanumérico, ex: `"05"`, `"1A"`)
+- **2021:** `n 4` (numérico, ex: `"1000"`)
+
+O Unpacker deve consultar o dialeto para determinar
+o tamanho correto ao ler o bit 39. A tabela J.3
+(ver STORY-003, seção 3.9) define os códigos
+alfanuméricos recomendados para a versão 1987.
+
 ## 7. Critérios de Aceite (Gherkin)
 
 ```gherkin

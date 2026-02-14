@@ -396,6 +396,26 @@ Na versão 2021, vários campos passaram a LLLLVAR
 O prefixo LLLLVAR ocupa 4 bytes ASCII (ex: `"0127"`)
 ou 2 bytes BCD (ex: `0x01 0x27`).
 
+#### LLLLVAR em versões anteriores (Annex J)
+
+O Annex J recomenda expandir campos de LLLVAR para
+LLLLVAR também nas versões 1987 e 1993:
+
+| Bit | Nome               | Versão | Nota Annex J |
+| :-- | :----------------- | :----- | :----------- |
+| 55  | ICC/EMV Data       | 1987   | NOTE 1/2     |
+| 56  | Customer Rel. Data | 1987   | NOTE 3       |
+| 110 | Encryption Data    | 1987   | NOTE 4/5     |
+| 111 | Addl. Tx Specific  | 1987   | NOTE 6       |
+| 55  | ICC/EMV Data       | 1993   | NOTE 1       |
+| 111 | Encryption Data    | 1993   | NOTE 2/3     |
+| 112 | Customer Rel. Data | 1993   | NOTE 4       |
+| 115 | Addl. Tx Specific  | 1993   | NOTE 5       |
+
+> **Implementação:** ao construir um dialeto 1987 ou
+> 1993 com flag `applyAnnexJ`, o Packer deve tratar
+> estes campos como LLLLVAR em vez de LLLVAR.
+
 #### Mandatory/Conditional Data Elements (E.4)
 
 Ao empacotar mensagens na versão 2021, o Packer deve

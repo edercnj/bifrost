@@ -150,7 +150,7 @@ ISO8583 Base → Visa Dialect (herda e sobrescreve)
 | 53  | Security Related Control Information   | n   | 16     | FIXED  |
 | 54  | Additional Amounts ★                   | an  | 120    | LLLVAR |
 | 55  | ICC/EMV System Related Data ★          | ans | 999    | LLLVAR |
-| 56  | Reserved (ISO)                         | ans | 999    | LLLVAR |
+| 56  | Customer Related Data ★ (J.2)          | ans | 999    | LLLVAR |
 | 57  | Reserved (National)                    | ans | 999    | LLLVAR |
 | 58  | Reserved (National)                    | ans | 999    | LLLVAR |
 | 59  | Reserved (National)                    | ans | 999    | LLLVAR |
@@ -756,6 +756,142 @@ data elements para cada message class:
 | 26     | Mandatory exceto inquiry (3xxx)   |
 | 30     | Mandatory em tempo real           |
 | 33     | Mandatory em toda vida do ciclo   |
+
+### 3.9 Response Codes 1987 — Tabela J.3
+
+O Annex J (Tabela J.3) recomenda substituir
+completamente a tabela de response codes da versão 1987. Os códigos são **alfanuméricos de 2 posições**
+(`an 2`), diferente dos Action Codes 2021 (`n 4`).
+
+#### Códigos de aprovação
+
+| Código | Descrição                   | Ação    |
+| :----- | :-------------------------- | :------ |
+| 00     | Approved or completed       | Approve |
+| 01     | Refer to card issuer        | Decline |
+| 08     | Honour with identification  | Approve |
+| 0A     | No reason to decline        | —       |
+| 10     | Approved for partial amount | Approve |
+| 11     | Approved (VIP)              | Approve |
+| 16     | Approved, update track 3    | Approve |
+
+#### Códigos de negação
+
+| Código | Descrição                      | Ação    |
+| :----- | :----------------------------- | :------ |
+| 05     | Do not honour                  | Decline |
+| 12     | Invalid transaction            | Decline |
+| 13     | Invalid amount                 | Decline |
+| 14     | Invalid card/cardholder number | Decline |
+| 19     | Re-enter transaction           | Decline |
+| 1A     | Consumer auth required         | Decline |
+| 1B     | Cashback not allowed           | Decline |
+| 33     | Expired card                   | Pick-up |
+| 34     | Suspected fraud                | Pick-up |
+| 41     | Lost card, pick-up             | Pick-up |
+| 43     | Stolen card, pick-up           | Pick-up |
+| 51     | Not sufficient funds           | Decline |
+| 54     | Expired card                   | Decline |
+| 55     | Incorrect PIN                  | Decline |
+| 57     | Tx not permitted to cardholder | Decline |
+| 5A     | Suspected counterfeit card     | —       |
+| 5B     | AML requirements not met       | —       |
+
+#### Códigos de segurança (6P-6Z)
+
+| Código | Descrição                 |
+| :----- | :------------------------ |
+| 6P     | Verification data failed  |
+| 6Q     | No comm keys available    |
+| 6R     | MAC key sync error        |
+| 6S     | MAC incorrect             |
+| 6V     | Encryption key sync error |
+| 6Z     | Invalid PIN block         |
+
+#### Códigos de reconciliação (8A-8I)
+
+| Código | Descrição                          |
+| :----- | :--------------------------------- |
+| 8A     | Reconciled, in balance             |
+| 8B     | Amount not reconciled              |
+| 8D     | Not reconciled, totals provided    |
+| 8G     | Advice ack, no financial liability |
+| 8H     | Advice ack, financial liability    |
+
+> **Nota:** os códigos J.3 usam range alfanumérico
+> (`0A-9F`) além dos numéricos tradicionais. A engine
+> de validação do bit 39 deve aceitar `an 2` quando
+> operando no dialeto 1987 atualizado.
+
+### 3.10 Bit Re-assignments (Annex J)
+
+O Annex J recomenda re-atribuir bits que eram
+"Reserved for ISO use" nas versões anteriores.
+
+#### Re-assignments na versão 1987 (Tabela J.2)
+
+| Bit | Antes (1987) | Recomendado            | Ref.   |
+| :-- | :----------- | :--------------------- | :----- |
+| 55  | (addendum)   | ICC/EMV Data, LLLLVAR  | C.3.23 |
+| 56  | Reserved     | Customer Related Data  | C.3.21 |
+| 110 | Reserved     | Encryption Data        | C.3.20 |
+| 111 | Reserved     | Addl. Tx Specific Data | C.3.31 |
+
+- Bit 56 inclui 4 datasets:
+  - DS 01/71: Account Data (C.3.21.1)
+  - DS 02/72: Contact Information (C.3.21.2)
+  - DS 03/73: Customer Identification (C.3.21.3)
+  - DS 04/74: Wallet Data (C.3.21.4)
+
+- Bit 110 substitui bits 52, 53 e 96 para suportar
+  novas tecnologias de criptografia (ISO 13492).
+
+#### Re-assignments na versão 1993 (Tabela J.1)
+
+| Bit | Antes (1993)       | Recomendado            | Ref.   |
+| :-- | :----------------- | :--------------------- | :----- |
+| 55  | ICC Data           | expandir para LLLLVAR  | C.3.23 |
+| 59  | (não alocado)      | Transport Data         | —      |
+| 111 | Encryption Data    | expandir para LLLLVAR  | C.3.20 |
+| 112 | Customer Rel. Data | expandir para LLLLVAR  | C.3.21 |
+| 115 | Reserved           | Addl. Tx Specific Data | C.3.31 |
+
+> **Recomendação:** ao construir dialetos 1987 ou 1993,
+> a biblioteca deve oferecer um flag `applyAnnexJ` que
+> aplica automaticamente essas re-atribuições e
+> expansões LLLLVAR.
+
+### 3.11 POS Code Updates (Annex J)
+
+O Annex J recomenda atualizações nos code assignments
+para POS entry mode e POS data code.
+
+#### POS Entry Mode (bit 22, versão 1987)
+
+| Código | Antes          | Recomendado           |
+| :----- | :------------- | :-------------------- |
+| 03     | Bar code       | Optical code (QR)     |
+| 10     | (novo)         | Account data on file  |
+| 06-09  | Reserved (ISO) | Reserved (novo range) |
+| 11-60  | (inalterado)   | Reserved (novo range) |
+
+#### POS Data Code (bit 22, versão 1993)
+
+**Posição 1 — Card data input capability:**
+
+| Código | Antes        | Recomendado          |
+| :----- | :----------- | :------------------- |
+| 3      | Bar code     | Optical code (QR)    |
+| A      | (novo)       | Account data on file |
+| B-I    | (inalterado) | Reserved for ISO     |
+
+**Posição 7 — Card data input mode:**
+
+| Código | Antes        | Recomendado          |
+| :----- | :----------- | :------------------- |
+| 3      | Bar code     | Optical code (QR)    |
+| A      | (novo)       | Account data on file |
+| B-I    | (inalterado) | Reserved for ISO     |
 
 ## 7. Critérios de Aceite (Gherkin)
 
