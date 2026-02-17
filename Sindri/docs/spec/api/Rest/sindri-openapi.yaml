@@ -1,0 +1,366 @@
+openapi: 3.0.3
+info:
+  title: Sindri API (Infrastructure Provisioner)
+  description: |
+    API de Provisionamento de Infraestrutura do Bifrost (Sindri).
+    Gerencia o ciclo de vida de Stamps (clusters Kubernetes isolados) em múltiplos provedores de nuvem.
+    Operações destrutivas exigem **Two-Person Rule** (aprovação dupla de admins).
+  version: 3.0.0
+  contact:
+    name: Bifrost Platform Engineering Team
+
+servers:
+  - url: https://api.bifrost.io/sindri
+    description: Production Global Control Plane
+  - url: http://localhost:8080/sindri
+    description: Local Development
+
+paths:
+  /v1/stamps:
+    get:
+      summary: List Infrastructure Stamps
+      tags: [Stamps]
+      parameters:
+        - name: region
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, PROVISIONING, BOOTSTRAPPING, READY, DRAINING, DESTROYED]
+      responses:
+        "200":
+          description: Lista de Stamps
+
+    post:
+      summary: Provision New Infrastructure Stamp
+      tags: [Stamps]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProvisionStampRequest"
+      responses:
+        "202":
+          description: Job de provisionamento aceito
+
+  /v1/stamps/{stampId}:
+    get:
+      summary: Get Stamp Details
+      tags: [Stamps]
+      parameters:
+        - name: stampId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Detalhe do Stamp
+
+  /v1/stamps/{stampId}/decommission:
+    post:
+      summary: Decommission Infrastructure Stamp (Two-Person Rule)
+      tags: [Stamps]
+      parameters:
+        - name: stampId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecommissionRequest"
+      responses:
+        "202":
+          description: Job de descomissionamento aceito
+        "403":
+          description: Requer aprovação de segundo admin
+
+  /v1/stamps/{stampId}/rotate:
+    post:
+      summary: Force Stamp Rotation (Blue/Green)
+      tags: [Stamps]
+      parameters:
+        - name: stampId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotateStampRequest"
+      responses:
+        "202":
+          description: Job de rotação aceito
+
+  /v1/stamps/estimate-cost:
+    post:
+      summary: Estimate Infrastructure Costs
+      tags: [Cost Management]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CostEstimationRequest"
+      responses:
+        "200":
+          description: Estimativa de custos
+
+  /v1/providers:
+    get:
+      summary: List Available Cloud Providers
+      tags: [Multi-Cloud]
+      responses:
+        "200":
+          description: Lista de provedores
+
+  /v1/jobs:
+    get:
+      summary: List Provisioning Jobs
+      tags: [Jobs]
+      responses:
+        "200":
+          description: Lista de jobs
+
+  /v1/jobs/{jobId}:
+    get:
+      summary: Get Job Status
+      tags: [Jobs]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Status do job
+
+  /v1/jobs/{jobId}/approve:
+    post:
+      summary: Approve Job (Two-Person Rule)
+      tags: [Jobs, Governance]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalRequest"
+      responses:
+        "202":
+          description: Job aprovado
+
+  /v1/jobs/{jobId}/reject:
+    post:
+      summary: Reject Job
+      tags: [Jobs, Governance]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectionRequest"
+      responses:
+        "200":
+          description: Job rejeitado
+
+  /v1/emergency/halt:
+    post:
+      summary: Emergency Halt All Provisioning
+      tags: [Emergency]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyHaltRequest"
+      responses:
+        "202":
+          description: Emergency halt iniciado
+        "403":
+          description: Requer Two-Person Rule
+
+  /v1/emergency/evacuate-region:
+    post:
+      summary: Evacuate Entire Region
+      tags: [Emergency, Disaster Recovery]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvacuateRegionRequest"
+      responses:
+        "202":
+          description: Evacuation iniciada
+
+  /v1/policies:
+    get:
+      summary: List Infrastructure Policies
+      tags: [Policies]
+      responses:
+        "200":
+          description: Lista de políticas
+
+    post:
+      summary: Create or Update Infrastructure Policy
+      tags: [Policies]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InfrastructurePolicyRequest"
+      responses:
+        "201":
+          description: Policy criada
+
+  /q/health:
+    get:
+      summary: Health Check
+      tags: [Health]
+      responses:
+        "200":
+          description: Healthy
+
+  /q/metrics:
+    get:
+      summary: Prometheus Metrics
+      tags: [Observability]
+      responses:
+        "200":
+          description: Métricas
+
+components:
+  schemas:
+    ProvisionStampRequest:
+      type: object
+      required: [region, provider, size]
+      properties:
+        region:
+          type: string
+          example: sa-east-1
+        provider:
+          type: string
+          enum: [aws, azure, gcp]
+        size:
+          type: string
+          enum: [S, M, L]
+        kubernetesVersion:
+          type: string
+          default: "1.29"
+        requestedBy:
+          type: string
+
+    DecommissionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+        requestedBy:
+          type: string
+        approvedBy:
+          type: string
+          description: Segundo approver (Two-Person Rule)
+
+    RotateStampRequest:
+      type: object
+      required: [kubernetesVersion]
+      properties:
+        kubernetesVersion:
+          type: string
+        immediate:
+          type: boolean
+          default: false
+
+    CostEstimationRequest:
+      type: object
+      required: [size, region, provider]
+      properties:
+        size:
+          type: string
+          enum: [S, M, L]
+        region:
+          type: string
+        provider:
+          type: string
+          enum: [aws, azure, gcp]
+
+    ApprovalRequest:
+      type: object
+      required: [approverToken]
+      properties:
+        approverToken:
+          type: string
+        reason:
+          type: string
+
+    RejectionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    EmergencyHaltRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+        requestedBy:
+          type: string
+        approvedBy:
+          type: string
+
+    EvacuateRegionRequest:
+      type: object
+      required: [region, reason]
+      properties:
+        region:
+          type: string
+        reason:
+          type: string
+          enum: [PROVIDER_OUTAGE, DATACENTER_FAILURE, SECURITY_INCIDENT, MANUAL_TRIGGER]
+
+    InfrastructurePolicyRequest:
+      type: object
+      required: [region]
+      properties:
+        region:
+          type: string
+        minStamps:
+          type: integer
+          default: 2
+        maxStamps:
+          type: integer
+          default: 10
+        scaleUpThreshold:
+          type: integer
+          default: 80
+        maintenanceWindow:
+          type: string

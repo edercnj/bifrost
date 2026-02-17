@@ -1,0 +1,475 @@
+openapi: 3.0.3
+info:
+  title: Bifrost Core Platform API
+  description: |
+    **Bifrost Core** é a plataforma gateway central que expõe a orquestração, agregação
+    de saúde, descoberta de topologia e gerenciamento de configuração da plataforma de
+    pagamentos Bifrost.
+
+    Esta API serve os seguintes propósitos:
+    - Agregação de health checks distribuída (liveness, readiness de todos os Stamps)
+    - Descoberta e roteamento de Cells (compute isolation units)
+    - Gerenciamento de Stamps regionais (provisionamento, descomissionamento)
+    - Publicação de topologia assinada para download global
+    - Gestão centralizada de configurações de plataforma (feature flags, regras)
+    - Monitoramento em tempo real de métricas de saúde
+
+    **Arquitetura:**
+    - Segurança: mTLS universal via Svalinn (PKI global)
+    - Comunicação inter-serviços: gRPC + RabbitMQ (CloudEvents)
+    - Autenticação: Certificados X.509 (SPIFFE/SPIRE)
+    - Conformidade: LGPD/GDPR via geo-partitioning e residência de dados
+
+  version: 1.0.0
+  contact:
+    name: Bifrost Architecture Team
+    email: arch@bifrost.io
+  license:
+    name: Apache 2.0
+
+servers:
+  - url: https://api.bifrost.io
+    description: Production (Global)
+  - url: https://api-staging.bifrost.io
+    description: Staging
+  - url: http://localhost:8080
+    description: Local Development
+
+security:
+  - mTLS: []
+  - ApiKey: []
+
+paths:
+  /health:
+    get:
+      summary: Platform Aggregated Health Check
+      description: |
+        Retorna a saúde agregada da plataforma Bifrost, consolidando status de todos os
+        Stamps regionais, serviços críticos (Vanir, Yggdrasil, Svalinn, Heimdall) e
+        cell pools.
+
+        **Status Codes:**
+        - `up`: Todos os Stamps em `ready`, sem degradação
+        - `degraded`: ≥1 Stamp em `ready`, mas com falhas em componentes não-críticos
+        - `down`: Qualquer Stamp crítico offline ou não responsivo
+
+        Este é o health check de entrada para load balancers globais e SLOs de plataforma.
+      operationId: getPlatformHealth
+      tags:
+        - Platform Health
+      responses:
+        "200":
+          description: Platform is healthy (up or degraded)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformHealthResponse"
+        "503":
+          description: Platform is down (critical failure)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformHealthResponse"
+
+  /health/live:
+    get:
+      summary: Platform Liveness Probe
+      description: |
+        Endpoint para liveness probes do Kubernetes. Retorna 200 OK se o
+        control plane (Bifrost Core) está vivo. NÃO verifica saúde dos Stamps.
+      operationId: getLiveness
+      tags:
+        - Platform Health
+      responses:
+        "200":
+          description: Control plane is alive
+
+  /health/ready:
+    get:
+      summary: Platform Readiness Probe
+      description: |
+        Endpoint para readiness probes do Kubernetes. Retorna 200 OK apenas se
+        o Bifrost Core pode aceitar tráfego (conexões de banco, cache, conectividade
+        a ≥1 Stamp regional).
+      operationId: getReadiness
+      tags:
+        - Platform Health
+      responses:
+        "200":
+          description: Platform is ready to accept traffic
+        "503":
+          description: Platform is not ready
+
+  /cells:
+    get:
+      summary: List All Cells Across Platform
+      description: |
+        Lista TODAS as Cells ativas na plataforma, agrupadas por Stamp,
+        incluindo ocupação de tenants, estado de tráfego e métricas em tempo real.
+
+        **Filtragem:**
+        - `stamp_id`: Filtrar por Stamp específico (ex: `sa-east-1-a`)
+        - `state`: ACTIVE | DRAINING | OFFLINE | DEGRADED
+        - `version`: Versão da imagem de cell (ex: `1.0.0-native`)
+      operationId: listCells
+      tags:
+        - Cell Discovery
+      parameters:
+        - name: stamp_id
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, DRAINING, OFFLINE, DEGRADED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: List of cells
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cells:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CellInfo"
+        "400":
+          description: Bad Request
+
+  /cells/{cell_id}:
+    get:
+      summary: Get Cell Status & Metrics
+      description: |
+        Retorna estado detalhado de uma Cell específica: tenants hospedados,
+        métricas de tráfego (TPS), latência p99, CPU/memória, e flag de upgrade.
+
+        **Campos importantes:**
+        - `capacity`: { "max_tenants": N, "current_tenants": M, "max_tps": T }
+        - `load`: { "tps_current": X, "cpu_percent": Y, "memory_percent": Z }
+        - `readiness`: `ACCEPTING_TRAFFIC` | `DRAINING` | `OFFLINE`
+      operationId: getCellStatus
+      tags:
+        - Cell Discovery
+      parameters:
+        - name: cell_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cell status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CellStatusDetail"
+        "404":
+          description: Cell not found
+
+  /stamps:
+    get:
+      summary: List All Stamps
+      description: |
+        Lista todos os Stamps regionais ativo na plataforma. Um Stamp é a unidade
+        física de infraestrutura (cluster K8S + dados regionais).
+
+        **Status:**
+        - `PROVISIONING`: Cluster em setup, sem Cells ainda
+        - `READY`: Operacional, aceitando Cells novas
+        - `DEGRADED`: Parcialmente operacional (ex: 1 node down, 2 up)
+        - `DECOMMISSIONING`: Planned shutdown, drenando Cells
+        - `OFFLINE`: Não responsivo
+      operationId: listStamps
+      tags:
+        - Stamp Management
+      responses:
+        "200":
+          description: List of stamps
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stamps:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StampInfo"
+
+  /stamps/{stamp_id}:
+    get:
+      summary: Get Stamp Details
+      description: |
+        Retorna detalhes de um Stamp: localização geográfica, cluster health,
+        capacity, Cells hospedadas e conformidade (LGPD/GDPR).
+      operationId: getStampDetails
+      tags:
+        - Stamp Management
+      parameters:
+        - name: stamp_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stamp details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StampDetail"
+        "404":
+          description: Stamp not found
+
+  /topology/map:
+    get:
+      summary: Download Signed Topology Map
+      description: |
+        Baixa o mapa de topologia **criptograficamente assinado** pelo Heimdall.
+
+        Este mapa contém:
+        - Lista de Stamps com seus endpoints de conexão (DNS/IP, portas gRPC)
+        - Mapas de Cell-to-Stamp (Merchant → Home Cell)
+        - CRLs (Certificate Revocation Lists) para validação offline
+        - Timestamps de assinatura e TTL (recomendado refresh a cada 5 min)
+
+        **Segurança:** A assinatura é verificada contra o certificado público de Heimdall.
+        Clientes (Muninn SDK, CLIs) DEVEM validar a assinatura antes de usar.
+      operationId: getTopologyMap
+      tags:
+        - Topology Discovery
+      responses:
+        "200":
+          description: Signed topology map
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedTopologyMap"
+        "304":
+          description: Not Modified
+
+  /version:
+    get:
+      summary: Get Platform Version
+      description: Retorna versão e metadados do Bifrost Core.
+      operationId: getPlatformVersion
+      tags:
+        - Platform Info
+      responses:
+        "200":
+          description: Version info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionInfo"
+
+components:
+  schemas:
+    PlatformHealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN]
+          description: Aggregated platform health
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          properties:
+            stamps:
+              type: object
+              additionalProperties:
+                $ref: "#/components/schemas/StampHealthCheck"
+        cell_pools:
+          type: object
+          description: Cell pool status by Stamp
+          additionalProperties:
+            type: object
+
+    StampHealthCheck:
+      type: object
+      properties:
+        stamp_id:
+          type: string
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN]
+        last_check:
+          type: string
+          format: date-time
+        response_time_ms:
+          type: integer
+
+    CellInfo:
+      type: object
+      properties:
+        cell_id:
+          type: string
+        stamp_id:
+          type: string
+        state:
+          type: string
+          enum: [ACTIVE, DRAINING, OFFLINE, DEGRADED]
+        version:
+          type: string
+        tenant_count:
+          type: integer
+        capacity:
+          type: object
+          properties:
+            max_tenants:
+              type: integer
+            current_tenants:
+              type: integer
+            max_tps:
+              type: integer
+        load:
+          type: object
+          properties:
+            current_tps:
+              type: number
+            cpu_percent:
+              type: number
+            memory_percent:
+              type: number
+            latency_p99_ms:
+              type: number
+
+    CellStatusDetail:
+      allOf:
+        - $ref: "#/components/schemas/CellInfo"
+        - type: object
+          properties:
+            tenants:
+              type: array
+              items:
+                type: string
+            readiness:
+              type: string
+              enum: [ACCEPTING_TRAFFIC, DRAINING, OFFLINE]
+
+    StampInfo:
+      type: object
+      properties:
+        stamp_id:
+          type: string
+        region:
+          type: string
+        state:
+          type: string
+          enum: [PROVISIONING, READY, DEGRADED, DECOMMISSIONING, OFFLINE]
+        cloud_provider:
+          type: string
+          enum: [AWS, GCP, Azure, OnPrem]
+        active_cells:
+          type: integer
+
+    StampDetail:
+      allOf:
+        - $ref: "#/components/schemas/StampInfo"
+        - type: object
+          properties:
+            endpoint:
+              type: object
+              properties:
+                grpc_host:
+                  type: string
+                grpc_port:
+                  type: integer
+            compliance:
+              type: object
+              properties:
+                gdpr_compliant:
+                  type: boolean
+                lgpd_compliant:
+                  type: boolean
+                data_residency_country:
+                  type: string
+
+    SignedTopologyMap:
+      type: object
+      required:
+        - version
+        - published_at
+        - stamps
+        - signature
+      properties:
+        version:
+          type: string
+          format: uuid
+        published_at:
+          type: string
+          format: date-time
+        stamps:
+          type: array
+          items:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              endpoints:
+                type: object
+                properties:
+                  grpc:
+                    type: string
+        cell_assignments:
+          type: object
+          description: "Mapping: merchant_id → cell_id"
+          additionalProperties:
+            type: string
+        crls:
+          type: array
+          items:
+            type: object
+        signature:
+          type: string
+          description: PEM-encoded signature
+
+    VersionInfo:
+      type: object
+      properties:
+        bifrost_core:
+          type: string
+        build_timestamp:
+          type: string
+          format: date-time
+        git_commit:
+          type: string
+        components:
+          type: object
+          additionalProperties:
+            type: string
+
+  securitySchemes:
+    mTLS:
+      type: mutualTLS
+      description: Autenticação via certificados X.509 (Svalinn PKI)
+
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+tags:
+  - name: Platform Health
+    description: Health checks e status agregado
+  - name: Cell Discovery
+    description: Descoberta e gerenciamento de Cells
+  - name: Stamp Management
+    description: Gerenciamento de Stamps (infra regional)
+  - name: Topology Discovery
+    description: Download e versionamento de mapas
+  - name: Platform Info
+    description: Informações gerais e versioning

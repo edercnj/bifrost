@@ -1,0 +1,326 @@
+syntax = "proto3";
+
+package bifrost.huginn.v1;
+
+option go_package = "github.com/bifrost/huginn/api/v1;huginnv1";
+option java_package = "io.bifrost.huginn.v1";
+
+/**
+ * Huginn Payment Orchestrator Service.
+ *
+ * Interno (Core → Connectors, Core → Sidecar).
+ * NÃO é exposto diretamente ao Muninn; usa REST Gateway como front-end.
+ */
+
+// ============================================================================
+// Authorization Service
+// ============================================================================
+
+service AuthorizationService {
+  /**
+   * ProcessTransaction processa uma transação síncrona fim-a-fim.
+   * Responsabilidade: roteamento, decisão, persistência, resposta.
+   *
+   * Timeout de Negócio: 15s (context deadline).
+   * Se timeout: cancelar contexto, retornar DeadlineExceeded.
+   * Conector detecta orfandade e reverte (Ghost Detection).
+   */
+  rpc ProcessTransaction(TransactionRequest) returns (TransactionResponse);
+
+  /**
+   * Capture confirma uma transação previamente autorizada.
+   * Usado em fluxo two-step (Pré-auth + Capture).
+   */
+  rpc CaptureTransaction(CaptureRequest) returns (CaptureResponse);
+
+  /**
+   * ReverseTransaction estorna uma transação (Void, Refund, etc).
+   */
+  rpc ReverseTransaction(ReverseRequest) returns (ReverseResponse);
+}
+
+// ============================================================================
+// Transaction Query Service
+// ============================================================================
+
+service TransactionQueryService {
+  /**
+   * GetTransactionStatus retorna o status detalhado de uma transação.
+   * Consultado pelo Muninn SDK para polling assíncrono.
+   */
+  rpc GetTransactionStatus(TransactionStatusRequest) returns (TransactionStatusResponse);
+
+  /**
+   * ListTransactions lista transações com filtros e paginação.
+   * Consumido por Portais de Gerenciamento e Dashboards.
+   */
+  rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
+}
+
+// ============================================================================
+// Sidecar Service (Consumed by Huginn)
+// ============================================================================
+
+service SidecarService {
+  /**
+   * GetPaymentContext busca contexto agregado em uma única chamada.
+   * Retorna: Merchant config, Regras de roteamento, Feature flags, Merkle Proof.
+   *
+   * Timeout: < 5ms (cache L1).
+   */
+  rpc GetPaymentContext(GetPaymentContextRequest) returns (PaymentContextResponse);
+
+  /**
+   * SaveTransaction persiste a transação no Journal de forma atômica.
+   * Usa Write-Behind: responde 202 ao cliente, salva assincronamente.
+   */
+  rpc SaveTransaction(SaveTransactionRequest) returns (SaveTransactionResponse);
+
+  /**
+   * GetCachedRules retorna as Routing Rules em cache L1.
+   * Signature é validada pelo Huginn (Svalinn).
+   */
+  rpc GetCachedRules(GetCachedRulesRequest) returns (GetCachedRulesResponse);
+}
+
+// ============================================================================
+// Message Definitions
+// ============================================================================
+
+message TransactionRequest {
+  // Identificação
+  string merchant_id = 1;                // UUID do merchant (from Vanir)
+  string terminal_id = 2;                // Terminal unique ID
+  string idempotency_key = 3;            // UUID para exactly-once semantics
+
+  // Valores (sempre em centavos para evitar floating-point)
+  int64 amount_cents = 4;
+  string currency = 5;                   // ISO 4217 (BRL, USD, etc)
+
+  // Cartão (tokenizado, nunca em claro)
+  string card_token = 6;                 // Vault token (PCI-DSS safe)
+  string card_last_4 = 7;                // Para logs (masked)
+
+  // Contexto de Pagamento
+  enum PaymentMethod {
+    PAYMENT_METHOD_UNSPECIFIED = 0;
+    CREDIT_CARD = 1;
+    DEBIT_CARD = 2;
+    PIX = 3;
+    VOUCHER = 4;
+  }
+  PaymentMethod payment_method = 8;
+
+  enum CaptureMode {
+    CAPTURE_MODE_UNSPECIFIED = 0;
+    CONTACTLESS = 1;
+    CHIP = 2;
+    MAGNETIC_STRIPE = 3;
+    MANUAL = 4;
+  }
+  CaptureMode capture_mode = 9;
+
+  int32 installments = 10;               // 1-12 (default: 1)
+
+  // Tracing e Timeout
+  string trace_id = 11;                  // Distributed trace context
+  int64 timeout_ms = 12;                 // Context deadline (max 15000)
+
+  // Metadados customizados
+  map<string, string> custom_fields = 13; // Merchant-specific (max 1KB)
+}
+
+message TransactionResponse {
+  // IDs
+  string transaction_id = 1;             // txn_YYYYMMDD_NNNN
+  string request_id = 2;                 // Echo do idempotency_key
+
+  // Status e Resultado
+  enum TransactionStatus {
+    TRANSACTION_STATUS_UNSPECIFIED = 0;
+    AUTHORIZED = 1;
+    DECLINED = 2;
+    ERROR = 3;
+  }
+  TransactionStatus status = 3;
+
+  // Valores
+  int64 amount_cents = 4;
+  string currency = 5;
+
+  // Codes
+  string response_code = 6;              // ISO 8583 RC (00, 51, etc)
+  string authorization_code = 7;         // Code from acquirer (if approved)
+  string nsu_acquirer = 8;               // NSU from acquirer
+
+  // Rastreamento
+  string acquirer = 9;                   // CIELO, REDE, STONE
+  int64 processing_time_ms = 10;
+  int64 timestamp = 11;                  // Unix timestamp
+
+  // Diagnostics (apenas se ERROR)
+  string error_message = 12;
+  string error_code = 13;
+}
+
+message CaptureRequest {
+  string transaction_id = 1;             // ID da transação a capturar
+  int64 final_amount_cents = 2;          // Pode diferir de authorized (edge cases)
+  string idempotency_key = 3;
+}
+
+message CaptureResponse {
+  string transaction_id = 1;
+  int64 amount_cents = 2;
+  string capture_code = 3;               // Code from acquirer
+  int64 timestamp = 4;
+}
+
+message ReverseRequest {
+  string transaction_id = 1;             // ID da transação a estornar
+  string idempotency_key = 2;
+
+  enum ReverseReason {
+    REVERSE_REASON_UNSPECIFIED = 0;
+    USER_CANCEL = 1;
+    MERCHANT_CANCEL = 2;
+    DUPLICATE = 3;
+    FRAUD_SUSPECTED = 4;
+    BLIND_REVERSAL = 5;
+    TIMEOUT_SIMULATION = 6;
+  }
+  ReverseReason reason = 3;
+
+  string operator_id = 4;                // Quem/o que pediu o estorno
+
+  // Para Blind Reversal
+  string blind_token = 5;                // JWT assinado pela Cell original
+}
+
+message ReverseResponse {
+  string transaction_id = 1;             // ID da transação original
+  string reversal_id = 2;                // ID da transação de estorno
+  string reversal_code = 3;              // Code from acquirer
+  int64 timestamp = 4;
+}
+
+message TransactionStatusRequest {
+  string transaction_id = 1;
+}
+
+message TransactionStatusResponse {
+  string transaction_id = 1;
+
+  enum TransactionStatus {
+    TRANSACTION_STATUS_UNSPECIFIED = 0;
+    PENDING = 1;
+    AUTHORIZED = 2;
+    CAPTURED = 3;
+    REVERSED = 4;
+    DECLINED = 5;
+    ERROR = 6;
+  }
+  TransactionStatus status = 2;
+
+  int64 amount_cents = 3;
+  string merchant_id = 4;
+  string response_code = 5;
+  int64 created_at = 6;                  // Unix timestamp
+  int64 updated_at = 7;
+}
+
+message ListTransactionsRequest {
+  string merchant_id = 1;                // Filter (optional)
+  string status = 2;                     // Filter (optional)
+  int32 offset = 3;                      // Default: 0
+  int32 limit = 4;                       // Default: 20, Max: 100
+  int64 from_timestamp = 5;              // Filter (optional)
+  int64 to_timestamp = 6;                // Filter (optional)
+}
+
+message ListTransactionsResponse {
+  repeated TransactionStatusResponse transactions = 1;
+
+  message Pagination {
+    int32 offset = 1;
+    int32 limit = 2;
+    int64 total = 3;
+    bool has_more = 4;
+  }
+  Pagination pagination = 2;
+}
+
+message GetPaymentContextRequest {
+  string merchant_id = 1;
+  string terminal_id = 2;                // Optional, for terminal-specific rules
+}
+
+message PaymentContextResponse {
+  bool is_active = 1;                    // Is merchant active?
+
+  // Configuração do Merchant
+  string merchant_name = 2;
+  repeated string enabled_payment_methods = 3; // ["CREDIT_CARD", "DEBIT_CARD"]
+  repeated string enabled_acquirers = 4; // ["CIELO", "REDE"]
+
+  // Roteamento
+  string default_acquirer = 5;
+  string routing_rules_version = 6;      // Versão das regras em cache
+  bytes routing_rules_json = 7;          // JSON das regras de roteamento
+  bytes routing_rules_signature = 8;     // Assinatura Svalinn
+
+  // Feature Flags
+  map<string, bool> feature_flags = 9;
+
+  // Prova de Inclusão no Ledger
+  bytes merkle_proof = 10;
+  uint64 block_height = 11;
+
+  // SiP Status
+  bool sip_enabled = 12;                 // Stand-in Processing (offline mode)
+
+  int64 timestamp = 13;                  // Quando o contexto foi gerado
+}
+
+message SaveTransactionRequest {
+  string transaction_id = 1;
+  int64 amount_cents = 2;
+  string merchant_id = 3;
+  string response_code = 4;
+  int64 timestamp = 5;
+
+  // Payload completo (para auditoria)
+  bytes raw_message = 6;                 // Mensagem ISO 8583 original
+}
+
+message SaveTransactionResponse {
+  bool success = 1;
+  string transaction_id = 2;
+  int64 saved_at = 3;                    // Timestamp de persistência
+}
+
+message GetCachedRulesRequest {
+  string version = 1;                    // Versão desejada (opcional)
+}
+
+message GetCachedRulesResponse {
+  string version = 1;
+  bytes rules_json = 2;                  // JSON contendo as regras
+  bytes signature = 3;                   // Assinatura digital (Svalinn)
+  int64 expires_at = 4;                  // Unix timestamp de expiração
+  bool is_cached = 5;                    // true = vem do L1 cache
+}
+
+// ============================================================================
+// Enumerations e Tipos Auxiliares
+// ============================================================================
+
+enum ResponseCode {
+  RESPONSE_CODE_UNSPECIFIED = 0;
+  APPROVED = 1;                         // "00"
+  INSUFFICIENT_FUNDS = 2;               // "51"
+  INVALID_CARD = 3;                     // "14"
+  CARD_STOLEN = 4;                      // "43"
+  TRANSACTION_NOT_PERMITTED = 5;        // "57"
+  SYSTEM_ERROR = 6;                     // "96"
+}

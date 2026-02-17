@@ -1,0 +1,319 @@
+openapi: 3.0.3
+info:
+  title: Brokkr API (Cell Management)
+  description: |
+    REST API para gerenciamento de Cells dentro de um Infrastructure Stamp.
+    Brokkr é o operador local responsável pelo ciclo de vida de Cells (unidades de negócio).
+
+    Esta API fornece endpoints para:
+    - CRUD de Cells (criar, listar, atualizar, deletar)
+    - Operações de Mitose (cell splitting e escala automática)
+    - Gerenciamento de CellSets (grupos de cells por tenant)
+    - Reconciliação e status de saúde
+    - Health checks para Kubernetes probes
+  version: 3.0.0
+  contact:
+    name: Bifrost Platform Team
+    email: platform@bifrost.io
+
+servers:
+  - url: https://brokkr.bifrost.io/api/v1
+    description: Production Brokkr
+
+tags:
+  - name: Cell Management
+  - name: CellSet Management
+  - name: Mitosis
+  - name: Reconciliation
+  - name: Health
+
+paths:
+  /health/live:
+    get:
+      summary: Liveness Probe
+      tags: [Health]
+      responses:
+        "200":
+          description: Brokkr está vivo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /health/ready:
+    get:
+      summary: Readiness Probe
+      tags: [Health]
+      responses:
+        "200":
+          description: Brokkr está pronto
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /cells:
+    get:
+      summary: Listar Cells
+      tags: [Cell Management]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Lista de Cells
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CellPaginatedResponse"
+
+    post:
+      summary: Criar Cell
+      tags: [Cell Management]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCellRequest"
+      responses:
+        "201":
+          description: Cell criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CellResponse"
+
+  /cells/{cellId}:
+    get:
+      summary: Obter Cell
+      tags: [Cell Management]
+      parameters:
+        - name: cellId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detalhes da Cell
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CellResponse"
+
+    patch:
+      summary: Atualizar Cell
+      tags: [Cell Management]
+      parameters:
+        - name: cellId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCellRequest"
+      responses:
+        "200":
+          description: Cell atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CellResponse"
+
+    delete:
+      summary: Deletar Cell
+      tags: [Cell Management]
+      parameters:
+        - name: cellId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Cell deletada
+
+  /cells/{cellId}/split:
+    post:
+      summary: Cell Splitting (Mitose)
+      tags: [Mitosis]
+      parameters:
+        - name: cellId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitCellRequest"
+      responses:
+        "202":
+          description: Mitose iniciada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncOperationResponse"
+
+  /cellsets:
+    get:
+      summary: Listar CellSets
+      tags: [CellSet Management]
+      responses:
+        "200":
+          description: Lista de CellSets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CellSetPaginatedResponse"
+
+  /reconciliation/status:
+    get:
+      summary: Status de Reconciliação
+      tags: [Reconciliation]
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationStatusResponse"
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+        timestamp:
+          type: string
+          format: date-time
+
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+
+    CellResponse:
+      type: object
+      properties:
+        cellId:
+          type: string
+        stampId:
+          type: string
+        version:
+          type: string
+        state:
+          type: string
+          enum: [Provisioning, Active, Draining, Maintenance, Terminated]
+        tier:
+          type: string
+          enum: [Small, Medium, Large, XLarge]
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateCellRequest:
+      type: object
+      required: [cellId, version, tier]
+      properties:
+        cellId:
+          type: string
+        version:
+          type: string
+        tier:
+          type: string
+        replicas:
+          type: integer
+          default: 1
+
+    UpdateCellRequest:
+      type: object
+      properties:
+        tier:
+          type: string
+        state:
+          type: string
+        replicas:
+          type: integer
+
+    CellSetResponse:
+      type: object
+      properties:
+        cellSetId:
+          type: string
+        tenantId:
+          type: string
+        cells:
+          type: array
+          items:
+            type: string
+
+    CellPaginatedResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CellResponse"
+        pagination:
+          type: object
+          properties:
+            page:
+              type: integer
+            total:
+              type: integer
+
+    CellSetPaginatedResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CellSetResponse"
+
+    SplitCellRequest:
+      type: object
+      required: [newCellId, strategy]
+      properties:
+        newCellId:
+          type: string
+        strategy:
+          type: string
+          enum: [FreshStart, CellSplitting]
+
+    AsyncOperationResponse:
+      type: object
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+
+    ReconciliationStatusResponse:
+      type: object
+      properties:
+        lastExecutionTime:
+          type: string
+          format: date-time
+        status:
+          type: string
+        cellsSynced:
+          type: integer

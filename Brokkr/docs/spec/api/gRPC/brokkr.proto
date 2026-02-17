@@ -1,0 +1,422 @@
+syntax = "proto3";
+
+package bifrost.brokkr.v1;
+
+option go_package = "github.com/bifrost/brokkr/api/v1;brokkrv1";
+option java_package = "io.bifrost.brokkr.v1";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+
+// ===== SERVICES =====
+
+// CellService manage Cell lifecycle and operations
+service CellService {
+  // Create a new Cell (provisioning)
+  rpc CreateCell (CreateCellRequest) returns (CreateCellResponse);
+
+  // Get Cell details
+  rpc GetCell (GetCellRequest) returns (Cell);
+
+  // List Cells with pagination
+  rpc ListCells (ListCellsRequest) returns (ListCellsResponse);
+
+  // Update Cell configuration
+  rpc UpdateCell (UpdateCellRequest) returns (Cell);
+
+  // Delete (mark for deletion) a Cell
+  rpc DeleteCell (DeleteCellRequest) returns (google.protobuf.Empty);
+
+  // Get Cell health status
+  rpc GetCellStatus (GetCellRequest) returns (CellStatus);
+
+  // Initiate Cell splitting (mitosis)
+  rpc SplitCell (SplitCellRequest) returns (AsyncOperation);
+
+  // Drain Cell (stop receiving new traffic)
+  rpc DrainCell (DrainCellRequest) returns (AsyncOperation);
+
+  // Watch Cell events (streaming)
+  rpc WatchCell (WatchCellRequest) returns (stream CellEvent);
+}
+
+// CellSetService manages CellSet (tenant groups)
+service CellSetService {
+  // Create new CellSet
+  rpc CreateCellSet (CreateCellSetRequest) returns (CellSet);
+
+  // Get CellSet details
+  rpc GetCellSet (GetCellSetRequest) returns (CellSet);
+
+  // List CellSets
+  rpc ListCellSets (ListCellSetsRequest) returns (ListCellSetsResponse);
+
+  // Update CellSet scaling policies
+  rpc UpdateCellSet (UpdateCellSetRequest) returns (CellSet);
+
+  // Delete CellSet
+  rpc DeleteCellSet (DeleteCellSetRequest) returns (google.protobuf.Empty);
+
+  // Get CellSet scaling status
+  rpc GetCellSetScaling (GetCellSetRequest) returns (CellSetScaling);
+}
+
+// ForgeService (internal) for atomic provisioning
+service ForgeService {
+  // Atomic cell provisioning pipeline
+  rpc ProvisoinCell (ProvisionRequest) returns (ProvisionResponse);
+
+  // Check provisioning status
+  rpc GetProvisioningStatus (GetStatusRequest) returns (ProvisioningStatus);
+}
+
+// ReconciliationService for sync status
+service ReconciliationService {
+  // Get reconciliation status
+  rpc GetReconciliationStatus (google.protobuf.Empty) returns (ReconciliationStatus);
+
+  // Trigger immediate reconciliation
+  rpc TriggerReconciliation (google.protobuf.Empty) returns (AsyncOperation);
+
+  // Get recent errors
+  rpc GetReconciliationErrors (GetErrorsRequest) returns (ReconciliationErrors);
+
+  // Watch reconciliation events (streaming)
+  rpc WatchReconciliation (google.protobuf.Empty) returns (stream ReconciliationEvent);
+}
+
+// ===== CRD MESSAGE TYPES =====
+
+// Cell represents a unified business unit
+message Cell {
+  string cell_id = 1;
+  string stamp_id = 2;
+  string region = 3;
+  string version = 4;
+  CellTier tier = 5;
+  CellState state = 6;
+  CellResources resources = 7;
+  string db_shard = 8;
+  int32 capacity_tps = 9;
+  CellEndpoints endpoints = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  map<string, string> metadata = 13;
+}
+
+enum CellTier {
+  TIER_UNSPECIFIED = 0;
+  SMALL = 1;
+  MEDIUM = 2;
+  LARGE = 3;
+  XLARGE = 4;
+}
+
+enum CellState {
+  STATE_UNSPECIFIED = 0;
+  PROVISIONING = 1;
+  ACTIVE = 2;
+  DRAINING = 3;
+  MAINTENANCE = 4;
+  TERMINATED = 5;
+}
+
+message CellResources {
+  int32 replicas = 1;
+  string cpu_request = 2;      // e.g. "1000m"
+  string memory_request = 3;   // e.g. "2Gi"
+  string cpu_limit = 4;
+  string memory_limit = 5;
+}
+
+message CellEndpoints {
+  string grpc = 1;
+  string http = 2;
+}
+
+message CellStatus {
+  string cell_id = 1;
+  CellState state = 2;
+  CellReadiness readiness = 3;
+  repeated Condition conditions = 4;
+  google.protobuf.Timestamp last_reconciliation_time = 5;
+}
+
+message CellReadiness {
+  int32 pods_ready = 1;
+  int32 pods_total = 2;
+  bool is_ready = 3;
+}
+
+message Condition {
+  string type = 1;
+  string status = 2;
+  google.protobuf.Timestamp last_transition_time = 3;
+  string reason = 4;
+  string message = 5;
+}
+
+// CellSet groups Cells by tenant with scaling policies
+message CellSet {
+  string cellset_id = 1;
+  string tenant_id = 2;
+  CellSetState state = 3;
+  repeated string cells = 4;
+  ScalingPolicy scaling_policy = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+enum CellSetState {
+  CELLSET_STATE_UNSPECIFIED = 0;
+  ACTIVE = 1;
+  SCALING = 2;
+  DRAINING = 3;
+}
+
+message ScalingPolicy {
+  int32 min_cells = 1;
+  int32 max_cells = 2;
+  int32 threshold_tps = 3;
+  int32 cooldown_seconds = 4;
+}
+
+message CellSetScaling {
+  string cellset_id = 1;
+  int32 current_cell_count = 2;
+  int32 scaling_in_progress = 3;
+  string next_scaling_action = 4;
+  google.protobuf.Timestamp next_eligible_scaling_time = 5;
+}
+
+// ===== REQUEST / RESPONSE TYPES =====
+
+message CreateCellRequest {
+  string cell_id = 1;
+  string version = 2;
+  CellTier tier = 3;
+  string region = 4;
+  int32 replicas = 5;
+  string db_shard = 6;
+  ProvisioningStrategy provisioning_strategy = 7;
+  map<string, string> metadata = 8;
+}
+
+enum ProvisioningStrategy {
+  STRATEGY_UNSPECIFIED = 0;
+  FRESH_START = 1;
+  CELL_SPLITTING = 2;
+}
+
+message CreateCellResponse {
+  Cell cell = 1;
+  string operation_id = 2;
+}
+
+message GetCellRequest {
+  string cell_id = 1;
+}
+
+message ListCellsRequest {
+  int32 page = 1;
+  int32 limit = 2;
+  CellState filter_state = 3;
+  string filter_region = 4;
+}
+
+message ListCellsResponse {
+  repeated Cell cells = 1;
+  int32 total = 2;
+  int32 page = 3;
+}
+
+message UpdateCellRequest {
+  string cell_id = 1;
+  CellTier tier = 2;
+  CellState state = 3;
+  int32 replicas = 4;
+}
+
+message DeleteCellRequest {
+  string cell_id = 1;
+  string reason = 2;
+}
+
+message SplitCellRequest {
+  string source_cell_id = 1;
+  string new_cell_id = 2;
+  ProvisioningStrategy strategy = 3;
+  string hotspot_tenant = 4;
+  map<string, string> metadata = 5;
+}
+
+message DrainCellRequest {
+  string cell_id = 1;
+  string reason = 2;
+  int32 grace_period_seconds = 3;
+}
+
+message WatchCellRequest {
+  string cell_id = 1;
+}
+
+message CellEvent {
+  enum EventType {
+    TYPE_UNSPECIFIED = 0;
+    CREATED = 1;
+    READY = 2;
+    UPDATED = 3;
+    DRAINING = 4;
+    DESTROYED = 5;
+  }
+  EventType type = 1;
+  Cell cell = 2;
+  google.protobuf.Timestamp timestamp = 3;
+}
+
+message CreateCellSetRequest {
+  string cellset_id = 1;
+  string tenant_id = 2;
+  int32 min_cells = 3;
+  int32 max_cells = 4;
+  int32 threshold_tps = 5;
+  int32 cooldown_seconds = 6;
+}
+
+message GetCellSetRequest {
+  string cellset_id = 1;
+}
+
+message ListCellSetsRequest {
+  int32 page = 1;
+  int32 limit = 2;
+  string filter_tenant_id = 3;
+}
+
+message ListCellSetsResponse {
+  repeated CellSet cellsets = 1;
+  int32 total = 2;
+}
+
+message UpdateCellSetRequest {
+  string cellset_id = 1;
+  int32 min_cells = 2;
+  int32 max_cells = 3;
+  int32 threshold_tps = 4;
+  int32 cooldown_seconds = 5;
+}
+
+message DeleteCellSetRequest {
+  string cellset_id = 1;
+}
+
+// Forge (internal) provisioning
+message ProvisionRequest {
+  string cell_id = 1;
+  CellTier tier = 2;
+  int32 replicas = 3;
+  string db_shard = 4;
+  map<string, string> metadata = 5;
+}
+
+message ProvisionResponse {
+  string cell_id = 1;
+  string operation_id = 2;
+  string status = 3;
+}
+
+message GetStatusRequest {
+  string operation_id = 1;
+}
+
+message ProvisioningStatus {
+  string operation_id = 1;
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    PENDING = 1;
+    IN_PROGRESS = 2;
+    SUCCEEDED = 3;
+    FAILED = 4;
+  }
+  Status status = 2;
+  string current_step = 3;
+  int32 progress_percentage = 4;
+  string error_message = 5;
+}
+
+message AsyncOperation {
+  string operation_id = 1;
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    PENDING = 1;
+    IN_PROGRESS = 2;
+    SUCCEEDED = 3;
+    FAILED = 4;
+  }
+  Status status = 2;
+  google.protobuf.Timestamp created_at = 3;
+  string status_url = 4;
+}
+
+// Reconciliation status
+message ReconciliationStatus {
+  google.protobuf.Timestamp last_execution_time = 1;
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    SUCCESS = 1;
+    PARTIAL_SUCCESS = 2;
+    FAILED = 3;
+    RUNNING = 4;
+  }
+  Status status = 2;
+  int32 cells_synced = 3;
+  int32 cells_failed = 4;
+  repeated ReconciliationError errors = 5;
+  google.protobuf.Timestamp next_scheduled_execution = 6;
+  ReconciliationMetrics metrics = 7;
+}
+
+message ReconciliationMetrics {
+  double duration_seconds = 1;
+  int32 checks_performed = 2;
+}
+
+message GetErrorsRequest {
+  int32 limit = 1;
+  google.protobuf.Timestamp since = 2;
+}
+
+message ReconciliationErrors {
+  repeated ReconciliationError errors = 1;
+  int32 total = 2;
+}
+
+message ReconciliationError {
+  string error_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  enum Severity {
+    SEVERITY_UNSPECIFIED = 0;
+    INFO = 1;
+    WARNING = 2;
+    ERROR = 3;
+    CRITICAL = 4;
+  }
+  Severity severity = 3;
+  string message = 4;
+  string cell_id = 5;
+  string reason = 6;
+  string stack_trace = 7;
+}
+
+message ReconciliationEvent {
+  enum EventType {
+    TYPE_UNSPECIFIED = 0;
+    STARTED = 1;
+    PROGRESS = 2;
+    COMPLETED = 3;
+    ERROR = 4;
+  }
+  EventType type = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  ReconciliationStatus status = 3;
+}

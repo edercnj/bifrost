@@ -1,0 +1,1238 @@
+openapi: 3.0.3
+info:
+  title: Mimir API (Payment Protocol Center)
+  description: |
+    API REST do Mimir — Payment Protocol Center do Bifrost.
+
+    Gerencia tabelas EMV (AID, CAPK, TAC), Base de BINs, parâmetros de terminal
+    e distribuição de configurações para SDKs e terminais.
+
+    - **BIN Lookup:** Consulta de baixa latência (P99 < 5ms) com cache L1/L2
+    - **EMV Table Management:** CRUD de AIDs, CAPKs, TACs, Limits
+    - **Parameter Load:** Download de tabelas assinadas para terminais
+    - **Mandate Ingestion:** Ingestão automática de mandates de bandeiras
+    - **Health Checks:** Liveness, Readiness, Startup probes
+
+    **Autenticação:** API Key via header `X-API-Key` (Backoffice) ou mTLS (Serviços)
+  version: 1.0.0
+  contact:
+    name: Bifrost Payments Team
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.bifrost.io/mimir
+    description: Production
+  - url: https://staging.bifrost.io/mimir
+    description: Staging
+  - url: http://localhost:8080
+    description: Development (Local)
+
+tags:
+  - name: BIN Lookup
+    description: Consultas de BIN (Bank Identification Number) — caminho crítico de latência
+  - name: EMV Tables
+    description: Gerenciamento de tabelas EMV (AID, CAPK, TAC, Limits)
+  - name: Parameter Distribution
+    description: Download de tabelas para terminais (Parameter Load)
+  - name: Mandate Management
+    description: Ingestão e gerenciamento de mandates de bandeiras
+  - name: Health
+    description: Health checks (Liveness, Readiness, Startup)
+
+paths:
+  # ==================== BIN Lookup ====================
+  /v1/bin/{bin}:
+    get:
+      summary: Lookup BIN Information
+      description: |
+        Consulta informações sobre um BIN (Bank Identification Number).
+
+        **Latência SLO:** P99 < 5ms (com cache L1/L2)
+
+        **Fluxo de Cache:**
+        1. L1 Cache (Caffeine, in-memory) — TTL 5 min
+        2. L2 Cache (Dragonfly, distributed) — TTL 1 hora
+        3. Database (YugabyteDB) — Fonte de verdade
+
+        **Exemplo de resposta:**
+        ```json
+        {
+          "bin": "411111",
+          "scheme_id": "VISA",
+          "scheme_name": "Visa",
+          "issuer_name": "Test Bank Corp",
+          "country_code": "US",
+          "country_name": "United States",
+          "product_type": "CREDIT",
+          "is_debit": false,
+          "is_credit": true,
+          "is_prepaid": false,
+          "is_commercial": false,
+          "attributes": {
+            "mcc_accepted": ["5411", "5412"],
+            "online_only": false,
+            "requires_cvm": true
+          },
+          "routing_hints": {
+            "acquirer_preferred": "visa-network",
+            "fallback_network": "mastercard"
+          },
+          "last_updated_at": "2026-02-16T10:30:00Z",
+          "cache_tier": "L1"
+        }
+        ```
+      operationId: lookupBin
+      tags: [BIN Lookup]
+      parameters:
+        - name: bin
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 8
+            pattern: '^\d{6,8}$'
+          description: BIN (6-8 dígitos). Exemplo- 411111
+          example: "411111"
+      responses:
+        "200":
+          description: BIN Found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BinResponse"
+        "404":
+          description: BIN Not Found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate Limit Exceeded
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/bin/batch:
+    post:
+      summary: Batch BIN Lookup
+      description: |
+        Consulta múltiplos BINs em uma única requisição.
+        Útil para validação em lote de transações.
+
+        **Limite:** Máximo 100 BINs por requisição
+      operationId: lookupBinBatch
+      tags: [BIN Lookup]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bins:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    pattern: '^\d{6,8}$'
+                  example: ["411111", "510510", "378282"]
+              required: [bins]
+      responses:
+        "200":
+          description: Batch Lookup Completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BinResponse"
+                  not_found:
+                    type: array
+                    items:
+                      type: string
+                    example: ["123456"]
+        "400":
+          description: Invalid Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ==================== EMV Tables ====================
+  /v1/emv/aids:
+    get:
+      summary: List Application Identifiers (AIDs)
+      description: |
+        Lista todos os AIDs configurados por bandeira.
+
+        **Filtros opcionais:** scheme_id, active_only, contactless_only
+      operationId: listAids
+      tags: [EMV Tables]
+      parameters:
+        - name: scheme_id
+          in: query
+          schema:
+            type: string
+            enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+          description: Filtrar por bandeira
+        - name: active_only
+          in: query
+          schema:
+            type: boolean
+            default: true
+          description: Retornar apenas AIDs ativos
+        - name: contactless_only
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Retornar apenas AIDs com suporte a contactless
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        "200":
+          description: AIDs Retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AidConfig"
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+    post:
+      summary: Create Application Identifier (AID)
+      description: |
+        Cria uma nova AID (Application Identifier).
+
+        **Requer:** mimir:config-editor role
+      operationId: createAid
+      tags: [EMV Tables]
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAidRequest"
+      responses:
+        "201":
+          description: AID Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AidConfig"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: AID Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/emv/aids/{aid_hex}:
+    get:
+      summary: Get AID Configuration
+      operationId: getAid
+      tags: [EMV Tables]
+      parameters:
+        - name: aid_hex
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9A-Fa-f]{14,32}$'
+          description: AID em hex (ex- A0000000031010 para Visa)
+          example: "A0000000031010"
+      responses:
+        "200":
+          description: AID Configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AidConfig"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    put:
+      summary: Update AID Configuration
+      operationId: updateAid
+      tags: [EMV Tables]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: aid_hex
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9A-Fa-f]{14,32}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAidRequest"
+      responses:
+        "200":
+          description: AID Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AidConfig"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    delete:
+      summary: Deactivate AID
+      description: |
+        Desativa uma AID (soft delete). Não remove do banco de dados.
+      operationId: deactivateAid
+      tags: [EMV Tables]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: aid_hex
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9A-Fa-f]{14,32}$'
+      responses:
+        "204":
+          description: AID Deactivated
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/emv/capks:
+    get:
+      summary: List Certification Authority Public Keys (CAPKs)
+      description: |
+        Lista todos os CAPKs (chaves públicas de Autoridades Certificadoras).
+        Crítico para validação offline de certificados de cartões.
+
+        **Filtros:** scheme_id, active_only, expiring_soon
+      operationId: listCapks
+      tags: [EMV Tables]
+      parameters:
+        - name: scheme_id
+          in: query
+          schema:
+            type: string
+            enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+        - name: active_only
+          in: query
+          schema:
+            type: boolean
+            default: true
+        - name: expiring_soon
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Retornar apenas CAPKs expirando em < 30 dias
+      responses:
+        "200":
+          description: CAPKs Retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CapkConfig"
+                  total:
+                    type: integer
+
+    post:
+      summary: Create CAPK
+      description: |
+        Cria uma nova CAPK.
+
+        **Requer:** mimir:security-admin role + 2FA
+
+        **Validação:** Assinatura da chave pública é validada via Svalinn
+      operationId: createCapk
+      tags: [EMV Tables]
+      security:
+        - ApiKeyAuth: []
+        - MtlsAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCapkRequest"
+      responses:
+        "201":
+          description: CAPK Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapkConfig"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: CAPK Already Exists
+
+  /v1/emv/capks/{capk_id}/revoke:
+    post:
+      summary: Revoke CAPK
+      description: |
+        Revoga uma CAPK (Certification Authority Public Key).
+
+        **Requer:** mimir:security-admin role + 2 aprovadores
+
+        **Broadcast:** Evento publicado via RabbitMQ para todos os terminais
+      operationId: revokeCapk
+      tags: [EMV Tables]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: capk_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  enum: [KEY_COMPROMISE, MANDATE_UPDATE, TEST_KEY, OPERATIONAL_ERROR]
+                  description: Motivo da revogação
+                ticket_id:
+                  type: string
+                  description: ID do ticket de incidente
+              required: [reason]
+      responses:
+        "204":
+          description: CAPK Revoked
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "403":
+          description: Insufficient Permissions
+
+  /v1/emv/tacs:
+    get:
+      summary: List Terminal Action Codes (TACs)
+      description: |
+        Lista TACs (Terminal Action Codes) por scheme.
+        Determinam o comportamento do terminal (recusa, online, aceita offline).
+      operationId: listTacs
+      tags: [EMV Tables]
+      parameters:
+        - name: scheme_id
+          in: query
+          schema:
+            type: string
+            enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+      responses:
+        "200":
+          description: TACs Retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TacConfig"
+                  total:
+                    type: integer
+
+  /v1/emv/limits:
+    get:
+      summary: List Transaction Limits (Floor, CVM, Contactless)
+      description: |
+        Lista limites de transação por scheme e tipo de cartão.
+        Usado na decisão de autorização offline vs online.
+      operationId: listLimits
+      tags: [EMV Tables]
+      parameters:
+        - name: scheme_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Limits Retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LimitConfig"
+
+  # ==================== Parameter Distribution ====================
+  /v1/tables/check:
+    get:
+      summary: Check Table Version (Parameter Load)
+      description: |
+        Verifica se há nova versão de tabelas disponíveis.
+        Usado pelo terminal para iniciar Parameter Load.
+
+        **Request:** GET /v1/tables/check?current_version=v2025.01.15
+        **Response 304:** Versão atual (sem nova versão)
+        **Response 200:** Nova versão disponível
+      operationId: checkTableVersion
+      tags: [Parameter Distribution]
+      parameters:
+        - name: current_version
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Versão atual no terminal (ex- v2025.01.15)
+          example: "v2025.01.15"
+      responses:
+        "200":
+          description: New Version Available
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  latest_version:
+                    type: string
+                    example: "v2025.02.01"
+                  has_update:
+                    type: boolean
+                    example: true
+                  checksum_sha256:
+                    type: string
+                    description: SHA256 do pacote completo
+                  release_notes:
+                    type: string
+                    description: Notas de versão
+        "304":
+          description: Not Modified (Versão atual é a mais recente)
+
+  /v1/tables/download:
+    get:
+      summary: Download Table Package (Protobuf/Binary)
+      description: |
+        Download do pacote de tabelas assinado para instalação no terminal.
+
+        **Formato:** Protobuf serializado (binário comprimido)
+
+        **Conteúdo:**
+        - AIDs (Application Identifiers)
+        - CAPKs (Certification Authority Public Keys)
+        - BIN Ranges (Bank Identification Ranges)
+        - TACs (Terminal Action Codes)
+        - Limits (Floor, CVM, Contactless)
+        - Assinatura Ed25519 (via Svalinn)
+
+        **Fluxo:**
+        1. Terminal baixa pacote
+        2. Valida assinatura (Public Key da Svalinn)
+        3. Instala tabelas localmente
+        4. POST /v1/tables/ack (confirma instalação)
+      operationId: downloadTablePackage
+      tags: [Parameter Distribution]
+      parameters:
+        - name: table_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [FULL, DELTA, AIDS_ONLY, CAPKS_ONLY]
+            default: FULL
+          description: Tipo de tabela a baixar
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Versão específica (se não informado, retorna latest)
+      responses:
+        "200":
+          description: Table Package (Binary Protobuf)
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+              headers:
+                X-Package-Version:
+                  schema:
+                    type: string
+                  description: Versão do pacote
+                X-Package-Checksum:
+                  schema:
+                    type: string
+                  description: SHA256 do conteúdo
+                X-Signature-Algorithm:
+                  schema:
+                    type: string
+                    example: "Ed25519"
+        "304":
+          description: Not Modified
+
+  /v1/tables/ack:
+    post:
+      summary: Acknowledge Table Installation
+      description: |
+        Terminal confirma que instalou as tabelas com sucesso.
+        Registra no banco de dados para auditoria.
+      operationId: acknowledgeTableInstallation
+      tags: [Parameter Distribution]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                terminal_id:
+                  type: string
+                  description: ID do terminal (TID)
+                  example: "TERM0001"
+                installed_version:
+                  type: string
+                  description: Versão instalada
+                  example: "v2025.02.01"
+                installation_timestamp:
+                  type: integer
+                  description: Unix timestamp da instalação
+                checksum_verified:
+                  type: boolean
+                  description: Se checksum foi verificado com sucesso
+              required: [terminal_id, installed_version, checksum_verified]
+      responses:
+        "204":
+          description: Acknowledgment Recorded
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  # ==================== Mandate Management ====================
+  /v1/mandates:
+    get:
+      summary: List Mandates
+      description: |
+        Lista todos os mandates ingeridos (Visa, Mastercard, Elo, etc).
+        Cada mandate é um arquivo de configuração de bandeira.
+      operationId: listMandates
+      tags: [Mandate Management]
+      parameters:
+        - name: scheme_id
+          in: query
+          schema:
+            type: string
+            enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [RECEIVED, PARSING, VALIDATED, STAGED, APPROVED, APPLIED, REJECTED]
+      responses:
+        "200":
+          description: Mandates Retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MandateInfo"
+                  total:
+                    type: integer
+
+    post:
+      summary: Upload Mandate File
+      description: |
+        Upload de arquivo de mandate (CSV/XML) de bandeira.
+
+        **Requer:** mimir:mandate-operator role
+
+        **Validação automática:** Parser + Validator
+
+        **Fluxo:**
+        1. Parse arquivo (CSV/XML)
+        2. Valida sintaxe e schema
+        3. Calcula diff vs estado atual
+        4. Armazena em status STAGED
+        5. Se sem impacto alto → auto-apply
+        6. Se impacto alto → requer aprovação manual
+      operationId: uploadMandate
+      tags: [Mandate Management]
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Arquivo de mandate (CSV ou XML)
+                scheme_id:
+                  type: string
+                  enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+                mandate_id:
+                  type: string
+                  description: ID único do mandate (ex- VISA-2026-Q1-AID-UPDATE)
+              required: [file, scheme_id, mandate_id]
+      responses:
+        "202":
+          description: Mandate Received and Processing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mandate_id:
+                    type: string
+                  status:
+                    type: string
+                  processing_job_id:
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/mandates/{mandate_id}:
+    get:
+      summary: Get Mandate Status
+      operationId: getMandate
+      tags: [Mandate Management]
+      parameters:
+        - name: mandate_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Mandate Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MandateInfo"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/mandates/{mandate_id}/approve:
+    post:
+      summary: Approve Mandate
+      description: |
+        Aprova um mandate em status STAGED.
+        Requer aprovação de operador com role mimir:mandate-operator.
+      operationId: approveMandate
+      tags: [Mandate Management]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: mandate_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                justification:
+                  type: string
+                  description: Justificativa da aprovação
+      responses:
+        "200":
+          description: Mandate Approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MandateInfo"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/mandates/{mandate_id}/reject:
+    post:
+      summary: Reject Mandate
+      operationId: rejectMandate
+      tags: [Mandate Management]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: mandate_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: Motivo da rejeição
+      responses:
+        "204":
+          description: Mandate Rejected
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ==================== Health Checks ====================
+  /q/health:
+    get:
+      summary: Health Check (Combined)
+      description: |
+        Retorna status de saúde geral da aplicação.
+        Combina liveness + readiness.
+      operationId: getHealth
+      tags: [Health]
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Unhealthy
+
+  /q/health/live:
+    get:
+      summary: Liveness Probe
+      description: |
+        Indica se a aplicação está em execução.
+        Usado pelo Kubernetes para decidir se reinicia o pod.
+      operationId: getLiveness
+      tags: [Health]
+      responses:
+        "200":
+          description: Application is Alive
+        "503":
+          description: Application is Dead
+
+  /q/health/ready:
+    get:
+      summary: Readiness Probe
+      description: |
+        Indica se a aplicação está pronta para receber tráfego.
+        Verifica: DB conectado, cache disponível, serviços dependentes OK.
+      operationId: getReadiness
+      tags: [Health]
+      responses:
+        "200":
+          description: Application is Ready
+        "503":
+          description: Application is Not Ready
+
+  /q/health/started:
+    get:
+      summary: Startup Probe
+      description: |
+        Indica se a aplicação completou o startup.
+        Usado apenas no boot inicial.
+      operationId: getStartup
+      tags: [Health]
+      responses:
+        "200":
+          description: Application Started
+        "503":
+          description: Application Still Starting
+
+  /q/metrics:
+    get:
+      summary: OpenTelemetry Metrics (Prometheus Format)
+      description: |
+        Expõe métricas em formato Prometheus para scraping.
+
+        **Principais métricas:**
+        - mimir_bin_lookup_latency_ms (Histogram)
+        - mimir_parameter_load_total (Counter)
+        - mimir_mandate_ingestion_total (Counter)
+        - mimir_capk_expiry_days (Gauge)
+        - mimir_cache_hit_ratio (Gauge)
+      operationId: getMetrics
+      tags: [Health]
+      responses:
+        "200":
+          description: Prometheus Metrics
+
+components:
+  schemas:
+    BinResponse:
+      type: object
+      properties:
+        bin:
+          type: string
+          example: "411111"
+        scheme_id:
+          type: string
+          enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+        scheme_name:
+          type: string
+          example: "Visa"
+        issuer_name:
+          type: string
+          example: "Test Bank Corp"
+        country_code:
+          type: string
+          example: "US"
+        country_name:
+          type: string
+          example: "United States"
+        product_type:
+          type: string
+          enum: [DEBIT, CREDIT, PREPAID, COMMERCIAL]
+        is_debit:
+          type: boolean
+        is_credit:
+          type: boolean
+        is_prepaid:
+          type: boolean
+        is_commercial:
+          type: boolean
+        attributes:
+          type: object
+          properties:
+            mcc_accepted:
+              type: array
+              items:
+                type: string
+            online_only:
+              type: boolean
+            requires_cvm:
+              type: boolean
+        routing_hints:
+          type: object
+          additionalProperties:
+            type: string
+        last_updated_at:
+          type: string
+          format: date-time
+        cache_tier:
+          type: string
+          enum: [L1, L2, DB]
+          description: Qual camada de cache serviu este resultado
+
+    AidConfig:
+      type: object
+      properties:
+        aid_hex:
+          type: string
+          example: "A0000000031010"
+        scheme_id:
+          type: string
+        application_label:
+          type: string
+          example: "Visa Debit"
+        priority:
+          type: integer
+          description: Prioridade de seleção no terminal (1 = maior prioridade)
+        contactless_supported:
+          type: boolean
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        kernel_configs:
+          type: array
+          items:
+            type: object
+            properties:
+              kernel_id:
+                type: string
+                enum: [K1, K2, K3, K4, K5, K6, K7, KC]
+              tac_default:
+                type: string
+                description: "5 bytes em hex (ex: 0084400000)"
+              tac_denial:
+                type: string
+              tac_online:
+                type: string
+              floor_limit:
+                type: integer
+              ctls_limit:
+                type: integer
+
+    CreateAidRequest:
+      type: object
+      required: [aid_hex, scheme_id, application_label, priority]
+      properties:
+        aid_hex:
+          type: string
+          pattern: '^[0-9A-Fa-f]{14,32}$'
+        scheme_id:
+          type: string
+          enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+        application_label:
+          type: string
+        priority:
+          type: integer
+        contactless_supported:
+          type: boolean
+          default: true
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        kernel_configs:
+          type: array
+          items:
+            type: object
+
+    UpdateAidRequest:
+      type: object
+      properties:
+        priority:
+          type: integer
+        valid_until:
+          type: string
+          format: date-time
+        kernel_configs:
+          type: array
+          items:
+            type: object
+
+    CapkConfig:
+      type: object
+      properties:
+        capk_id:
+          type: string
+          description: ID único (ex- VISA-CAPK-IDX-09)
+        scheme_id:
+          type: string
+        index:
+          type: integer
+          description: Índice da chave (0-255)
+        public_key_hex:
+          type: string
+          description: Chave pública em hex
+        exponent_hex:
+          type: string
+          description: Expoente em hex
+        hash_algorithm:
+          type: string
+          enum: [SHA1, SHA256, SHA384, SHA512]
+        expiry_date:
+          type: string
+          format: date-time
+        revoked:
+          type: boolean
+        revocation_date:
+          type: string
+          format: date-time
+        revocation_reason:
+          type: string
+
+    CreateCapkRequest:
+      type: object
+      required: [scheme_id, index, public_key_hex, hash_algorithm, expiry_date]
+      properties:
+        scheme_id:
+          type: string
+        index:
+          type: integer
+        public_key_hex:
+          type: string
+        exponent_hex:
+          type: string
+        hash_algorithm:
+          type: string
+        expiry_date:
+          type: string
+          format: date-time
+        justification:
+          type: string
+          description: Justificativa (JIRA ticket, mandate ID)
+
+    TacConfig:
+      type: object
+      properties:
+        tac_id:
+          type: string
+        scheme_id:
+          type: string
+        tac_default:
+          type: string
+          description: "Terminal Action Code padrão (5 bytes hex)"
+        tac_denial:
+          type: string
+        tac_online:
+          type: string
+        effective_date:
+          type: string
+          format: date-time
+
+    LimitConfig:
+      type: object
+      properties:
+        limit_id:
+          type: string
+        scheme_id:
+          type: string
+        product_type:
+          type: string
+          enum: [DEBIT, CREDIT, PREPAID, COMMERCIAL]
+        floor_limit_cents:
+          type: integer
+          description: Limite de piso em centavos
+        cvm_limit_cents:
+          type: integer
+          description: Limite de CVM (Cardholder Verification Method)
+        contactless_limit_cents:
+          type: integer
+          description: Limite para transações contactless
+        effective_date:
+          type: string
+          format: date-time
+
+    MandateInfo:
+      type: object
+      properties:
+        mandate_id:
+          type: string
+          example: "VISA-2026-Q1-AID-UPDATE"
+        scheme_id:
+          type: string
+        status:
+          type: string
+          enum: [RECEIVED, PARSING, VALIDATED, STAGED, APPROVED, APPLIED, REJECTED]
+        file_hash:
+          type: string
+        received_at:
+          type: string
+          format: date-time
+        processing_started_at:
+          type: string
+          format: date-time
+        applied_at:
+          type: string
+          format: date-time
+        change_summary:
+          type: object
+          properties:
+            aids_added:
+              type: integer
+            aids_updated:
+              type: integer
+            capks_added:
+              type: integer
+            bins_updated:
+              type: integer
+        rejection_reason:
+          type: string
+        approval_count:
+          type: integer
+          description: Número de aprovações obtidas
+
+    ErrorResponse:
+      type: object
+      properties:
+        type:
+          type: string
+          description: URI do tipo de erro (RFC 7807)
+          example: "/errors/bin-not-found"
+        title:
+          type: string
+          example: "BIN Not Found"
+        status:
+          type: integer
+          example: 404
+        detail:
+          type: string
+          example: "BIN 999999 not found in database"
+        instance:
+          type: string
+          description: URI da instância do erro
+        timestamp:
+          type: string
+          format: date-time
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, DEGRADED]
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              status:
+                type: string
+              details:
+                type: object
+
+  responses:
+    BadRequest:
+      description: Bad Request (Validation Error)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    NotFound:
+      description: Resource Not Found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API Key para Backoffice (Bearer token)
+
+    MtlsAuth:
+      type: mutualTLS
+      description: mTLS para Serviços internos (Certificate-based)
+
+security:
+  - ApiKeyAuth: []

@@ -1,0 +1,584 @@
+asyncapi: 2.6.0
+info:
+  title: Forseti Async Messaging
+  version: 3.0.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) do Forseti.
+    Define os eventos emitidos (Settlement, Clearing, Reconciliation) e consumidos (Huginn, Bandeiras).
+    
+    Todos os eventos seguem CloudEvents 1.0 (https://cloudevents.io/).
+    Valores monetários sempre em centavos (int64).
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Bifrost RabbitMQ Cluster
+
+channels:
+  # --- Output Events (Produced by Forseti) ---
+  bifrost.forseti.settlement.exchange/clearing.batch.created:
+    publish:
+      summary: Clearing batch received and started processing
+      description: |
+        Emitido quando um novo arquivo de clearing é recebido das bandeiras.
+        Dispara o processo de matching com transações internas.
+      message:
+        $ref: '#/components/messages/ClearingBatchCreatedEvent'
+
+  bifrost.forseti.settlement.exchange/settlement.run.completed:
+    publish:
+      summary: Settlement run execution completed
+      description: |
+        Emitido quando uma execução de liquidação é concluída.
+        Inclui totalizações (gross, net, fees) e lista de arquivos gerados.
+      message:
+        $ref: '#/components/messages/SettlementRunCompletedEvent'
+
+  bifrost.forseti.settlement.exchange/reconciliation.divergence.detected:
+    publish:
+      summary: Financial divergence detected in reconciliation
+      description: |
+        Emitido quando a reconciliação detecta discrepâncias.
+        Saldo interno ≠ saldo externo (banco/bandeira).
+        Requer análise manual ou ajustes contábeis.
+      message:
+        $ref: '#/components/messages/ReconciliationDivergenceEvent'
+
+  bifrost.forseti.settlement.exchange/statement.generated:
+    publish:
+      summary: Merchant settlement statement generated
+      description: |
+        Emitido quando a agenda de recebíveis (settlement schedule) é gerada.
+        Disponível para o lojista consultar via API ou portal.
+      message:
+        $ref: '#/components/messages/StatementGeneratedEvent'
+
+  bifrost.forseti.settlement.exchange/payout.file.generated:
+    publish:
+      summary: Payout file generated (CNAB/API)
+      description: |
+        Emitido quando arquivo de remessa (CNAB 240/400) é gerado.
+        Pronto para envio aos bancos para pagamento aos lojistas.
+      message:
+        $ref: '#/components/messages/PayoutFileGeneratedEvent'
+
+  bifrost.forseti.settlement.exchange/dispute.received:
+    publish:
+      summary: Chargeback/dispute received from scheme
+      description: |
+        Emitido quando uma contestação (chargeback) é recebida das bandeiras.
+        Cria hold no valor da transação até resolução.
+      message:
+        $ref: '#/components/messages/DisputeReceivedEvent'
+
+  # --- Input Events (Consumed by Forseti) ---
+  bifrost.huginn.transactions/transaction.captured:
+    subscribe:
+      summary: Consume transaction captured event from Huginn
+      description: |
+        Consome eventos de transações capturadas do autorizador.
+        Inicia o pipeline de cálculo de taxas e agendamento.
+      message:
+        $ref: '#/components/messages/TransactionCapturedEvent'
+
+  bifrost.huginn.transactions/transaction.voided:
+    subscribe:
+      summary: Consume transaction voided event
+      description: |
+        Transação anulada antes da captura.
+        Remove do pipeline de liquidação.
+      message:
+        $ref: '#/components/messages/TransactionVoidedEvent'
+
+  bifrost.huginn.transactions/transaction.refunded:
+    subscribe:
+      summary: Consume transaction refund event
+      description: |
+        Reembolso total ou parcial. Cria ajuste contábil reverso.
+      message:
+        $ref: '#/components/messages/TransactionRefundedEvent'
+
+  bifrost.bandeiras.clearing/clearing.file.received:
+    subscribe:
+      summary: Consume clearing file received event from schemes
+      description: |
+        Evento de diferentes bandeiras (Visa BaseII, Mastercard IPM, etc.).
+        Trigga parsing e matching com transações internas.
+      message:
+        $ref: '#/components/messages/ClearingFileReceivedEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      type: object
+      description: CloudEvents 1.0 envelope
+      required: [specversion, id, source, type, time]
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+          description: CloudEvents specification version
+        id:
+          type: string
+          format: uuid
+          description: Unique event ID (idempotency key)
+        source:
+          type: string
+          format: uri
+          description: Event producer URI (e.g., /forseti/clearing)
+        type:
+          type: string
+          description: Event type (e.g., com.bifrost.forseti.clearing.batch.created)
+        time:
+          type: string
+          format: date-time
+          description: Event timestamp (RFC3339)
+        datacontenttype:
+          type: string
+          const: "application/json"
+
+    Money:
+      type: object
+      description: Financial amount in centavos
+      required: [amount, currency]
+      properties:
+        amount:
+          type: integer
+          format: int64
+          description: Valor em centavos
+        currency:
+          type: string
+          enum: [BRL]
+
+    ClearingBatchCreatedData:
+      type: object
+      required: [batch_id, scheme, file_name, file_size, transaction_count]
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        scheme:
+          type: string
+          enum: [VISA, MASTERCARD, ELO, HIPERCARD]
+        file_name:
+          type: string
+          description: Nome do arquivo (ex: IPM_20260216.txt)
+        file_size:
+          type: integer
+          description: Tamanho em bytes
+        clearing_date:
+          type: string
+          format: date
+        transaction_count:
+          type: integer
+        total_amount:
+          type: integer
+          format: int64
+          description: Total do arquivo em centavos
+
+    SettlementRunCompletedData:
+      type: object
+      required: [settlement_run_id, settlement_date, status, gross_amount, net_amount]
+      properties:
+        settlement_run_id:
+          type: string
+          format: uuid
+        settlement_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [COMPLETED, FAILED]
+        gross_amount:
+          type: integer
+          format: int64
+        net_amount:
+          type: integer
+          format: int64
+        total_fees:
+          type: integer
+          format: int64
+        transaction_count:
+          type: integer
+        clearing_batches_count:
+          type: integer
+        payout_files:
+          type: array
+          items:
+            type: object
+            properties:
+              file_id:
+                type: string
+                format: uuid
+              filename:
+                type: string
+              bank:
+                type: string
+              format:
+                type: string
+                enum: [CNAB_240, CNAB_400]
+
+    ReconciliationDivergenceData:
+      type: object
+      required: [report_id, report_date, internal_total, external_total, variance]
+      properties:
+        report_id:
+          type: string
+          format: uuid
+        report_date:
+          type: string
+          format: date
+        internal_total:
+          type: integer
+          format: int64
+          description: Saldo do ledger interno
+        external_total:
+          type: integer
+          format: int64
+          description: Saldo do banco/bandeira
+        variance:
+          type: integer
+          format: int64
+        variance_percentage:
+          type: number
+          format: double
+        divergence_count:
+          type: integer
+          description: Número de transações com discrepância
+        divergences:
+          type: array
+          items:
+            type: object
+            properties:
+              transaction_id:
+                type: string
+                format: uuid
+              merchant_id:
+                type: string
+              internal_amount:
+                type: integer
+                format: int64
+              external_amount:
+                type: integer
+                format: int64
+
+    StatementGeneratedData:
+      type: object
+      required: [merchant_id, statement_date, period_from, period_to]
+      properties:
+        merchant_id:
+          type: string
+        statement_date:
+          type: string
+          format: date
+        period_from:
+          type: string
+          format: date
+        period_to:
+          type: string
+          format: date
+        total_pending:
+          type: integer
+          format: int64
+        total_gross:
+          type: integer
+          format: int64
+        total_fees:
+          type: integer
+          format: int64
+        entries_count:
+          type: integer
+        statement_url:
+          type: string
+          format: uri
+          description: URL para download/acesso via API
+
+    PayoutFileGeneratedData:
+      type: object
+      required: [file_id, filename, bank, total_amount, payment_count]
+      properties:
+        file_id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+          description: Nome do arquivo gerado
+        bank:
+          type: string
+          description: Nome do banco
+        format:
+          type: string
+          enum: [CNAB_240, CNAB_400, API_TRANSFER]
+        total_amount:
+          type: integer
+          format: int64
+        payment_count:
+          type: integer
+          description: Número de pagamentos
+        generation_date:
+          type: string
+          format: date-time
+        file_url:
+          type: string
+          format: uri
+          description: URL para download do arquivo
+
+    DisputeReceivedData:
+      type: object
+      required: [dispute_id, merchant_id, scheme, amount_in_hold]
+      properties:
+        dispute_id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        original_transaction_id:
+          type: string
+          format: uuid
+        scheme:
+          type: string
+          enum: [VISA, MASTERCARD, ELO, HIPERCARD]
+        chargeback_code:
+          type: string
+          description: Código de razão da contestação
+        chargeback_reason:
+          type: string
+          description: Descrição legível
+        original_amount:
+          type: integer
+          format: int64
+        amount_in_hold:
+          type: integer
+          format: int64
+        received_at:
+          type: string
+          format: date-time
+        evidence_deadline:
+          type: string
+          format: date
+
+    TransactionCapturedData:
+      type: object
+      required: [transaction_id, merchant_id, amount, capture_date]
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        terminal_id:
+          type: string
+        pan_masked:
+          type: string
+          description: PAN mascarado (411111****1111)
+        amount:
+          type: integer
+          format: int64
+        mcc:
+          type: string
+        scheme:
+          type: string
+          enum: [VISA, MASTERCARD, ELO, HIPERCARD]
+        capture_date:
+          type: string
+          format: date-time
+        authorization_code:
+          type: string
+
+    TransactionVoidedData:
+      type: object
+      required: [transaction_id, merchant_id, void_date]
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        void_date:
+          type: string
+          format: date-time
+        reason:
+          type: string
+
+    TransactionRefundedData:
+      type: object
+      required: [transaction_id, merchant_id, refund_amount]
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        original_amount:
+          type: integer
+          format: int64
+        refund_amount:
+          type: integer
+          format: int64
+        partial:
+          type: boolean
+          description: Se é reembolso parcial
+        refund_date:
+          type: string
+          format: date-time
+        reason:
+          type: string
+
+    ClearingFileReceivedData:
+      type: object
+      required: [file_id, scheme, file_name, file_size]
+      properties:
+        file_id:
+          type: string
+          format: uuid
+        scheme:
+          type: string
+          enum: [VISA, MASTERCARD, ELO, HIPERCARD]
+        file_name:
+          type: string
+        file_size:
+          type: integer
+        file_format:
+          type: string
+          enum: [IPM, BaseII, CNAB]
+        received_at:
+          type: string
+          format: date-time
+        sftp_path:
+          type: string
+          description: Caminho do arquivo no SFTP
+
+  messages:
+    ClearingBatchCreatedEvent:
+      name: ClearingBatchCreated
+      title: Clearing Batch Created Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/ClearingBatchCreatedData'
+
+    SettlementRunCompletedEvent:
+      name: SettlementRunCompleted
+      title: Settlement Run Completed Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/SettlementRunCompletedData'
+
+    ReconciliationDivergenceEvent:
+      name: ReconciliationDivergenceDetected
+      title: Reconciliation Divergence Detected Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/ReconciliationDivergenceData'
+
+    StatementGeneratedEvent:
+      name: StatementGenerated
+      title: Merchant Statement Generated Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/StatementGeneratedData'
+
+    PayoutFileGeneratedEvent:
+      name: PayoutFileGenerated
+      title: Payout File Generated Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/PayoutFileGeneratedData'
+
+    DisputeReceivedEvent:
+      name: DisputeReceived
+      title: Dispute/Chargeback Received Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/DisputeReceivedData'
+
+    TransactionCapturedEvent:
+      name: TransactionCaptured
+      title: Transaction Captured Event (from Huginn)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/TransactionCapturedData'
+
+    TransactionVoidedEvent:
+      name: TransactionVoided
+      title: Transaction Voided Event (from Huginn)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/TransactionVoidedData'
+
+    TransactionRefundedEvent:
+      name: TransactionRefunded
+      title: Transaction Refunded Event (from Huginn)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/TransactionRefundedData'
+
+    ClearingFileReceivedEvent:
+      name: ClearingFileReceived
+      title: Clearing File Received Event (from Schemes)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            $ref: '#/components/schemas/ClearingFileReceivedData'

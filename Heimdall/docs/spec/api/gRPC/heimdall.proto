@@ -1,0 +1,458 @@
+syntax = "proto3";
+
+package bifrost.heimdall.v1;
+
+import "google/protobuf/timestamp.pb2";
+import "google/protobuf/empty.pb2";
+
+option go_package = "github.com/bifrost-platform/heimdall-sdk-go/v1";
+option java_package = "com.bifrost.heimdall.v1";
+option java_outer_classname = "HeimdallProto";
+
+// MapService provides access to topology maps, versioning, and signature validation.
+// Consumed by: Muninn SDK (client), Seed Nodes, internal Heimdall components.
+service MapService {
+  // GetMap retrieves the full signed topology map for a specific merchant in a region.
+  // Returns the complete TopologyMap with home_cell, spare_cells, and ECDSA signature.
+  rpc GetMap(GetMapRequest) returns (TopologyMapResponse);
+
+  // GetMapVersion retrieves only the version metadata without the full map body.
+  // Used for quick version checks to determine if client map is stale.
+  rpc GetMapVersion(GetMapVersionRequest) returns (MapVersionResponse);
+
+  // StreamMapUpdates establishes a bidirectional stream for real-time topology updates.
+  // Heimdall pushes new map versions to subscribers; client can cancel stream.
+  rpc StreamMapUpdates(StreamMapUpdatesRequest) returns (stream TopologyMapResponse);
+
+  // ValidateMapSignature verifies ECDSA P-256 signature on a provided topology map.
+  // Used by clients to validate maps obtained from untrusted sources (cache, peer).
+  rpc ValidateMapSignature(ValidateMapSignatureRequest) returns (SignatureValidationResponse);
+
+  // GetPublicKey retrieves the ECDSA public key by key ID for signature verification.
+  // Supports key rotation: returns PEM-encoded public key and metadata.
+  rpc GetPublicKey(GetPublicKeyRequest) returns (PublicKeyResponse);
+
+  // ListRegions returns all AWS regions where this merchant has provisioned cells.
+  // Used for bootstrapping clients to determine which regions to fetch maps for.
+  rpc ListRegions(ListRegionsRequest) returns (RegionListResponse);
+}
+
+// TopologyRegistry provides internal gRPC interface for Brokkr and Vanir integration.
+// Consumed by: Brokkr (cell provisioning), Vanir (merchant home assignment).
+service TopologyRegistry {
+  // RegisterCell notifies Heimdall that a new cell is online and ready to serve traffic.
+  // Triggers map regeneration for all merchants assigned to this region.
+  rpc RegisterCell(CellRegistrationRequest) returns (CellRegistrationResponse);
+
+  // UnregisterCell notifies Heimdall that a cell is being decommissioned.
+  // Triggers removal from all topology maps and republication.
+  rpc UnregisterCell(CellUnregistrationRequest) returns (google.protobuf.Empty);
+
+  // AssignHome assigns a merchant to a new home stamp (primary cell) in a region.
+  // Triggers topology map regeneration specifically for this merchant.
+  rpc AssignHome(HomeAssignmentRequest) returns (HomeAssignmentResponse);
+
+  // GetCellStatus retrieves current health, capacity, and status of a specific cell.
+  // Used by Brokkr for operational dashboards and decision-making.
+  rpc GetCellStatus(GetCellStatusRequest) returns (CellStatusResponse);
+
+  // ListCells returns all cells in a specific region with their current status and capacity.
+  // Used for operational views and capacity planning.
+  rpc ListCells(ListCellsRequest) returns (CellListResponse);
+
+  // NotifyTopologyChange pushes topology update notifications to registered listeners.
+  // Heimdall notifies Brokkr/Vanir of significant topology changes (map published, invalidation).
+  rpc NotifyTopologyChange(TopologyChangeNotification) returns (google.protobuf.Empty);
+}
+
+// ============================================================================
+// Request/Response Messages for MapService
+// ============================================================================
+
+message GetMapRequest {
+  // AWS region code (e.g., "us-east-1", "sa-east-1", "eu-west-1")
+  string region = 1;
+
+  // Merchant identifier in format M-{20-char-hex}
+  string merchant_id = 2;
+
+  // Optional: ETag of client's cached version; server returns 304 if unchanged
+  string if_none_match = 3;
+
+  // Optional: Geographic hint for seed node routing
+  string client_region = 4;
+}
+
+message GetMapVersionRequest {
+  string region = 1;
+  string merchant_id = 2;
+}
+
+message StreamMapUpdatesRequest {
+  string region = 1;
+  string merchant_id = 2;
+  // Version after which to stream updates; omit for latest
+  string since_version = 3;
+}
+
+message ValidateMapSignatureRequest {
+  // The full topology map to validate (JSON string)
+  string map_json = 1;
+
+  // Signature bytes (Base64-encoded)
+  string signature = 2;
+
+  // Key ID used for signing (e.g., "us-key-v1")
+  string signing_key_id = 3;
+}
+
+message GetPublicKeyRequest {
+  // Key ID in format {region}-key-v{number}
+  string kid = 1;
+}
+
+message ListRegionsRequest {
+  string merchant_id = 1;
+}
+
+// ============================================================================
+// Response Messages for MapService
+// ============================================================================
+
+message TopologyMapResponse {
+  // Versioning: format v{seq}-{YYYY-MM-DD}
+  string version = 1;
+
+  // Home cell (primary): guaranteed available, low-latency
+  CellEndpoint home_cell = 2;
+
+  // Spare cells (failover): ordered by preferred failover sequence
+  repeated CellEndpoint spare_cells = 3;
+
+  // Signing metadata and integrity proof
+  MapIntegrity integrity = 4;
+
+  // Map metadata (TTL, strategy, etc.)
+  MapMetadata meta = 5;
+
+  // ETag for caching (hash of map content)
+  string etag = 6;
+
+  // Cache control directives (e.g., "public, max-age=60")
+  string cache_control = 7;
+
+  // Timestamp when map was published
+  google.protobuf.Timestamp published_at = 8;
+}
+
+message MapVersionResponse {
+  string version = 1;
+  google.protobuf.Timestamp published_at = 2;
+  string etag = 3;
+  // Hash of the full map for integrity checking
+  string content_hash = 4;
+}
+
+message SignatureValidationResponse {
+  // true if signature is valid and matches the provided key ID
+  bool valid = 1;
+
+  // Error message if validation failed
+  string error = 2;
+
+  // Key ID that was used for validation
+  string used_kid = 3;
+
+  // Timestamp when key was issued
+  google.protobuf.Timestamp key_issued_at = 4;
+
+  // Timestamp when key expires (null = no expiration)
+  google.protobuf.Timestamp key_expires_at = 5;
+}
+
+message PublicKeyResponse {
+  // Key ID (e.g., "us-key-v1")
+  string kid = 1;
+
+  // PEM-encoded ECDSA P-256 public key
+  string public_key_pem = 2;
+
+  // Who issued this key (e.g., "bifrost-heimdall-kdc")
+  string signed_by = 3;
+
+  // Timestamp when key was issued
+  google.protobuf.Timestamp issued_at = 4;
+
+  // Timestamp when key expires (null = no expiration)
+  google.protobuf.Timestamp expires_at = 5;
+
+  // Optional: signature over this key response (for chain of trust)
+  string signature = 6;
+
+  // Algorithm used (always "ES256" for Heimdall)
+  string algorithm = 7;
+
+  // Regions this key covers (e.g., ["us-*", "sa-*"] for regional keys)
+  repeated string region_patterns = 8;
+}
+
+message RegionListResponse {
+  repeated RegionInfo regions = 1;
+
+  message RegionInfo {
+    string region_code = 1;
+    // Number of active cells in this region
+    int32 active_cells = 2;
+    // Primary home cell for this merchant (if assigned)
+    string home_cell_id = 3;
+    // Last update timestamp
+    google.protobuf.Timestamp last_updated = 4;
+  }
+}
+
+// ============================================================================
+// Request/Response Messages for TopologyRegistry
+// ============================================================================
+
+message CellRegistrationRequest {
+  // Cell identifier (e.g., "Cell-abc123de")
+  string cell_id = 1;
+
+  // AWS region code
+  string region = 2;
+
+  // Network endpoint (e.g., "https://cell-01.us-east-1.internal:8080")
+  string endpoint = 3;
+
+  // Capacity metadata (key-value pairs: cpu, memory, connections, etc.)
+  map<string, string> capacity = 4;
+
+  // Health check URL for liveness probe
+  string health_check_url = 5;
+
+  // Optional: Metadata tags (e.g., "tier: standard", "az: us-east-1a")
+  map<string, string> labels = 6;
+
+  // Timestamp when this cell came online
+  google.protobuf.Timestamp provisioned_at = 7;
+}
+
+message CellRegistrationResponse {
+  // Cell ID echoed back
+  string cell_id = 1;
+
+  // Status after registration (REGISTERED, PENDING, FAILED)
+  string status = 2;
+
+  // Message describing result
+  string message = 3;
+
+  // Maps that were regenerated due to this registration
+  repeated string affected_merchant_maps = 4;
+
+  // Timestamp when registration was processed
+  google.protobuf.Timestamp registered_at = 5;
+}
+
+message CellUnregistrationRequest {
+  // Cell to decommission
+  string cell_id = 1;
+
+  // AWS region
+  string region = 2;
+
+  // Reason for decommissioning (GRACEFUL_SHUTDOWN, HEALTH_CHECK_FAILED, OPERATOR_DRAIN)
+  string reason = 3;
+
+  // Force immediate removal (default: graceful with timeout)
+  bool force = 4;
+}
+
+message HomeAssignmentRequest {
+  // Merchant being assigned
+  string merchant_id = 1;
+
+  // New home cell (primary)
+  string home_cell_id = 2;
+
+  // Region where home is located
+  string home_region = 3;
+
+  // Failover cells (backup sequence)
+  repeated string failover_cell_ids = 4;
+
+  // Routing strategy for load balancing (STICKY_PRIMARY, ROUND_ROBIN, LATENCY_BASED)
+  string routing_strategy = 5;
+
+  // Timestamp of assignment
+  google.protobuf.Timestamp assigned_at = 6;
+}
+
+message HomeAssignmentResponse {
+  // Merchant ID echoed back
+  string merchant_id = 1;
+
+  // Assignment status (ASSIGNED, FAILED, CONFLICT)
+  string status = 2;
+
+  // Error message if assignment failed
+  string error = 3;
+
+  // Maps that were regenerated due to this assignment
+  repeated string regenerated_maps = 4;
+
+  // Timestamp when assignment was processed
+  google.protobuf.Timestamp processed_at = 5;
+}
+
+message GetCellStatusRequest {
+  string cell_id = 1;
+  string region = 2;
+}
+
+message CellStatusResponse {
+  // Cell ID
+  string cell_id = 1;
+
+  // Current status (UP, DOWN, DEGRADED, DRAINING)
+  string status = 2;
+
+  // Health check result (HEALTHY, UNHEALTHY, UNKNOWN)
+  string health = 3;
+
+  // Capacity utilization (0-100%)
+  int32 utilization_percent = 4;
+
+  // Current number of merchants served
+  int32 merchant_count = 5;
+
+  // Current number of active connections
+  int32 connection_count = 6;
+
+  // Timestamp of last successful health check
+  google.protobuf.Timestamp last_health_check = 7;
+
+  // Detailed capacity metrics
+  map<string, string> capacity = 8;
+
+  // Metadata labels
+  map<string, string> labels = 9;
+}
+
+message ListCellsRequest {
+  string region = 1;
+  // Optional: filter by status (UP, DOWN, etc.)
+  string status_filter = 2;
+}
+
+message CellListResponse {
+  repeated CellInfo cells = 1;
+
+  message CellInfo {
+    string cell_id = 1;
+    string status = 2;
+    string health = 3;
+    int32 merchant_count = 4;
+    google.protobuf.Timestamp last_health_check = 5;
+    map<string, string> labels = 6;
+  }
+}
+
+message TopologyChangeNotification {
+  // Type of change (MAP_PUBLISHED, MAP_INVALIDATED, CELL_REGISTERED, CELL_UNREGISTERED)
+  string change_type = 1;
+
+  // Affected merchant (if applicable)
+  string merchant_id = 2;
+
+  // Affected region
+  string region = 3;
+
+  // New version of map (if applicable)
+  string map_version = 4;
+
+  // Affected cell (if applicable)
+  string cell_id = 5;
+
+  // Timestamp of change
+  google.protobuf.Timestamp changed_at = 6;
+
+  // Change source (e.g., "brokkr", "vanir", "heimdall-publisher")
+  string source = 7;
+
+  // Correlation ID for tracing
+  string correlation_id = 8;
+}
+
+// ============================================================================
+// Domain Messages (Shared between Services)
+// ============================================================================
+
+message CellEndpoint {
+  // Cell identifier
+  string id = 1;
+
+  // AWS region code
+  string region = 2;
+
+  // Network endpoint URL
+  string endpoint = 3;
+
+  // Traffic weight for load balancing (0-100)
+  int32 weight = 4;
+
+  // Role in topology (PRIMARY, FAILOVER, READ_ONLY)
+  string role = 5;
+
+  // Availability zone (for affinity)
+  string availability_zone = 6;
+
+  // Latency estimate in milliseconds
+  int32 latency_ms = 7;
+
+  // Timestamp of last successful connection
+  google.protobuf.Timestamp last_seen = 8;
+
+  // Tags/labels for this cell
+  map<string, string> labels = 9;
+}
+
+message MapIntegrity {
+  // Signature algorithm (always "ES256" for Heimdall)
+  string alg = 1;
+
+  // Key ID used for signing (e.g., "us-key-v1")
+  string kid = 2;
+
+  // ECDSA P-256 signature (Base64-encoded)
+  string signature = 3;
+
+  // Public key hash for rapid validation
+  string key_hash = 4;
+
+  // Timestamp when signed
+  google.protobuf.Timestamp signed_at = 5;
+}
+
+message MapMetadata {
+  // Map version (v{seq}-{YYYY-MM-DD})
+  string version = 1;
+
+  // Recommended TTL for client cache (seconds)
+  int32 ttl = 2;
+
+  // Load balancing strategy for clients (STICKY_PRIMARY, ROUND_ROBIN, LATENCY_BASED)
+  string strategy = 3;
+
+  // Timestamp when map was published
+  google.protobuf.Timestamp published_at = 4;
+
+  // Regions where this map applies
+  repeated string regions = 5;
+
+  // Size of map body in bytes
+  int32 size_bytes = 6;
+
+  // Feature flags/metadata
+  map<string, string> tags = 7;
+}

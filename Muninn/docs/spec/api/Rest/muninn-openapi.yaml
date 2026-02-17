@@ -1,0 +1,1289 @@
+openapi: 3.0.3
+info:
+  title: Muninn Edge SDK API
+  version: 0.1.0
+  description: |
+    # Muninn — Thin Client Architecture for Payment Edge
+
+    Muninn is the Edge SDK for mobile (Android/iOS), POS terminals, and backend integrations.
+    This API specification defines the contract between Muninn SDK instances and the Heimdall
+    backend authorization and configuration center.
+
+    ## Architecture Overview
+
+    **Thin Client Model:** The SDK handles protocol translation, local caching, and client-side
+    load balancing (CSLB), while the backend manages authorization decisions, PKI, and auditability.
+
+    **Security Model:**
+    - **mTLS (mutual TLS):** All connections use X.509 certificates issued by Svalinn PKI Authority
+    - **E2EE (panToken):** Card data encrypted in opaque blob, decrypted only by Acquirer HSM
+    - **Offline Capability:** SiP-Edge (Store & Forward) queues transactions locally on network loss
+
+    **Operational Resilience:**
+    - **Panic Mode (ADR-MUN-001):** Automatic security lockdown (72h recovery window) on cert/revocation events
+    - **Blind Reversal (ADR-MUN-002):** Cryptographically signed (ECDSA P-256) reversals to failover cells
+    - **Client-Side Load Balancing (CSLB):** Signed topology map selects home cell vs spare cells
+
+    ## Key Concepts
+
+    - **panToken:** Opaque E2EE blob containing card PAN, encrypted at device and decrypted only by Acquirer
+    - **Idempotency Key:** UUID v4 for exactly-once delivery guarantee (idempotent transaction submission)
+    - **Merkle Proof:** Cryptographic proof for blind reversal verification on failover
+    - **Topology Map:** Signed JSON downloaded from Heimdall CDN, defines cell hierarchy (home + spares)
+    - **Attestation:** Play Integrity API (Android) / App Attest (iOS) for device authenticity verification
+    - **Certificate Rotation:** Daily check for certs expiring in < 7 days; grace period for renewal
+
+    ## API Guarantees
+
+    1. **Idempotency:** Same `idempotency_key` → same response, safe for retry
+    2. **Offline Behavior:** Transaction buffered locally if home cell unreachable, retried on network restore
+    3. **Certificate Revocation:** Grace period + automatic rotation; Panic Mode triggers on expiration/revocation
+    4. **Signature Verification:** ECDSA P-256 SHA-256 validates blind reversals on failover cells
+    5. **Topology Refresh:** Downloaded every 6h or on explicit request; cached locally with TTL protection
+
+  contact:
+    name: Bifrost Platform Team
+    url: https://bifrost.example.com
+  license:
+    name: Proprietary
+    url: https://bifrost.example.com/license
+
+servers:
+  - url: https://heimdall.bifrost.io/api/v1
+    description: Production Heimdall authorization center
+  - url: https://heimdall-staging.bifrost.io/api/v1
+    description: Staging environment (reduced latency SLA)
+  - url: https://localhost:8080/api/v1
+    description: Local development (self-signed certs)
+
+components:
+  securitySchemes:
+    mTLS:
+      type: mutualTLS
+      description: |
+        Client certificate authentication via X.509 certificates issued by Svalinn PKI Authority.
+
+        **Certificate Format:** X.509 v3
+        - **Issuer:** CN=Svalinn PKI Authority
+        - **Subject CN:** Device MID (Merchant Identifier, 15 chars)
+        - **Subject SAN:** Device ID (UUID v4)
+        - **Key:** ECDSA P-256 (Secure Enclave on iOS, Keystore on Android)
+        - **Validity:** 1 year (rotated on 7-day expiry warning via daily check)
+
+        **mTLS Handshake:**
+        1. Client presents certificate with MID extracted from CN field
+        2. Server validates certificate chain (trust anchor = Svalinn root CA)
+        3. Server extracts merchant context from certificate SAN and CN
+        4. Request proceeds with merchant authorization
+
+        **Certificate Validation:**
+        - Chain verification (root → intermediate → leaf)
+        - Expiration date check (fail if expired)
+        - CRL/OCSP validation (revocation check)
+        - Date/time validation (to prevent cert misuse)
+
+  schemas:
+    ErrorResponse:
+      type: object
+      description: RFC 7807 Problem Detail response
+      required:
+        - type
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI reference to error type (e.g., "/errors/cert-revoked")
+          example: "/errors/cert-revoked"
+        status:
+          type: integer
+          description: HTTP status code
+          example: 403
+        detail:
+          type: string
+          description: Human-readable error description
+          example: "Certificate has been revoked by Svalinn PKI Authority"
+        instance:
+          type: string
+          format: uri
+          description: URI of the resource instance that caused the error
+          example: "/authorize"
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp when error occurred
+
+    AuthorizeRequest:
+      type: object
+      description: |
+        Transaction authorization request.
+
+        The panToken field contains encrypted card data (PAN, exp date, CVV).
+        It is encrypted at the device level using Acquirer's public key and can only
+        be decrypted by the Acquirer's HSM. Heimdall and intermediate nodes NEVER decrypt it.
+      required:
+        - merchant_id
+        - device_id
+        - pan_token
+        - amount_cents
+        - product_type
+        - idempotency_key
+      properties:
+        merchant_id:
+          type: string
+          pattern: '^\d{15}$'
+          description: Merchant ID from certificate CN field
+          example: "123456789012345"
+        device_id:
+          type: string
+          format: uuid
+          description: Device UUID from certificate SAN
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        pan_token:
+          type: string
+          format: byte
+          description: |
+            Opaque encrypted blob containing card data (PAN, exp, CVV).
+            Encrypted with Acquirer's public key; decrypted only by Acquirer HSM.
+            Base64-encoded; binary size 128-256 bytes typical.
+          example: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQBnRQd..."
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Transaction amount in cents (e.g., 10050 = R$ 100.50)
+          example: 10050
+        product_type:
+          type: string
+          enum: [DEBIT, CREDIT, PIX, VOUCHER, PREAUTH]
+          description: Transaction product type
+          example: "DEBIT"
+        processing_code:
+          type: string
+          pattern: '^\d{6}$'
+          description: ISO 8583 processing code (optional, defaults to "000000")
+          example: "000000"
+        installments:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: Number of installments (credit only; 1 = cash)
+          example: 1
+        merchant_reference:
+          type: string
+          maxLength: 32
+          description: Merchant's internal reference for the transaction
+          example: "ORDER-2026-002104"
+        idempotency_key:
+          type: string
+          format: uuid
+          description: |
+            Unique request ID for idempotency.
+            Same key → same response. Safe for automatic retry on network timeout.
+          example: "550e8400-e29b-41d4-a716-446655440001"
+        metadata:
+          type: object
+          additionalProperties: true
+          description: Merchant-specific metadata (max 100 key-value pairs)
+          example:
+            order_id: "POS-123-ABC"
+            customer_segment: "vip"
+        request_metadata:
+          $ref: '#/components/schemas/RequestMetadata'
+
+    RequestMetadata:
+      type: object
+      description: SDK runtime metadata for analytics and debugging
+      required:
+        - timestamp
+        - sdk_version
+        - platform
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Request timestamp (device local time)
+        sdk_version:
+          type: string
+          pattern: '^\d+\.\d+\.\d+$'
+          description: Muninn SDK semantic version
+          example: "0.1.0"
+        platform:
+          type: string
+          enum: [ANDROID, IOS, POS_LINUX, POS_RTOS, NODE_JS, GO]
+          description: Runtime platform
+          example: "ANDROID"
+        device_model:
+          type: string
+          maxLength: 64
+          description: Device model identifier (e.g., "SM-G950F", "iPhone12,1")
+          example: "SM-G950F"
+        language:
+          type: string
+          pattern: '^[a-z]{2}-[A-Z]{2}$'
+          description: Device language locale (BCP 47)
+          example: "pt-BR"
+        client_ip:
+          type: string
+          format: ipv4
+          description: Client IP address (for fraud detection)
+          example: "192.168.1.100"
+
+    AuthorizeResponse:
+      type: object
+      description: Transaction authorization response with decision and supporting data
+      required:
+        - transaction_id
+        - status
+        - response_code
+        - timestamp
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+          description: Unique transaction ID assigned by Heimdall
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        status:
+          type: string
+          enum: [APPROVED, DECLINED, ERROR, PENDING_OFFLINE]
+          description: |
+            Transaction status:
+            - APPROVED: Authorization granted by issuer
+            - DECLINED: Authorization denied by issuer
+            - ERROR: System error (e.g., timeout); merchant should retry
+            - PENDING_OFFLINE: Transaction queued locally (home cell unreachable)
+          example: "APPROVED"
+        response_code:
+          type: string
+          pattern: '^[0-9A-Z]{2}$'
+          description: ISO 8583 response code (2 chars)
+          example: "00"
+        authorization_code:
+          type: string
+          maxLength: 6
+          description: 6-char authorization code (alphanumeric)
+          example: "ABC123"
+        network_response:
+          type: string
+          description: Raw response from issuer network (if available)
+        rrn:
+          type: string
+          maxLength: 12
+          description: Retrieval Reference Number from issuer
+          example: "123456789012"
+        stan:
+          type: string
+          pattern: '^\d{6}$'
+          description: Systems Trace Audit Number
+          example: "123456"
+        timestamp:
+          type: string
+          format: date-time
+          description: Response timestamp
+        receipt_data:
+          $ref: '#/components/schemas/ReceiptData'
+        merkle_proof:
+          $ref: '#/components/schemas/MerkleProof'
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Non-fatal warnings (e.g., "certificate expires in 6 days")
+        response_metadata:
+          $ref: '#/components/schemas/ResponseMetadata'
+
+    ReceiptData:
+      type: object
+      description: Receipt information for transaction printout
+      required:
+        - merchant_name
+        - amount
+        - timestamp
+      properties:
+        merchant_name:
+          type: string
+          maxLength: 40
+          description: Merchant name (for receipt)
+          example: "STORE ABC LTDA"
+        merchant_mcc:
+          type: string
+          pattern: '^\d{4}$'
+          description: Merchant Category Code
+          example: "5411"
+        terminal_id:
+          type: string
+          maxLength: 8
+          description: Terminal ID
+          example: "TERM0001"
+        pan_masked:
+          type: string
+          pattern: '^\d{6}\*{4}\d{4}$'
+          description: Masked PAN for receipt (first 6 + last 4 digits)
+          example: "411111****1111"
+        amount:
+          type: integer
+          format: int64
+          description: Amount in cents
+          example: 10050
+        timestamp:
+          type: string
+          format: date-time
+          description: Transaction timestamp
+        authorization_code:
+          type: string
+          maxLength: 6
+          example: "ABC123"
+
+    MerkleProof:
+      type: object
+      description: |
+        Cryptographic proof for blind reversal verification on failover cells.
+        Used to validate transaction authenticity when routed to spare cell.
+      required:
+        - root_hash
+        - signature
+      properties:
+        root_hash:
+          type: string
+          format: byte
+          description: Merkle tree root hash (SHA-256, base64-encoded)
+          example: "1234567890abcdef..."
+        siblings:
+          type: array
+          items:
+            type: string
+            format: byte
+          description: Sibling hashes for proof reconstruction
+        block_height:
+          type: integer
+          format: int32
+          description: Block height in Merkle tree
+          example: 42
+        signature:
+          type: string
+          format: byte
+          description: ECDSA P-256 SHA-256 signature over root hash (base64)
+
+    BlindReversalRequest:
+      type: object
+      description: |
+        Blind reversal request sent to failover cell when home cell unreachable.
+
+        Signature computed as: ECDSA-P256(SHA256(canonical_json_payload))
+        where canonical_json_payload = deterministic JSON serialization of transaction data.
+
+        TTL protection: Spare cell rejects reversals older than 24 hours.
+
+        See ADR-MUN-002 for cryptographic specification.
+      required:
+        - merchant_id
+        - device_id
+        - original_tx_id
+        - amount_cents
+        - timestamp_unix
+        - signature
+        - signature_algorithm
+        - key_id
+      properties:
+        merchant_id:
+          type: string
+          pattern: '^\d{15}$'
+          description: Merchant ID
+          example: "123456789012345"
+        device_id:
+          type: string
+          format: uuid
+          description: Device UUID
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        original_tx_id:
+          type: string
+          format: uuid
+          description: Transaction ID being reversed
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        amount_cents:
+          type: integer
+          format: int64
+          description: Amount in cents
+          example: 10050
+        home_cell_id:
+          type: string
+          description: ID of home cell (for cell selection on spare)
+          example: "cell-sp-001"
+        spare_cell_id:
+          type: string
+          description: ID of spare cell being used
+          example: "cell-sp-backup-001"
+        timestamp_unix:
+          type: integer
+          format: int64
+          description: Unix timestamp (seconds) when reversal was initiated
+          example: 1739721600
+        signature:
+          type: string
+          format: byte
+          description: |
+            ECDSA P-256 SHA-256 signature over canonical JSON payload (base64-encoded).
+            Payload includes: merchant_id, device_id, original_tx_id, amount_cents, timestamp_unix.
+          example: "MEQCIDGn...ZWKg=="
+        signature_algorithm:
+          type: string
+          enum: ["ES256"]
+          description: Signature algorithm (ECDSA P-256 with SHA-256)
+          example: "ES256"
+        key_id:
+          type: string
+          description: Key ID for public key lookup on spare cell
+          example: "device-key-001"
+        nonce:
+          type: string
+          format: byte
+          description: Optional nonce for replay protection (v2 feature; not yet required)
+
+    BlindReversalResponse:
+      type: object
+      description: Response to blind reversal request from failover cell
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          description: Whether reversal was accepted
+          example: true
+        detail:
+          type: string
+          description: Details (success message or rejection reason)
+          example: "Reversal accepted and queued"
+        reversal_id:
+          type: string
+          format: uuid
+          description: Reversal transaction ID (if accepted)
+        response_code:
+          type: string
+          pattern: '^[0-9A-Z]{2}$'
+          description: ISO 8583 response code
+          example: "00"
+
+    ActivateDeviceRequest:
+      type: object
+      description: Device activation (onboarding) request with CSR and activation code
+      required:
+        - activation_code
+        - device_fingerprint
+        - csr_pem
+        - platform
+      properties:
+        activation_code:
+          type: string
+          maxLength: 8
+          description: |
+            6-8 character activation code provisioned by Svalinn.
+            User enters this code in app during onboarding; SDK sends to Svalinn for verification.
+          example: "ABC12345"
+        device_fingerprint:
+          type: string
+          format: byte
+          description: |
+            Device fingerprint hash (SHA-256 of device identifiers).
+            Prevents certificate misuse on cloned devices.
+          example: "1234567890abcdef..."
+        csr_pem:
+          type: string
+          description: |
+            Certificate Signing Request in PEM format (PKCS#10).
+            Generated by SDK using device's secure key (Secure Enclave / Keystore).
+          example: "-----BEGIN CERTIFICATE REQUEST-----\nMIIBIjAN...\n-----END CERTIFICATE REQUEST-----"
+        platform:
+          type: string
+          enum: [ANDROID, IOS, POS_LINUX, POS_RTOS, NODE_JS, GO]
+          description: Runtime platform
+          example: "ANDROID"
+        device_model:
+          type: string
+          maxLength: 64
+          description: Device model identifier
+          example: "SM-G950F"
+        request_manual_review:
+          type: boolean
+          default: false
+          description: If true, activation requires manual review (not instant)
+
+    ActivateDeviceResponse:
+      type: object
+      description: Activation response with issued certificate
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [ISSUED, PENDING_REVIEW, REJECTED]
+          description: |
+            Activation status:
+            - ISSUED: Certificate issued immediately
+            - PENDING_REVIEW: Awaiting manual review (check again after 24h)
+            - REJECTED: Activation denied (invalid code, duplicate device, etc.)
+          example: "ISSUED"
+        certificate_pem:
+          type: string
+          description: |
+            X.509 certificate in PEM format.
+            Valid for 1 year; stored securely on device.
+          example: "-----BEGIN CERTIFICATE-----\nMIIC...\n-----END CERTIFICATE-----"
+        ca_chain_pem:
+          type: string
+          description: CA certificate chain in PEM format (root + intermediates)
+          example: "-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----"
+        expires_at:
+          type: string
+          format: date-time
+          description: Certificate expiration timestamp
+        request_id:
+          type: string
+          description: Request tracking ID (for support)
+          example: "act-20260216-001"
+        detail:
+          type: string
+          description: Status message (e.g., rejection reason)
+
+    AttestDeviceRequest:
+      type: object
+      description: Remote attestation request for device integrity verification
+      required:
+        - attestation_token
+      properties:
+        attestation_token:
+          type: string
+          format: byte
+          description: |
+            Platform-specific attestation token:
+            - Android: Play Integrity API token (JWT)
+            - iOS: App Attest challenge response (binary)
+          example: "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ..."
+        challenge:
+          type: string
+          format: byte
+          description: Optional challenge sent by server for replay protection
+
+    AttestDeviceResponse:
+      type: object
+      description: Attestation verification result
+      required:
+        - valid
+      properties:
+        valid:
+          type: boolean
+          description: Whether device integrity check passed
+          example: true
+        trust_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Device trust score (0-100; 100 = highest trust)
+          example: 95
+        block_device:
+          type: boolean
+          description: If true, device should be blocked from transaction processing
+          example: false
+        block_reason:
+          type: string
+          description: Reason for blocking (if applicable)
+          example: "Jailbroken device detected"
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Non-blocking security warnings
+
+    TopologyMapResponse:
+      type: object
+      description: |
+        Signed topology map describing cell hierarchy (home + spare cells).
+        Downloaded from Heimdall CDN; cached locally with TTL protection.
+
+        Signature: ES256 (ECDSA P-256 SHA-256) over canonical JSON payload.
+      required:
+        - topology_version
+        - home_cell
+        - spare_cells
+        - downloaded_at
+        - signature
+      properties:
+        topology_version:
+          type: string
+          pattern: '^\d+\.\d+\.\d+$'
+          description: Topology version (semantic versioning)
+          example: "1.2.3"
+        home_cell:
+          type: object
+          description: Primary cell for transaction routing
+          required:
+            - cell_id
+            - endpoint
+            - priority
+          properties:
+            cell_id:
+              type: string
+              example: "cell-sp-001"
+            endpoint:
+              type: string
+              format: uri
+              example: "https://cell-sp-001.heimdall.io:443"
+            priority:
+              type: integer
+              example: 100
+            latency_ms:
+              type: integer
+              description: Expected latency in milliseconds
+              example: 50
+        spare_cells:
+          type: array
+          items:
+            type: object
+            required:
+              - cell_id
+              - endpoint
+              - priority
+            properties:
+              cell_id:
+                type: string
+                example: "cell-sp-backup-001"
+              endpoint:
+                type: string
+                format: uri
+                example: "https://cell-sp-backup-001.heimdall.io:443"
+              priority:
+                type: integer
+                example: 50
+              latency_ms:
+                type: integer
+                example: 200
+          description: Failover cells (ordered by priority)
+        ttl_seconds:
+          type: integer
+          minimum: 3600
+          description: Time-to-live in seconds (typical: 6 hours = 21600)
+          example: 21600
+        downloaded_at:
+          type: string
+          format: date-time
+          description: Timestamp when topology was downloaded
+        signature:
+          type: string
+          format: byte
+          description: ES256 signature over canonical JSON payload (base64)
+          example: "MEQCIDGn...ZWKg=="
+
+    DeviceStatusResponse:
+      type: object
+      description: Device operational status
+      required:
+        - panic_mode
+        - certificate_expires_at
+      properties:
+        panic_mode:
+          type: boolean
+          description: Whether device is in Panic Mode (security lockdown)
+          example: false
+        panic_reason:
+          type: string
+          enum: [
+            PANIC_CERT_EXPIRED,
+            PANIC_CERT_REVOKED,
+            PANIC_CERT_SIGNATURE_INVALID,
+            PANIC_TOPOLOGY_SIGNATURE_INVALID,
+            PANIC_ROOT_DETECTED,
+            PANIC_JAILBREAK_DETECTED,
+            PANIC_ATTESTATION_FAILED,
+            PANIC_CRL_VERIFICATION_FAILED,
+            PANIC_OTHER
+          ]
+          description: Panic Mode trigger reason (if panic_mode=true)
+        offline_queue_size:
+          type: integer
+          description: Number of transactions in local queue (SiP-Edge)
+          example: 0
+        certificate_expires_at:
+          type: string
+          format: date-time
+          description: Certificate expiration timestamp
+        days_until_renewal:
+          type: integer
+          description: Days until certificate renewal reminder (triggers at 7 days)
+          example: 180
+        topology_cached_version:
+          type: string
+          description: Version of cached topology map
+          example: "1.2.3"
+        sdk_version:
+          type: string
+          pattern: '^\d+\.\d+\.\d+$'
+          description: Currently running SDK version
+          example: "0.1.0"
+        last_transaction_at:
+          type: string
+          format: date-time
+          description: Timestamp of last successful transaction
+        last_recovery_attempt_at:
+          type: string
+          format: date-time
+          description: Timestamp of last Panic Mode recovery attempt
+
+    HealthResponse:
+      type: object
+      description: Health check response
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+          example: "UP"
+        checks:
+          type: array
+          items:
+            type: object
+            required:
+              - name
+              - status
+            properties:
+              name:
+                type: string
+                example: "database"
+              status:
+                type: string
+                enum: [UP, DOWN]
+              detail:
+                type: string
+
+paths:
+  /authorize:
+    post:
+      operationId: submitTransaction
+      tags:
+        - Transactions
+      summary: Submit transaction for authorization
+      description: |
+        Submit a transaction for authorization with idempotency guarantee.
+
+        **Idempotency:** Same `idempotency_key` in request header → same response.
+        Safe for automatic retry on network timeout or 5xx errors.
+
+        **Offline Behavior:** If home cell unreachable, transaction is buffered locally
+        in SiP-Edge queue. Status returned as PENDING_OFFLINE. SDK retries automatically
+        when network is restored.
+
+        **CSLB Strategy:** Client-side load balancing selects home cell from signed topology map.
+        Spare cells used only for Blind Reversal if home cell remains unreachable.
+      security:
+        - mTLS: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizeRequest'
+      responses:
+        '200':
+          description: Transaction authorized (APPROVED or DECLINED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '202':
+          description: Transaction accepted (PENDING_OFFLINE due to home cell unreachable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '400':
+          description: Validation error (invalid panToken, amount, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Forbidden (certificate revoked, Panic Mode active, device blocked).
+            Client should trigger re-provisioning via activation flow.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict (duplicate idempotency_key with different payload)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error (temporary; safe to retry)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /authorize/{transaction_id}:
+    get:
+      operationId: getTransactionStatus
+      tags:
+        - Transactions
+      summary: Poll transaction status
+      description: |
+        Async polling endpoint to check transaction status after submission.
+        Used when initial submission returned 202 (PENDING_OFFLINE) or in polling patterns.
+      security:
+        - mTLS: []
+      parameters:
+        - name: transaction_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Transaction ID from initial authorization response
+      responses:
+        '200':
+          description: Transaction status (terminal state: APPROVED, DECLINED, or ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '202':
+          description: Transaction still pending (PENDING_OFFLINE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '404':
+          description: Transaction not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error (safe to retry)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /reversal:
+    post:
+      operationId: submitReversal
+      tags:
+        - Reversals
+      summary: Submit normal reversal (home cell)
+      description: |
+        Reversal request sent to home cell for transactions that were APPROVED.
+
+        Normal reversal: Used when device is online and can reach home cell.
+        For failover scenarios → use `/reversal/blind` instead.
+      security:
+        - mTLS: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - original_tx_id
+                - merchant_id
+                - device_id
+                - amount_cents
+                - idempotency_key
+              properties:
+                original_tx_id:
+                  type: string
+                  format: uuid
+                original_amount_cents:
+                  type: integer
+                merchant_id:
+                  type: string
+                device_id:
+                  type: string
+                  format: uuid
+                amount_cents:
+                  type: integer
+                idempotency_key:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Reversal accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /reversal/blind:
+    post:
+      operationId: submitBlindReversal
+      tags:
+        - Reversals
+      summary: Submit blind reversal (failover cell)
+      description: |
+        Blind reversal with cryptographic signature (ECDSA P-256 SHA-256).
+        Sent to failover cell when home cell is unreachable.
+
+        **Signature Verification:**
+        Spare cell verifies signature using device's public key from certificate.
+        Signature must be over canonical JSON payload (deterministic serialization).
+
+        **TTL Protection:**
+        Reversals older than 24 hours are rejected by spare cell.
+
+        See ADR-MUN-002 for full cryptographic specification.
+      security:
+        - mTLS: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlindReversalRequest'
+      responses:
+        '200':
+          description: Blind reversal accepted by failover cell
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlindReversalResponse'
+        '400':
+          description: Validation error (invalid signature, expired, TTL exceeded)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Signature verification failed or device blocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /devices/activate:
+    post:
+      operationId: activateDevice
+      tags:
+        - Device Management
+      summary: Activate device (onboarding)
+      description: |
+        Device activation with Certificate Signing Request (CSR).
+
+        **Flow:**
+        1. User enters activation code in SDK during onboarding
+        2. SDK generates ECDSA P-256 key pair in secure enclave (device-backed)
+        3. SDK creates CSR with device fingerprint and public key
+        4. SDK sends CSR to Svalinn for signing and certificate issuance
+        5. Certificate stored securely on device; used for subsequent mTLS connections
+
+        **Security:**
+        - Device fingerprint prevents certificate misuse on cloned devices
+        - Activation code single-use (issued by Svalinn, provisioned via physical/QR code)
+        - Manual review optional for high-risk activation patterns
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivateDeviceRequest'
+      responses:
+        '201':
+          description: Device activated; certificate issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivateDeviceResponse'
+        '202':
+          description: Activation pending manual review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivateDeviceResponse'
+        '400':
+          description: Validation error (invalid code, duplicate device, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Activation denied (blocked account, fraud detection)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /devices/{device_id}/attest:
+    post:
+      operationId: attestDevice
+      tags:
+        - Device Management
+      summary: Attest device integrity
+      description: |
+        Remote attestation using platform-specific mechanisms:
+        - Android: Play Integrity API (Google's device integrity service)
+        - iOS: App Attest (Apple's device attestation service)
+
+        Used to verify device has not been rooted/jailbroken, tampered with, or cloned.
+        Failed attestation → device blocked from transaction processing.
+      security:
+        - mTLS: []
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttestDeviceRequest'
+      responses:
+        '200':
+          description: Attestation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttestDeviceResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Attestation service error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /devices/{device_id}/panic-mode-acknowledge:
+    post:
+      operationId: acknowledgePanicMode
+      tags:
+        - Device Management
+      summary: Acknowledge Panic Mode recovery escalation
+      description: |
+        After 72 hours in Panic Mode, device requires manual acknowledgment
+        before re-provisioning attempt. This acknowledges the escalation
+        notification and initiates re-provisioning flow.
+
+        See ADR-MUN-001 for Panic Mode recovery strategy.
+      security:
+        - mTLS: []
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - acknowledgment_token
+              properties:
+                acknowledgment_token:
+                  type: string
+                  description: Token sent via push notification for acknowledgment
+      responses:
+        '200':
+          description: Acknowledgment accepted; re-provisioning flow initiated
+        '400':
+          description: Invalid or expired acknowledgment token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /topology/map:
+    get:
+      operationId: downloadTopologyMap
+      tags:
+        - Configuration
+      summary: Download signed topology map
+      description: |
+        Download cell topology map (home cell + spare cells) with signature.
+
+        **Caching:**
+        - Downloaded every 6 hours by default (MapRefresher background job)
+        - Cached locally on device with TTL protection
+        - On network restore, SDK forces refresh if cached map is stale
+
+        **Signature Verification:**
+        Signature (ES256) computed over canonical JSON payload.
+        Device validates using Heimdall's public key (from PKI certificate chain).
+        Invalid signature → topology not updated; cached version used.
+
+        **CSLB Strategy:**
+        Map defines home_cell (sticky preference) and spare_cells (ordered by priority).
+        SDK uses home_cell for all transactions unless it's unreachable (>3 consecutive timeouts).
+        Unreachable home_cell triggers Blind Reversal to highest-priority spare_cell.
+      security:
+        - mTLS: []
+      parameters:
+        - name: version
+          in: query
+          schema:
+            type: string
+            description: Current cached version (optional; for cache invalidation)
+            example: "1.2.3"
+      responses:
+        '200':
+          description: Topology map with signature
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyMapResponse'
+        '304':
+          description: Not Modified (your cached version is current)
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /devices/{device_id}/status:
+    get:
+      operationId: getDeviceStatus
+      tags:
+        - Operational
+      summary: Get device operational status
+      description: |
+        Query device status: Panic Mode state, offline queue size, certificate expiration,
+        cached topology version, and last activity timestamps.
+
+        Used for monitoring and diagnostics.
+      security:
+        - mTLS: []
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Device status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceStatusResponse'
+        '404':
+          description: Device not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /health/live:
+    get:
+      operationId: liveness
+      tags:
+        - Health
+      summary: Liveness probe (Kubernetes)
+      description: Application is running (process alive)
+      responses:
+        '200':
+          description: Alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Not alive (process crashed or hung)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /health/ready:
+    get:
+      operationId: readiness
+      tags:
+        - Health
+      summary: Readiness probe (Kubernetes)
+      description: Application is ready to serve requests (DB connected, cache ready)
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Not ready (dependencies unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /metrics:
+    get:
+      operationId: getMetrics
+      tags:
+        - Observability
+      summary: Prometheus metrics export
+      description: |
+        OpenTelemetry metrics in Prometheus format.
+        Includes transaction counters, latency histograms, connection counts, etc.
+      produces:
+        - text/plain
+      responses:
+        '200':
+          description: Prometheus metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+
+tags:
+  - name: Transactions
+    description: Transaction submission and status polling
+  - name: Reversals
+    description: Normal and blind reversal operations
+  - name: Device Management
+    description: Device activation, attestation, and status
+  - name: Configuration
+    description: Topology map and configuration download
+  - name: Operational
+    description: Operational status and diagnostics
+  - name: Health
+    description: Health checks for orchestration
+  - name: Observability
+    description: Metrics and observability endpoints

@@ -1,0 +1,811 @@
+asyncapi: 2.6.0
+
+info:
+  title: Mimir Async Messaging (RabbitMQ)
+  version: 1.0.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) do Mimir — Payment Protocol Center.
+
+    Define os eventos emitidos pelo Mimir (Atualização de tabelas, CAPK rotation, etc)
+    e consumidos por outros serviços (Terminais, Heimdall discovery, Auditoria).
+
+    **Formato:** CloudEvents 1.0 (CNCF Standard)
+
+    **Padrão de nomes:**
+    - Exchange: `bifrost.mimir.protocol.exchange` (topic)
+    - Routing Keys: `{resource}.{action}` (ex: `parameters.published`, `capk.rotated`)
+
+    **Garantias de entrega:**
+    - At-least-once (com idempotência no consumidor)
+    - Dead Letter Exchange para falhas
+    - Retry com backoff exponencial (3, 9, 27 segundos)
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: RabbitMQ Cluster (Production)
+    variables:
+      exchange:
+        default: bifrost.mimir.protocol.exchange
+        description: Topic Exchange Name
+
+  staging:
+    url: amqp://rabbitmq-staging.bifrost.io:5672
+    protocol: amqp
+    description: RabbitMQ Staging
+
+  development:
+    url: amqp://localhost:5672
+    protocol: amqp
+    description: RabbitMQ Local (Development)
+
+defaultContentType: application/cloudevents+json
+
+tags:
+  - name: TableManagement
+    description: Eventos de atualização de tabelas EMV
+  - name: BinManagement
+    description: Eventos de atualização de BIN ranges
+  - name: Certification
+    description: Eventos de ciclo de vida de certificados (CAPK)
+  - name: MandateManagement
+    description: Eventos de ingestão de mandates
+  - name: Audit
+    description: Eventos de auditoria
+
+channels:
+  # ==================== Output Events (Published by Mimir) ====================
+  bifrost.mimir.protocol.exchange/parameters.published:
+    publish:
+      summary: Parâmetros de Terminal Publicados
+      description: |
+        Publicado quando uma nova versão de tabelas é gerada e disponibilizada.
+
+        **Consumidores:**
+        - Heimdall Discovery (atualiza catálogo de serviços)
+        - Cache L2 (Dragonfly) — invalida entradas antigas
+        - Terminais (via polling) — dispara download de tabelas
+        - Auditoria — registra mudanças
+
+        **Fluxo:**
+        1. Mandate é ingerido e aplicado
+        2. Mimir incrementa table_version
+        3. Event publicado com nova versão
+        4. Consumidores reagem (invalidam cache, notificam terminais)
+      operationId: parametersPublished
+      tags: [TableManagement]
+      message:
+        $ref: '#/components/messages/ParametersPublishedEvent'
+
+  bifrost.mimir.protocol.exchange/bin.table.updated:
+    publish:
+      summary: BIN Range Table Atualizada
+      description: |
+        Publicado quando a tabela de BINs é atualizada.
+        Pode ser por mandate de bandeira ou ingesta manual.
+
+        **Consumidores:**
+        - Cache L2 (invalida BINs afetados)
+        - Terminais (sincronizam lista de BINs)
+        - Huginn (atualiza decisões de roteamento)
+
+        **Impacto:** BIN lookups subsequentes retornarão novo mapeamento
+      operationId: binTableUpdated
+      tags: [BinManagement]
+      message:
+        $ref: '#/components/messages/BinTableUpdatedEvent'
+
+  bifrost.mimir.protocol.exchange/emv.tables.updated:
+    publish:
+      summary: Tabelas EMV Atualizadas (AIDs, TACs, Limits)
+      description: |
+        Publicado quando qualquer tabela EMV muda (AID, TAC, Limit).
+
+        **Consumidores:**
+        - Terminais (baixam tabelas atualizadas via Parameter Load)
+        - Cache invalidation (L1 local, L2 distribuído)
+        - Audit logging
+      operationId: emvTablesUpdated
+      tags: [TableManagement]
+      message:
+        $ref: '#/components/messages/EmvTablesUpdatedEvent'
+
+  bifrost.mimir.protocol.exchange/capk.rotated:
+    publish:
+      summary: CAPK Rotacionada (Chave Pública de Autoridade)
+      description: |
+        Publicado quando uma CAPK é adicionada, renovada ou revogada.
+        CRÍTICO: Invalida decisões de offline de cartões que usavam chave antiga.
+
+        **Consumidores:**
+        - Svalinn — registra nova chave na PKI
+        - Terminais — instalam nova CAPK via Parameter Load
+        - CRL Distributor — publica revogação (se aplicável)
+        - Audit — registra mudança
+
+        **Garantia:** Mensagem entregue ANTES de terminal ser notificado
+      operationId: capkRotated
+      tags: [Certification]
+      message:
+        $ref: '#/components/messages/CapkRotatedEvent'
+
+  bifrost.mimir.protocol.exchange/capk.revoked:
+    publish:
+      summary: CAPK Revogada
+      description: |
+        Publicado quando uma CAPK é revogada (antes de expiração).
+
+        **Impacto immediato:**
+        - Transações offline usando CAPK revogado são recusadas
+        - Novos Parameter Loads não incluem chave revogada
+
+        **Consumidores:**
+        - CRL Publisher — atualiza Certificate Revocation List
+        - Terminais — recebem notificação via RabbitMQ
+        - Svalinn — registra revogação
+      operationId: capkRevoked
+      tags: [Certification]
+      message:
+        $ref: '#/components/messages/CapkRevokedEvent'
+
+  bifrost.mimir.protocol.exchange/mandate.applied:
+    publish:
+      summary: Mandate Aplicado com Sucesso
+      description: |
+        Publicado quando um mandate de bandeira é processado e aplicado ao sistema.
+
+        **Consumidores:**
+        - Audit Trail
+        - Notification Service (notifica Payment Engineering)
+        - Metrics Pipeline
+
+        **Garante rastreabilidade:** Qual mandate, quando foi aplicado, por quem
+      operationId: mandateApplied
+      tags: [MandateManagement]
+      message:
+        $ref: '#/components/messages/MandateAppliedEvent'
+
+  bifrost.mimir.protocol.exchange/mandate.rejected:
+    publish:
+      summary: Mandate Rejeitado
+      description: |
+        Publicado quando um mandate falha em parsing ou validação.
+
+        **Ações:**
+        - Alerta para Payment Engineering
+        - Entrada em Dead Letter Exchange
+        - Logs detalhados para debugging
+      operationId: mandateRejected
+      tags: [MandateManagement]
+      message:
+        $ref: '#/components/messages/MandateRejectedEvent'
+
+  bifrost.mimir.protocol.exchange/audit.operation:
+    publish:
+      summary: Operação de Auditoria Registrada
+      description: |
+        Publicado para TODA operação de escrita (create, update, delete, revoke).
+        Inclui contexto completo para compliance.
+
+        **Consumidores:**
+        - Audit Log (banco de dados imutável)
+        - Security Monitoring
+        - Compliance Reports
+      operationId: auditOperation
+      tags: [Audit]
+      message:
+        $ref: '#/components/messages/AuditOperationEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      description: |
+        CloudEvents 1.0 Header
+        Reference: https://github.com/cloudevents/spec/blob/v1.0/cloudevents/spec.md
+      type: object
+      required:
+        - specversion
+        - id
+        - source
+        - type
+        - time
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+          description: CloudEvents specification version
+
+        id:
+          type: string
+          format: uuid
+          description: Unique event identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+
+        source:
+          type: string
+          description: Identifies the context in which an event happened
+          example: "/mimir/core"
+
+        type:
+          type: string
+          description: Describes the type of event related to the originating occurrence
+          example: "io.bifrost.mimir.parameters.published"
+
+        time:
+          type: string
+          format: date-time
+          description: Timestamp of when the occurrence happened
+          example: "2026-02-16T10:30:00Z"
+
+        datacontenttype:
+          type: string
+          const: "application/json"
+          description: Content type of data
+
+        traceparent:
+          type: string
+          description: W3C Trace Context for distributed tracing
+          example: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+
+    ParametersPublishedEvent:
+      description: Novo pacote de parâmetros disponibilizado
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - version_id
+            - table_type
+            - sequence_number
+            - published_at
+            - checksum_sha256
+          properties:
+            version_id:
+              type: string
+              description: Versão das tabelas (ex- v2025.02.16)
+              example: "v2025.02.16"
+
+            table_type:
+              type: string
+              enum: [FULL, DELTA, AIDS_ONLY, CAPKS_ONLY, BINS_ONLY]
+              description: Tipo de pacote publicado
+              example: "FULL"
+
+            sequence_number:
+              type: integer
+              description: Número sequencial de versão
+              example: 1247
+
+            published_at:
+              type: string
+              format: date-time
+              description: Timestamp de publicação
+
+            checksum_sha256:
+              type: string
+              description: SHA256 do conteúdo para validação
+              example: "abc123def456..."
+
+            package_size_bytes:
+              type: integer
+              description: Tamanho do pacote em bytes
+
+            aids_count:
+              type: integer
+              description: Quantidade de AIDs inclusos
+              example: 127
+
+            capks_count:
+              type: integer
+              description: Quantidade de CAPKs inclusos
+              example: 45
+
+            bins_ranges_count:
+              type: integer
+              description: Quantidade de BIN ranges
+              example: 8500
+
+            triggering_mandate:
+              type: string
+              description: ID do mandate que disparou (se aplicável)
+              example: "VISA-2026-Q1-AID-UPDATE"
+
+            generated_by:
+              type: string
+              description: Actor que gerou (user email ou "system")
+              example: "payment-eng@bifrost.io"
+
+    BinTableUpdatedEvent:
+      description: Tabela de BINs foi atualizada
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - bins_affected
+            - change_type
+            - timestamp
+          properties:
+            bins_affected:
+              type: array
+              items:
+                type: string
+                pattern: '^\d{6,8}$'
+              description: Lista de BINs afetados
+              example: ["411111", "411112"]
+
+            change_type:
+              type: string
+              enum: [ADDED, UPDATED, DELETED, MANDATE_BULK]
+              description: Tipo de mudança
+
+            schemes_affected:
+              type: array
+              items:
+                type: string
+                enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+              description: Schemes afetadas
+              example: ["VISA", "MASTERCARD"]
+
+            cache_invalidation_required:
+              type: boolean
+              description: Se caches devem ser invalidados
+              example: true
+
+            timestamp:
+              type: string
+              format: date-time
+
+    EmvTablesUpdatedEvent:
+      description: Tabelas EMV (AID, TAC, Limit) atualizadas
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - table_version
+            - change_summary
+            - timestamp
+          properties:
+            table_version:
+              type: string
+              example: "v2025.02.16"
+
+            change_summary:
+              type: object
+              properties:
+                aids_added:
+                  type: integer
+                  example: 5
+                aids_updated:
+                  type: integer
+                  example: 12
+                aids_deleted:
+                  type: integer
+                  example: 0
+                tacs_updated:
+                  type: integer
+                  example: 3
+                limits_updated:
+                  type: integer
+                  example: 2
+
+            schemes_affected:
+              type: array
+              items:
+                type: string
+                enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+
+            parameter_load_required:
+              type: boolean
+              description: Se terminais devem executar Parameter Load
+              example: true
+
+            timestamp:
+              type: string
+              format: date-time
+
+    CapkRotatedEvent:
+      description: CAPK (Certification Authority Public Key) rotacionada
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - scheme_id
+            - capk_id
+            - index
+            - rotation_type
+            - effective_date
+          properties:
+            scheme_id:
+              type: string
+              enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+              description: Bandeira da CAPK
+
+            capk_id:
+              type: string
+              description: ID único (ex- VISA-CAPK-IDX-09)
+              example: "VISA-CAPK-IDX-09"
+
+            index:
+              type: integer
+              description: Índice da chave (0-255)
+              example: 9
+
+            rotation_type:
+              type: string
+              enum: [NEW_KEY, KEY_EXPIRY, KEY_COMPROMISE, MANDATE_UPDATE]
+              description: Por que foi rotacionada
+
+            old_capk_id:
+              type: string
+              description: ID da CAPK anterior (se rotation_type = KEY_EXPIRY ou KEY_COMPROMISE)
+              example: "VISA-CAPK-IDX-08"
+
+            public_key_fingerprint:
+              type: string
+              description: SHA256 da chave pública para rastreamento
+              example: "abc123..."
+
+            effective_date:
+              type: string
+              format: date-time
+              description: Quando a CAPK passa a ser usada
+
+            expiry_date:
+              type: string
+              format: date-time
+              description: Quando a CAPK expira
+
+            mandate_id:
+              type: string
+              description: ID do mandate que disparou (se aplicável)
+              example: "VISA-2026-Q1-CAPK-ROTATION"
+
+            notified_by:
+              type: string
+              description: Payment Engineer que executou
+              example: "payment-eng@bifrost.io"
+
+    CapkRevokedEvent:
+      description: CAPK revogada antes de expiração
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - scheme_id
+            - capk_id
+            - revocation_reason
+            - revocation_time
+          properties:
+            scheme_id:
+              type: string
+              enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+
+            capk_id:
+              type: string
+              example: "VISA-CAPK-IDX-09"
+
+            index:
+              type: integer
+
+            revocation_reason:
+              type: string
+              enum: [KEY_COMPROMISE, CESSATION_OF_OPERATION, AFFILIATION_CHANGED, SUPERSEDED, UNSPECIFIED]
+              description: RFC 5280 CRL Reason Code
+
+            revocation_time:
+              type: string
+              format: date-time
+              description: Timestamp da revogação
+
+            crl_entry_time:
+              type: string
+              format: date-time
+              description: Quando entra na CRL
+
+            ticket_id:
+              type: string
+              description: Ticket de incidente (se applicable)
+              example: "INC-001234"
+
+            revoked_by:
+              type: string
+              description: Security Admin que executou
+              example: "security-admin@bifrost.io"
+
+    MandateAppliedEvent:
+      description: Mandate de bandeira foi aplicado com sucesso
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - mandate_id
+            - scheme_id
+            - applied_at
+            - change_summary
+          properties:
+            mandate_id:
+              type: string
+              description: ID único do mandate
+              example: "VISA-2026-Q1-AID-UPDATE"
+
+            scheme_id:
+              type: string
+              enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+
+            mandate_version:
+              type: string
+              description: Versão do mandate file (ex- 20260216_v1)
+              example: "20260216_v1"
+
+            applied_at:
+              type: string
+              format: date-time
+
+            processing_duration_ms:
+              type: integer
+              description: Tempo total de processamento
+              example: 15432
+
+            change_summary:
+              type: object
+              properties:
+                aids_added:
+                  type: integer
+                aids_updated:
+                  type: integer
+                capks_added:
+                  type: integer
+                bins_updated:
+                  type: integer
+                tacs_updated:
+                  type: integer
+                total_changes:
+                  type: integer
+
+            approvals_required:
+              type: integer
+              description: Número de aprovações necessárias
+              example: 0
+
+            approval_chain:
+              type: array
+              items:
+                type: object
+                properties:
+                  approved_by:
+                    type: string
+                    example: "payment-eng@bifrost.io"
+                  approved_at:
+                    type: string
+                    format: date-time
+
+            new_table_version:
+              type: string
+              description: Versão de tabelas gerada
+              example: "v2025.02.16"
+
+    MandateRejectedEvent:
+      description: Mandate foi rejeitado durante processamento
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - mandate_id
+            - scheme_id
+            - rejection_reason
+            - rejection_stage
+          properties:
+            mandate_id:
+              type: string
+              example: "VISA-2026-Q1-AID-UPDATE"
+
+            scheme_id:
+              type: string
+              enum: [VISA, MASTERCARD, AMEX, DISCOVER, ELO, UNIONPAY, JCB]
+
+            rejection_reason:
+              type: string
+              enum: [PARSE_ERROR, VALIDATION_ERROR, SCHEMA_MISMATCH, DUPLICATE_ENTRY, INCOMPATIBLE_CHANGE, MANUAL_REJECTION]
+              description: Por que foi rejeitado
+
+            rejection_stage:
+              type: string
+              enum: [PARSING, VALIDATION, SCHEMA_CHECK, DIFF_ANALYSIS, APPROVAL, UNKNOWN]
+              description: Em qual etapa foi rejeitado
+
+            error_message:
+              type: string
+              description: Mensagem de erro detalhada
+              example: "Duplicate AID A0000000031010 with different priority"
+
+            error_details:
+              type: object
+              description: Contexto do erro (linha, campo, etc)
+              properties:
+                line_number:
+                  type: integer
+                field_name:
+                  type: string
+                expected_value:
+                  type: string
+                actual_value:
+                  type: string
+
+            failed_at:
+              type: string
+              format: date-time
+
+            dlq_message_id:
+              type: string
+              description: ID da mensagem na Dead Letter Queue
+
+            retry_attempts_remaining:
+              type: integer
+              description: Tentativas de retry restantes
+              example: 3
+
+    AuditOperationEvent:
+      description: Operação de escrita foi registrada para auditoria
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/CloudEventHeader'
+        data:
+          type: object
+          required:
+            - operation_id
+            - actor
+            - action
+            - target_type
+            - timestamp
+          properties:
+            operation_id:
+              type: string
+              format: uuid
+              description: ID único da operação
+
+            actor:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum: [HUMAN, SYSTEM, SERVICE]
+                id:
+                  type: string
+                  description: User ID ou service name
+                  example: "payment-eng@bifrost.io"
+                ip_address:
+                  type: string
+
+            action:
+              type: string
+              enum: [CREATE, UPDATE, DELETE, REVOKE, APPROVE, REJECT, ROLLBACK]
+              description: Tipo de operação
+
+            target_type:
+              type: string
+              enum: [AID, CAPK, BIN_RANGE, TAC, LIMIT, MANDATE]
+              description: O que foi modificado
+
+            target_id:
+              type: string
+              description: ID do recurso modificado
+              example: "VISA-CAPK-IDX-09"
+
+            before_state:
+              type: object
+              description: Estado anterior (para UPDATE/DELETE)
+
+            after_state:
+              type: object
+              description: Estado novo (para UPDATE/CREATE)
+
+            changes:
+              type: object
+              description: Diff (only changed fields)
+              example:
+                priority: [1, 2]
+                valid_until: ["2028-12-31", "2029-12-31"]
+
+            justification:
+              type: string
+              description: Por que foi feito
+              example: "JIRA-12345: Visa mandate 2026-Q1"
+
+            ticket_reference:
+              type: string
+              description: Ticket de incidente ou JIRA
+              example: "JIRA-12345"
+
+            timestamp:
+              type: string
+              format: date-time
+
+            2fa_verified:
+              type: boolean
+              description: Se 2FA foi usado (para operações sensíveis)
+
+            related_events:
+              type: array
+              items:
+                type: string
+                format: uuid
+              description: IDs de eventos relacionados
+
+  messages:
+    ParametersPublishedEvent:
+      name: ParametersPublished
+      title: Parameters Published Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/ParametersPublishedEvent'
+
+    BinTableUpdatedEvent:
+      name: BinTableUpdated
+      title: BIN Table Updated Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/BinTableUpdatedEvent'
+
+    EmvTablesUpdatedEvent:
+      name: EmvTablesUpdated
+      title: EMV Tables Updated Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/EmvTablesUpdatedEvent'
+
+    CapkRotatedEvent:
+      name: CapkRotated
+      title: CAPK Rotated Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/CapkRotatedEvent'
+
+    CapkRevokedEvent:
+      name: CapkRevoked
+      title: CAPK Revoked Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/CapkRevokedEvent'
+
+    MandateAppliedEvent:
+      name: MandateApplied
+      title: Mandate Applied Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/MandateAppliedEvent'
+
+    MandateRejectedEvent:
+      name: MandateRejected
+      title: Mandate Rejected Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/MandateRejectedEvent'
+
+    AuditOperationEvent:
+      name: AuditOperation
+      title: Audit Operation Event
+      contentType: application/cloudevents+json
+      payload:
+        $ref: '#/components/schemas/AuditOperationEvent'

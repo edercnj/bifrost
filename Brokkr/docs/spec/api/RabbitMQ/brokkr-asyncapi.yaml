@@ -1,0 +1,302 @@
+asyncapi: 2.6.0
+info:
+  title: Brokkr Async Messaging
+  description: |
+    Especificação de eventos assíncronos do Brokkr via RabbitMQ.
+    Define eventos de ciclo de vida de Cells e integração com Heimdall.
+
+    Eventos são publicados em CloudEvents 1.0 format para garantir interoperabilidade.
+  version: 3.0.0
+  contact:
+    name: Bifrost Platform Team
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Bifrost Message Bus
+
+channels:
+  bifrost.brokkr.lifecycle.exchange:
+    description: Topic exchange para eventos de ciclo de vida de Cells
+    publish:
+      description: Brokkr publica eventos de Cell lifecycle
+      message:
+        oneOf:
+          - $ref: '#/components/messages/CellCreatedEvent'
+          - $ref: '#/components/messages/CellReadyEvent'
+          - $ref: '#/components/messages/CellSplittingEvent'
+          - $ref: '#/components/messages/CellDrainedEvent'
+          - $ref: '#/components/messages/CellDestroyedEvent'
+          - $ref: '#/components/messages/CellSetScaledEvent'
+          - $ref: '#/components/messages/StampReadyEvent'
+
+  bifrost.brokkr.errors.exchange:
+    description: Topic exchange para eventos de erro
+    publish:
+      description: Brokkr publica erros críticos
+      message:
+        $ref: '#/components/messages/ReconciliationErrorEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      type: object
+      description: CloudEvents 1.0 header
+      required: [specversion, id, source, type, time]
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+          description: Identificador único do evento
+        source:
+          type: string
+          example: "/brokkr/operator"
+          description: Origem do evento
+        type:
+          type: string
+          example: "io.bifrost.brokkr.cell.created"
+          description: Tipo do evento (FQDN)
+        time:
+          type: string
+          format: date-time
+          description: Timestamp do evento (ISO 8601)
+        datacontenttype:
+          type: string
+          default: "application/json"
+
+  messages:
+    CellCreatedEvent:
+      name: CellCreated
+      title: Cell Created Event
+      contentType: application/cloudevents+json
+      description: Emitido quando uma nova Cell é criada
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cellId, stampId, version, tier]
+            properties:
+              cellId:
+                type: string
+                example: "cell-01"
+              stampId:
+                type: string
+                example: "stamp-sa-east-1"
+              version:
+                type: string
+                example: "3.0.0"
+              tier:
+                type: string
+                enum: [Small, Medium, Large, XLarge]
+              replicas:
+                type: integer
+              dbShard:
+                type: string
+              provisioningStrategy:
+                type: string
+                enum: [FreshStart, CellSplitting]
+              metadata:
+                type: object
+
+    CellReadyEvent:
+      name: CellReady
+      title: Cell Ready Event
+      contentType: application/cloudevents+json
+      description: Emitido quando uma Cell passa no health check e está pronta
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cellId, stampId, ingressUrl]
+            properties:
+              cellId:
+                type: string
+              stampId:
+                type: string
+              ingressUrl:
+                type: string
+                format: uri
+              capacityTps:
+                type: integer
+              hotspotTenant:
+                type: string
+                description: Opcional. Tenant que foi motivo da mitose.
+              metadata:
+                type: object
+
+    CellSplittingEvent:
+      name: CellSplitting
+      title: Cell Splitting Event
+      contentType: application/cloudevents+json
+      description: Emitido quando inicia o processo de splitting (mitose)
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [sourceCellId, newCellId, stampId, strategy]
+            properties:
+              sourceCellId:
+                type: string
+              newCellId:
+                type: string
+              stampId:
+                type: string
+              strategy:
+                type: string
+                enum: [FreshStart, CellSplitting]
+              reason:
+                type: string
+
+    CellDrainedEvent:
+      name: CellDrained
+      title: Cell Drained Event
+      contentType: application/cloudevents+json
+      description: Emitido quando a drenagem de uma Cell está completa
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cellId, stampId]
+            properties:
+              cellId:
+                type: string
+              stampId:
+                type: string
+              reason:
+                type: string
+                enum: [Maintenance, Decommission, Rebalancing]
+              finalTransactionCount:
+                type: integer
+
+    CellDestroyedEvent:
+      name: CellDestroyed
+      title: Cell Destroyed Event
+      contentType: application/cloudevents+json
+      description: Emitido quando uma Cell é completamente removida
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cellId, stampId, finalState]
+            properties:
+              cellId:
+                type: string
+              stampId:
+                type: string
+              finalState:
+                type: string
+              deletedAt:
+                type: string
+                format: date-time
+
+    CellSetScaledEvent:
+      name: CellSetScaled
+      title: CellSet Scaled Event
+      contentType: application/cloudevents+json
+      description: Emitido quando um CellSet foi escalado (nova Cell adicionada)
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cellSetId, tenantId, cellCount]
+            properties:
+              cellSetId:
+                type: string
+              tenantId:
+                type: string
+              cellCount:
+                type: integer
+              previousCellCount:
+                type: integer
+              newCells:
+                type: array
+                items:
+                  type: string
+              scalingReason:
+                type: string
+                enum: [ThresholdExceeded, ManualScale, Rebalancing]
+
+    StampReadyEvent:
+      name: StampReady
+      title: Stamp Ready Event
+      contentType: application/cloudevents+json
+      description: Emitido quando o Stamp está pronto após inicialização
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [stampId, region, capabilities]
+            properties:
+              stampId:
+                type: string
+              region:
+                type: string
+              capabilities:
+                type: object
+                properties:
+                  maxCells:
+                    type: integer
+                  defaultTier:
+                    type: string
+              activeCells:
+                type: integer
+              timestamp:
+                type: string
+                format: date-time
+
+    ReconciliationErrorEvent:
+      name: ReconciliationError
+      title: Reconciliation Error Event
+      contentType: application/cloudevents+json
+      description: Emitido quando o reconciliation loop encontra um erro
+      payload:
+        type: object
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [errorId, severity, message]
+            properties:
+              errorId:
+                type: string
+                format: uuid
+              severity:
+                type: string
+                enum: [WARNING, ERROR, CRITICAL]
+              message:
+                type: string
+              cellId:
+                type: string
+              reason:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+              retryable:
+                type: boolean

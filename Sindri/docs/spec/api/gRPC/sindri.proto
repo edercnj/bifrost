@@ -1,0 +1,372 @@
+syntax = "proto3";
+
+package bifrost.sindri.v1;
+
+option go_package = "github.com/bifrost/sindri/api/v1;sindriapiv1";
+option java_package = "io.bifrost.sindri.v1";
+option java_multiple_files = true;
+
+/**
+ * Sindri gRPC Services
+ * 
+ * The Sindri global infrastructure provisioner.
+ * Manages the lifecycle of Stamps (Kubernetes clusters + databases) across multi-cloud environments.
+ * CRD Domain: sindri.bifrost.io (as per ADR-SIN-001)
+ */
+
+// StampProvisioningService manages infrastructure provisioning
+service StampProvisioningService {
+  // Provision a new Infrastructure Stamp
+  // The operation is asynchronous; returns a Job ID for polling
+  rpc ProvisionStamp(ProvisionStampRequest) returns (ProvisioningJob);
+
+  // Get the details of an existing Stamp
+  rpc GetStamp(GetStampRequest) returns (StampDetail);
+
+  // List all Stamps with optional filters
+  rpc ListStamps(ListStampsRequest) returns (StampList);
+
+  // Decommission an Infrastructure Stamp (Blue/Green rotation, maintenance, cost reduction)
+  // Requires Two-Person Rule approval
+  rpc DecommissionStamp(DecommissionStampRequest) returns (DecommissioningJob);
+
+  // Force rotation of an Infrastructure Stamp (Blue/Green deployment)
+  rpc RotateStamp(RotateStampRequest) returns (RotationJob);
+
+  // Update Stamp configuration
+  rpc UpdateStamp(UpdateStampRequest) returns (StampDetail);
+}
+
+// JobQueueService manages async provisioning jobs
+service JobQueueService {
+  // Get the status and progress of a provisioning job
+  rpc GetJob(GetJobRequest) returns (JobDetail);
+
+  // List all jobs with optional filtering
+  rpc ListJobs(ListJobsRequest) returns (JobList);
+
+  // Approve a job that awaits Two-Person Rule approval
+  rpc ApproveJob(ApproveJobRequest) returns (JobDetail);
+
+  // Reject a job that awaits Two-Person Rule approval
+  rpc RejectJob(RejectJobRequest) returns (JobDetail);
+
+  // Cancel a job in PENDING or RUNNING state
+  rpc CancelJob(CancelJobRequest) returns (JobDetail);
+}
+
+// EmergencyService handles disaster recovery and emergency controls
+service EmergencyService {
+  // Emergency halt: stop all provisioning jobs immediately
+  // Requires Two-Person Rule
+  rpc EmergencyHalt(EmergencyHaltRequest) returns (EmergencyHaltResponse);
+
+  // Evacuate an entire region (disaster recovery)
+  // Requires Two-Person Rule
+  rpc EvacuateRegion(EvacuateRegionRequest) returns (EvacuationResponse);
+
+  // Restore a region after evacuation
+  rpc RestoreRegion(RestoreRegionRequest) returns (RestorationResponse);
+}
+
+// --- Data Models ---
+
+/**
+ * StampSpec defines the desired state of an Infrastructure Stamp
+ * CRD: stamps.sindri.bifrost.io
+ */
+message StampSpec {
+  string stamp_id = 1;          // Unique identifier (ex: stamp-br-east-01)
+  string region = 2;            // AWS/Azure region (ex: sa-east-1)
+  CloudProvider provider = 3;   // Cloud provider (AWS, Azure, GCP)
+  string size = 4;              // T-shirt size: S, M, L
+  string kubernetes_version = 5;
+  int32 database_nodes = 6;     // YugabyteDB node count
+  string maintenance_window = 7; // Cron expression for maintenance
+}
+
+/**
+ * StampStatus reflects the current state of a Stamp
+ */
+message StampStatus {
+  enum Status {
+    DRAFT = 0;
+    PROVISIONING = 1;
+    BOOTSTRAPPING = 2;
+    READY = 3;
+    DRAINING = 4;
+    DESTROYED = 5;
+  }
+
+  enum HealthStatus {
+    HEALTHY = 0;
+    DEGRADED = 1;
+    UNHEALTHY = 2;
+  }
+
+  Status status = 1;
+  HealthStatus health_status = 2;
+  int64 created_at = 3;        // Unix timestamp
+  int64 updated_at = 4;
+  int32 cell_count = 5;         // Current number of Cells
+  int32 capacity = 6;           // Max Cells this Stamp can hold
+  string vpc_id = 7;            // Cloud VPC ID
+  string kubeconfig_secret = 8; // K8S Secret name with kubeconfig
+  repeated StampEvent recent_events = 9;
+}
+
+message StampDetail {
+  StampSpec spec = 1;
+  StampStatus status = 2;
+  float monthly_cost_usd = 3;
+}
+
+/**
+ * StampEvent records a lifecycle event for audit trail
+ */
+message StampEvent {
+  int64 timestamp = 1;
+  string event_type = 2;  // CREATED, PROVISIONING_STARTED, READY, DRAINED, DESTROYED
+  string message = 3;
+}
+
+/**
+ * CloudProvider enumerates supported cloud providers
+ */
+enum CloudProvider {
+  PROVIDER_UNSPECIFIED = 0;
+  AWS = 1;
+  AZURE = 2;
+  GCP = 3;
+  ON_PREM = 4;
+}
+
+/**
+ * ProvisioningJob represents an async provisioning operation
+ */
+message ProvisioningJob {
+  string job_id = 1;
+  string stamp_id = 2;
+  enum JobStatus {
+    PENDING = 0;
+    RUNNING = 1;
+    APPROVED = 2;
+    REJECTED = 3;
+    COMPLETED = 4;
+    FAILED = 5;
+  }
+  JobStatus status = 3;
+  int32 progress_percent = 4;  // 0-100
+  int64 created_at = 5;
+  int64 estimated_completion_time = 6;
+  string message = 7;
+}
+
+/**
+ * DecommissioningJob represents a stamp decommission operation
+ */
+message DecommissioningJob {
+  string job_id = 1;
+  string stamp_id = 2;
+  enum Status {
+    PENDING_APPROVAL = 0;
+    APPROVED = 1;
+    DRAINING = 2;
+    DESTROYED = 3;
+  }
+  Status status = 3;
+  int32 remaining_cells = 4;
+  int64 drained_at = 5;
+  string reason = 6;  // ROTATION, MAINTENANCE, COST_REDUCTION
+}
+
+/**
+ * RotationJob represents a Blue/Green rotation operation
+ */
+message RotationJob {
+  string job_id = 1;
+  string old_stamp_id = 2;
+  string new_stamp_id = 3;
+  enum Phase {
+    CREATING_NEW = 0;
+    DRAINING_OLD = 1;
+    DESTROYING_OLD = 2;
+    COMPLETED = 3;
+  }
+  Phase phase = 4;
+  int32 progress_percent = 5;
+}
+
+/**
+ * InfrastructurePolicy defines scaling and maintenance policies for a region
+ * CRD: policies.sindri.bifrost.io
+ */
+message InfrastructurePolicy {
+  string policy_id = 1;
+  string region = 2;
+  int32 min_stamps = 3;        // Minimum for HA (RTO zero on failover)
+  int32 max_stamps = 4;        // Maximum (budget cap)
+  int32 scale_up_threshold = 5; // % occupancy that triggers provisioning
+  int32 scale_down_threshold = 6;
+  string maintenance_window = 7; // Cron: "Sun:02:00-06:00"
+  enum RotationStrategy {
+    STRATEGY_UNSPECIFIED = 0;
+    BLUE_GREEN = 1;
+    CANARY = 2;
+    ROLLING = 3;
+  }
+  RotationStrategy rotation_strategy = 8;
+}
+
+// --- Request/Response Messages ---
+
+message ProvisionStampRequest {
+  string region = 1;
+  CloudProvider provider = 2;
+  string size = 3;           // S, M, L
+  string kubernetes_version = 4;
+  int32 database_nodes = 5;
+  string requested_by = 6;   // Audit trail
+}
+
+message GetStampRequest {
+  string stamp_id = 1;
+}
+
+message ListStampsRequest {
+  string region = 1;         // Optional filter
+  string status = 2;         // Optional filter
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message StampList {
+  repeated StampDetail stamps = 1;
+  int32 total = 2;
+}
+
+message DecommissionStampRequest {
+  string stamp_id = 1;
+  string reason = 2;  // ROTATION, MAINTENANCE, COST_REDUCTION
+  int32 grace_period_minutes = 3;
+  string requested_by = 4;
+  string approved_by = 5;    // Two-Person Rule
+}
+
+message RotateStampRequest {
+  string stamp_id = 1;
+  string kubernetes_version = 2;
+  bool immediate = 3;        // Forces immediate rotation (Two-Person Rule required)
+  string requested_by = 4;
+  string approved_by = 5;    // Two-Person Rule if immediate=true
+}
+
+message UpdateStampRequest {
+  string stamp_id = 1;
+  int32 database_nodes = 2;  // Optional: update DB node count
+  string maintenance_window = 3;
+}
+
+message GetJobRequest {
+  string job_id = 1;
+}
+
+message ListJobsRequest {
+  string job_type = 1;       // PROVISION, DECOMMISSION, ROTATE, HALT
+  string status = 2;         // PENDING, RUNNING, COMPLETED, FAILED
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message JobList {
+  repeated JobDetail jobs = 1;
+  int32 total = 2;
+}
+
+message JobDetail {
+  string job_id = 1;
+  string job_type = 2;
+  string stamp_id = 3;
+  string status = 4;
+  int32 progress_percent = 5;
+  int64 created_at = 6;
+  int64 estimated_completion_time = 7;
+  repeated string logs = 8;  // Last 100 log lines
+}
+
+message ApproveJobRequest {
+  string job_id = 1;
+  string approver_token = 2; // Second approver (must be different from creator)
+  string reason = 3;
+}
+
+message RejectJobRequest {
+  string job_id = 1;
+  string reason = 2;
+  string rejected_by = 3;
+}
+
+message CancelJobRequest {
+  string job_id = 1;
+  string reason = 2;
+}
+
+message EmergencyHaltRequest {
+  string reason = 1;
+  string requested_by = 2;
+  string approved_by = 3;    // Two-Person Rule
+}
+
+message EmergencyHaltResponse {
+  string halt_id = 1;
+  string status = 2;         // INITIATED, IN_PROGRESS, COMPLETED
+  int32 jobs_halted = 3;
+  string message = 4;
+}
+
+message EvacuateRegionRequest {
+  string region = 1;
+  string reason = 2;  // PROVIDER_OUTAGE, DATACENTER_FAILURE, SECURITY_INCIDENT
+  string requested_by = 3;
+  string approved_by = 4;    // Two-Person Rule
+}
+
+message EvacuationResponse {
+  string operation_id = 1;
+  string region = 2;
+  int32 stamps_evacuating = 3;
+  bool traffic_shifted = 4;
+  bool drainage_initiated = 5;
+}
+
+message RestoreRegionRequest {
+  string region = 1;
+  string requested_by = 2;
+}
+
+message RestorationResponse {
+  string operation_id = 1;
+  string region = 2;
+  bool health_check_initiated = 3;
+}
+
+/**
+ * Cost estimation for infrastructure
+ */
+message CostEstimationRequest {
+  string size = 1;           // S, M, L
+  string region = 2;
+  CloudProvider provider = 3;
+  int32 duration_months = 4;
+  bool include_data_transfer = 5;
+}
+
+message CostEstimation {
+  float compute_cost = 1;
+  float storage_cost = 2;
+  float network_cost = 3;
+  float database_cost = 4;
+  float total_monthly_cost = 5;
+  float total_estimated_cost = 6;  // For duration_months
+  string currency = 7;
+}

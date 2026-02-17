@@ -1,0 +1,294 @@
+asyncapi: 2.6.0
+info:
+  title: Heimdall Async Messaging
+  version: 3.0.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) do Heimdall Discovery.
+    Define os eventos consumidos (infraestrutura do Brokkr e Vanir) e produzidos
+    (publicação de mapas, invalidação).
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Bifrost Event Bus
+
+channels:
+  # --- Input Channels (Consumed by Heimdall) ---
+
+  bifrost.brokkr.events/cell.up:
+    description: |
+      Evento emitido pelo Brokkr quando uma nova Célula está online.
+      Trigger para o Heimdall regerar e republicar mapas de topologia.
+    subscribe:
+      summary: Subscribe to Cell Up events
+      message:
+        $ref: '#/components/messages/CellUpEvent'
+
+  bifrost.brokkr.events/cell.down:
+    description: |
+      Evento emitido pelo Brokkr quando uma Célula sai offline.
+      Trigger para o Heimdall remover a célula dos mapas e republicar.
+    subscribe:
+      summary: Subscribe to Cell Down events
+      message:
+        $ref: '#/components/messages/CellDownEvent'
+
+  bifrost.vanir.events/home.assigned:
+    description: |
+      Evento emitido pelo Vanir quando um Merchant é atribuído a um novo Home Stamp.
+      Trigger para o Heimdall regerar o mapa específico deste merchant.
+    subscribe:
+      summary: Subscribe to Home Assigned events
+      message:
+        $ref: '#/components/messages/HomeAssignedEvent'
+
+  # --- Output Channels (Produced by Heimdall) ---
+
+  bifrost.heimdall.events/map.published:
+    description: |
+      Evento emitido pelo Heimdall quando um novo mapa é publicado com sucesso.
+      Consumido por sistemas de auditoria, observabilidade e sidecars.
+    publish:
+      summary: Map published successfully
+      message:
+        $ref: '#/components/messages/MapPublishedEvent'
+
+  bifrost.heimdall.events/map.invalidated:
+    description: |
+      Evento emitido pelo Heimdall quando um mapa é invalidado na CDN.
+    publish:
+      summary: Map cache invalidated
+      message:
+        $ref: '#/components/messages/MapInvalidatedEvent'
+
+  bifrost.heimdall.events/signing.error:
+    description: |
+      Evento crítico emitido quando uma assinatura falha.
+      Trigger para alertas P1.
+    publish:
+      summary: Critical - Signing operation failed
+      message:
+        $ref: '#/components/messages/SigningErrorEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      type: object
+      title: CloudEvents Envelope (v1.0)
+      required:
+        - specversion
+        - id
+        - source
+        - type
+        - time
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          example: /bifrost/heimdall/publisher
+        type:
+          type: string
+        time:
+          type: string
+          format: date-time
+        traceparent:
+          type: string
+          description: W3C Trace Context header
+
+  messages:
+    # --- Input Events ---
+
+    CellUpEvent:
+      name: CellUp
+      title: Cell Up Event
+      contentType: application/cloudevents+json
+      description: Uma nova célula foi provisionada e está online (Brokkr)
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cell_id, region, endpoint]
+            properties:
+              cell_id:
+                type: string
+                example: Cell-abc123de
+              region:
+                type: string
+                example: us-east-1
+              endpoint:
+                type: string
+                format: uri
+              capacity:
+                type: object
+                additionalProperties:
+                  type: string
+              health_check_url:
+                type: string
+                format: uri
+
+    CellDownEvent:
+      name: CellDown
+      title: Cell Down Event
+      contentType: application/cloudevents+json
+      description: Uma célula foi descomissionada ou ficou offline (Brokkr)
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [cell_id, reason]
+            properties:
+              cell_id:
+                type: string
+              region:
+                type: string
+              reason:
+                type: string
+                enum: [graceful_shutdown, health_check_failed, operator_drain]
+              affected_merchants:
+                type: integer
+
+    HomeAssignedEvent:
+      name: HomeAssigned
+      title: Home Assigned Event
+      contentType: application/cloudevents+json
+      description: Merchant foi atribuído a novo home stamp (Vanir)
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [merchant_id, home_stamp_id, home_region]
+            properties:
+              merchant_id:
+                type: string
+              home_stamp_id:
+                type: string
+              home_region:
+                type: string
+              failover_stamps:
+                type: array
+                items:
+                  type: string
+              routing_strategy:
+                type: string
+
+    # --- Output Events ---
+
+    MapPublishedEvent:
+      name: MapPublished
+      title: Map Published Event
+      contentType: application/cloudevents+json
+      description: Novo mapa publicado no MinIO Global
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [merchant_id, region, version]
+            properties:
+              merchant_id:
+                type: string
+              region:
+                type: string
+              version:
+                type: string
+                example: v56-2025-02-17
+              size_bytes:
+                type: integer
+              signing_key_id:
+                type: string
+              signing_duration_ms:
+                type: integer
+              cdn_status:
+                type: string
+                enum: [purged, not_purged, error]
+
+    MapInvalidatedEvent:
+      name: MapInvalidated
+      title: Map Invalidated Event
+      contentType: application/cloudevents+json
+      description: Mapa invalidado na CDN
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [merchant_id, region, invalidation_id]
+            properties:
+              merchant_id:
+                type: string
+              region:
+                type: string
+              invalidation_id:
+                type: string
+                format: uuid
+              purged_at:
+                type: string
+                format: date-time
+              cache_provider:
+                type: string
+
+    SigningErrorEvent:
+      name: SigningError
+      title: Signing Error Event (Critical)
+      contentType: application/cloudevents+json
+      description: Operação de assinatura falhou (P1 Alert)
+      payload:
+        type: object
+        required: [header, data]
+        properties:
+          header:
+            $ref: '#/components/schemas/CloudEventHeader'
+          data:
+            type: object
+            required: [error_type, signing_key_id]
+            properties:
+              merchant_id:
+                type: string
+              region:
+                type: string
+              error_type:
+                type: string
+                enum:
+                  - kms_connection_failed
+                  - invalid_key_material
+                  - signature_validation_failed
+                  - key_rotation_failed
+                  - unknown
+              signing_key_id:
+                type: string
+              error_message:
+                type: string
+              correlation_id:
+                type: string
+                format: uuid
+              recommended_action:
+                type: string
+                enum:
+                  - rotate_key
+                  - verify_kms_connectivity
+                  - manual_intervention_required
+                  - retry_later

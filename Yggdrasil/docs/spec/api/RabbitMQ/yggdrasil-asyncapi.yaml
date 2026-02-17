@@ -1,0 +1,464 @@
+asyncapi: 2.6.0
+info:
+  title: Yggdrasil Event Streaming API
+  version: 1.0.0
+  description: |
+    Asynchronous event streaming API for Yggdrasil data mesh.
+    All events are published in CloudEvents 1.0 format with cryptographic signatures.
+    Enables real-time replication and event-driven architectures across Bifrost.
+  contact:
+    name: Bifrost Platform Team
+    email: platform@bifrost.io
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  prod:
+    url: amqps://rabbitmq.bifrost.io:5671
+    protocol: amqps
+    description: Production RabbitMQ cluster (TLS required)
+    variables:
+      vhost:
+        default: bifrost
+  staging:
+    url: amqps://rabbitmq.staging.bifrost.io:5671
+    protocol: amqps
+    description: Staging RabbitMQ cluster
+    variables:
+      vhost:
+        default: bifrost-staging
+  dev:
+    url: amqp://localhost:5672
+    protocol: amqp
+    description: Local development RabbitMQ (plaintext)
+    variables:
+      vhost:
+        default: /
+
+defaultContentType: application/vnd.yggdrasil.verifiable+proto
+
+channels:
+  yggdrasil.events/block.sealed:
+    description: Published when a block is sealed and committed to the global ledger
+    publish:
+      operationId: onBlockSealed
+      summary: Block sealed event
+      tags:
+        - name: Blocks
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/BlockSealedEvent'
+
+  yggdrasil.events/checkpoint.created:
+    description: Published when a checkpoint is created (periodic consistency point)
+    publish:
+      operationId: onCheckpointCreated
+      summary: Checkpoint created event
+      tags:
+        - name: State
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/CheckpointCreatedEvent'
+
+  yggdrasil.replication/data.changed:
+    description: |
+      CDC (Change Data Capture) stream with full merkle proofs.
+      Each event contains a transaction with its merkle path for independent verification.
+      Enables trustless replication without downloading full blocks.
+    publish:
+      operationId: onDataChanged
+      summary: Data changed (CDC with merkle proof)
+      tags:
+        - name: Replication
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/SignedEnvelopeEvent'
+
+  yggdrasil.events/sip.activated:
+    description: Published when Stand-in Processing is activated (offline resilience mode)
+    publish:
+      operationId: onSiPActivated
+      summary: Stand-in Processing activated
+      tags:
+        - name: Stand-in Processing
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/SiPActivatedEvent'
+
+  yggdrasil.events/sip.deactivated:
+    description: Published when Stand-in Processing is deactivated (drain complete)
+    publish:
+      operationId: onSiPDeactivated
+      summary: Stand-in Processing deactivated
+      tags:
+        - name: Stand-in Processing
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/SiPDeactivatedEvent'
+
+  yggdrasil.events/replication.completed:
+    description: Published when a replication batch is complete (acknowledgment)
+    publish:
+      operationId: onReplicationCompleted
+      summary: Replication batch completed
+      tags:
+        - name: Replication
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/ReplicationCompletedEvent'
+
+  vanir.events/merchant.suspended:
+    description: Consumed from Vanir (merchant service). Yggdrasil blocks transactions for suspended merchants.
+    subscribe:
+      operationId: onMerchantSuspended
+      summary: Merchant suspended event
+      tags:
+        - name: Merchant Management
+      message:
+        $ref: '#/components/messages/CloudEventEnvelope'
+        payload:
+          $ref: '#/components/schemas/MerchantSuspendedEvent'
+
+components:
+  messages:
+    CloudEventEnvelope:
+      description: CloudEvents 1.0 envelope wrapping domain events
+      contentType: application/cloudevents+json
+      headers:
+        type: object
+        properties:
+          specversion:
+            type: string
+            const: "1.0"
+            description: CloudEvents specification version
+          id:
+            type: string
+            format: uuid
+            description: Event identifier (globally unique)
+          source:
+            type: string
+            format: uri
+            description: Source that emitted the event
+            example: "urn:bifrost:yggdrasil:producer:stamp-001"
+          type:
+            type: string
+            description: Event type (fully qualified)
+            example: "io.bifrost.yggdrasil.block.sealed.v1"
+          datacontenttype:
+            type: string
+            default: application/vnd.yggdrasil.verifiable+proto
+            description: Media type of data
+          dataschema:
+            type: string
+            format: uri
+            description: JSON schema URI for data validation
+          subject:
+            type: string
+            description: Context-specific subject
+            example: "block/12345"
+          time:
+            type: string
+            format: date-time
+            description: Event timestamp (RFC 3339)
+          comexampleextension:
+            type: string
+            description: Extension attributes (optional)
+
+  schemas:
+    BlockSealedEvent:
+      type: object
+      description: Block sealed and committed to global ledger
+      required:
+        - block_height
+        - stamp_id
+        - merkle_root
+        - timestamp
+        - proposer_signature
+      properties:
+        block_height:
+          type: integer
+          format: int64
+          example: 12345
+        stamp_id:
+          type: string
+          format: uuid
+          description: Stamp that sealed this block
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        merkle_root:
+          type: string
+          format: byte
+          description: Merkle tree root (32 bytes hex-encoded)
+          example: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        proposer_signature:
+          type: string
+          format: byte
+          description: Ed25519 signature (64 bytes hex-encoded)
+          example: "abcd1234ef5678ab9012cd34ef5678ab90cd12ef34567890ab12cd34ef567890"
+        transaction_count:
+          type: integer
+          format: int64
+          description: Number of transactions in block
+          example: 1500
+
+    CheckpointCreatedEvent:
+      type: object
+      description: Periodic consistency checkpoint
+      required:
+        - checkpoint_id
+        - block_height
+        - timestamp
+      properties:
+        checkpoint_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        block_height:
+          type: integer
+          format: int64
+          description: Block height at checkpoint
+          example: 12345
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        description:
+          type: string
+          description: Checkpoint reason
+          example: "Daily snapshot"
+
+    SignedEnvelopeEvent:
+      type: object
+      description: Signed transaction with merkle proof (CDC event)
+      required:
+        - block_height
+        - global_root_hash
+        - producer_signature
+        - tx_hash
+        - merkle_path
+        - leaf_index
+        - payload
+      properties:
+        block_height:
+          type: integer
+          format: int64
+          example: 12345
+        global_root_hash:
+          type: string
+          format: byte
+          description: Global ledger merkle root (32 bytes hex-encoded)
+          example: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1"
+        producer_signature:
+          type: string
+          format: byte
+          description: Streamer producer signature (64 bytes hex-encoded)
+          example: "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        tx_hash:
+          type: string
+          format: byte
+          description: Transaction hash (32 bytes hex-encoded)
+          example: "abcd1234ef5678ab9012cd34ef5678ab90cd12ef34567890ab12cd34ef567890"
+        merkle_path:
+          type: array
+          items:
+            type: string
+            format: byte
+            description: Sibling hashes from leaf to root (32 bytes hex-encoded each)
+          example:
+            - "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+            - "fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321"
+        leaf_index:
+          type: integer
+          format: int64
+          description: Position in merkle tree
+          example: 42
+        payload:
+          type: string
+          format: byte
+          description: Protobuf-serialized domain event (variable length)
+          example: "0a1c0a1a0a18080110991e18c40b2001280132003a00"
+        payload_type:
+          type: string
+          description: Type hint for payload deserialization
+          enum:
+            - transaction
+            - merchant_update
+            - terminal_update
+            - topology_update
+          example: transaction
+        idempotency_key:
+          type: string
+          format: uuid
+          description: Deduplication key for at-least-once semantics
+          example: "550e8400-e29b-41d4-a716-446655440000"
+
+    SiPActivatedEvent:
+      type: object
+      description: Stand-in Processing activated (offline mode)
+      required:
+        - stamp_id
+        - timestamp
+        - reason
+      properties:
+        stamp_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        reason:
+          type: string
+          enum:
+            - NETWORK_PARTITION
+            - GLOBAL_LEDGER_DOWN
+            - MAINTENANCE
+            - MANUAL
+          example: NETWORK_PARTITION
+        buffer_size_mb:
+          type: integer
+          format: int32
+          description: Buffer size allocated for offline data
+          example: 512
+
+    SiPDeactivatedEvent:
+      type: object
+      description: Stand-in Processing deactivated (drain complete)
+      required:
+        - stamp_id
+        - timestamp
+        - transactions_drained
+      properties:
+        stamp_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        transactions_drained:
+          type: integer
+          format: int64
+          description: Number of buffered transactions successfully drained
+          example: 1500
+        drain_duration_seconds:
+          type: integer
+          format: int32
+          example: 180
+
+    ReplicationCompletedEvent:
+      type: object
+      description: Replication batch acknowledgment
+      required:
+        - batch_id
+        - record_count
+        - timestamp
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        record_count:
+          type: integer
+          format: int64
+          description: Number of records in batch
+          example: 500
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        last_lsn:
+          type: string
+          description: WAL Log Sequence Number (for resumption)
+          example: "0/3000000"
+        consumer_id:
+          type: string
+          description: Consumer that processed this batch
+          example: "svalinn-replica-001"
+
+    MerchantSuspendedEvent:
+      type: object
+      description: Merchant suspension notification from Vanir
+      required:
+        - merchant_id
+        - timestamp
+        - reason
+      properties:
+        merchant_id:
+          type: string
+          example: "123456789012345"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        reason:
+          type: string
+          enum:
+            - COMPLIANCE
+            - FRAUD_DETECTED
+            - PAYMENT_FAILED
+            - MANUAL
+          example: COMPLIANCE
+        effective_immediately:
+          type: boolean
+          default: true
+          description: Whether suspension takes effect immediately or at period end
+
+  serverBindings:
+    amqps:
+      bindingVersion: "0.1.0"
+      is: queue
+      exchange:
+        name: bifrost.yggdrasil.data.exchange
+        type: fanout
+        durable: true
+        autoDelete: false
+
+  channelBindings:
+    fanout:
+      bindingVersion: "0.1.0"
+      is: fanout
+      exchange:
+        name: bifrost.yggdrasil.data.exchange
+        type: fanout
+        durable: true
+        autoDelete: false
+
+  operationBindings:
+    amqp:
+      bindingVersion: "0.1.0"
+      cc:
+        - ""
+      priority: 0
+      deliveryMode: 2
+      mandatory: false
+      bcc: []
+      replyTo: bifrost.yggdrasil.replies
+      timestamp: true
+      ack: true
+      exclusive: false
+      expiration: 3600000
+
+tags:
+  - name: Blocks
+    description: Block sealing and commitment events
+  - name: State
+    description: State consistency checkpoints
+  - name: Replication
+    description: Change data capture and replication events
+  - name: Stand-in Processing
+    description: Offline resilience mode (SiP) events
+  - name: Merchant Management
+    description: Merchant lifecycle events from Vanir
