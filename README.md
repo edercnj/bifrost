@@ -26,13 +26,15 @@ documentação:
 | Componente   | Função      | Resumo                                                                                       |
 | :----------- | :---------- | :------------------------------------------------------------------------------------------- |
 | `Bifrost/`   | Plataforma  | Agregador global: documentação core, templates, infraestrutura compartilhada e landing page. |
-| `Huginn/`    | Compute     | Orquestrador stateless de transações (o “cérebro”).                                          |
+| `Huginn/`    | Compute     | Orquestrador stateless de transações (o "cérebro").                                          |
 | `Muninn/`    | Edge SDK    | Cliente inteligente (POS/dispositivo) com CSLB e validações locais.                          |
 | `Yggdrasil/` | Data Mesh   | Sidecar/Proxy de dados: cache, mTLS, journal e roteamento SiP.                               |
 | `Heimdall/`  | Discovery   | Publica mapas de topologia assinados e distribuídos via CDN.                                 |
 | `Svalinn/`   | Segurança   | PKI global (mTLS universal, rotação e perfis de certificados).                               |
 | `Sindri/`    | Grand Forge | Provisiona Stamps multicloud quando a capacidade regional esgota.                            |
 | `Brokkr/`    | Local Forge | Operator local que cria/gerencia Cells dentro de cada Stamp.                                 |
+| `Forseti/`   | Settlement  | Motor de liquidação financeira (clearing, settlement, antecipação).                          |
+| `Mimir/`     | Protocol    | Centro de protocolo de pagamento (tabelas EMV, BIN, parâmetros de bandeira).                 |
 | `Vanir/`     | Master Data | Fonte única de verdade para Merchants, Devices e regras de placement.                        |
 
 > Pipelines em `.github/workflows/ci-*.yml` monitoram cada pasta raiz (push/PR
