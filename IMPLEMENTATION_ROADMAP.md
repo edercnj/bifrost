@@ -8,6 +8,7 @@ A implementação segue um fluxo "Bottom-Up" (da fundação para o topo).
 
 ```mermaid
 graph TD
+    classDef level0 fill:#eee,stroke:#333,stroke-width:2px,stroke-dasharray: 5 5;
     classDef foundation fill:#f9f,stroke:#333,stroke-width:2px;
     classDef data fill:#bbf,stroke:#333,stroke-width:2px;
     classDef control fill:#bfb,stroke:#333,stroke-width:2px;
@@ -15,6 +16,7 @@ graph TD
     classDef edge fill:#ff9,stroke:#333,stroke-width:2px;
 
     %% Nós
+    Base(0. Foundation: Obs & Infra):::level0
     Svalinn(1. Svalinn: Identity & PKI):::foundation
     Yggdrasil(2. Yggdrasil: Data & Ledger):::data
     Vanir(3. Vanir: Master Data):::control
@@ -26,6 +28,8 @@ graph TD
     Forseti(8. Forseti: Settlement):::edge
 
     %% Dependências Diretas (Quem precisa de Quem)
+    Base --> Svalinn
+
     Svalinn --> Yggdrasil
     Svalinn --> Vanir
     Svalinn --> Heimdall
@@ -45,7 +49,11 @@ graph TD
     Huginn --> Forseti
 
     %% Agrupamentos Lógicos
-    subgraph Foundation [Fase 1: Fundação]
+    subgraph Level0 [Fase 0: Alicerce]
+        Base
+    end
+
+    subgraph Foundation [Fase 1: Segurança & Dados]
         Svalinn
         Yggdrasil
     end
@@ -71,27 +79,32 @@ graph TD
 
 Caso o gráfico acima não renderize, siga esta estrutura hierárquica:
 
-- **Nível 1 (Fundação Absoluta)**
-  - **1. Svalinn (Identity/PKI):** Não depende de ninguém. Fornece mTLS e assinaturas para todos.
+- **Nível 0 (Alicerce)**
+  - **0. Foundation (Obs & Infra):** Prometheus, Grafana, Vault, Terraform.
+    Sem isso nada roda.
+- **Nível 1 (Fundação de Segurança)**
+  - **1. Svalinn (Identity/PKI):** Depende de _Foundation_ (Vault/K8s).
+    Fornece mTLS.
 - **Nível 2 (Dados e Estado)**
   - **2. Yggdrasil (Data Platform):** Depende de _Svalinn_. Fornece banco de dados e ledger.
 - **Nível 3 (Regras e Infraestrutura)**
-  - **3. Vanir (Master Data):** Depende de _Yggdrasil_ (para guardar dados) e _Svalinn_ (para identidade).
+  - **3. Vanir (Master Data):** Depende de _Yggdrasil_ e _Svalinn_.
   - **4. Sindri & Brokkr (Ops):** Dependem de _Svalinn_ e da API do Cloud/K8s.
 - **Nível 4 (Descoberta e Core)**
-  - **5. Heimdall (Discovery):** Depende de _Vanir_ (para saber a topologia) e _Brokkr_ (para saber o estado da infra).
-  - **6. Huginn (Payment Core):** Depende de _Vanir_ (regras), _Yggdrasil_ (dados/ledger) e _Svalinn_ (identidade).
+  - **5. Heimdall (Discovery):** Depende de _Vanir_ e _Brokkr_.
+  - **6. Huginn (Payment Core):** Depende de _Vanir_, _Yggdrasil_ e _Svalinn_.
 - **Nível 5 (Borda e Retaguarda)**
-  - **7. Muninn (SDK):** Depende de _Heimdall_ (para descobrir endpoints).
-  - **8. Forseti (Settlement):** Depende de _Huginn_ (para receber transações) e _Vanir_ (para taxas).
+  - **7. Muninn (SDK):** Depende de _Heimdall_.
+  - **8. Forseti (Settlement):** Depende de _Huginn_ e _Vanir_.
 
 ## 3. Resumo Executivo da Ordem
 
-1.  **Svalinn** (Segurança primeiro)
-2.  **Yggdrasil** (Dados depois)
-3.  **Vanir** (Regras de Negócio)
-4.  **Sindri/Brokkr** (Infraestrutura de Execução)
-5.  **Heimdall** (Mapa da Rede)
-6.  **Huginn** (Processamento de Pagamentos)
-7.  **Muninn** (Entrada de Cliente)
-8.  **Forseti** (Liquidação Financeira)
+0. **Foundation** (Observabilidade, Logs, Métricas, IaC)
+1. **Svalinn** (Segurança Zero Trust)
+2. **Yggdrasil** (Dados Distribuídos)
+3. **Vanir** (Regras de Negócio)
+4. **Sindri/Brokkr** (Orquestração)
+5. **Heimdall** (Descoberta)
+6. **Huginn** (Processamento)
+7. **Muninn** (Cliente)
+8. **Forseti** (Liquidação)
