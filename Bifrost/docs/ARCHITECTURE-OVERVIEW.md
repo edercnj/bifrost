@@ -798,13 +798,33 @@ _Tabela resumida (não exaustiva):_
 
 - **Bifrost Core** depende de:
   - **Muninn** (entrada de tráfego),
-  - **Heimdall** (descoberta),
-  - **Svalinn** (identidade),
-  - **Vanir** (Master Data),
-  - **Yggdrasil** (topologia de dados),
-  - **Sindri/Brokkr** (capacidade e Cells),
-  - **MinIO** (artefatos, mapas, CRL),
-  - **YugabyteDB + Dragonfly + RabbitMQ** (dados, cache, eventos).
+
+---
+
+## 10. Registros de Decisão de Arquitetura (ADRs)
+
+As seguintes decisões arquiteturais fundamentam o design desta plataforma:
+
+| ID                                 | Título                                                 | Status   |
+| :--------------------------------- | :----------------------------------------------------- | :------- |
+| [ADR-BIF-001](adrs/ADR-BIF-001.md) | Arquitetura Celular como modelo de isolamento          | Accepted |
+| [ADR-BIF-002](adrs/ADR-BIF-002.md) | Edge-First com CSLB no SDK (Muninn)                    | Accepted |
+| [ADR-BIF-003](adrs/ADR-BIF-003.md) | mTLS Universal via Svalinn como única identidade       | Accepted |
+| [ADR-BIF-004](adrs/ADR-BIF-004.md) | Yggdrasil Sidecar como único ponto de acesso a dados   | Accepted |
+| [ADR-BIF-005](adrs/ADR-BIF-005.md) | Event Sourcing + immuDB para auditoria imutável        | Accepted |
+| [ADR-BIF-006](adrs/ADR-BIF-006.md) | Stand-in Processing (SiP) como modo de sobrevivência   | Accepted |
+| [ADR-BIF-007](adrs/ADR-BIF-007.md) | RabbitMQ como backbone de mensageria inter-componentes | Accepted |
+| [ADR-BIF-008](adrs/ADR-BIF-008.md) | Java 21 + Quarkus como linguagem principal             | Accepted |
+| [ADR-BIF-009](adrs/ADR-BIF-009.md) | MinIO como object storage para topology maps e CRLs    | Accepted |
+| [ADR-BIF-010](adrs/ADR-BIF-010.md) | Padrão de timeouts end-to-end da plataforma            | Accepted |
+
+- **Heimdall** (descoberta),
+- **Svalinn** (identidade),
+- **Vanir** (Master Data),
+- **Yggdrasil** (topologia de dados),
+- **Sindri/Brokkr** (capacidade e Cells),
+- **MinIO** (artefatos, mapas, CRL),
+- **YugabyteDB + Dragonfly + RabbitMQ** (dados, cache, eventos).
 
 ---
 
