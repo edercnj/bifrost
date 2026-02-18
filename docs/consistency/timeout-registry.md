@@ -1,27 +1,59 @@
-# Timeout Registry
+# Bifrost Timeout Registry
 
-Este documento centraliza a definição de timeouts para todas as comunicações inter-serviços do Bifrost.
-**Objetivo:** Evitar falhas em cascata e garantir fail-fast.
+Este documento centraliza a referência de timeouts, retries e políticas de resiliência para todos os componentes da plataforma Bifrost. O objetivo é garantir consistência no comportamento de falhas e evitar "resource exhaustion" em cascata.
 
-## Regra Geral
+## 1. Princípios Gerais
 
-- **Connect Timeout:** 1s (intra-region), 2s (cross-region).
-- **Read Timeout:** Depende do SLA do serviço chamado.
-- **Retries:** Max 3 tentativas com Backoff Exponencial.
+1.  **Fail Fast:** Preferimos falhar rápido e liberar o cliente/thread do que segurar conexões em estados incertos.
+2.  **Context Deadline Propagation:** O timeout deve ser propagado desde a borda (SDK) até os clientes internos. Se o prazo de 15s expirou, todos devem cancelar o processamento imediatamente.
+3.  **Client-Side Load Balancing (CSLB):** Timeouts de conexão são agressivos (3s) para forçar failover rápido para outras células ou provedores.
+4.  **Jitter Obrigatório:** Todo retry deve incluir jitter (aleatoriedade) para evitar o problema de _Thundering Herd_.
 
-## Tabela de Timeouts (SLA)
+## 2. Matriz de Timeouts
 
-| Origem  | Destino  | Operação         | Timeout (ms) | Retry Policy       | Justificativa                                       |
-| ------- | -------- | ---------------- | ------------ | ------------------ | --------------------------------------------------- |
-| Muninn  | Heimdall | Get Topology     | 5000         | 3x, exp backoff    | Crítico para inicialização.                         |
-| Muninn  | Brokkr   | Send Tx (ISO)    | 15000        | 0x (client retry)  | Transação financeira é longa.                       |
-| Huginn  | Forseti  | Settlement Async | N/A          | DLQ após 5x        | Processamento assíncrono via RabbitMQ.              |
-| Huginn  | Mimir    | Get BIN Info     | 200          | 2x, 50ms jitter    | Cache local deve mitigar. Alta performance exigida. |
-| Huginn  | Vanir    | Get Merchant     | 300          | 2x, 50ms jitter    | Consulta crítica no hot path.                       |
-| Sindri  | AWS API  | Create Cluster   | 300000       | Crossplane default | Provisionamento de infra é lento.                   |
-| Svalinn | Vault    | Sign CSR         | 2000         | 3x, exp backoff    | Operação criptográfica pode ser lenta sob carga.    |
+### 2.1 Muninn (Smart SDK & Edge)
 
-## Observabilidade
+| Origem  | Destino         | Tipo        | Valor   | Retries | Jitter | Descrição                                                              |
+| :------ | :-------------- | :---------- | :------ | :------ | :----- | :--------------------------------------------------------------------- |
+| **SDK** | Heimdall (CDN)  | Connect     | **3s**  | 0       | -      | Tempo para conectar na CDN. Falha aciona fallback para Seed.           |
+| **SDK** | Heimdall (Seed) | Connect     | **5s**  | 3       | 0-5s   | Conexão com infra de emergência. Requer Jitter agressivo.              |
+| **SDK** | Heimdall        | Read        | **3s**  | -       | -      | Tempo para download do JSON de topologia.                              |
+| **SDK** | Bifrost Ingress | Transaction | **15s** | 0       | -      | **Hard Deadline** da transação financeira. Inclui RTT + Processamento. |
+| **SDK** | Bifrost Ingress | Connect     | **3s**  | 1       | -      | Conexão mTLS com o Gateway. Falha aciona troca de Cell.                |
 
-- Todo timeout deve gerar uma métrica `http.client.timeout_count` tagiada por `dependency`.
-- Todo timeout deve gerar um log `WARN` com `trace_id`.
+### 2.2 Huginn (Orquestrador)
+
+| Origem        | Destino           | Tipo    | Valor     | Retries | Jitter | Descrição                                             |
+| :------------ | :---------------- | :------ | :-------- | :------ | :----- | :---------------------------------------------------- |
+| **Core**      | Adquirente        | Context | **15s**   | 0       | -      | Timeout de Negócio. Aciona `TransactionTimeoutEvent`. |
+| **Core**      | Yggdrasil Sidecar | gRPC    | **200ms** | 3       | 10ms   | Comunicação localhost (Data Plane). Baixa latência.   |
+| **Connector** | Adquirente (TCP)  | Connect | **2s**    | 3       | 100ms  | Re-estabelecimento de túnel TCP.                      |
+| **Worker**    | YugabyteDB        | Query   | **2s**    | 2       | -      | Queries OLTP padrão.                                  |
+
+### 2.3 Heimdall (Discovery)
+
+| Origem        | Destino          | Tipo  | Valor  | Retries | Jitter | Descrição                               |
+| :------------ | :--------------- | :---- | :----- | :------ | :----- | :-------------------------------------- |
+| **Publisher** | MinIO Global     | Write | **2s** | 3       | 500ms  | Upload de mapa de topologia.            |
+| **Publisher** | Vault (KMS)      | Sign  | **1s** | 3       | 100ms  | Assinatura digital do payload JSON.     |
+| **SDK**       | Key Distribution | Read  | **3s** | 1       | -      | Download de chave pública para rotação. |
+
+## 3. Políticas de Retry e Backoff
+
+As políticas de retry devem seguir o padrão **Exponential Backoff with Jitter**:
+
+```
+Delay = min(Base * (2 ^ Attempt), MaxDelay) + Random(0, Jitter)
+```
+
+- **Transações Financeiras:** **NÃO** realizamos retries automáticos de transações de venda (risco de duplicação), exceto em falhas de conexão TCP _antes_ do envio dos dados (Connection Reset). A idempotência deve ser garantida pela `idempotency_key`.
+- **Operações Idempotentes (Voids, Reversals):** Retries infinitos são permitidos (com backoff) até o sucesso, pois o resultado final é convergente.
+- **Topologia (Reads):** Retries agressivos com jitter alto para evitar sobrecarga dos Seed Nodes.
+
+## 4. Definições de SLA (Service Level Agreement)
+
+Os timeouts acima derivam dos seguintes SLAs internos:
+
+- **Latência P99 (Interna):** < 200ms
+- **Latência P99 (E2E):** < 2s (Redes móveis 4G)
+- **Tempo de Recuperação (Failover):** < 5s

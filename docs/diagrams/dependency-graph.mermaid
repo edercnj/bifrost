@@ -1,65 +1,59 @@
 graph TD
-    %% Cores dos componentes
-    classDef java fill:#f96,stroke:#333,stroke-width:2px;
-    classDef go fill:#69c,stroke:#333,stroke-width:2px;
-    classDef infra fill:#ddd,stroke:#333,stroke-width:1px,stroke-dasharray: 5 5;
+    %% Nós do Sistema
+    Muninn[📱 Muninn SDK]
+    Huginn[🧠 Huginn Core]
+    Sidecar[🌳 Yggdrasil Sidecar]
+    Heimdall[🦅 Heimdall Discovery]
+    Forseti[⚖️ Forseti Settlement]
+    Vanir[👁 Vanir Master Data]
+    Svalinn[🛡 Svalinn PKI]
+    Brokkr[🔨 Brokkr Operator]
+    Sindri[🏗 Sindri Provisioner]
 
-    %% Atores
-    User([Merchant/User])
-    Admin([Ops/Admin])
+    %% Infraestrutura
+    MinIO[💾 MinIO Global]
+    Yuga[🐘 YugabyteDB]
+    Immu[⛓️ immuDB Ledger]
+    Rabbit[🐇 RabbitMQ]
+    CDN[☁️ CDN]
 
-    %% Edge
-    subgraph Edge [Muninn Smart Client]
-        MUN[Muninn SDK]:::java
-    end
+    %% Relacionamentos Muninn
+    Muninn -->|1. Get Topology| Heimdall
+    Muninn -->|2. Send Tx| Huginn
+    Muninn -->|mTLS| Svalinn
 
-    %% Célula (Data Plane)
-    subgraph Cell [Transaction Cell]
-        HUG[Huginn (Authorizer)]:::java
-        FOR[Forseti (Settlement)]:::java
-        YGG[Yggdrasil (Data Mesh)]:::java
-        MIM[Mimir (Protocol Server)]:::java
-        BRK[Brokkr (Local Operator)]:::go
-        
-        %% DBs Locais
-        DB_CELL[(Yugabyte Local)]:::infra
-        MQ_CELL((RabbitMQ Local)):::infra
-    end
+    %% Relacionamentos Heimdall
+    Heimdall -->|Publish Map| MinIO
+    Heimdall -->|Sign Map| Svalinn
+    MinIO -->|Cache| CDN
+    Muninn -.->|Fetch Map| CDN
 
-    %% Control Plane (Global)
-    subgraph ControlPlane [Global Management]
-        SVA[Svalinn (PKI)]:::java
-        HEI[Heimdall (Discovery)]:::java
-        VAN[Vanir (Master Data)]:::java
-        SIN[Sindri (Global Provisioner)]:::go
-        BIF[Bifrost Core (API Gateway)]:::java
+    %% Relacionamentos Huginn
+    Huginn -->|Local gRPC| Sidecar
+    Huginn -->|Async Event| Rabbit
+    Rabbit -->|Consume Sales| Forseti
 
-        %% DBs Globais
-        DB_GLOBAL[(Yugabyte Global)]:::infra
-        OBJ_STORE[(MinIO/S3)]:::infra
-    end
+    %% Relacionamentos Sidecar (Yggdrasil)
+    Sidecar -->|Consensus/Ledger| Immu
+    Sidecar -->|World State| Yuga
+    Sidecar -->|Verify Identity| Svalinn
 
-    %% Relações - Fluxo de Transação
-    User -->|ISO 8583| MUN
-    MUN -->|mTLS/TCP| HUG
-    HUG -->|gRPC/proto| YGG
-    HUG -->|gRPC/proto| MIM
-    HUG -->|Async Event| MQ_CELL
-    MQ_CELL -->|Consume| FOR
-    FOR -->|Persist| DB_CELL
+    %% Relacionamentos Vanir
+    Vanir -->|Placement Rules| Sidecar
+    Vanir -->|Master Data| Yuga
+    Vanir -.->|Notify Change| Brokkr
 
-    %% Relações - Gestão
-    Admin -->|REST| BIF
-    BIF -->|REST| VAN
-    VAN -->|Sync| YGG
-    SVA -->|Sign Certs| MUN & HUG & HEI
+    %% Relacionamentos Operacionais
+    Brokkr -->|Manage Lifecycle| Huginn
+    Sindri -->|Provision Infra| Yuga
 
-    %% Relações - Infra
-    SIN -->|Provision| Cell
-    BRK -->|Manage| Cell
-    HEI -->|Topology Map| OBJ_STORE
-    MUN -->|Download Map| OBJ_STORE
+    %% Estilização
+    classDef client fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef core fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef data fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px;
+    classDef infra fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
 
-    %% Dependencia de Dados
-    YGG -->|Cache/DB| DB_CELL
-    VAN -->|Master Data| DB_GLOBAL
+    class Muninn client;
+    class Huginn,Forseti,Vanir,Heimdall,Brokkr,Sindri,Svalinn core;
+    class Sidecar,Immu,Yuga data;
+    class MinIO,Rabbit,CDN infra;
