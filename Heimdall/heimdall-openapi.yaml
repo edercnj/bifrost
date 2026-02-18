@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: Heimdall API (Discovery)
+  version: 1.0.0
+  description: Topology Discovery and Map Generation Service.
+tags:
+  - name: Topology
+  - name: Maps
+paths:
+  /v1/topology/snapshot:
+    get:
+      summary: Get current topology snapshot
+      operationId: getSnapshot
+      responses:
+        '200':
+          description: Full topology snapshot
+  /v1/maps/signed:
+    get:
+      summary: Get signed topology map URL
+      operationId: getSignedMapUrl
+      responses:
+        '200':
+          description: Redirect to CDN URL

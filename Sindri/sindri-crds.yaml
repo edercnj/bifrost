@@ -1,0 +1,10 @@
+apiVersion: sindri.bifrost.io/v1alpha1
+kind: Stamp
+metadata:
+  name: stamp-sample
+spec:
+  provider: aws
+  region: us-east-1
+  size: M
+status:
+  phase: Provisioning

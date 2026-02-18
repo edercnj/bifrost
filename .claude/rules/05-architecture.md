@@ -1,120 +1,97 @@
-# Regra 05 — Arquitetura Hexagonal (Ports & Adapters)
+# Regra 05 — Arquitetura (Celular & Hexagonal)
 
-## Visão Geral
-O authorizer-simulator segue a **Arquitetura Hexagonal** (Ports & Adapters), separando claramente o domínio de negócio da infraestrutura.
+## 1. Arquitetura Celular (Macro)
+
+O Bifrost segue o padrão de **Cellular Architecture** para garantir isolamento e escalabilidade infinita.
+
+- **Cell (Célula):** Unidade lógica autocontida. Processa um ou mais Tenants. Tem seu próprio banco de dados lógico (schema).
+- **Stamp (Selo):** Unidade física (Cluster K8s + Yugabyte Node). Hospeda múltiplas Cells.
+- **Region:** Fronteira geográfica.
+
+### Implicações no Código
+
+- Serviços não compartilham banco de dados com outros serviços.
+- Comunicação entre domínios (ex: Huginn -> Forseti) é sempre via **gRPC** (síncrono) ou **RabbitMQ** (assíncrono).
+- Todo request carrega um `Tenant-ID` que determina o roteamento.
+
+## 2. Arquitetura Hexagonal (Micro) - Serviços Java
+
+Cada microsserviço Java segue a **Arquitetura Hexagonal** (Ports & Adapters).
 
 ```
 ┌─────────────────────────────────────────────────────┐
 │                    ADAPTERS (Inbound)                │
 │  ┌──────────────┐  ┌──────────────────────────────┐ │
-│  │ TCP Socket   │  │ REST API (JAX-RS)            │ │
-│  │ (ISO 8583)   │  │ /api/v1/merchants            │ │
+│  │ gRPC Server  │  │ REST API (JAX-RS)            │ │
 │  └──────┬───────┘  └──────────┬───────────────────┘ │
 │         │                     │                      │
 │  ═══════╪═════════════════════╪══════════════════    │
 │         │     PORTS (Inbound)  │                     │
 │  ┌──────▼───────┐  ┌─────────▼──────────────────┐  │
-│  │ MessagePort  │  │ MerchantManagementPort      │  │
+│  │ CommandPort  │  │ QueryPort                   │  │
 │  └──────┬───────┘  └─────────┬──────────────────┘  │
 │         │                     │                      │
 │  ┌──────▼─────────────────────▼──────────────────┐  │
 │  │              DOMAIN (Core)                     │  │
-│  │  ┌─────────────────┐  ┌───────────────────┐   │  │
-│  │  │ Authorization    │  │ Transaction       │   │  │
-│  │  │ Engine           │  │ Domain Model      │   │  │
-│  │  └─────────────────┘  └───────────────────┘   │  │
-│  │  ┌─────────────────┐  ┌───────────────────┐   │  │
-│  │  │ Message Router   │  │ Decision Rules    │   │  │
-│  │  └─────────────────┘  └───────────────────┘   │  │
+│  │      Regras de Negócio Puras (Java 21)         │  │
 │  └──────┬─────────────────────┬──────────────────┘  │
 │         │     PORTS (Outbound) │                     │
 │  ┌──────▼───────┐  ┌─────────▼──────────────────┐  │
-│  │ Persistence  │  │ TransactionLogPort          │  │
-│  │ Port         │  │                              │  │
+│  │ Repository   │  │ EventPublisher              │  │
+│  │ Port         │  │ Port                        │  │
 │  └──────┬───────┘  └─────────┬──────────────────┘  │
 │         │                     │                      │
 │  ═══════╪═════════════════════╪══════════════════    │
 │         │    ADAPTERS (Outbound)│                    │
 │  ┌──────▼───────┐  ┌─────────▼──────────────────┐  │
-│  │ PostgreSQL   │  │ Transaction Logger          │  │
-│  │ (Panache)    │  │ (SLF4J + DB)               │  │
+│  │ YugabyteDB   │  │ RabbitMQ                    │  │
+│  │ (Panache)    │  │ (SmallRye)                  │  │
 │  └──────────────┘  └───────────────────────────┘   │
 └─────────────────────────────────────────────────────┘
 ```
 
-## Estrutura de Packages
+## Estrutura de Packages (Java)
+
 ```
-com.bifrost.simulator/
-├── domain/                    # 🔴 CORE — Zero dependências externas
-│   ├── model/                 # Entidades de domínio (Transaction, Merchant, Terminal)
-│   ├── engine/                # Engine de autorização e regras de decisão
-│   ├── rule/                  # Regras de negócio (CentsRule, TimeoutRule)
+com.bifrost.<module>/
+├── domain/                    # 🔴 CORE — Zero dependências de framework/infra
+│   ├── model/                 # Records e Entidades de Domínio
+│   ├── service/               # Lógica de Negócio (Domain Services)
 │   └── port/                  # Interfaces (Ports)
-│       ├── inbound/           # Ports de entrada (MessagePort, MerchantPort)
-│       └── outbound/          # Ports de saída (PersistencePort, LogPort)
+│       ├── inbound/           # Ports de entrada (Use Cases)
+│       └── outbound/          # Ports de saída (Repos, Clients)
 │
-├── adapter/                   # 🔵 ADAPTERS — Implementações de infraestrutura
+├── adapter/                   # 🔵 ADAPTERS — Infraestrutura
 │   ├── inbound/
-│   │   ├── socket/            # TCP Socket adapter (Vert.x/Netty)
-│   │   │   ├── TcpServer.java
-│   │   │   ├── MessageFrameDecoder.java
-│   │   │   └── IsoMessageHandler.java
-│   │   └── rest/              # REST API adapter (JAX-RS)
-│   │       ├── MerchantResource.java
-│   │       └── TerminalResource.java
+│   │   ├── grpc/              # gRPC Controllers
+│   │   ├── rest/              # REST Resources
+│   │   └── consumer/          # RabbitMQ Consumers
 │   └── outbound/
-│       ├── persistence/       # PostgreSQL adapter (Panache)
-│       │   ├── entity/        # JPA Entities
-│       │   ├── repository/    # Panache Repositories
-│       │   └── mapper/        # Entity ↔ Domain mappers
-│       └── logging/           # Logging adapter
+│       ├── persistence/       # Repositories (Panache/JPA)
+│       ├── producer/          # RabbitMQ Producers
+│       └── client/            # gRPC Clients (External calls)
 │
-├── application/               # 🟢 APPLICATION — Orquestração (Use Cases)
-│   ├── AuthorizeTransactionUseCase.java
-│   ├── ProcessReversalUseCase.java
-│   ├── ManageMerchantUseCase.java
-│   └── EchoTestUseCase.java
+├── application/               # 🟢 APPLICATION — Orquestração (opcional)
+│   └── usecase/               # Implementação dos Inbound Ports
 │
 └── config/                    # ⚙️ CONFIG — Configuração Quarkus
-    ├── SimulatorConfig.java
-    └── ApplicationLifecycle.java
 ```
 
-## Regras de Dependência (RÍGIDAS)
+### Regra de Ouro (Java)
+
+- **domain/** NÃO importa NADA de `adapter/`, `jakarta.*`, `io.quarkus.*`.
+- **domain/** usa apenas JDK 21 e bibliotecas puras (ex: `b8583`).
+
+## 3. Arquitetura de Operadores (Micro) - Go
+
+Operadores K8s (Sindri/Brokkr) seguem o padrão Kubebuilder.
+
 ```
-adapter.inbound → application → domain ← adapter.outbound
-                                  ↑
-                           (ports/interfaces)
+cmd/
+  main.go                      # Entrypoint
+api/
+  v1alpha1/                    # CRD Definitions (Structs)
+internal/
+  controller/                  # Reconcile Logic
+  usecase/                     # Lógica de négocio do Operador (se complexo)
 ```
-
-### Regra de Ouro
-- **domain/** NÃO importa NADA de `adapter/`, `jakarta.*`, `io.quarkus.*`
-- **domain/** usa apenas JDK 21 + b8583 library
-- **application/** orquestra domain e ports, NÃO conhece implementações de adapter
-- **adapter/** implementa ports e faz conversão entre formatos externos e domínio
-
-### Dependências Permitidas
-| Package | Pode depender de |
-|---------|-----------------|
-| domain.model | JDK 21, b8583 |
-| domain.engine | domain.model, domain.rule, domain.port |
-| domain.port | domain.model |
-| application | domain.* |
-| adapter.inbound.socket | application, domain.port, Vert.x/Netty, b8583 |
-| adapter.inbound.rest | application, domain.port, JAX-RS, Jackson |
-| adapter.outbound.persistence | domain.port, domain.model, JPA, Panache |
-| config | Quarkus Config, CDI |
-
-## Thread-Safety
-| Classificação | Classes | Regra |
-|--------------|---------|-------|
-| Stateless (CDI Singleton) | Services, Repositories, Handlers | `@ApplicationScoped`, sem estado mutável |
-| Request-Scoped | REST Resources | `@RequestScoped` se necessário |
-| Imutável | Records (DTOs, VOs) | Thread-safe por design |
-| Managed | JPA Entities | Apenas dentro de transação, nunca compartilhar entre threads |
-
-## Persistência
-- **JPA Entities** vivem em `adapter.outbound.persistence.entity`
-- **Domain Models** vivem em `domain.model` — são Records ou classes imutáveis
-- **Mappers** convertem Entity ↔ Domain — vivem em `adapter.outbound.persistence.mapper`
-- NUNCA expor JPA Entities fora do adapter de persistência

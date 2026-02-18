@@ -1,0 +1,30 @@
+asyncapi: 2.6.0
+info:
+  title: Huginn Events
+  version: 1.0.0
+  description: Domain events published by Huginn.
+channels:
+  huginn.transaction.authorized:
+    publish:
+      message:
+        name: TransactionAuthorized
+        payload:
+          type: object
+          properties:
+            transactionId:
+              type: string
+            code:
+              type: string
+            timestamp:
+              type: string
+  huginn.transaction.declined:
+    publish:
+      message:
+        name: TransactionDeclined
+        payload:
+          type: object
+          properties:
+            transactionId:
+              type: string
+            reason:
+              type: string

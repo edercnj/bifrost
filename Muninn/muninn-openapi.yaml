@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: Muninn API (Edge SDK)
+  version: 1.0.0
+  description: Edge client API for POS and mobile devices.
+tags:
+  - name: Transaction
+  - name: Heartbeat
+paths:
+  /v1/transaction:
+    post:
+      summary: Send Transaction
+      operationId: sendTransaction
+      responses:
+        '200':
+          description: Transaction processed
+  /v1/heartbeat:
+    post:
+      summary: Send Heartbeat
+      operationId: sendHeartbeat
+      responses:
+        '200':
+          description: Heartbeat received

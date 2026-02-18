@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: Bifrost Platform API
+  version: 1.0.0
+  description: Aggregated Platform API for global operations.
+tags:
+  - name: Telemetry
+  - name: Audit
+paths:
+  /v1/telemetry/report:
+    post:
+      summary: Report Platform Metrics
+      operationId: reportMetrics
+      responses:
+        '202':
+          description: Accepted
+  /v1/audit/logs:
+    get:
+      summary: Query Audit Logs
+      operationId: queryAudit
+      responses:
+        '200':
+          description: List of audit logs

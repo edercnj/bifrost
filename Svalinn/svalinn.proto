@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package com.bifrost.svalinn.v1;
+
+service CertificateService {
+  rpc SignCsr (SignCsrRequest) returns (SignCsrResponse);
+}
+
+message SignCsrRequest {
+  string csr = 1;
+  string profile = 2;
+}
+
+message SignCsrResponse {
+  string certificate = 1;
+  string ca_chain = 2;
+}

@@ -1,0 +1,29 @@
+openapi: 3.1.0
+info:
+  title: Sindri API (Infrastructure Management)
+  version: 1.0.0
+  description: Management API for Infrastructure Stamps and Policies.
+tags:
+  - name: Stamps
+  - name: Policies
+paths:
+  /v1/stamps:
+    get:
+      summary: List Stamps
+      operationId: listStamps
+      responses:
+        '200':
+          description: List of active stamps
+    post:
+      summary: Provision new Stamp
+      operationId: provisionStamp
+      responses:
+        '202':
+          description: Provisioning started
+  /v1/policies:
+    get:
+      summary: Get Infra Policies
+      operationId: getPolicies
+      responses:
+        '200':
+          description: Active policies

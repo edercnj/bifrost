@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: Mimir API (Protocol)
+  version: 1.0.0
+  description: Service for protocol parameters, BIN tables and EMV tags.
+tags:
+  - name: BIN
+  - name: EMV
+paths:
+  /v1/bin/{number}:
+    get:
+      summary: Get BIN details
+      operationId: getBinDetails
+      parameters:
+        - name: number
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: BIN metadata (Scheme, Type, Level)
+  /v1/emv/tags:
+    get:
+      summary: Get EMV Tag Dictionary
+      operationId: getEmvTags
+      responses:
+        '200':
+          description: List of EMV tags
