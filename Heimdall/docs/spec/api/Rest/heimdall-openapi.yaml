@@ -1,0 +1,401 @@
+openapi: 3.0.3
+info:
+  title: Heimdall API (Service Discovery)
+  description: |
+    API de Descoberta e Topologia do Bifrost (Heimdall).
+
+    Heimdall atua como o "Vigia" da plataforma, mantendo e distribuindo o mapa de topologia
+    da rede para os clientes. A maioria das operações é realizada contra um **CDN Global**
+    (onde os mapas são servidos estaticamente via GET), mas esta interface REST fornece
+    endpoints de **Gerenciamento e Controle Plane** para operadores.
+
+    ## Arquitetura
+    - **GET /topology/{region}/{merchant_id}.json** → CDN Global (cliente conecta direto)
+    - **GET /seeds** → Seed Nodes (fallback em emergência)
+    - **POST /publisher/rebuild** → Força regeneração de mapa (Backoffice)
+    - **POST /publisher/purge** → Invalida cache CDN (Backoffice)
+    - **GET /keys/{kid}.pub** → Key Distribution Center (rotação de chaves)
+
+  version: 3.0.0
+  contact:
+    name: Bifrost Platform Team
+
+servers:
+  - url: https://heimdall.bifrost.io
+    description: Production Heimdall Origin (MinIO Global)
+  - url: https://heimdall-staging.bifrost.io
+    description: Staging Heimdall
+
+paths:
+  /topology/{region}/{merchant_id}.json:
+    get:
+      summary: Get Topology Map for Merchant
+      description: |
+        Retorna o mapa de topologia assinado para um merchant específico em uma região.
+
+        **Consumidores:** Muninn SDK (cliente final), Seed Nodes (fallback).
+
+        **Caching:**
+        - CDN TTL: 60 segundos (Cloudflare ou equivalente)
+        - Cliente cache local: 24 horas com revalidação em background
+        - ETag: Permite 304 Not Modified em validação
+      operationId: getTopologyMap
+      tags: [Public]
+      parameters:
+        - name: region
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z]{2}-[a-z]+-\d+$'
+          description: AWS Region code (ex: us-east-1, sa-east-1, eu-west-1)
+          example: us-east-1
+        - name: merchant_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^M-[0-9a-f]{20}$'
+          description: Identificador único do merchant no formato M-{20-char-hex}
+          example: M-a1b2c3d4e5f6g7h8i9j0
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+          description: ETag do mapa conhecido pelo cliente
+        - name: X-Bifrost-Region
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Dica geográfica para Seed Nodes
+      responses:
+        "200":
+          description: Topology map found and valid
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: 'public, max-age=60'
+            ETag:
+              schema:
+                type: string
+            X-Map-Version:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyMap'
+        "304":
+          description: Not Modified — versão conhecida é atual
+        "404":
+          description: Merchant não encontrado
+        "429":
+          description: Rate limit exceeded
+
+  /seeds:
+    get:
+      summary: List Seed Node Endpoints
+      description: Retorna a lista de Seed Nodes globais para emergência
+      operationId: listSeeds
+      tags: [Public]
+      responses:
+        "200":
+          description: List of seed node endpoints
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeedNodeList'
+
+  /publisher/rebuild:
+    post:
+      summary: Force Topology Rebuild
+      description: Força regeneração e republication de mapas. Requer autenticação mTLS.
+      operationId: forceRebuild
+      tags: [Management]
+      security:
+        - mtls: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RebuildRequest'
+      responses:
+        "202":
+          description: Rebuild accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncOperationResponse'
+        "400":
+          description: Bad request
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+        "409":
+          description: Another rebuild is already in progress
+        "500":
+          description: Internal error
+
+  /publisher/purge:
+    post:
+      summary: Purge CDN Cache
+      description: Invalida cache CDN para mapa específico
+      operationId: purgeCDN
+      tags: [Management]
+      security:
+        - mtls: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeRequest'
+      responses:
+        "200":
+          description: Cache purged successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgeResponse'
+        "400":
+          description: Bad request
+        "401":
+          description: Unauthorized
+        "404":
+          description: Not found
+        "500":
+          description: Internal error
+
+  /keys/{kid}.pub:
+    get:
+      summary: Get Public Key by Key ID
+      description: Retorna chave pública para rotação de chaves
+      operationId: getPublicKey
+      tags: [Keys]
+      parameters:
+        - name: kid
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z]{2}-key-v\d+$'
+          description: Key ID (ex: us-key-v1)
+          example: us-key-v1
+      responses:
+        "200":
+          description: Public key retrieved
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: 'public, max-age=3600'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicKeyResponse'
+        "404":
+          description: Key ID not found
+
+  /health/live:
+    get:
+      summary: Liveness Probe
+      operationId: livenessProbe
+      tags: [Health]
+      responses:
+        "200":
+          description: Server is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+  /health/ready:
+    get:
+      summary: Readiness Probe
+      operationId: readinessProbe
+      tags: [Health]
+      responses:
+        "200":
+          description: Server is ready
+        "503":
+          description: Server not ready
+
+  /status:
+    get:
+      summary: Publisher Status
+      operationId: getStatus
+      tags: [Management]
+      security:
+        - mtls: []
+      responses:
+        "200":
+          description: Publisher status details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublisherStatus'
+
+components:
+  schemas:
+    TopologyMap:
+      type: object
+      title: Topology Map (Signed)
+      required: [meta, home_cell, spare_cells, integrity]
+      properties:
+        meta:
+          type: object
+          properties:
+            version:
+              type: string
+              example: v56-2025-02-17
+            ttl:
+              type: integer
+              example: 3600
+            strategy:
+              type: string
+              enum: [sticky_primary, round_robin, latency_based]
+        home_cell:
+          $ref: '#/components/schemas/CellEndpoint'
+        spare_cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/CellEndpoint'
+        integrity:
+          type: object
+          properties:
+            alg:
+              type: string
+              const: ES256
+            kid:
+              type: string
+              example: us-key-v1
+            signature:
+              type: string
+              description: Base64-encoded signature
+
+    CellEndpoint:
+      type: object
+      title: Cell Endpoint
+      required: [id, region, endpoint, weight]
+      properties:
+        id:
+          type: string
+          example: Cell-a1b2c3d4
+        region:
+          type: string
+          example: us-east-1
+        endpoint:
+          type: string
+          format: uri
+        weight:
+          type: integer
+          minimum: 0
+          maximum: 100
+        role:
+          type: string
+          enum: [primary, failover, read_only]
+
+    SeedNodeList:
+      type: object
+      required: [seeds, ttl]
+      properties:
+        seeds:
+          type: array
+          items:
+            type: object
+        ttl:
+          type: integer
+
+    RebuildRequest:
+      type: object
+      required: [region]
+      properties:
+        region:
+          type: string
+        merchant_id:
+          type: string
+        reason:
+          type: string
+
+    PurgeRequest:
+      type: object
+      required: [path, region]
+      properties:
+        path:
+          type: string
+        region:
+          type: string
+
+    AsyncOperationResponse:
+      type: object
+      required: [operation_id, status, created_at]
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, in_progress, completed, failed]
+        created_at:
+          type: string
+          format: date-time
+
+    PurgeResponse:
+      type: object
+      required: [purged_at, cache_provider]
+      properties:
+        purged_at:
+          type: string
+          format: date-time
+        cache_provider:
+          type: string
+        ttl_reset:
+          type: integer
+
+    PublicKeyResponse:
+      type: object
+      required: [kid, public_key_pem, signed_by]
+      properties:
+        kid:
+          type: string
+        public_key_pem:
+          type: string
+        signed_by:
+          type: string
+        signature:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+
+    PublisherStatus:
+      type: object
+      required: [healthy, regions]
+      properties:
+        healthy:
+          type: boolean
+        regions:
+          type: array
+          items:
+            type: object
+
+    HealthStatus:
+      type: object
+      required: [status, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [up, down]
+        timestamp:
+          type: string
+          format: date-time
+
+  securitySchemes:
+    mtls:
+      type: mutualTLS
+      description: Autenticação via mTLS (SPIFFE SVIDs)

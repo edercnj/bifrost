@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: Vanir API (Master Data)
+  version: 1.0.0
+  description: Master Data Management for Merchants, Terminals and Placement Rules.
+tags:
+  - name: Merchants
+  - name: Terminals
+  - name: Placement
+paths:
+  /v1/merchants/{id}:
+    get:
+      summary: Get Merchant Details
+      operationId: getMerchant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Merchant details
+  /v1/placement/rules:
+    get:
+      summary: Get Placement Rules
+      operationId: getPlacementRules
+      responses:
+        '200':
+          description: List of active rules

@@ -1,0 +1,480 @@
+openapi: 3.0.3
+info:
+  title: Huginn API (Payment Orchestrator)
+  description: |
+    API de Orquestração de Pagamentos do Bifrost (Huginn).
+    Gerencia o ciclo de vida completo de transações financeiras: autorização, captura,
+    estorno e consulta de status.
+
+    A API interna é baseada em **gRPC** (entre Huginn e Conectores), mas esta interface REST
+    é fornecida para integração com o Muninn SDK (Terminais) e Portais de Gerenciamento.
+
+    ## Características Principais
+    - **Autorização Síncrona**: Latência < 200ms (P99)
+    - **Idempotência**: Header `X-Idempotency-Key` obrigatório
+    - **Timeout de Negócio**: 15 segundos máximo antes de retornar timeout ao cliente
+    - **Ghost Transaction Detection**: Revertimento automático de respostas tardias
+    - **RFC 7807 Problem Detail**: Formato padrão para erros
+  version: 3.0.0
+  contact:
+    name: Bifrost Payments Team
+
+servers:
+  - url: https://api.bifrost.io/huginn/v1
+    description: Production Gateway
+
+tags:
+  - name: Authorization
+    description: Autorização e processamento de transações
+  - name: Capture
+    description: Captura e confirmação de transações
+  - name: Reversal
+    description: Estorno e cancelamento de transações
+  - name: Query
+    description: Consulta de status e histórico
+  - name: Health
+    description: Probes de saúde e readiness
+
+paths:
+  /transactions/authorize:
+    post:
+      summary: Authorize a Payment Transaction
+      description: |
+        Processa uma solicitação de autorização síncrona.
+
+        **Fluxo:**
+        1. Validação de schema e segurança (Gateway)
+        2. Busca de contexto (Merchant, Terminal, Regras)
+        3. Execução de regras de roteamento (JSON)
+        4. Chamada ao conector (ISO8583/TCP)
+        5. Persistência no Journal
+        6. Resposta ao cliente (< 200ms P99)
+
+        **Idempotência:** A chave `X-Idempotency-Key` garante que a mesma requisição
+        processada múltiplas vezes resulte no mesmo resultado (exactly-once semantics).
+
+        **Timeout de Negócio:** Se a adquirente não responder em 15s, o Huginn retorna
+        504 Gateway Timeout ao cliente. Se a resposta chegar depois (Ghost Transaction),
+        é automaticamente estornada pelo Conector.
+      operationId: authorizeTransaction
+      tags: [Authorization]
+      parameters:
+        - name: X-Bifrost-Trace-ID
+          in: header
+          description: Trace ID para correlação distribuída (obrigatório)
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Idempotency-Key
+          in: header
+          description: Chave única para garantir idempotência (obrigatório)
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Request-Timeout-Ms
+          in: header
+          description: Timeout customizado em milisegundos (opcional, máximo 15000)
+          required: false
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 15000
+            default: 15000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizeRequest"
+      responses:
+        "200":
+          description: Transaction Authorized Successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizeResponse"
+        "202":
+          description: Accepted for Async Processing (SiP Mode)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "504":
+          description: Gateway Timeout (Business Timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /transactions/{transaction_id}/capture:
+    post:
+      summary: Capture an Authorized Transaction
+      description: |
+        Confirma uma transação previamente autorizada (Two-Step Authorization).
+      operationId: captureTransaction
+      tags: [Capture]
+      parameters:
+        - name: transaction_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^txn_"
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaptureRequest"
+      responses:
+        "200":
+          description: Transaction Captured Successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureResponse"
+        "404":
+          description: Transaction Not Found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /transactions/{transaction_id}/reverse:
+    post:
+      summary: Reverse (Void) a Transaction
+      description: |
+        Realiza o estorno/cancelamento de uma transação.
+      operationId: reverseTransaction
+      tags: [Reversal]
+      parameters:
+        - name: transaction_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^txn_"
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReverseRequest"
+      responses:
+        "200":
+          description: Transaction Reversed Successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReverseResponse"
+
+  /transactions/{transaction_id}:
+    get:
+      summary: Query Transaction Status
+      description: |
+        Consulta o status e detalhes de uma transação pelo ID.
+      operationId: getTransaction
+      tags: [Query]
+      parameters:
+        - name: transaction_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^txn_"
+      responses:
+        "200":
+          description: Transaction Found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionDetail"
+
+  /transactions:
+    get:
+      summary: List Transactions with Filters
+      description: |
+        Lista transações com suporte a paginação e filtros.
+      operationId: listTransactions
+      tags: [Query]
+      parameters:
+        - name: merchant_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [AUTHORIZED, CAPTURED, REVERSED, DECLINED]
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Transactions Listed Successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionListResponse"
+
+  /health/live:
+    get:
+      summary: Liveness Probe
+      tags: [Health]
+      responses:
+        "200":
+          description: Service is alive
+
+  /health/ready:
+    get:
+      summary: Readiness Probe
+      tags: [Health]
+      responses:
+        "200":
+          description: Service is ready
+
+components:
+  schemas:
+    AuthorizeRequest:
+      type: object
+      required:
+        - merchant_id
+        - amount_cents
+        - currency
+        - payment_method
+        - card_token
+        - terminal_id
+      properties:
+        merchant_id:
+          type: string
+          pattern: "^mer_"
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        payment_method:
+          type: string
+          enum: [CREDIT_CARD, DEBIT_CARD, PIX, VOUCHER]
+        card_token:
+          type: string
+          minLength: 20
+          maxLength: 255
+        terminal_id:
+          type: string
+          pattern: "^[A-Z0-9]{1,8}$"
+        capture_mode:
+          type: string
+          enum: [CONTACTLESS, CHIP, MAGNETIC_STRIPE, MANUAL]
+        installments:
+          type: integer
+          minimum: 1
+          maximum: 12
+          default: 1
+
+    AuthorizeResponse:
+      type: object
+      properties:
+        transaction_id:
+          type: string
+          pattern: "^txn_"
+        status:
+          type: string
+          enum: [AUTHORIZED, DECLINED, ERROR]
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        authorization_code:
+          type: string
+        response_code:
+          type: string
+          pattern: "^\\d{2}$"
+        nsu_acquirer:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    CaptureRequest:
+      type: object
+      required:
+        - final_amount_cents
+      properties:
+        final_amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+
+    CaptureResponse:
+      type: object
+      properties:
+        transaction_id:
+          type: string
+        status:
+          type: string
+          const: "CAPTURED"
+        amount_cents:
+          type: integer
+          format: int64
+        timestamp:
+          type: string
+          format: date-time
+
+    ReverseRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          enum:
+            - USER_CANCEL
+            - MERCHANT_CANCEL
+            - DUPLICATE
+            - FRAUD_SUSPECTED
+            - BLIND_REVERSAL
+
+    ReverseResponse:
+      type: object
+      properties:
+        transaction_id:
+          type: string
+        status:
+          type: string
+          const: "REVERSED"
+        timestamp:
+          type: string
+          format: date-time
+
+    TransactionDetail:
+      type: object
+      properties:
+        transaction_id:
+          type: string
+        status:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        merchant_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    TransactionListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransactionDetail"
+        pagination:
+          type: object
+          properties:
+            offset:
+              type: integer
+            limit:
+              type: integer
+            total:
+              type: integer
+
+    AsyncOperationResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          const: "ACCEPTED"
+        message:
+          type: string
+        operation_id:
+          type: string
+
+    ProblemDetail:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+  securitySchemes:
+    mTLS:
+      type: mutualTLS
+      description: |
+        Autenticação via certificado X.509 (SVID) emitido pelo Svalinn.
+
+security:
+  - mTLS: []

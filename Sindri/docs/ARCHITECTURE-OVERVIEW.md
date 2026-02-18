@@ -43,6 +43,7 @@ eventos **CellUp/Stamp** não forem quebrados.
 
 | Versão | Data       | Autor                 | Descrição                                                                                                                                                                                 |
 | ------ | ---------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.0.0  | 2026-02-16 | Technical Writer (AI) | Arquitetura final para Bifrost Chain Provisioner: consolidação de multi-cloud via Crossplane, Leader Election via YugabyteDB Global com Raft, diagramas atualizados de Topology Global. |
 | 2.3.0  | 2025-12-04 | Technical Writer (AI) | Introdução do sindri-state-store Kubernetes-native ancorado no Stamp‑MGMT (Yugabyte/MinIO), remoção da dependência obrigatória de S3 e documentação do fluxo Genesis com bifrost-genesis. |
 | 2.2.0  | 2025-11-28 | Antigravity           | Atualização de versão para alinhamento com Control Plane v2.2.                                                                                                                            |
 | 2.1.0  | 2025-11-27 | Bifrost Architect     | Correção de Auditoria: Go 1.22, Versões IaC, ADR Namespaces.                                                                                                                              |

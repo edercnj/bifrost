@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: Yggdrasil API (Data Mesh)
+  version: 1.0.0
+  description: Sidecar proxy API for data access and caching.
+tags:
+  - name: Cache
+  - name: Keys
+paths:
+  /v1/cache/{key}:
+    get:
+      summary: Get cached value
+      operationId: getCache
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Value found
+    put:
+      summary: Set cached value
+      operationId: setCache
+      responses:
+        '204':
+          description: Value set

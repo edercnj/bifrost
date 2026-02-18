@@ -1,0 +1,1464 @@
+syntax = "proto3";
+
+package bifrost.mimir.v1;
+
+option go_package = "github.com/bifrost/mimir/api/v1";
+option java_package = "com.bifrost.mimir.v1";
+option java_outer_classname = "MimirProto";
+
+/**
+ * Mimir gRPC API v1
+ * Payment Protocol Center - Low-latency BIN lookup, EMV table management, and parameter distribution
+ *
+ * This specification defines four core services:
+ * 1. BinLookupService - BIN/IIN resolution with multi-tier caching (< 5ms P99 SLO)
+ * 2. ParameterLoadService - Secure distribution of terminal configuration packages
+ * 3. EmvTableService - EMV kernel management (AIDs, CAPKs, TACs, Limits)
+ * 4. TerminalConfigService - Hierarchical terminal configuration with delta calculation
+ */
+
+// ============================================================================
+// BinLookupService — BIN/IIN Resolution
+// ============================================================================
+
+service BinLookupService {
+  /**
+   * LookupBIN: Single BIN lookup with cache tier tracking
+   *
+   * Performs a BIN (Bank Identification Number) or IIN (Issuer Identification Number)
+   * lookup and returns full card information with cache tier metadata.
+   *
+   * SLO: P99 latency < 5ms
+   * Cache strategy: L1 (Caffeine in-memory 5min) → L2 (Dragonfly distributed 1h) → L3 (DB)
+   */
+  rpc LookupBIN(LookupBINRequest) returns (LookupBINResponse);
+
+  /**
+   * BatchLookupBIN: Batch BIN lookups (max 100 BINs per request)
+   *
+   * Optimized for high-volume terminal parameter downloads.
+   * Returns map of BIN → BinResponse for batch processing.
+   *
+   * SLO: P95 latency < 50ms for 100 BINs
+   * Respects cache tier for each BIN independently.
+   */
+  rpc BatchLookupBIN(BatchLookupBINRequest) returns (BatchLookupBINResponse);
+
+  /**
+   * HealthCheckBIN: Health probe for BIN lookup service
+   *
+   * Verifies connectivity to all cache tiers (L1, L2, L3).
+   * Used by Kubernetes readiness probes and client health checks.
+   */
+  rpc HealthCheckBIN(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message LookupBINRequest {
+  /**
+   * BIN/IIN to lookup (6-19 digits)
+   *
+   * ISO 7812:2015 IIN format:
+   * - Visa: 4xxxxx
+   * - Mastercard: 5xxxxx
+   * - AmEx: 34xxxx or 37xxxx
+   * - Elo: 636xxx
+   * - Others: per EMV kernel specification
+   */
+  string bin = 1;
+
+  /**
+   * Optional ISO version filter (1987, 1993, 2021)
+   *
+   * If not specified, returns default (1993).
+   * Used to retrieve BIN configuration specific to ISO dialect.
+   */
+  string iso_version = 2;
+
+  /**
+   * Optional scheme filter (VISA, MASTERCARD, AMEX, ELO, OTHERS)
+   *
+   * Narrows response to specific card scheme.
+   * If not specified, auto-detect from BIN.
+   */
+  string scheme = 3;
+
+  /**
+   * Request trace context (W3C Trace Context traceparent)
+   *
+   * Format: version-trace_id-parent_id-trace_flags
+   * Propagates distributed tracing across services.
+   */
+  string trace_parent = 4;
+}
+
+message LookupBINResponse {
+  /**
+   * Status code: OK=0, NOT_FOUND=404, INVALID_BIN=400, SERVICE_ERROR=500
+   */
+  int32 status = 1;
+
+  /**
+   * BIN resolved value (6-19 digits, zero-padded if needed)
+   */
+  string bin = 2;
+
+  /**
+   * Scheme: VISA, MASTERCARD, AMEX, ELO, DISCOVER, DINERS, JCB, OTHERS
+   */
+  string scheme = 3;
+
+  /**
+   * Card type: CREDIT, DEBIT, PREPAID, UNKNOWN
+   */
+  string card_type = 4;
+
+  /**
+   * Card brand: e.g., "Visa Classic", "Mastercard Standard", "Elo Débito"
+   */
+  string card_brand = 5;
+
+  /**
+   * Issuer code (numeric identifier in EMV registry)
+   */
+  string issuer_code = 6;
+
+  /**
+   * Issuer name (bank/financial institution)
+   */
+  string issuer_name = 7;
+
+  /**
+   * Issuer country code (ISO 3166-1 alpha-2, e.g., "BR", "US")
+   */
+  string issuer_country = 8;
+
+  /**
+   * Risk profile: LOW, MEDIUM, HIGH, BLOCKED
+   *
+   * Used for fraud risk scoring.
+   * If BLOCKED, authorization should be declined.
+   */
+  string risk_profile = 9;
+
+  /**
+   * Cache tier that served this response: L1, L2, L3
+   *
+   * L1 = Caffeine in-memory (< 1ms)
+   * L2 = Dragonfly distributed (1-5ms)
+   * L3 = YugabyteDB (5-50ms)
+   *
+   * For performance monitoring and SLO tracking.
+   */
+  string cache_tier = 10;
+
+  /**
+   * Time-to-live (seconds) for this response
+   *
+   * Indicates how long client can cache this result.
+   * L1: 300s (5min)
+   * L2: 3600s (1h)
+   * L3: 86400s (24h) - not recommended
+   */
+  int32 ttl_seconds = 11;
+
+  /**
+   * EMV kernels applicable to this BIN
+   *
+   * List of kernel codes (K1-K7, KC) that support this card scheme.
+   * Guides terminal kernel selection during chip transaction processing.
+   */
+  repeated string applicable_emv_kernels = 12;
+
+  /**
+   * AIDs (Application Identifiers) for this scheme
+   *
+   * Pre-filtered AIDs that match the BIN's scheme.
+   * Eliminates unnecessary AID loop-through on terminal.
+   */
+  repeated AIDConfig aids = 13;
+
+  /**
+   * Timestamp when this BIN entry was last updated
+   */
+  string updated_at = 14;
+
+  /**
+   * Optional error message (only if status != OK)
+   */
+  string error_message = 15;
+}
+
+message BatchLookupBINRequest {
+  /**
+   * List of BINs to lookup (max 100 per request)
+   */
+  repeated string bins = 1;
+
+  /**
+   * Optional ISO version filter (applied to all BINs)
+   */
+  string iso_version = 2;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 3;
+}
+
+message BatchLookupBINResponse {
+  /**
+   * Map of BIN → LookupBINResponse
+   *
+   * Keys are BINs from request (may include not found).
+   * Values are full BinResponse or error details.
+   */
+  map<string, LookupBINResponse> results = 1;
+
+  /**
+   * Overall request status: OK=0, PARTIAL_FAILURE=206, FAILURE=500
+   *
+   * PARTIAL_FAILURE = some BINs found, others not found.
+   * Client must check individual result status codes.
+   */
+  int32 status = 2;
+
+  /**
+   * Count of successful lookups
+   */
+  int32 success_count = 3;
+
+  /**
+   * Count of failed/not found lookups
+   */
+  int32 failure_count = 4;
+
+  /**
+   * Total batch processing time (milliseconds)
+   */
+  int32 processing_time_ms = 5;
+}
+
+// ============================================================================
+// ParameterLoadService — Terminal Configuration Distribution
+// ============================================================================
+
+service ParameterLoadService {
+  /**
+   * GetTablePackage: Download signed parameter package
+   *
+   * Retrieves a complete or delta-encoded configuration package for terminal
+   * parameter installation. Package includes AIDs, CAPKs, TACs, Limits, and BIN ranges.
+   *
+   * Package format: Protobuf binary with RSA-2048 + SHA-256 signature (Svalinn PKI).
+   * Compression: optional gzip or brotli.
+   *
+   * SLO: P95 latency < 30s for full download, < 10s for delta.
+   */
+  rpc GetTablePackage(GetTablePackageRequest) returns (stream TablePackageChunk);
+
+  /**
+   * CheckTableVersion: Check for new parameter version
+   *
+   * Lightweight endpoint for terminals to poll for updates without full download.
+   * Returns 304 Not Modified if terminal already has latest version.
+   *
+   * SLO: P99 latency < 1s
+   */
+  rpc CheckTableVersion(CheckVersionRequest) returns (CheckVersionResponse);
+
+  /**
+   * ReportInstallation: Acknowledge successful terminal installation
+   *
+   * Terminal confirms receipt and installation of parameter package.
+   * Used for compliance tracking and parameter load SLA reporting.
+   *
+   * Publishes "parameters.installed" CloudEvent for audit trail.
+   */
+  rpc ReportInstallation(InstallationReport) returns (InstallationAck);
+}
+
+message GetTablePackageRequest {
+  /**
+   * Terminal ID requesting package (e.g., "TERM0001")
+   */
+  string terminal_id = 1;
+
+  /**
+   * Merchant ID for configuration filtering
+   */
+  string merchant_id = 2;
+
+  /**
+   * Current version terminal has (for delta calculation)
+   *
+   * If omitted or "0", returns full package.
+   * If specified, returns only changed entries since this version.
+   */
+  string current_version = 3;
+
+  /**
+   * Desired package type:
+   * FULL = all tables
+   * DELTA = only changes since current_version
+   * AIDS_ONLY = AID + EMV kernel configs
+   * CAPKS_ONLY = CAPK certificates
+   * BINS_ONLY = BIN ranges
+   * TAC_LIMITS_ONLY = Terminal Action Codes + transaction limits
+   */
+  string package_type = 4;
+
+  /**
+   * Compression algorithm: NONE, GZIP, BROTLI
+   */
+  string compression = 5;
+
+  /**
+   * ISO version filter: 1987, 1993, 2021
+   */
+  string iso_version = 6;
+
+  /**
+   * Max package size (bytes) terminal can receive
+   *
+   * Used to chunk package delivery.
+   * Defaults to 1MB if not specified.
+   */
+  int32 max_chunk_size = 7;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 8;
+}
+
+message TablePackageChunk {
+  /**
+   * Sequential chunk number (0-based)
+   */
+  int32 chunk_number = 1;
+
+  /**
+   * Total chunks in this download
+   */
+  int32 total_chunks = 2;
+
+  /**
+   * Raw chunk data (binary or compressed)
+   */
+  bytes data = 3;
+
+  /**
+   * Checksum (SHA-256) of this chunk for integrity
+   */
+  string checksum_sha256 = 4;
+
+  /**
+   * Only in final chunk: RSA-2048 signature of entire package
+   *
+   * Signature computed over SHA-256(all data concatenated).
+   * Verifiable using Svalinn PKI CAPK public key.
+   */
+  bytes signature = 5;
+
+  /**
+   * Only in first chunk: metadata about the complete package
+   */
+  TablePackageMetadata metadata = 6;
+}
+
+message TablePackageMetadata {
+  /**
+   * Package version identifier (e.g., "2026-02-17-001")
+   */
+  string version = 1;
+
+  /**
+   * Timestamp when package was generated
+   */
+  string generated_at = 2;
+
+  /**
+   * Total size of complete package (uncompressed, bytes)
+   */
+  int64 total_size_bytes = 3;
+
+  /**
+   * Total size of compressed package (if applicable)
+   */
+  int64 compressed_size_bytes = 4;
+
+  /**
+   * Overall checksum of complete uncompressed package
+   */
+  string package_checksum_sha256 = 5;
+
+  /**
+   * CAPK ID used to sign this package (Svalinn PKI reference)
+   */
+  string signing_capk_id = 6;
+
+  /**
+   * Included tables in this package
+   *
+   * Flags indicate what data is present:
+   * - INCLUDE_AIDS = AID + EMV kernel configs
+   * - INCLUDE_CAPKS = CAPK certificates
+   * - INCLUDE_BINS = BIN ranges
+   * - INCLUDE_TACS = Terminal Action Codes
+   * - INCLUDE_LIMITS = Transaction limits
+   */
+  repeated string included_tables = 7;
+
+  /**
+   * Count of AIDs in package (if included)
+   */
+  int32 aids_count = 8;
+
+  /**
+   * Count of CAPKs in package (if included)
+   */
+  int32 capks_count = 9;
+
+  /**
+   * Count of BIN ranges in package (if included)
+   */
+  int32 bins_ranges_count = 10;
+
+  /**
+   * Mandate ID that triggered this package (if applicable)
+   */
+  string triggering_mandate = 11;
+
+  /**
+   * Service that generated this package (for audit)
+   */
+  string generated_by = 12;
+
+  /**
+   * Expiry timestamp for this package
+   */
+  string expires_at = 13;
+}
+
+message CheckVersionRequest {
+  /**
+   * Terminal ID checking for updates
+   */
+  string terminal_id = 1;
+
+  /**
+   * Current version terminal has
+   */
+  string current_version = 2;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 3;
+}
+
+message CheckVersionResponse {
+  /**
+   * Status: OK=0, NOT_MODIFIED=304, NEW_VERSION_AVAILABLE=200
+   */
+  int32 status = 1;
+
+  /**
+   * Latest available version
+   */
+  string latest_version = 2;
+
+  /**
+   * true if terminal should download new package
+   */
+  bool update_required = 3;
+
+  /**
+   * Size of new package (bytes) if update_required=true
+   */
+  int64 new_package_size = 4;
+
+  /**
+   * Estimated download time (seconds) if update_required=true
+   */
+  int32 estimated_download_seconds = 5;
+
+  /**
+   * Timestamp when latest version was generated
+   */
+  string version_generated_at = 6;
+
+  /**
+   * Timestamp when terminal should check again
+   */
+  string check_again_at = 7;
+}
+
+message InstallationReport {
+  /**
+   * Terminal ID that installed the package
+   */
+  string terminal_id = 1;
+
+  /**
+   * Merchant ID
+   */
+  string merchant_id = 2;
+
+  /**
+   * Version that was installed
+   */
+  string installed_version = 3;
+
+  /**
+   * Installation timestamp
+   */
+  string installed_at = 4;
+
+  /**
+   * Installation status: SUCCESS, PARTIAL_SUCCESS, FAILED
+   */
+  string installation_status = 5;
+
+  /**
+   * Details of installation (AIDs applied, CAPKs loaded, etc.)
+   */
+  InstallationDetails details = 6;
+
+  /**
+   * Optional error message if installation failed
+   */
+  string error_message = 7;
+
+  /**
+   * Verification checksum of installed package
+   */
+  string installed_checksum = 8;
+
+  /**
+   * Terminal software version running
+   */
+  string terminal_software_version = 9;
+}
+
+message InstallationDetails {
+  /**
+   * Count of AIDs successfully installed
+   */
+  int32 aids_installed = 1;
+
+  /**
+   * Count of CAPKs successfully loaded
+   */
+  int32 capks_installed = 2;
+
+  /**
+   * Count of BIN ranges installed
+   */
+  int32 bins_installed = 3;
+
+  /**
+   * Count of TAC rules updated
+   */
+  int32 tac_updated = 4;
+
+  /**
+   * Count of transaction limits updated
+   */
+  int32 limits_updated = 5;
+
+  /**
+   * Time taken to install (seconds)
+   */
+  int32 installation_duration_seconds = 6;
+}
+
+message InstallationAck {
+  /**
+   * Status: OK=0, ERROR=500
+   */
+  int32 status = 1;
+
+  /**
+   * Acknowledgment message
+   */
+  string message = 2;
+
+  /**
+   * Next check-in timestamp recommended
+   */
+  string next_check_at = 3;
+}
+
+// ============================================================================
+// EmvTableService — EMV Kernel Management
+// ============================================================================
+
+service EmvTableService {
+  /**
+   * GetAIDConfig: Retrieve AID configuration with EMV kernel details
+   *
+   * Returns complete AID including kernel-specific configurations (TACs, limits).
+   */
+  rpc GetAIDConfig(GetAIDConfigRequest) returns (AIDConfig);
+
+  /**
+   * ListAIDs: List all AIDs with optional filtering
+   *
+   * Supports pagination and filtering by scheme, kernel, active status.
+   */
+  rpc ListAIDs(ListAIDsRequest) returns (ListAIDsResponse);
+
+  /**
+   * ListCAPKs: List all Certificate Authority Public Keys
+   *
+   * Returns CAPK metadata (ID, scheme, index, expiry, revocation status).
+   * Used by PKI verification service (Svalinn).
+   */
+  rpc ListCAPKs(ListCAPKsRequest) returns (ListCAPKsResponse);
+
+  /**
+   * GetLimits: Retrieve transaction limits (Floor, CVM, Contactless)
+   *
+   * Limits vary by scheme and kernel.
+   */
+  rpc GetLimits(GetLimitsRequest) returns (LimitsResponse);
+
+  /**
+   * GetTACs: Retrieve Terminal Action Codes configuration
+   *
+   * TACs control terminal actions on denial (CVM, online, decline).
+   */
+  rpc GetTACs(GetTACsRequest) returns (TACsResponse);
+}
+
+message GetAIDConfigRequest {
+  /**
+   * AID hex string (5-16 bytes, hex-encoded)
+   *
+   * Example: "A0000000031010" (Visa)
+   */
+  string aid_hex = 1;
+
+  /**
+   * Optional kernel filter (K1-K7, KC)
+   *
+   * If not specified, returns configs for all applicable kernels.
+   */
+  string kernel = 2;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 3;
+}
+
+message AIDConfig {
+  /**
+   * AID hex string (5-16 bytes)
+   */
+  string aid_hex = 1;
+
+  /**
+   * Card scheme: VISA, MASTERCARD, AMEX, ELO, DISCOVER, DINERS, JCB
+   */
+  string scheme = 2;
+
+  /**
+   * Application label (e.g., "VISA CREDIT", "MASTERCARD DEBIT")
+   */
+  string application_label = 3;
+
+  /**
+   * AID description
+   */
+  string description = 4;
+
+  /**
+   * Active status (true = enabled, false = disabled)
+   */
+  bool active = 5;
+
+  /**
+   * Effective start date (ISO 8601)
+   */
+  string effective_from = 6;
+
+  /**
+   * Effective end date (ISO 8601, empty = no expiry)
+   */
+  string effective_until = 7;
+
+  /**
+   * Per-kernel configurations (K1-K7, KC)
+   *
+   * Each kernel may have different TACs, limits, CVM rules.
+   */
+  repeated KernelConfig kernel_configs = 8;
+
+  /**
+   * Applicable EMV version (95, 96, 97, 98, 2000)
+   */
+  string emv_version = 9;
+
+  /**
+   * CVM (Cardholder Verification Method) rules
+   *
+   * List of CVM entries in order of preference.
+   */
+  repeated CVMRule cvm_rules = 10;
+
+  /**
+   * Last updated timestamp
+   */
+  string updated_at = 11;
+
+  /**
+   * Mandate ID that last modified this AID
+   */
+  string last_modified_mandate = 12;
+}
+
+message KernelConfig {
+  /**
+   * EMV kernel identifier: K1, K2, K3, K4, K5, K6, K7, KC
+   *
+   * K1 = Visa PayWave
+   * K2 = Mastercard PayPass
+   * K3 = American Express ExpressPay
+   * K4 = JCB J/Smile
+   * K5 = Union Pay QuickPass
+   * K6 = Discover D.P.A.S.
+   * K7 = reserved
+   * KC = proprietary (Elo, Diners, etc.)
+   */
+  string kernel = 1;
+
+  /**
+   * TAC (Terminal Action Code) - Online Denial
+   *
+   * Binary mask determining terminal action when authorized online fails.
+   */
+  string tac_online_denial = 2;
+
+  /**
+   * TAC - Offline Denial
+   */
+  string tac_offline_denial = 3;
+
+  /**
+   * TAC - On Device CVM Performed
+   */
+  string tac_on_device_cvm = 4;
+
+  /**
+   * Floor limit for this kernel (amount in cents)
+   */
+  int64 floor_limit_cents = 5;
+
+  /**
+   * CVM required above this limit (amount in cents)
+   */
+  int64 cvm_required_limit_cents = 6;
+
+  /**
+   * Contactless transaction limit (amount in cents)
+   */
+  int64 contactless_limit_cents = 7;
+
+  /**
+   * Contactless CVM required above this limit (amount in cents)
+   */
+  int64 contactless_cvm_limit_cents = 8;
+
+  /**
+   * Max consecutive offline transactions allowed
+   */
+  int32 max_consecutive_offline = 9;
+
+  /**
+   * Max cumulative offline amount (in cents)
+   */
+  int64 max_cumulative_offline_cents = 10;
+
+  /**
+   * Velocity check cumulative amount (in cents)
+   */
+  int64 velocity_check_limit_cents = 11;
+
+  /**
+   * Kernel version supported (1.0, 1.5, 2.0, etc.)
+   */
+  string kernel_version = 12;
+}
+
+message CVMRule {
+  /**
+   * CVM method byte (ISO/IEC 7816 CVM list byte 1)
+   *
+   * Examples:
+   * 0x1f = Plaintext PIN
+   * 0x5f = Enciphered PIN
+   * 0x02 = Signature (no CVM)
+   * 0x1e = CVM not required
+   */
+  int32 cvm_method = 1;
+
+  /**
+   * Condition code
+   *
+   * 0x00 = Always
+   * 0x01 = If unattended
+   * 0x02 = If amount <= limit
+   * 0x03 = If amount <= limit (unattended)
+   * 0x04 = If amount > limit
+   * 0x05 = If amount > limit (unattended)
+   */
+  int32 condition_code = 2;
+
+  /**
+   * Amount threshold (in cents) for conditional CVM
+   */
+  int64 amount_cents = 3;
+
+  /**
+   * Description
+   */
+  string description = 4;
+}
+
+message ListAIDsRequest {
+  /**
+   * Optional scheme filter
+   */
+  string scheme = 1;
+
+  /**
+   * Optional kernel filter
+   */
+  string kernel = 2;
+
+  /**
+   * Only active AIDs? (default: true)
+   */
+  bool active_only = 3;
+
+  /**
+   * Pagination offset (0-based)
+   */
+  int32 offset = 4;
+
+  /**
+   * Pagination limit (max 1000)
+   */
+  int32 limit = 5;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 6;
+}
+
+message ListAIDsResponse {
+  /**
+   * List of AID configurations
+   */
+  repeated AIDConfig aids = 1;
+
+  /**
+   * Total count of AIDs matching filter
+   */
+  int32 total = 2;
+
+  /**
+   * Current offset
+   */
+  int32 offset = 3;
+
+  /**
+   * Current limit
+   */
+  int32 limit = 4;
+}
+
+message ListCAPKsRequest {
+  /**
+   * Optional scheme filter
+   */
+  string scheme = 1;
+
+  /**
+   * Only active (non-revoked) CAPKs?
+   */
+  bool active_only = 2;
+
+  /**
+   * Pagination offset
+   */
+  int32 offset = 3;
+
+  /**
+   * Pagination limit
+   */
+  int32 limit = 4;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 5;
+}
+
+message ListCAPKsResponse {
+  /**
+   * List of CAPK configurations
+   */
+  repeated CapkKey capks = 1;
+
+  /**
+   * Total count of CAPKs
+   */
+  int32 total = 2;
+
+  /**
+   * Current offset
+   */
+  int32 offset = 3;
+
+  /**
+   * Current limit
+   */
+  int32 limit = 4;
+}
+
+message CapkKey {
+  /**
+   * Unique CAPK identifier (e.g., "VISA-123456-K1-0001")
+   */
+  string capk_id = 1;
+
+  /**
+   * Card scheme
+   */
+  string scheme = 2;
+
+  /**
+   * CAPK Index (0-255)
+   */
+  int32 index = 3;
+
+  /**
+   * Public key modulus (hex-encoded RSA)
+   */
+  string public_key_modulus = 4;
+
+  /**
+   * Public key exponent (hex-encoded RSA)
+   */
+  string public_key_exponent = 5;
+
+  /**
+   * Effective date (ISO 8601)
+   */
+  string effective_from = 6;
+
+  /**
+   * Expiry date (ISO 8601)
+   */
+  string expires_at = 7;
+
+  /**
+   * Hash algorithm: SHA1, SHA224, SHA256, SHA384, SHA512
+   */
+  string hash_algorithm = 8;
+
+  /**
+   * Revocation status: ACTIVE, EXPIRED, REVOKED, SUSPENDED
+   */
+  string revocation_status = 9;
+
+  /**
+   * Revocation timestamp (if revoked)
+   */
+  string revoked_at = 10;
+
+  /**
+   * Revocation reason (RFC 5280 code)
+   */
+  string revocation_reason = 11;
+
+  /**
+   * Public key fingerprint (SHA-256)
+   */
+  string public_key_fingerprint = 12;
+
+  /**
+   * Certificate serial number
+   */
+  string certificate_serial = 13;
+
+  /**
+   * Last updated timestamp
+   */
+  string updated_at = 14;
+}
+
+message GetLimitsRequest {
+  /**
+   * Scheme to get limits for
+   */
+  string scheme = 1;
+
+  /**
+   * Optional kernel filter
+   */
+  string kernel = 2;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 3;
+}
+
+message LimitsResponse {
+  /**
+   * Floor limit for offline transactions (amount in cents)
+   */
+  int64 floor_limit_cents = 1;
+
+  /**
+   * CVM required above this limit (amount in cents)
+   */
+  int64 cvm_required_limit_cents = 2;
+
+  /**
+   * Contactless transaction limit (amount in cents)
+   */
+  int64 contactless_limit_cents = 3;
+
+  /**
+   * Contactless CVM required above this limit (amount in cents)
+   */
+  int64 contactless_cvm_limit_cents = 4;
+
+  /**
+   * Max transaction amount (amount in cents, 0 = no limit)
+   */
+  int64 max_transaction_limit_cents = 5;
+
+  /**
+   * Max cumulative offline amount (amount in cents)
+   */
+  int64 max_cumulative_offline_cents = 6;
+
+  /**
+   * Applicable schemes for these limits
+   */
+  repeated string schemes = 7;
+
+  /**
+   * Applicable kernels
+   */
+  repeated string kernels = 8;
+
+  /**
+   * Last updated timestamp
+   */
+  string updated_at = 9;
+}
+
+message GetTACsRequest {
+  /**
+   * Scheme to get TACs for
+   */
+  string scheme = 1;
+
+  /**
+   * Optional kernel filter
+   */
+  string kernel = 2;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 3;
+}
+
+message TACsResponse {
+  /**
+   * TAC - Online Denial (binary mask)
+   */
+  string tac_online_denial = 1;
+
+  /**
+   * TAC - Offline Denial (binary mask)
+   */
+  string tac_offline_denial = 2;
+
+  /**
+   * TAC - On Device CVM Performed (binary mask)
+   */
+  string tac_on_device_cvm = 3;
+
+  /**
+   * Applicable scheme
+   */
+  string scheme = 4;
+
+  /**
+   * Applicable kernels
+   */
+  repeated string kernels = 5;
+
+  /**
+   * TAC description and rules
+   */
+  string description = 6;
+
+  /**
+   * Last updated timestamp
+   */
+  string updated_at = 7;
+
+  /**
+   * Mandate ID that last modified these TACs
+   */
+  string last_modified_mandate = 8;
+}
+
+// ============================================================================
+// TerminalConfigService — Hierarchical Configuration
+// ============================================================================
+
+service TerminalConfigService {
+  /**
+   * GetTerminalConfig: Retrieve complete hierarchical configuration
+   *
+   * Merges: Global defaults → Group config → Terminal-specific overrides
+   */
+  rpc GetTerminalConfig(GetTerminalConfigRequest) returns (TerminalConfig);
+
+  /**
+   * GetConfigDelta: Retrieve only changed configuration since last sync
+   *
+   * Optimizes bandwidth by sending only deltas (added, updated, deleted fields).
+   * Terminal applies patch to existing config.
+   */
+  rpc GetConfigDelta(GetConfigDeltaRequest) returns (ConfigDelta);
+
+  /**
+   * ReportStatus: Terminal reports current configuration status
+   *
+   * Used for compliance auditing and config drift detection.
+   * Publishes "terminal.status.reported" CloudEvent.
+   */
+  rpc ReportStatus(TerminalStatus) returns (StatusAck);
+}
+
+message GetTerminalConfigRequest {
+  /**
+   * Terminal ID
+   */
+  string terminal_id = 1;
+
+  /**
+   * Merchant ID
+   */
+  string merchant_id = 2;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 3;
+}
+
+message TerminalConfig {
+  /**
+   * Terminal metadata
+   */
+  string terminal_id = 1;
+  string merchant_id = 2;
+  string terminal_name = 3;
+  string terminal_location = 4;
+
+  /**
+   * Configuration version (for delta calculation)
+   */
+  string version = 5;
+
+  /**
+   * Configuration timestamp
+   */
+  string generated_at = 6;
+
+  /**
+   * EMV configuration (AIDs, CAPKs, TACs, Limits)
+   *
+   * Inherited from global/group defaults, potentially overridden per-terminal.
+   */
+  repeated AIDConfig aids = 7;
+  repeated CapkKey capks = 8;
+  repeated TACsResponse tacs = 9;
+  repeated LimitsResponse limits = 10;
+
+  /**
+   * Terminal-specific parameters (timeout, CVM rules, etc.)
+   *
+   * JSON-encoded for flexibility across different terminal types.
+   */
+  bytes custom_parameters = 11;
+
+  /**
+   * Checksum (SHA-256) of entire configuration
+   *
+   * Used to detect configuration drift.
+   */
+  string checksum = 12;
+
+  /**
+   * Time-to-live (seconds) before config should be re-fetched
+   */
+  int32 ttl_seconds = 13;
+
+  /**
+   * Mandate ID that triggered this configuration version
+   */
+  string last_modified_mandate = 14;
+}
+
+message GetConfigDeltaRequest {
+  /**
+   * Terminal ID
+   */
+  string terminal_id = 1;
+
+  /**
+   * Merchant ID
+   */
+  string merchant_id = 2;
+
+  /**
+   * Current configuration version terminal has
+   */
+  string current_version = 3;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 4;
+}
+
+message ConfigDelta {
+  /**
+   * New configuration version
+   */
+  string new_version = 1;
+
+  /**
+   * Configuration timestamp
+   */
+  string generated_at = 2;
+
+  /**
+   * Status: OK=0, NOT_MODIFIED=304, RESET_REQUIRED=400
+   *
+   * RESET_REQUIRED means delta not possible, terminal must do full refresh.
+   */
+  int32 status = 3;
+
+  /**
+   * AIDs to add
+   */
+  repeated AIDConfig aids_added = 4;
+
+  /**
+   * AIDs to update
+   */
+  repeated AIDConfig aids_updated = 5;
+
+  /**
+   * AIDs to delete (list of AID hex strings)
+   */
+  repeated string aids_deleted = 6;
+
+  /**
+   * CAPKs to add
+   */
+  repeated CapkKey capks_added = 7;
+
+  /**
+   * CAPKs to update
+   */
+  repeated CapkKey capks_updated = 8;
+
+  /**
+   * CAPKs to delete (list of CAPK IDs)
+   */
+  repeated string capks_deleted = 9;
+
+  /**
+   * TACs to update
+   */
+  repeated TACsResponse tacs_updated = 10;
+
+  /**
+   * Limits to update
+   */
+  repeated LimitsResponse limits_updated = 11;
+
+  /**
+   * Custom parameters delta (JSON-encoded)
+   */
+  bytes custom_parameters_delta = 12;
+
+  /**
+   * New overall checksum for terminal to verify
+   */
+  string new_checksum = 13;
+
+  /**
+   * Total changes in this delta
+   */
+  int32 total_changes = 14;
+
+  /**
+   * Mandate ID that triggered this delta
+   */
+  string triggering_mandate = 15;
+
+  /**
+   * Recommended next check-in time
+   */
+  string next_check_at = 16;
+}
+
+message TerminalStatus {
+  /**
+   * Terminal ID reporting status
+   */
+  string terminal_id = 1;
+
+  /**
+   * Merchant ID
+   */
+  string merchant_id = 2;
+
+  /**
+   * Configuration version currently running
+   */
+  string running_config_version = 3;
+
+  /**
+   * Terminal software version
+   */
+  string software_version = 4;
+
+  /**
+   * Hardware information (model, serial)
+   */
+  string hardware_model = 5;
+
+  /**
+   * Checksum of running configuration (for drift detection)
+   */
+  string config_checksum = 6;
+
+  /**
+   * Count of AIDs loaded
+   */
+  int32 aids_loaded = 7;
+
+  /**
+   * Count of CAPKs loaded
+   */
+  int32 capks_loaded = 8;
+
+  /**
+   * Status: OK, DEGRADED, ERROR
+   */
+  string status = 9;
+
+  /**
+   * Last configuration update timestamp
+   */
+  string last_config_update = 10;
+
+  /**
+   * Optional error/status message
+   */
+  string message = 11;
+
+  /**
+   * Timestamp when this status report was generated
+   */
+  string reported_at = 12;
+
+  /**
+   * Request trace context
+   */
+  string trace_parent = 13;
+}
+
+message StatusAck {
+  /**
+   * Status: OK=0, ERROR=500
+   */
+  int32 status = 1;
+
+  /**
+   * Acknowledgment message
+   */
+  string message = 2;
+
+  /**
+   * Recommended next status report time
+   */
+  string next_report_at = 3;
+
+  /**
+   * If status = ERROR, optional remediation instructions
+   */
+  string remediation = 4;
+}
+
+// ============================================================================
+// Common Types
+// ============================================================================
+
+message HealthCheckRequest {
+  /**
+   * Optional service name to health check
+   */
+  string service = 1;
+}
+
+message HealthCheckResponse {
+  /**
+   * Status: UP=0, DOWN=1, DEGRADED=2
+   */
+  int32 status = 1;
+
+  /**
+   * Human-readable status message
+   */
+  string message = 2;
+
+  /**
+   * Component health status (service → status code)
+   */
+  map<string, int32> components = 3;
+
+  /**
+   * Response timestamp
+   */
+  string timestamp = 4;
+
+  /**
+   * Uptime (seconds)
+   */
+  int64 uptime_seconds = 5;
+
+  /**
+   * Version
+   */
+  string version = 6;
+}

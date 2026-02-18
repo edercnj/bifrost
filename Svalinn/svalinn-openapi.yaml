@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: Svalinn API (Global PKI)
+  version: 1.0.0
+  description: API for Certificate Authority and Identity Management.
+tags:
+  - name: Certificates
+  - name: Profiles
+paths:
+  /v1/certificates/sign:
+    post:
+      summary: Sign a CSR
+      operationId: signCsr
+      responses:
+        '200':
+          description: Certificate signed
+  /v1/ca/roots:
+    get:
+      summary: Get Root CAs
+      operationId: getRoots
+      responses:
+        '200':
+          description: List of Root CAs

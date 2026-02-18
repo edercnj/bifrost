@@ -1,0 +1,392 @@
+asyncapi: 2.6.0
+info:
+  title: Bifrost Core Platform Events
+  version: 1.0.0
+  description: |
+    **Bifrost Core** publica eventos de plataforma em RabbitMQ que são consumidos
+    por múltiplos serviços (Heimdall, Yggdrasil, Brokkr, Sindri, Forseti).
+
+    Todos os eventos seguem o padrão **CloudEvents 1.0** (CNCF) e são distribuídos
+    via RabbitMQ com suporte a retry automático, DLQ, e garantia de entrega.
+
+    **Princípios:**
+    - Format: CloudEvents 1.0 (JSON)
+    - Exchange: Topic-based routing (wildcard)
+    - Headers: Correlação via W3C Trace Context
+    - Durabilidade: Quorum Queues com replicação 3
+    - Conformidade: Dados sensíveis NUNCA em eventos
+
+servers:
+  - url: amqps://rabbitmq.bifrost.io:5671
+    protocol: amqps
+    description: Production RabbitMQ Cluster
+    bindings:
+      amqp:
+        is: queue
+  
+  - url: amqps://rabbitmq-staging.bifrost.io:5671
+    protocol: amqps
+    description: Staging RabbitMQ
+  
+  - url: amqp://localhost:5672
+    protocol: amqp
+    description: Local Development
+
+defaultContentType: application/json
+
+channels:
+  bifrost.platform.events.exchange:
+    description: |
+      Exchange topic-based para eventos de plataforma.
+      Padrão de routing: `bifrost.{bounded-context}.{source}.{event-type}.{version}`
+      
+      Exemplo: `bifrost.control-plane.cell.created.v1`
+    
+    publish:
+      summary: Publish platform events
+      operationId: publishPlatformEvent
+      
+      message:
+        contentType: application/json
+        payload:
+          $ref: '#/components/schemas/CloudEvent'
+        
+        bindings:
+          amqp:
+            # Required headers para todos os eventos
+            headers:
+              type: object
+              properties:
+                x-correlation-id:
+                  type: string
+                  description: UUID para correlação de requisição end-to-end
+                x-causation-id:
+                  type: string
+                  description: ID do evento que causou este
+                x-tenant-id:
+                  type: string
+                  description: Tenant Bifrost (multi-tenant context)
+                x-stamp-id:
+                  type: string
+                  description: Identificação do Stamp/Região
+                traceparent:
+                  type: string
+                  description: W3C Trace Context para OTEL (00-trace-id-span-id-flags)
+                x-retry-count:
+                  type: integer
+                  default: 0
+
+  bifrost.cell.created:
+    description: |
+      Topic para eventos de criação de Cell.
+      Routing key: `bifrost.compute.cell.created.v1`
+    
+    subscribe:
+      operationId: onCellCreated
+      message:
+        $ref: '#/components/messages/CellCreatedEvent'
+
+  bifrost.cell.destroyed:
+    description: |
+      Topic para eventos de encerramento de Cell.
+      Routing key: `bifrost.compute.cell.destroyed.v1`
+    
+    subscribe:
+      operationId: onCellDestroyed
+      message:
+        $ref: '#/components/messages/CellDestroyedEvent'
+
+  bifrost.stamp.provisioned:
+    description: |
+      Topic para eventos de provisionamento de Stamp.
+      Routing key: `bifrost.infrastructure.stamp.provisioned.v1`
+    
+    subscribe:
+      operationId: onStampProvisioned
+      message:
+        $ref: '#/components/messages/StampProvisionedEvent'
+
+  bifrost.stamp.capacity_changed:
+    description: |
+      Topic para mudanças de capacidade de Stamp.
+      Routing key: `bifrost.infrastructure.stamp.capacity_changed.v1`
+    
+    subscribe:
+      operationId: onStampCapacityChanged
+      message:
+        $ref: '#/components/messages/StampCapacityChangedEvent'
+
+  bifrost.region.configured:
+    description: |
+      Topic para eventos de configuração de Region (conformidade, dados residência).
+      Routing key: `bifrost.governance.region.configured.v1`
+    
+    subscribe:
+      operationId: onRegionConfigured
+      message:
+        $ref: '#/components/messages/RegionConfiguredEvent'
+
+  bifrost.platform.alert:
+    description: |
+      Topic para alertas de plataforma (Cell unhealthy, Stamp degraded, DLQ backlog).
+      Routing key: `bifrost.monitoring.platform.alert.v1`
+    
+    subscribe:
+      operationId: onPlatformAlert
+      message:
+        $ref: '#/components/messages/PlatformAlertEvent'
+
+components:
+  schemas:
+    CloudEvent:
+      type: object
+      required:
+        - specversion
+        - type
+        - source
+        - id
+        - time
+      properties:
+        specversion:
+          type: string
+          enum: ["1.0"]
+          description: Versão do CloudEvents spec
+        
+        type:
+          type: string
+          description: |
+            Tipo de evento no formato: `com.bifrost.{bounded-context}.{entity}.{action}.{version}`
+            Exemplo: `com.bifrost.compute.cell.created.v1`
+        
+        source:
+          type: string
+          format: uri
+          description: |
+            Identificação da origem do evento (componente que o produziu).
+            Exemplo: `https://bifrost.control-plane/brokkr`
+        
+        id:
+          type: string
+          format: uuid
+          description: Identificador único do evento (evt-{uuid})
+        
+        time:
+          type: string
+          format: date-time
+          description: Timestamp UTC do evento
+        
+        datacontenttype:
+          type: string
+          default: application/json
+        
+        subject:
+          type: string
+          description: Identificação do recurso que disparou o evento (ex: cells/cell-001)
+        
+        correlationid:
+          type: string
+          description: ID para correlacionar múltiplos eventos de mesma operação
+        
+        dataschema:
+          type: string
+          format: uri
+          description: URI do schema JSON do campo `data`
+        
+        data:
+          type: object
+          description: Payload específico do evento (ver mensagens abaixo)
+
+  messages:
+    CellCreatedEvent:
+      summary: Cell Created
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/CloudEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                enum: ["com.bifrost.compute.cell.created.v1"]
+              data:
+                type: object
+                required:
+                  - cell_id
+                  - stamp_id
+                  - region
+                  - version
+                properties:
+                  cell_id:
+                    type: string
+                    description: ID da Cell criada (cell-{stamp}-{seq})
+                  stamp_id:
+                    type: string
+                    description: ID do Stamp onde Cell foi criada
+                  region:
+                    type: string
+                    description: Região geográfica
+                  version:
+                    type: string
+                    description: Versão da imagem da Cell (ex: 1.0.0-native)
+                  capacity:
+                    type: object
+                    properties:
+                      max_tenants:
+                        type: integer
+                      max_tps:
+                        type: integer
+                  created_at:
+                    type: string
+                    format: date-time
+
+    CellDestroyedEvent:
+      summary: Cell Destroyed
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/CloudEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                enum: ["com.bifrost.compute.cell.destroyed.v1"]
+              data:
+                type: object
+                required:
+                  - cell_id
+                  - stamp_id
+                  - reason
+                properties:
+                  cell_id:
+                    type: string
+                  stamp_id:
+                    type: string
+                  reason:
+                    type: string
+                    enum: [UPGRADE, MAINTENANCE, FAILURE, DECOMMISSION]
+                  tenants_affected:
+                    type: integer
+                    description: Número de tenants que precisam ser realocados
+                  destroyed_at:
+                    type: string
+                    format: date-time
+
+    StampProvisionedEvent:
+      summary: Stamp Provisioned
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/CloudEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                enum: ["com.bifrost.infrastructure.stamp.provisioned.v1"]
+              data:
+                type: object
+                properties:
+                  stamp_id:
+                    type: string
+                  region:
+                    type: string
+                  cloud_provider:
+                    type: string
+                    enum: [AWS, GCP, Azure, OnPrem]
+                  k8s_version:
+                    type: string
+                  cluster_endpoint:
+                    type: string
+                  database_engine:
+                    type: string
+
+    StampCapacityChangedEvent:
+      summary: Stamp Capacity Changed
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/CloudEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                enum: ["com.bifrost.infrastructure.stamp.capacity_changed.v1"]
+              data:
+                type: object
+                properties:
+                  stamp_id:
+                    type: string
+                  previous_capacity:
+                    type: object
+                  new_capacity:
+                    type: object
+                  reason:
+                    type: string
+                    enum: [SCALE_UP, SCALE_DOWN, MAINTENANCE, NODE_FAILURE]
+
+    RegionConfiguredEvent:
+      summary: Region Configured
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/CloudEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                enum: ["com.bifrost.governance.region.configured.v1"]
+              data:
+                type: object
+                properties:
+                  region:
+                    type: string
+                  conformance:
+                    type: object
+                    properties:
+                      gdpr_compliant:
+                        type: boolean
+                      lgpd_compliant:
+                        type: boolean
+                      pci_dss_compliant:
+                        type: boolean
+                  data_residency:
+                    type: string
+                    description: País onde dados devem residir
+
+    PlatformAlertEvent:
+      summary: Platform Alert
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/CloudEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                enum: ["com.bifrost.monitoring.platform.alert.v1"]
+              data:
+                type: object
+                required:
+                  - alert_id
+                  - severity
+                  - title
+                properties:
+                  alert_id:
+                    type: string
+                  severity:
+                    type: string
+                    enum: [CRITICAL, WARNING, INFO]
+                  title:
+                    type: string
+                  description:
+                    type: string
+                  affected_component:
+                    type: string
+                  component_id:
+                    type: string
+                  labels:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  created_at:
+                    type: string
+                    format: date-time

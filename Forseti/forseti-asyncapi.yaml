@@ -1,0 +1,30 @@
+asyncapi: 2.6.0
+info:
+  title: Forseti Events
+  version: 1.0.0
+  description: Events published and consumed by Forseti Settlement Engine.
+channels:
+  forseti.settlement.created:
+    publish:
+      message:
+        name: SettlementCreated
+        payload:
+          type: object
+          properties:
+            settlementId:
+              type: string
+            amount:
+              type: number
+            merchantId:
+              type: string
+  forseti.transaction.cleared:
+    subscribe:
+      message:
+        name: TransactionCleared
+        payload:
+          type: object
+          properties:
+            transactionId:
+              type: string
+            status:
+              type: string

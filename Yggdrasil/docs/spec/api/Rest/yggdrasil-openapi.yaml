@@ -1,0 +1,1052 @@
+openapi: 3.0.3
+info:
+  title: Yggdrasil Data Mesh API
+  version: 1.0.0
+  description: |
+    REST API for Yggdrasil, the verifiable state consensus platform.
+    Provides read-only access to blocks, transactions, merkle proofs, topology, and SiP (Stand-in Processing) status.
+    All responses are cryptographically verifiable without downloading full blocks.
+  contact:
+    name: Bifrost Team
+    email: platform@bifrost.io
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://yggdrasil.bifrost.io
+    description: Production
+  - url: https://staging-yggdrasil.bifrost.io
+    description: Staging
+  - url: http://localhost:8080
+    description: Local Development
+
+tags:
+  - name: Health
+    description: Health check endpoints for Kubernetes probes
+  - name: Blocks
+    description: Query blockchains and block headers
+  - name: Transactions
+    description: Query transactions and transaction history
+  - name: Merkle Proofs
+    description: Verify transactions without full block download
+  - name: Topology
+    description: Query shard-to-stamp topology mappings
+  - name: Stand-in Processing
+    description: Query and manage Stand-in Processing (SiP) status
+
+paths:
+  /q/health:
+    get:
+      summary: Overall application health
+      operationId: getOverallHealth
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Application is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Application is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /q/health/live:
+    get:
+      summary: Liveness probe (is application running?)
+      operationId: getLivenessProbe
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Application is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Application is not alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /q/health/ready:
+    get:
+      summary: Readiness probe (can handle traffic?)
+      operationId: getReadinessProbe
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Application is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Application is not ready (DB down, cache unavailable, etc)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /q/health/started:
+    get:
+      summary: Startup probe (startup complete?)
+      operationId: getStartupProbe
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Application startup is complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Application is still starting up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/v1/blocks/head:
+    get:
+      summary: Get the latest block header
+      operationId: getLatestBlockHeader
+      tags:
+        - Blocks
+      parameters:
+        - name: stamp_id
+          in: query
+          description: Optional stamp ID to filter by specific stamp
+          schema:
+            type: string
+            format: uuid
+        - name: include_proof
+          in: query
+          description: Whether to include merkle proof for verification
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Latest block header retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockHeader'
+        '401':
+          description: Unauthorized (mTLS certificate invalid or missing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/blocks/{block_height}:
+    get:
+      summary: Get block header by height
+      operationId: getBlockByHeight
+      tags:
+        - Blocks
+      parameters:
+        - name: block_height
+          in: path
+          required: true
+          description: Block height (monotonic sequence number)
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: stamp_id
+          in: query
+          description: Optional stamp ID to filter by specific stamp
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Block header retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockHeader'
+        '400':
+          description: Invalid block height format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Block not found at specified height
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/proofs/inclusion:
+    post:
+      summary: Get merkle proof for transaction inclusion (verifiable without full block)
+      operationId: getInclusionProof
+      tags:
+        - Merkle Proofs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InclusionProofRequest'
+      responses:
+        '200':
+          description: Merkle proof generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerkleProof'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Transaction or block not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/transactions/by-id:
+    get:
+      summary: Get transaction by UUID
+      operationId: getTransactionById
+      tags:
+        - Transactions
+      parameters:
+        - name: transaction_id
+          in: query
+          required: true
+          description: Transaction UUID (globally unique identifier)
+          schema:
+            type: string
+            format: uuid
+        - name: include_proof
+          in: query
+          description: Whether to include merkle proof for independent verification
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Transaction retrieved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Transaction'
+                  - $ref: '#/components/schemas/TransactionWithProof'
+        '400':
+          description: Invalid transaction ID format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Transaction not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/transactions/by-stan:
+    get:
+      summary: Get transaction by STAN and date (ISO 8583 lookup)
+      operationId: getTransactionBySTAN
+      tags:
+        - Transactions
+      parameters:
+        - name: stan
+          in: query
+          required: true
+          description: STAN (Systems Trace Audit Number) - 6 digit string
+          schema:
+            type: string
+            pattern: '^\d{6}$'
+        - name: transaction_date
+          in: query
+          required: true
+          description: Transaction date in ISO 8601 format (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+        - name: include_proof
+          in: query
+          description: Whether to include merkle proof
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Transaction retrieved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Transaction'
+                  - $ref: '#/components/schemas/TransactionWithProof'
+        '400':
+          description: Invalid STAN or date format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Transaction not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/transactions/query:
+    post:
+      summary: Query transactions with filters and pagination
+      operationId: queryTransactions
+      tags:
+        - Transactions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionQuery'
+      responses:
+        '200':
+          description: Transactions retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionQueryResponse'
+        '400':
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/topology/current:
+    get:
+      summary: Get current topology (shard-to-stamp assignments)
+      operationId: getCurrentTopology
+      tags:
+        - Topology
+      parameters:
+        - name: include_proof
+          in: query
+          description: Whether to include merkle proof for verification
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Current topology retrieved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Topology'
+                  - $ref: '#/components/schemas/TopologyWithProof'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/topology/by-epoch:
+    get:
+      summary: Get topology by epoch
+      operationId: getTopologyByEpoch
+      tags:
+        - Topology
+      parameters:
+        - name: epoch
+          in: query
+          required: true
+          description: Epoch number (version of topology)
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        '200':
+          description: Topology retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Topology'
+        '400':
+          description: Invalid epoch format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Topology not found for epoch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/sip/status:
+    get:
+      summary: Get Stand-in Processing (SiP) status for a stamp
+      operationId: getSiPStatus
+      tags:
+        - Stand-in Processing
+      parameters:
+        - name: stamp_id
+          in: query
+          required: true
+          description: Stamp ID to query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: SiP status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiPStatus'
+        '400':
+          description: Invalid stamp ID format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Stamp not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/sip/activate:
+    post:
+      summary: Activate Stand-in Processing for a stamp
+      operationId: activateSiP
+      tags:
+        - Stand-in Processing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiPActivationRequest'
+      responses:
+        '200':
+          description: SiP activated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiPStatus'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Stamp not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: SiP already active or conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      description: Kubernetes health check response
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - UP
+            - DOWN
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthCheck'
+
+    HealthCheck:
+      type: object
+      description: Individual health check for a component
+      required:
+        - name
+        - status
+      properties:
+        name:
+          type: string
+          example: database
+        status:
+          type: string
+          enum:
+            - UP
+            - DOWN
+        data:
+          type: object
+          description: Additional diagnostic data
+
+    BlockHeader:
+      type: object
+      description: Verifiable block header with cryptographic commitment
+      required:
+        - block_height
+        - previous_hash
+        - merkle_root
+        - timestamp
+        - proposer_id
+        - proposer_signature
+      properties:
+        block_height:
+          type: integer
+          format: int64
+          example: 12345
+        previous_hash:
+          type: string
+          format: byte
+          description: SHA-256 hash of previous block (32 bytes hex-encoded)
+          example: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6"
+        merkle_root:
+          type: string
+          format: byte
+          description: Merkle tree root of all transactions in block (32 bytes hex-encoded)
+          example: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1"
+        timestamp:
+          type: string
+          format: date-time
+          description: Block creation time (RFC 3339)
+          example: "2026-02-16T14:30:00Z"
+        proposer_id:
+          type: string
+          format: uuid
+          description: UUID of stamp that proposed this block
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        proposer_signature:
+          type: string
+          format: byte
+          description: Ed25519 signature of block header by proposer (64 bytes hex-encoded)
+          example: "abcd1234ef5678ab9012cd34ef5678ab90cd12ef34567890ab12cd34ef567890"
+        global_signature:
+          type: string
+          format: byte
+          description: Optional global consensus signature (64 bytes hex-encoded)
+          example: "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        stamp_id:
+          type: string
+          format: uuid
+          description: Stamp that sealed this micro-block
+          example: "550e8400-e29b-41d4-a716-446655440000"
+
+    MerkleProof:
+      type: object
+      description: Merkle proof for transaction inclusion (enables trustless verification)
+      required:
+        - target_hash
+        - sibling_hashes
+        - block_height
+        - leaf_index
+        - expected_root
+      properties:
+        target_hash:
+          type: string
+          format: byte
+          description: Hash of the transaction being proved (32 bytes hex-encoded)
+          example: "abcd1234ef5678ab9012cd34ef5678ab90cd12ef34567890ab12cd34ef567890"
+        sibling_hashes:
+          type: array
+          items:
+            type: string
+            format: byte
+            description: Sibling hashes from leaf to root (each 32 bytes hex-encoded)
+          example:
+            - "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+            - "fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321"
+        block_height:
+          type: integer
+          format: int64
+          description: Height of block containing transaction
+          example: 12345
+        leaf_index:
+          type: integer
+          format: int64
+          description: Position of transaction in merkle tree (0-based)
+          example: 42
+        expected_root:
+          type: string
+          format: byte
+          description: Expected merkle root (32 bytes hex-encoded)
+          example: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1"
+
+    Transaction:
+      type: object
+      description: Financial transaction record
+      required:
+        - id
+        - block_height
+        - stan
+        - timestamp
+        - merchant_id
+        - terminal_id
+        - amount_cents
+        - response_code
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        block_height:
+          type: integer
+          format: int64
+          example: 12345
+        stan:
+          type: string
+          pattern: '^\d{6}$'
+          description: Systems Trace Audit Number (6 digits)
+          example: "123456"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+        merchant_id:
+          type: string
+          example: "123456789012345"
+        terminal_id:
+          type: string
+          example: "TERM0001"
+        amount_cents:
+          type: integer
+          format: int64
+          description: Amount in cents (use integer to avoid floating point issues)
+          example: 10050
+        response_code:
+          type: string
+          pattern: '^\d{2}$'
+          description: ISO 8583 response code
+          example: "00"
+        pan_masked:
+          type: string
+          pattern: '^\d{6}\*{4}\d{4}$'
+          description: Primary Account Number masked (6+****+4 format)
+          example: "411111****1111"
+
+    TransactionWithProof:
+      allOf:
+        - $ref: '#/components/schemas/Transaction'
+        - type: object
+          required:
+            - merkle_proof
+          properties:
+            merkle_proof:
+              $ref: '#/components/schemas/MerkleProof'
+
+    InclusionProofRequest:
+      type: object
+      description: Request for merkle proof of transaction inclusion
+      required:
+        - transaction_id
+        - block_height
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        block_height:
+          type: integer
+          format: int64
+          example: 12345
+
+    TransactionQuery:
+      type: object
+      description: Complex transaction query with multiple filters
+      properties:
+        mti:
+          type: string
+          description: Message Type Indicator (1200, 1210, 1420, 1430, etc)
+          example: "1200"
+        response_code:
+          type: string
+          pattern: '^\d{2}$'
+          description: ISO 8583 response code filter
+          example: "00"
+        merchant_id:
+          type: string
+          description: Filter by merchant
+          example: "123456789012345"
+        terminal_id:
+          type: string
+          description: Filter by terminal
+          example: "TERM0001"
+        from_date:
+          type: string
+          format: date
+          description: Start date (inclusive)
+          example: "2026-02-01"
+        to_date:
+          type: string
+          format: date
+          description: End date (inclusive)
+          example: "2026-02-15"
+        min_amount_cents:
+          type: integer
+          format: int64
+          description: Minimum amount in cents
+          example: 0
+        max_amount_cents:
+          type: integer
+          format: int64
+          description: Maximum amount in cents
+          example: 999999999
+        sort_by:
+          type: string
+          enum:
+            - timestamp_asc
+            - timestamp_desc
+            - amount_asc
+            - amount_desc
+          default: timestamp_desc
+        page:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Page number (0-based)
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+          description: Results per page
+
+    TransactionQueryResponse:
+      type: object
+      description: Paginated transaction query results
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        pagination:
+          $ref: '#/components/schemas/PaginationInfo'
+
+    PaginationInfo:
+      type: object
+      description: Pagination metadata
+      required:
+        - page
+        - limit
+        - total
+        - total_pages
+      properties:
+        page:
+          type: integer
+          example: 0
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          format: int64
+          example: 150
+        total_pages:
+          type: integer
+          example: 8
+
+    Topology:
+      type: object
+      description: Shard-to-stamp assignment mapping
+      required:
+        - epoch
+        - shards
+        - created_at
+      properties:
+        epoch:
+          type: integer
+          format: int64
+          description: Topology version
+          example: 5
+        shards:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShardPlacement'
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+
+    ShardPlacement:
+      type: object
+      description: Assignment of a shard to one or more stamps
+      required:
+        - shard_id
+        - primary_stamp_id
+        - replica_stamp_ids
+      properties:
+        shard_id:
+          type: integer
+          format: int32
+          example: 0
+        primary_stamp_id:
+          type: string
+          format: uuid
+          description: Primary owner of shard data
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        replica_stamp_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Replica stamps for this shard
+          example:
+            - "550e8400-e29b-41d4-a716-446655440001"
+            - "550e8400-e29b-41d4-a716-446655440002"
+
+    TopologyWithProof:
+      allOf:
+        - $ref: '#/components/schemas/Topology'
+        - type: object
+          required:
+            - merkle_proof
+          properties:
+            merkle_proof:
+              $ref: '#/components/schemas/MerkleProof'
+
+    SiPStatus:
+      type: object
+      description: Stand-in Processing (SiP) status for a stamp
+      required:
+        - stamp_id
+        - state
+        - created_at
+      properties:
+        stamp_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        state:
+          type: string
+          enum:
+            - ONLINE
+            - BUFFERING
+            - DRAINING
+            - ERROR
+          description: Current SiP state
+          example: BUFFERING
+        buffer_size_bytes:
+          type: integer
+          format: int64
+          description: Current buffered data size (when BUFFERING)
+          example: 52428800
+        transaction_count:
+          type: integer
+          format: int64
+          description: Number of buffered transactions
+          example: 1500
+        last_sync_at:
+          type: string
+          format: date-time
+          description: Last successful sync with global ledger
+          example: "2026-02-16T14:20:00Z"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-02-16T14:30:00Z"
+
+    SiPActivationRequest:
+      type: object
+      description: Request to activate SiP for a stamp
+      required:
+        - stamp_id
+        - reason
+      properties:
+        stamp_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        reason:
+          type: string
+          enum:
+            - NETWORK_PARTITION
+            - MAINTENANCE
+            - FAILOVER
+            - MANUAL
+          example: NETWORK_PARTITION
+
+    ProblemDetail:
+      type: object
+      description: RFC 7807 Problem Detail for HTTP APIs
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI identifying the problem type
+          example: /errors/not-found
+        title:
+          type: string
+          description: Human-readable problem type
+          example: Not Found
+        status:
+          type: integer
+          description: HTTP status code
+          example: 404
+        detail:
+          type: string
+          description: Specific problem description
+          example: Transaction not found with ID 550e8400-e29b-41d4-a716-446655440000
+        instance:
+          type: string
+          format: uri
+          description: URI of specific problem occurrence
+          example: /api/v1/transactions/by-id?transaction_id=550e8400-e29b-41d4-a716-446655440000
+        extensions:
+          type: object
+          description: Additional information specific to error type
+          example:
+            transaction_id: "550e8400-e29b-41d4-a716-446655440000"
+
+  securitySchemes:
+    mtls:
+      type: mutualTLS
+      description: Mutual TLS (client certificate + server certificate validation)
+
+security:
+  - mtls: []

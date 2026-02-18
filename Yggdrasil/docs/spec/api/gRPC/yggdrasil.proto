@@ -1,0 +1,248 @@
+syntax = "proto3";
+
+package bifrost.yggdrasil.v1;
+
+option go_package = "github.com/bifrost/yggdrasil/api/v1;yggdrasilv1";
+option java_package = "io.bifrost.yggdrasil.v1";
+option java_multiple_files = true;
+
+// Service definitions for Sidecar ↔ Store communication (gRPC over HTTP/2)
+//
+// ADR-YGG-003: Service Boundaries
+// - WriteService: Sidecar publishes sealed micro-blocks to Store
+// - ReadService: Sidecar queries world state materialized view
+// - ReplicationService: Streamer replicates CDC stream with merkle proofs
+
+// WriteService: Sidecar → Store (publishing sealed blocks and WAL replay)
+service WriteService {
+  // PublishBlockHeader: Sidecar publishes a sealed micro-block to the global ledger.
+  // Block is assigned a global block height and included in next consensus round.
+  // ADR-YGG-002: Block sealing and consensus
+  rpc PublishBlockHeader(PublishBlockHeaderRequest) returns (PublishBlockHeaderResponse);
+
+  // SyncWal: Sidecar replays buffered transactions from local WAL during stand-in processing recovery.
+  // Enables drain-on-recovery pattern for offline resilience (SiP).
+  // ADR-YGG-004: Stand-in Processing (offline buffer)
+  rpc SyncWal(SyncWalRequest) returns (SyncWalResponse);
+}
+
+// ReadService: Sidecar ← Store (querying world state and merkle proofs)
+service ReadService {
+  // GetBlockHeader: Query block header by height with optional merkle proof.
+  // Enables trustless verification without downloading full block.
+  rpc GetBlockHeader(GetBlockHeaderRequest) returns (BlockHeader);
+
+  // GetLatestBlockHeight: Get height and merkle root of latest committed block.
+  // Used by Sidecar for health check and replication offset tracking.
+  rpc GetLatestBlockHeight(GetLatestBlockHeightRequest) returns (LatestBlockHeightResponse);
+
+  // GetInclusionProof: Generate merkle proof for transaction (trustless verification).
+  // Proof contains sibling hashes and leaf index to reconstruct merkle root.
+  // ADR-YGG-001: Merkle proofs enable verification without full blocks
+  rpc GetInclusionProof(GetInclusionProofRequest) returns (MerkleProof);
+
+  // ListBlocks: Range query with pagination (useful for audit and recovery).
+  rpc ListBlocks(ListBlocksRequest) returns (stream BlockHeader);
+}
+
+// ReplicationService: Streamer → Consumers (CDC stream with merkle proofs)
+service ReplicationService {
+  // StreamSignedEnvelopes: Open persistent stream of signed transactions (CDC).
+  // Each envelope contains full merkle proof for independent verification.
+  // At-least-once delivery semantics via idempotency_key deduplication.
+  // ADR-YGG-005: Change data capture with cryptographic verification
+  rpc StreamSignedEnvelopes(StreamSignedEnvelopesRequest) returns (stream SignedEnvelope);
+
+  // CommitOffset: Acknowledge receipt of envelope for idempotency and resumption.
+  // Enables consumer to track last_processed_offset for restart resilience.
+  rpc CommitOffset(CommitOffsetRequest) returns (CommitOffsetResponse);
+}
+
+// Message Types
+// ============
+
+// MicroBlock: Unsealed block data from Sidecar (before global consensus)
+message MicroBlock {
+  // Immutable data
+  uint64 height = 1;
+  bytes previous_hash = 2;  // SHA-256 (32 bytes)
+  bytes merkle_root = 3;    // SHA-256 (32 bytes)
+  int64 timestamp = 4;      // Unix timestamp (seconds)
+  string proposer_id = 5;   // UUID of Sidecar that sealed block
+
+  // Transactions in this block (optional, can be loaded separately)
+  repeated Transaction transactions = 6;
+}
+
+// BlockHeader: Sealed block with consensus commitment (in global ledger)
+// After sealing, assigned global block_height and global_signature
+message BlockHeader {
+  uint64 block_height = 1;           // Global monotonic sequence (assigned by Store)
+  bytes previous_hash = 2;           // SHA-256 of previous block (32 bytes)
+  bytes merkle_root = 3;             // Merkle tree root of transactions (32 bytes)
+  int64 timestamp = 4;               // Block creation time (Unix seconds)
+  string proposer_id = 5;            // UUID of Sidecar that proposed block
+  bytes proposer_signature = 6;      // Ed25519 signature by proposer (64 bytes)
+  bytes global_signature = 7;        // Optional: global consensus signature (64 bytes)
+  string stamp_id = 8;               // UUID of Stamp that sealed this micro-block
+}
+
+// MerkleProof: Proof of transaction inclusion (enables trustless verification without full block)
+message MerkleProof {
+  bytes target_hash = 1;               // Hash of transaction being proved (32 bytes)
+  repeated bytes sibling_hashes = 2;   // Path from leaf to root (each 32 bytes)
+  uint64 block_height = 3;             // Block containing transaction
+  uint64 leaf_index = 4;               // Position in merkle tree (0-based)
+  bytes expected_root = 5;             // Expected merkle root for verification (32 bytes)
+}
+
+// SignedEnvelope: Signed transaction with full merkle proof (CDC event)
+// Enables trustless replication across regions without downloading full blocks
+// ADR-YGG-005: Change data capture protocol
+message SignedEnvelope {
+  uint64 block_height = 1;              // Block containing transaction
+  bytes global_root_hash = 2;           // Global ledger merkle root (32 bytes)
+  bytes producer_signature = 3;         // Streamer producer signature (64 bytes)
+  bytes tx_hash = 4;                    // Transaction hash (32 bytes)
+  repeated bytes merkle_path = 5;       // Sibling hashes from leaf to root (32 bytes each)
+  uint64 leaf_index = 6;                // Position in merkle tree
+  bytes payload = 7;                    // Protobuf-serialized transaction data (variable)
+  string payload_type = 8;              // Type hint: "transaction", "merchant_update", etc
+  string idempotency_key = 9;           // UUID for deduplication (at-least-once semantics)
+}
+
+// Transaction: Domain transaction (generic structure)
+// Specific fields depend on payload_type in SignedEnvelope
+message Transaction {
+  string id = 1;                        // UUID (globally unique)
+  uint64 block_height = 2;              // Block containing transaction
+  string stan = 3;                      // Systems Trace Audit Number (6 digits)
+  int64 timestamp = 4;                  // Unix timestamp (seconds)
+  string merchant_id = 5;               // Merchant identifier
+  string terminal_id = 6;               // Terminal identifier
+  int64 amount_cents = 7;               // Amount in cents (use integer to avoid float issues)
+  string response_code = 8;             // ISO 8583 response code (2 digits)
+  string pan_masked = 9;                // Masked PAN (6+****+4 format, NEVER full PAN)
+}
+
+// TopologyMap: Shard-to-stamp assignment (verifiable with merkle proof)
+// ADR-YGG-006: Topology management and verification
+message TopologyMap {
+  uint64 epoch = 1;                     // Topology version (increments on changes)
+  repeated ShardPlacement shards = 2;   // Shard assignments
+  int64 created_at = 3;                 // Timestamp (Unix seconds)
+}
+
+// ShardPlacement: Assignment of a shard to one or more Stamps
+message ShardPlacement {
+  uint32 shard_id = 1;                  // Shard number (0-based)
+  string primary_stamp_id = 2;          // UUID of primary owner
+  repeated string replica_stamp_ids = 3; // UUIDs of replicas
+}
+
+// SiPStatusSnapshot: Stand-in Processing (offline resilience) state
+// ADR-YGG-004: Stand-in Processing allows offline operation with buffering
+message SiPStatusSnapshot {
+  string stamp_id = 1;                  // UUID of Stamp
+  enum State {
+    ONLINE = 0;                         // Normal online operation
+    BUFFERING = 1;                      // Offline, buffering transactions to local WAL
+    DRAINING = 2;                       // Draining buffer back to global ledger
+    ERROR = 3;                          // Error state (intervention required)
+  }
+  State state = 2;
+  int64 buffer_size_bytes = 3;          // Current buffered data size
+  int64 transaction_count = 4;          // Number of buffered transactions
+  int64 last_sync_at = 5;               // Last successful sync (Unix seconds)
+}
+
+// Checkpoint: Periodic consistency point
+// Used for recovery and state snapshots
+message Checkpoint {
+  string checkpoint_id = 1;             // UUID
+  uint64 block_height = 2;              // Block height at checkpoint
+  int64 created_at = 3;                 // Unix timestamp (seconds)
+  string description = 4;               // Checkpoint reason
+}
+
+// Request/Response Messages
+// =========================
+
+// PublishBlockHeaderRequest: Sidecar publishes sealed micro-block
+message PublishBlockHeaderRequest {
+  MicroBlock micro_block = 1;           // Unsealed block from Sidecar
+  bytes signature = 2;                  // Ed25519 signature by Sidecar (64 bytes)
+}
+
+// PublishBlockHeaderResponse: Block assigned global height and committed
+message PublishBlockHeaderResponse {
+  uint64 assigned_block_height = 1;     // Global block height assigned by Store
+  bytes global_root_hash = 2;           // Global ledger merkle root (32 bytes)
+  int64 committed_at = 3;               // Commitment timestamp (Unix seconds)
+  string ledger_node_id = 4;            // immuDB node that committed block
+}
+
+// SyncWalRequest: Replay buffered transactions during SiP recovery
+message SyncWalRequest {
+  string stamp_id = 1;                  // UUID of Stamp doing recovery
+  uint64 last_offset = 2;               // Last known offset (for resumption)
+  repeated SignedEnvelope envelopes = 3; // Buffered transactions to replay
+}
+
+// SyncWalResponse: Acknowledgment of WAL replay
+message SyncWalResponse {
+  int64 committed_count = 1;            // Number of transactions committed
+  int64 failed_count = 2;               // Number of transactions that failed
+  uint64 new_offset = 3;                // New offset after replay
+  repeated string errors = 4;           // Error details for failed transactions
+}
+
+// GetBlockHeaderRequest: Query block by height
+message GetBlockHeaderRequest {
+  uint64 block_height = 1;              // Block height to query
+  string stamp_id = 2;                  // Optional: filter by stamp_id
+}
+
+// GetLatestBlockHeightRequest: Query latest block info
+message GetLatestBlockHeightRequest {}
+
+// LatestBlockHeightResponse: Latest block metadata
+message LatestBlockHeightResponse {
+  uint64 block_height = 1;              // Latest block height
+  int64 timestamp = 2;                  // Block timestamp (Unix seconds)
+  bytes merkle_root = 3;                // Merkle root (32 bytes)
+}
+
+// GetInclusionProofRequest: Generate merkle proof for transaction
+message GetInclusionProofRequest {
+  bytes transaction_hash = 1;           // Hash of transaction (32 bytes)
+  uint64 block_height = 2;              // Block containing transaction
+}
+
+// ListBlocksRequest: Range query with pagination
+message ListBlocksRequest {
+  uint64 start_height = 1;              // Inclusive start height (0 for earliest)
+  uint64 end_height = 2;                // Inclusive end height (0 for latest)
+  int32 page_size = 3;                  // Results per page (max 100)
+}
+
+// StreamSignedEnvelopesRequest: Open CDC stream
+message StreamSignedEnvelopesRequest {
+  string consumer_id = 1;               // Consumer identifier (for offset tracking)
+  uint64 last_processed_offset = 2;     // Resume from this offset (0 for earliest)
+  string stamp_id = 3;                  // Optional: filter by stamp_id
+  string payload_type = 4;              // Optional: filter by payload type
+}
+
+// CommitOffsetRequest: Acknowledge envelope receipt
+message CommitOffsetRequest {
+  string consumer_id = 1;               // Consumer that processed envelope
+  uint64 offset = 2;                    // Offset of last processed envelope
+  string idempotency_key = 3;           // UUID of envelope for deduplication
+}
+
+// CommitOffsetResponse: Offset committed
+message CommitOffsetResponse {
+  uint64 committed_offset = 1;          // New committed offset
+  int64 committed_at = 2;               // Timestamp (Unix seconds)
+}

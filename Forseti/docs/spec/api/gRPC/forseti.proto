@@ -1,0 +1,361 @@
+syntax = "proto3";
+
+package bifrost.forseti.v1;
+
+option go_package = "github.com/bifrost/forseti/api/v1;forsetiv1";
+option java_package = "io.bifrost.forseti.v1";
+option java_multiple_files = true;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+// ============================================================================
+// Forseti Settlement Engine Services
+// ============================================================================
+
+// ClearingService handles clearing batch processing and matching
+// with internal transaction ledger.
+service ClearingService {
+  // IngestClearingBatch ingests a clearing file from card schemes.
+  // Triggers parsing, validation, and matching workflow.
+  rpc IngestClearingBatch (IngestClearingBatchRequest) 
+    returns (ClearingBatchResponse);
+
+  // GetClearingBatch retrieves details of a clearing batch.
+  rpc GetClearingBatch (GetClearingBatchRequest) 
+    returns (ClearingBatchDetail);
+
+  // ListClearingDiscrepancies lists unmatched or mismatched transactions.
+  rpc ListClearingDiscrepancies (ListDiscrepanciesRequest)
+    returns (DiscrepancyList);
+
+  // ResolveClearingDiscrepancy marks a discrepancy as resolved (manual review).
+  rpc ResolveClearingDiscrepancy (ResolveDiscrepancyRequest)
+    returns (DiscrepancyResolution);
+}
+
+// SettlementService orchestrates settlement run execution.
+// Responsible for fee calculation, scheduling, and payout generation.
+service SettlementService {
+  // CreateSettlementRun triggers a new settlement run (daily batch).
+  rpc CreateSettlementRun (CreateSettlementRunRequest)
+    returns (SettlementRun);
+
+  // GetSettlementRun retrieves details of a settlement run.
+  rpc GetSettlementRun (GetSettlementRunRequest)
+    returns (SettlementRunDetail);
+
+  // ListSettlementRuns lists settlement runs with filters.
+  rpc ListSettlementRuns (ListSettlementRunsRequest)
+    returns (SettlementRunList);
+
+  // TriggerPayout manually triggers payout file generation (CNAB/API).
+  rpc TriggerPayout (TriggerPayoutRequest)
+    returns (PayoutFileResponse);
+
+  // GetMerchantStatement retrieves settlement schedule (agenda de recebíveis).
+  rpc GetMerchantStatement (GetMerchantStatementRequest)
+    returns (MerchantStatement);
+}
+
+// ReconciliationService handles financial reconciliation.
+// Compares internal ledger vs external sources (banks, schemes).
+service ReconciliationService {
+  // RunReconciliation triggers reconciliation job for a date.
+  rpc RunReconciliation (RunReconciliationRequest)
+    returns (ReconciliationReport);
+
+  // GetReconciliationReport retrieves detailed reconciliation results.
+  rpc GetReconciliationReport (GetReconciliationReportRequest)
+    returns (ReconciliationReportDetail);
+
+  // ListReconciliationReports lists reports with filters.
+  rpc ListReconciliationReports (ListReconciliationReportsRequest)
+    returns (ReconciliationReportList);
+
+  // ResolveReconciliationDivergence marks divergence as resolved (manual).
+  rpc ResolveReconciliationDivergence (ResolveDivergenceRequest)
+    returns (DivergenceResolution);
+}
+
+// ============================================================================
+// Data Types
+// ============================================================================
+
+// ============ Clearing Domain ============
+
+message IngestClearingBatchRequest {
+  string scheme = 1;           // VISA, MASTERCARD, ELO, HIPERCARD
+  string file_name = 2;        // Original filename (IPM_20260216.txt)
+  bytes file_content = 3;      // Raw file bytes
+  string file_hash = 4;        // SHA-256 for integrity check
+  google.protobuf.Timestamp received_at = 5;
+}
+
+message ClearingBatchResponse {
+  string batch_id = 1;
+  string status = 2;           // RECEIVED, PROCESSING, MATCHED, ERROR
+  int32 transaction_count = 3;
+  int64 total_amount = 4;      // centavos
+}
+
+message GetClearingBatchRequest {
+  string batch_id = 1;
+}
+
+message ClearingBatchDetail {
+  string batch_id = 1;
+  string scheme = 2;
+  string file_name = 3;
+  string status = 4;
+  int64 total_amount = 5;
+  int32 transaction_count = 6;
+  int32 matched_count = 7;
+  int32 unmatched_count = 8;
+  google.protobuf.Timestamp received_at = 9;
+  repeated ClearingRecord records = 10;
+}
+
+message ClearingRecord {
+  string clearing_record_id = 1;
+  int64 original_amount = 2;
+  int64 settlement_amount = 3;
+  string match_status = 4;     // MATCHED, UNMATCHED, PARTIAL_MATCH, DUPLICATE
+  string matched_transaction_id = 5;
+}
+
+message ListDiscrepanciesRequest {
+  string batch_id = 1;
+  string type = 2;              // UNMATCHED, AMOUNT_MISMATCH, DUPLICATE, MISSING_INTERNAL
+  int32 page = 3;
+  int32 limit = 4;
+}
+
+message DiscrepancyList {
+  repeated ClearingDiscrepancy discrepancies = 1;
+  int32 total = 2;
+}
+
+message ClearingDiscrepancy {
+  string discrepancy_id = 1;
+  string type = 2;
+  string clearing_batch_id = 3;
+  string clearing_record_id = 4;
+  string internal_transaction_id = 5;
+  int64 clearing_amount = 6;
+  int64 internal_amount = 7;
+  string merchant_id = 8;
+  string description = 9;
+}
+
+message ResolveDiscrepancyRequest {
+  string discrepancy_id = 1;
+  string resolution_type = 2;  // MANUAL_ADJUSTMENT, WRITE_OFF, REVERSAL
+  string reason = 3;
+  string operator_id = 4;
+}
+
+message DiscrepancyResolution {
+  string discrepancy_id = 1;
+  string status = 2;           // RESOLVED
+  google.protobuf.Timestamp resolved_at = 3;
+}
+
+// ============ Settlement Domain ============
+
+message CreateSettlementRunRequest {
+  string settlement_date = 1;  // YYYY-MM-DD
+  bool force_recalculation = 2;
+  string override_date = 3;    // Alternative date (admin override)
+  string operator_id = 4;
+}
+
+message SettlementRun {
+  string id = 1;
+  string settlement_date = 2;
+  string status = 3;           // PENDING, IN_PROGRESS, COMPLETED, FAILED
+  int64 total_gross_amount = 4;
+  int64 total_net_amount = 5;
+  int64 total_fee_amount = 6;
+  int32 transaction_count = 7;
+  int32 clearing_batches_count = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp completed_at = 10;
+}
+
+message GetSettlementRunRequest {
+  string settlement_run_id = 1;
+}
+
+message SettlementRunDetail {
+  string id = 1;
+  string settlement_date = 2;
+  string status = 3;
+  int64 total_gross_amount = 4;
+  int64 total_net_amount = 5;
+  int64 total_fee_amount = 6;
+  int32 transaction_count = 7;
+  google.protobuf.Timestamp created_at = 8;
+  repeated SettlementEntry entries = 9;
+  repeated PayoutFile payout_files = 10;
+}
+
+message SettlementEntry {
+  string id = 1;
+  string merchant_id = 2;
+  string payable_date = 3;
+  int64 gross_amount = 4;
+  int64 fee_amount = 5;
+  int64 net_amount = 6;
+  string status = 7;           // PENDING, CONFIRMED, CLEARED, PAID, DISPUTED, CANCELLED
+  string clearing_batch_id = 8;
+  int32 transaction_count = 9;
+}
+
+message ListSettlementRunsRequest {
+  string from_date = 1;        // YYYY-MM-DD
+  string to_date = 2;
+  string status = 3;
+  string merchant_id = 4;
+  int32 page = 5;
+  int32 limit = 6;
+}
+
+message SettlementRunList {
+  repeated SettlementRun runs = 1;
+  int32 total = 2;
+}
+
+message TriggerPayoutRequest {
+  string settlement_run_id = 1;
+  string operator_id = 2;
+}
+
+message PayoutFileResponse {
+  string file_id = 1;
+  string filename = 2;
+  string bank = 3;
+  string format = 4;           // CNAB_240, CNAB_400, API_TRANSFER
+  int64 total_amount = 5;
+  int32 payment_count = 6;
+  string status = 7;           // GENERATED, SENT, CONFIRMED, FAILED
+}
+
+message PayoutFile {
+  string file_id = 1;
+  string filename = 2;
+  string bank = 3;
+  int32 file_size = 4;
+  string format = 5;
+  string status = 6;
+}
+
+message GetMerchantStatementRequest {
+  string merchant_id = 1;
+  string from_date = 2;
+  string to_date = 3;
+  string status = 4;           // PENDING, SCHEDULED, CLEARED, PAID, DISPUTED, CANCELLED
+}
+
+message MerchantStatement {
+  string merchant_id = 1;
+  string period_from = 2;
+  string period_to = 3;
+  int64 total_pending = 4;
+  int64 total_gross = 5;
+  int64 total_fees = 6;
+  repeated SettlementEntry entries = 7;
+}
+
+// ============ Reconciliation Domain ============
+
+message RunReconciliationRequest {
+  string report_date = 1;      // YYYY-MM-DD
+  string source = 2;           // BANK, SCHEME, ALL
+  string operator_id = 3;
+}
+
+message ReconciliationReport {
+  string id = 1;
+  string report_date = 2;
+  string status = 3;           // PENDING, IN_PROGRESS, RECONCILED, DIVERGENCES_FOUND, ERROR
+  int64 internal_total = 4;    // Saldo do ledger
+  int64 external_total = 5;    // Saldo do banco/bandeira
+  int64 variance = 6;          // external - internal
+  double variance_percentage = 7;
+  int64 reconciled_amount = 8;
+  int32 divergence_count = 9;
+  google.protobuf.Timestamp started_at = 10;
+  google.protobuf.Timestamp completed_at = 11;
+}
+
+message GetReconciliationReportRequest {
+  string report_id = 1;
+}
+
+message ReconciliationReportDetail {
+  string id = 1;
+  string report_date = 2;
+  string status = 3;
+  int64 internal_total = 4;
+  int64 external_total = 5;
+  int64 variance = 6;
+  repeated Divergence divergences = 7;
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp completed_at = 9;
+}
+
+message Divergence {
+  string transaction_id = 1;
+  string merchant_id = 2;
+  int64 internal_amount = 3;
+  int64 external_amount = 4;
+  string reason = 5;
+  string status = 6;           // PENDING_REVIEW, RESOLVED, WRITE_OFF
+}
+
+message ListReconciliationReportsRequest {
+  string from_date = 1;
+  string to_date = 2;
+  string status = 3;
+  int32 page = 4;
+  int32 limit = 5;
+}
+
+message ReconciliationReportList {
+  repeated ReconciliationReport reports = 1;
+  int32 total = 2;
+}
+
+message ResolveDivergenceRequest {
+  string divergence_id = 1;
+  string resolution_type = 2;  // MANUAL_ADJUSTMENT, WRITE_OFF, INVESTIGATION
+  string reason = 3;
+  string operator_id = 4;
+}
+
+message DivergenceResolution {
+  string divergence_id = 1;
+  string status = 2;           // RESOLVED
+  int64 adjustment_amount = 3;
+  google.protobuf.Timestamp resolved_at = 4;
+}
+
+// ============ Shared/Domain Types ============
+
+message Money {
+  int64 amount = 1;            // Centavos
+  string currency = 2;         // BRL
+}
+
+message AuditEntry {
+  string audit_id = 1;
+  string operation_type = 2;   // SETTLEMENT, ADJUSTMENT, DISPUTE, ANTICIPATION, REVERSAL
+  string merchant_id = 3;
+  google.protobuf.Timestamp timestamp = 4;
+  string operator_id = 5;
+  string change_description = 6;
+  int64 amount_affected = 7;
+  string related_entity_id = 8;
+  repeated string approvers = 9;
+}

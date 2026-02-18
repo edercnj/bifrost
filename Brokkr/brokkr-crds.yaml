@@ -1,0 +1,9 @@
+apiVersion: brokkr.bifrost.io/v1alpha1
+kind: Cell
+metadata:
+  name: cell-sample
+spec:
+  tenantId: tenant-123
+  version: 1.0.0
+status:
+  phase: Deploying

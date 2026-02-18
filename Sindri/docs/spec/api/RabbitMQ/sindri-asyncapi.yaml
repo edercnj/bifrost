@@ -1,0 +1,371 @@
+asyncapi: 2.6.0
+info:
+  title: Sindri Async Messaging
+  version: 3.0.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) do Sindri.
+    Define os eventos emitidos pelo controller de provisionamento de infraestrutura.
+    Todos os eventos seguem o padrão **CloudEvents 1.0**.
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Bifrost Bus (Production)
+  staging:
+    url: amqp://rabbitmq-staging.bifrost.io:5672
+    protocol: amqp
+    description: Bifrost Bus (Staging)
+
+channels:
+  # --- Output Events (Produced by Sindri) ---
+  bifrost.sindri.provisioning.exchange:
+    publish:
+      summary: Eventos de Provisionamento de Infraestrutura
+      description: Canal de eventos de ciclo de vida de Stamps
+
+  bifrost.sindri.provisioning.started:
+    publish:
+      summary: Stamp Provisioning Started
+      description: Emitido quando o Sindri inicia criação de um novo Stamp
+      message:
+        $ref: '#/components/messages/StampProvisioningStartedEvent'
+
+  bifrost.sindri.provisioning.completed:
+    publish:
+      summary: Stamp Provisioning Completed
+      description: Emitido quando um Stamp foi provisionado com sucesso
+      message:
+        $ref: '#/components/messages/StampProvisioningCompletedEvent'
+
+  bifrost.sindri.bootstrapping.completed:
+    publish:
+      summary: Stamp Bootstrapping Completed
+      description: Emitido quando base apps foram instaladas no Stamp (Brokkr, YugabyteDB, etc.)
+      message:
+        $ref: '#/components/messages/StampBootstrappingCompletedEvent'
+
+  bifrost.sindri.stamp.ready:
+    publish:
+      summary: Stamp Ready for Workload
+      description: Emitido quando Stamp está READY e aceita novas Cells
+      message:
+        $ref: '#/components/messages/StampReadyEvent'
+
+  bifrost.sindri.draining.started:
+    publish:
+      summary: Stamp Draining Started
+      description: Emitido quando Stamp entra em modo DRAINING (parar novas Cells)
+      message:
+        $ref: '#/components/messages/StampDrainingStartedEvent'
+
+  bifrost.sindri.decommissioned:
+    publish:
+      summary: Stamp Decommissioned
+      description: Emitido quando Stamp foi completamente removido (recursos destruídos)
+      message:
+        $ref: '#/components/messages/StampDecommissionedEvent'
+
+  bifrost.sindri.job.approved:
+    publish:
+      summary: Provisioning Job Approved
+      description: Emitido quando um job de provisionamento foi aprovado (Two-Person Rule)
+      message:
+        $ref: '#/components/messages/JobApprovedEvent'
+
+  bifrost.sindri.job.rejected:
+    publish:
+      summary: Provisioning Job Rejected
+      description: Emitido quando um job foi rejeitado
+      message:
+        $ref: '#/components/messages/JobRejectedEvent'
+
+  bifrost.sindri.emergency.halt:
+    publish:
+      summary: Emergency Halt Triggered
+      description: Emitido quando emergency halt foi acionado
+      message:
+        $ref: '#/components/messages/EmergencyHaltEvent'
+
+  bifrost.sindri.region.evacuated:
+    publish:
+      summary: Region Evacuated
+      description: Emitido quando uma região foi evacuada (disaster recovery)
+      message:
+        $ref: '#/components/messages/RegionEvacuatedEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      type: object
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+          description: CloudEvents specification version
+        id:
+          type: string
+          description: Unique event identifier
+          example: stamp-br-east-01-prov-abc123
+        source:
+          type: string
+          description: Source of the event
+          example: "/sindri/controller"
+        type:
+          type: string
+          description: Event type
+          example: "io.bifrost.sindri.stamp.provisioning.started"
+        datacontenttype:
+          type: string
+          const: "application/json"
+        time:
+          type: string
+          format: date-time
+          description: Event timestamp (ISO 8601)
+        subject:
+          type: string
+          description: Subject of the event
+          example: "stamps/stamp-br-east-01"
+
+  messages:
+    StampProvisioningStartedEvent:
+      name: StampProvisioningStarted
+      title: Stamp Provisioning Started Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            type: string
+            const: "1.0"
+          id:
+            type: string
+          source:
+            type: string
+            example: "/sindri/controller"
+          type:
+            type: string
+            example: "io.bifrost.sindri.stamp.provisioning.started"
+          time:
+            type: string
+            format: date-time
+          datacontenttype:
+            type: string
+            const: "application/json"
+          subject:
+            type: string
+            example: "stamps/stamp-br-east-01"
+          data:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              region:
+                type: string
+              provider:
+                type: string
+                enum: [aws, azure, gcp]
+              size:
+                type: string
+                enum: [S, M, L]
+              kubernetes_version:
+                type: string
+              job_id:
+                type: string
+              requested_by:
+                type: string
+
+    StampProvisioningCompletedEvent:
+      name: StampProvisioningCompleted
+      title: Stamp Provisioning Completed Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              vpc_id:
+                type: string
+              eks_cluster_arn:
+                type: string
+              provisioning_duration_seconds:
+                type: integer
+              cost_estimated_monthly:
+                type: number
+
+    StampBootstrappingCompletedEvent:
+      name: StampBootstrappingCompleted
+      title: Stamp Bootstrapping Completed Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              brokkr_version:
+                type: string
+              yugabyte_version:
+                type: string
+              ingress_controller:
+                type: string
+              health_check_status:
+                type: string
+                enum: [HEALTHY, DEGRADED, UNHEALTHY]
+
+    StampReadyEvent:
+      name: StampReady
+      title: Stamp Ready for Workload Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              cell_capacity:
+                type: integer
+              dns_name:
+                type: string
+              api_endpoint:
+                type: string
+
+    StampDrainingStartedEvent:
+      name: StampDrainingStarted
+      title: Stamp Draining Started Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              current_cell_count:
+                type: integer
+              reason:
+                type: string
+                enum: [ROTATION, MAINTENANCE, CAPACITY_REDUCTION, COST_REDUCTION]
+              grace_period_minutes:
+                type: integer
+
+    StampDecommissionedEvent:
+      name: StampDecommissioned
+      title: Stamp Decommissioned Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              stamp_id:
+                type: string
+              total_runtime_hours:
+                type: number
+              total_cost:
+                type: number
+              final_state:
+                type: string
+                enum: [CLEAN_SHUTDOWN, FORCE_TERMINATED]
+
+    JobApprovedEvent:
+      name: JobApproved
+      title: Provisioning Job Approved Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              job_id:
+                type: string
+              job_type:
+                type: string
+                enum: [PROVISION, DECOMMISSION, ROTATE, HALT]
+              stamp_id:
+                type: string
+              approved_by:
+                type: string
+              approval_timestamp:
+                type: string
+                format: date-time
+
+    JobRejectedEvent:
+      name: JobRejected
+      title: Provisioning Job Rejected Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              job_id:
+                type: string
+              job_type:
+                type: string
+              stamp_id:
+                type: string
+              rejected_by:
+                type: string
+              rejection_reason:
+                type: string
+
+    EmergencyHaltEvent:
+      name: EmergencyHalt
+      title: Emergency Halt Triggered Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              halt_id:
+                type: string
+              reason:
+                type: string
+              jobs_halted:
+                type: integer
+              requested_by:
+                type: string
+              approved_by:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+
+    RegionEvacuatedEvent:
+      name: RegionEvacuated
+      title: Region Evacuated Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              operation_id:
+                type: string
+              region:
+                type: string
+              stampsevacuating:
+                type: integer
+              reason:
+                type: string
+                enum: [PROVIDER_OUTAGE, DATACENTER_FAILURE, SECURITY_INCIDENT, MANUAL_TRIGGER]
+              traffic_shifted:
+                type: boolean
+              timestamp:
+                type: string
+                format: date-time

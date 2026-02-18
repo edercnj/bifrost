@@ -1,0 +1,525 @@
+asyncapi: 2.6.0
+info:
+  title: Huginn Async Messaging
+  version: 3.0.0
+  description: |
+    Contratos de Mensageria (RabbitMQ) do Huginn.
+    Define os eventos emitidos pelo orquestrador de pagamentos para sistemas downstream
+    (Dashboard, Reconciliação, Liquidação, Auditoria).
+
+    **Formato de Eventos:** CloudEvents 1.0 (RFC)
+    **Serialização:** JSON
+    **Garantias:** At-least-once delivery (idempotência é responsabilidade do consumidor)
+
+servers:
+  production:
+    url: amqp://rabbitmq.bifrost.io:5672
+    protocol: amqp
+    description: Bifrost Message Bus
+
+channels:
+  # ============================================================================
+  # OUTPUT EVENTS (Published by Huginn)
+  # ============================================================================
+
+  bifrost.huginn.transaction.exchange/transaction.authorized:
+    publish:
+      summary: Transaction Authorized Event
+      description: |
+        Emitido quando uma transação é aprovada pela adquirente.
+        Consumido por: Dashboard, Settlement (Forseti), Reconciliation.
+      message:
+        $ref: '#/components/messages/TransactionAuthorizedEvent'
+
+  bifrost.huginn.transaction.exchange/transaction.captured:
+    publish:
+      summary: Transaction Captured Event
+      description: |
+        Emitido quando uma captura (confirmação) é processada.
+        Consumido por: Batch Close Scheduler, Settlement.
+      message:
+        $ref: '#/components/messages/TransactionCapturedEvent'
+
+  bifrost.huginn.transaction.exchange/transaction.reversed:
+    publish:
+      summary: Transaction Reversed Event
+      description: |
+        Emitido quando um estorno/cancelamento é processado.
+        Consumido por: Reconciliation, Settlement, Audit Log.
+      message:
+        $ref: '#/components/messages/TransactionReversedEvent'
+
+  bifrost.huginn.transaction.exchange/transaction.declined:
+    publish:
+      summary: Transaction Declined Event
+      description: |
+        Emitido quando uma transação é recusada pela adquirente ou pelas regras.
+        Consumido por: Dashboard, Fraud Detection.
+      message:
+        $ref: '#/components/messages/TransactionDeclinedEvent'
+
+  bifrost.huginn.transaction.exchange/transaction.timeout:
+    publish:
+      summary: Transaction Timeout Event
+      description: |
+        Emitido quando ocorre timeout de negócio (15s).
+        Consumido por: Ghost Detection, Monitoring.
+      message:
+        $ref: '#/components/messages/TransactionTimeoutEvent'
+
+  bifrost.huginn.transaction.exchange/ghost.reversed:
+    publish:
+      summary: Ghost Transaction Auto-Reversed Event
+      description: |
+        Emitido quando uma Ghost Transaction é automaticamente estornada pelo Conector.
+        Consumido por: Reconciliation, Audit Trail.
+      message:
+        $ref: '#/components/messages/GhostReversedEvent'
+
+  # ============================================================================
+  # INPUT EVENTS (Consumed by Huginn)
+  # ============================================================================
+
+  bifrost.vanir.events/merchant.suspended:
+    subscribe:
+      summary: Merchant Suspended Event (from Vanir)
+      description: |
+        Triggers bulk revocation of acquirer affiliations inside Huginn.
+        Novo payment_method blocklist para merchant.
+      message:
+        $ref: '#/components/messages/MerchantSuspendedEvent'
+
+  bifrost.vanir.events/terminal.disabled:
+    subscribe:
+      summary: Terminal Disabled Event (from Vanir)
+      description: |
+        Terminal foi desabilitado. Huginn deve rejeitar novas transações para este terminal.
+      message:
+        $ref: '#/components/messages/TerminalDisabledEvent'
+
+components:
+  schemas:
+    CloudEventHeader:
+      type: object
+      required:
+        - specversion
+        - id
+        - source
+        - type
+        - time
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+          description: CloudEvents specification version
+        id:
+          type: string
+          format: uuid
+          description: Unique event identifier
+        source:
+          type: string
+          description: Origin of the event (e.g., /huginn/core, /huginn/connector-cielo)
+        type:
+          type: string
+          description: Event type (e.g., com.bifrost.huginn.transaction.authorized)
+        time:
+          type: string
+          format: date-time
+          description: Event timestamp (ISO 8601)
+        datacontenttype:
+          type: string
+          const: "application/json"
+        traceparent:
+          type: string
+          description: W3C Trace Context (for distributed tracing)
+
+  messages:
+    TransactionAuthorizedEvent:
+      name: TransactionAuthorized
+      title: Transaction Authorized Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required:
+          - specversion
+          - id
+          - source
+          - type
+          - time
+          - data
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+            example: "/huginn/core"
+          type:
+            type: string
+            const: "com.bifrost.huginn.transaction.authorized"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - transaction_id
+              - merchant_id
+              - amount_cents
+              - currency
+              - authorization_code
+              - response_code
+              - nsu_acquirer
+              - timestamp
+            properties:
+              transaction_id:
+                type: string
+                pattern: "^txn_"
+              merchant_id:
+                type: string
+              terminal_id:
+                type: string
+              amount_cents:
+                type: integer
+                format: int64
+              currency:
+                type: string
+              authorization_code:
+                type: string
+              response_code:
+                type: string
+              nsu_acquirer:
+                type: string
+              payment_method:
+                type: string
+              installments:
+                type: integer
+              acquirer:
+                type: string
+                description: Acquirer name (CIELO, REDE, STONE)
+              timestamp:
+                type: string
+                format: date-time
+
+    TransactionCapturedEvent:
+      name: TransactionCaptured
+      title: Transaction Captured Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+          type:
+            type: string
+            const: "com.bifrost.huginn.transaction.captured"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - transaction_id
+              - merchant_id
+              - amount_cents
+              - timestamp
+            properties:
+              transaction_id:
+                type: string
+              merchant_id:
+                type: string
+              amount_cents:
+                type: integer
+                format: int64
+              capture_code:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+
+    TransactionReversedEvent:
+      name: TransactionReversed
+      title: Transaction Reversed Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+          type:
+            type: string
+            const: "com.bifrost.huginn.transaction.reversed"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - transaction_id
+              - original_transaction_id
+              - merchant_id
+              - reason
+              - timestamp
+            properties:
+              transaction_id:
+                type: string
+                description: ID of the reversal transaction
+              original_transaction_id:
+                type: string
+                description: ID of the transaction being reversed
+              merchant_id:
+                type: string
+              amount_cents:
+                type: integer
+                format: int64
+              reason:
+                type: string
+                enum:
+                  - USER_CANCEL
+                  - MERCHANT_CANCEL
+                  - DUPLICATE
+                  - FRAUD_SUSPECTED
+                  - BLIND_REVERSAL
+              reversal_code:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+
+    TransactionDeclinedEvent:
+      name: TransactionDeclined
+      title: Transaction Declined Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+          type:
+            type: string
+            const: "com.bifrost.huginn.transaction.declined"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - transaction_id
+              - merchant_id
+              - response_code
+              - decline_reason
+              - timestamp
+            properties:
+              transaction_id:
+                type: string
+              merchant_id:
+                type: string
+              amount_cents:
+                type: integer
+                format: int64
+              response_code:
+                type: string
+              decline_reason:
+                type: string
+                description: Human-readable decline reason
+              declined_by:
+                type: string
+                description: "acquirer|rule|validation"
+              timestamp:
+                type: string
+                format: date-time
+
+    TransactionTimeoutEvent:
+      name: TransactionTimeout
+      title: Transaction Timeout Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+          type:
+            type: string
+            const: "com.bifrost.huginn.transaction.timeout"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - transaction_id
+              - merchant_id
+              - timeout_ms
+              - timestamp
+            properties:
+              transaction_id:
+                type: string
+              merchant_id:
+                type: string
+              amount_cents:
+                type: integer
+                format: int64
+              timeout_ms:
+                type: integer
+                description: Actual timeout in milliseconds
+              acquirer:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+
+    GhostReversedEvent:
+      name: GhostReversed
+      title: Ghost Transaction Auto-Reversed Event
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+            description: "/huginn/connector-*"
+          type:
+            type: string
+            const: "com.bifrost.huginn.ghost.reversed"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - original_transaction_id
+              - reversal_transaction_id
+              - reason
+              - acquirer_latency_ms
+              - timestamp
+            properties:
+              original_transaction_id:
+                type: string
+              reversal_transaction_id:
+                type: string
+              merchant_id:
+                type: string
+              reason:
+                type: string
+                const: "LATE_RESPONSE_AFTER_TIMEOUT"
+              acquirer_latency_ms:
+                type: integer
+                description: How late the acquirer response came
+              timestamp:
+                type: string
+                format: date-time
+
+    MerchantSuspendedEvent:
+      name: MerchantSuspended
+      title: Merchant Suspended Event (from Vanir)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+            description: "/vanir/core"
+          type:
+            type: string
+            const: "com.bifrost.vanir.merchant.suspended"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - merchant_id
+              - reason
+              - timestamp
+            properties:
+              merchant_id:
+                type: string
+              reason:
+                type: string
+                enum:
+                  - COMPLIANCE_VIOLATION
+                  - PAYMENT_DEFAULT
+                  - FRAUD_DETECTED
+                  - MANUAL_SUSPENSION
+              effective_immediately:
+                type: boolean
+              blocked_acquirers:
+                type: array
+                items:
+                  type: string
+              timestamp:
+                type: string
+                format: date-time
+
+    TerminalDisabledEvent:
+      name: TerminalDisabled
+      title: Terminal Disabled Event (from Vanir)
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        properties:
+          specversion:
+            const: "1.0"
+          id:
+            type: string
+            format: uuid
+          source:
+            type: string
+            description: "/vanir/core"
+          type:
+            type: string
+            const: "com.bifrost.vanir.terminal.disabled"
+          time:
+            type: string
+            format: date-time
+          data:
+            type: object
+            required:
+              - terminal_id
+              - merchant_id
+              - reason
+              - timestamp
+            properties:
+              terminal_id:
+                type: string
+              merchant_id:
+                type: string
+              reason:
+                type: string
+              effective_immediately:
+                type: boolean
+              timestamp:
+                type: string
+                format: date-time

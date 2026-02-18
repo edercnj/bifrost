@@ -1,0 +1,396 @@
+syntax = "proto3";
+
+package bifrost.platform.v1;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+option go_package = "github.com/bifrost-platform/proto-gen-go/bifrost/platform/v1";
+option java_package = "com.bifrost.platform.v1";
+option java_outer_classname = "BifrostPlatformProto";
+
+// ============================================================================
+// Bifrost Platform gRPC Service
+//
+// Serviço central de controle e descoberta para a plataforma Bifrost.
+// Implementa padrões de roteamento, health checks distribuídos e gerenciamento
+// de topologia assinada.
+//
+// Autenticação: mTLS universal (Svalinn PKI)
+// ============================================================================
+
+service BifrostPlatformService {
+  // Health & Status
+  rpc GetPlatformHealth (GetHealthRequest) returns (PlatformHealthResponse);
+  rpc GetCellStatus (CellStatusRequest) returns (CellStatusResponse);
+  rpc GetStampStatus (StampStatusRequest) returns (StampStatusResponse);
+
+  // Discovery
+  rpc ListCells (ListCellsRequest) returns (ListCellsResponse);
+  rpc ListStamps (ListStampsRequest) returns (ListStampsResponse);
+  rpc GetTopologyMap (GetTopologyMapRequest) returns (TopologyMapResponse);
+
+  // Configuration
+  rpc GetPlatformConfig (google.protobuf.Empty) returns (PlatformConfig);
+  rpc GetPlacementRules (google.protobuf.Empty) returns (PlacementRulesResponse);
+  rpc GetTransactionRules (google.protobuf.Empty) returns (TransactionRulesResponse);
+
+  // Management
+  rpc DrainCell (DrainCellRequest) returns (DrainCellResponse);
+  rpc UpdateStampCapacity (UpdateCapacityRequest) returns (UpdateCapacityResponse);
+}
+
+// ============================================================================
+// Common Message Types
+// ============================================================================
+
+// CellIdentifier: Identificação única de uma Cell
+message CellIdentifier {
+  string cell_id = 1;      // cell-{stamp}-{sequence}
+  string stamp_id = 2;     // sa-east-1-a
+}
+
+// StampIdentifier: Identificação única de um Stamp
+message StampIdentifier {
+  string stamp_id = 1;     // sa-east-1-a
+  string region = 2;       // latam
+  string cloud_provider = 3; // AWS | GCP | Azure | OnPrem
+}
+
+// RegionIdentifier: Identificação de Region (conformidade)
+message RegionIdentifier {
+  string region_code = 1;  // BR | US-EAST | EU-CENTRAL
+  string country = 2;      // Brazil | United States | Germany
+  bool gdpr_compliant = 3;
+  bool lgpd_compliant = 4;
+}
+
+// Amount: Valor monetário (em centavos para evitar ponto flutuante)
+message Amount {
+  int64 cents = 1;
+  string currency = 2;
+}
+
+// Timestamp: Timestamp com timezone
+message Timestamp {
+  google.protobuf.Timestamp utc_time = 1;
+  string timezone_id = 2;  // UTC, America/Sao_Paulo, etc
+}
+
+// MerchantIdentifier: Identificação de Merchant
+message MerchantIdentifier {
+  string merchant_id = 1;  // UUID
+  string mid = 2;          // 15-digit Merchant ID
+  string name = 3;
+}
+
+// DeviceIdentifier: Identificação de Device (Terminal, App)
+message DeviceIdentifier {
+  string device_id = 1;    // UUID
+  string tid = 2;          // 8-digit Terminal ID
+  string device_type = 3;  // POS | MOBILE_APP | ATM
+}
+
+// ============================================================================
+// Health Check Requests & Responses
+// ============================================================================
+
+message GetHealthRequest {
+  bool deep = 1;  // Se true, executa deep health checks (+ latência)
+}
+
+message PlatformHealthResponse {
+  enum Status {
+    UNKNOWN = 0;
+    UP = 1;
+    DEGRADED = 2;
+    DOWN = 3;
+  }
+
+  Status status = 1;
+  google.protobuf.Timestamp checked_at = 2;
+
+  map<string, ComponentHealth> component_health = 3;
+  map<string, StampHealth> stamp_health = 4;
+}
+
+message ComponentHealth {
+  enum Status {
+    UNKNOWN = 0;
+    UP = 1;
+    DOWN = 2;
+  }
+
+  Status status = 1;
+  string component_name = 2;  // Vanir, Yggdrasil, Svalinn, Heimdall
+  string version = 3;
+  int32 response_time_ms = 4;
+  string error_message = 5;
+}
+
+message StampHealth {
+  enum Status {
+    UNKNOWN = 0;
+    PROVISIONING = 1;
+    READY = 2;
+    DEGRADED = 3;
+    DECOMMISSIONING = 4;
+    OFFLINE = 5;
+  }
+
+  Status status = 1;
+  string stamp_id = 2;
+  string region = 3;
+  int32 response_time_ms = 4;
+  int32 active_cells = 5;
+  int32 total_cells = 6;
+}
+
+message CellStatusRequest {
+  CellIdentifier cell_id = 1;
+}
+
+message CellStatusResponse {
+  CellIdentifier cell = 1;
+
+  enum State {
+    UNKNOWN = 0;
+    ACTIVE = 1;
+    DRAINING = 2;
+    OFFLINE = 3;
+    DEGRADED = 4;
+  }
+
+  State state = 2;
+  string version = 3;
+  int32 tenant_count = 4;
+
+  message Capacity {
+    int32 max_tenants = 1;
+    int32 current_tenants = 2;
+    int32 max_tps = 3;
+  }
+  Capacity capacity = 5;
+
+  message Load {
+    double current_tps = 1;
+    double cpu_percent = 2;
+    double memory_percent = 3;
+    int32 latency_p99_ms = 4;
+  }
+  Load load = 6;
+}
+
+message StampStatusRequest {
+  StampIdentifier stamp_id = 1;
+}
+
+message StampStatusResponse {
+  StampIdentifier stamp = 1;
+
+  enum State {
+    UNKNOWN = 0;
+    PROVISIONING = 1;
+    READY = 2;
+    DEGRADED = 3;
+    DECOMMISSIONING = 4;
+    OFFLINE = 5;
+  }
+
+  State state = 2;
+  string kubernetes_version = 3;
+  int32 active_cells = 4;
+  int32 total_cells = 5;
+
+  message Compliance {
+    bool gdpr_compliant = 1;
+    bool lgpd_compliant = 2;
+    bool pci_dss_compliant = 3;
+    string data_residency_country = 4;
+  }
+  Compliance compliance = 6;
+}
+
+// ============================================================================
+// Discovery Requests & Responses
+// ============================================================================
+
+message ListCellsRequest {
+  string stamp_id_filter = 1;  // Filtrar por Stamp específico
+
+  enum StateFilter {
+    UNKNOWN = 0;
+    ACTIVE = 1;
+    DRAINING = 2;
+    OFFLINE = 3;
+    DEGRADED = 4;
+  }
+
+  StateFilter state_filter = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message ListCellsResponse {
+  repeated CellInfo cells = 1;
+  int32 total = 2;
+}
+
+message CellInfo {
+  CellIdentifier cell = 1;
+  string state = 2;
+  string version = 3;
+  int32 tenant_count = 4;
+
+  message Capacity {
+    int32 max_tenants = 1;
+    int32 current_tenants = 2;
+    int32 max_tps = 3;
+  }
+  Capacity capacity = 5;
+
+  message Load {
+    double current_tps = 1;
+    double cpu_percent = 2;
+    double memory_percent = 3;
+  }
+  Load load = 6;
+
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListStampsRequest {
+  string region_filter = 1;
+
+  enum StateFilter {
+    UNKNOWN = 0;
+    PROVISIONING = 1;
+    READY = 2;
+    DEGRADED = 3;
+    DECOMMISSIONING = 4;
+    OFFLINE = 5;
+  }
+
+  StateFilter state_filter = 2;
+}
+
+message ListStampsResponse {
+  repeated StampInfo stamps = 1;
+}
+
+message StampInfo {
+  StampIdentifier stamp = 1;
+  string state = 2;
+  int32 active_cells = 3;
+  int32 total_cells = 4;
+}
+
+message GetTopologyMapRequest {
+  bool include_crls = 1;
+}
+
+message TopologyMapResponse {
+  string version = 1;  // UUID
+  google.protobuf.Timestamp published_at = 2;
+  google.protobuf.Timestamp expires_at = 3;
+
+  repeated StampEndpoint stamps = 4;
+  map<string, string> cell_assignments = 5;  // merchant_id -> cell_id
+  repeated CertificateRevocationList crls = 6;
+
+  string signature = 7;  // PEM-encoded signature
+  string signed_by = 8;  // Heimdall cert serial
+}
+
+message StampEndpoint {
+  string stamp_id = 1;
+  string grpc_host = 2;
+  int32 grpc_port = 3;
+  string http_host = 4;
+  int32 http_port = 5;
+}
+
+message CertificateRevocationList {
+  string issuer = 1;
+  string pem = 2;
+  google.protobuf.Timestamp valid_until = 3;
+}
+
+// ============================================================================
+// Configuration Requests & Responses
+// ============================================================================
+
+message PlatformConfig {
+  map<string, string> properties = 1;
+}
+
+message PlacementRulesResponse {
+  repeated PlacementRule rules = 1;
+}
+
+message PlacementRule {
+  string rule_id = 1;
+  string name = 2;
+  int32 priority = 3;
+  map<string, string> conditions = 4;
+
+  message Action {
+    string assign_to_stamp = 1;
+    string assign_to_cell = 2;
+    bool auto_scale = 3;
+  }
+  Action action = 5;
+}
+
+message TransactionRulesResponse {
+  repeated TransactionRule rules = 1;
+}
+
+message TransactionRule {
+  string rule_id = 1;
+  string name = 2;
+  bool enabled = 3;
+  map<string, string> parameters = 4;
+  string version = 5;
+}
+
+// ============================================================================
+// Management Requests & Responses
+// ============================================================================
+
+message DrainCellRequest {
+  CellIdentifier cell = 1;
+  int32 grace_period_seconds = 2;  // Defaul: 300
+}
+
+message DrainCellResponse {
+  CellIdentifier cell = 1;
+  string state = 2;  // DRAINING
+  int32 drain_deadline_seconds = 3;
+}
+
+message UpdateCapacityRequest {
+  StampIdentifier stamp = 1;
+
+  message NewCapacity {
+    int32 max_cells = 1;
+    int32 cpu_cores = 2;
+    int32 memory_gb = 3;
+  }
+
+  NewCapacity capacity = 2;
+  string reason = 3;  // SCALE_UP | SCALE_DOWN | MAINTENANCE
+}
+
+message UpdateCapacityResponse {
+  StampIdentifier stamp = 1;
+
+  message CapacityInfo {
+    int32 max_cells = 1;
+    int32 cpu_cores = 2;
+    int32 memory_gb = 3;
+  }
+
+  CapacityInfo previous = 2;
+  CapacityInfo current = 3;
+}

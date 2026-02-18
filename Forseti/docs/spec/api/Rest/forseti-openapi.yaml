@@ -1,0 +1,509 @@
+openapi: 3.0.3
+info:
+  title: Forseti API (Financial Settlement Engine)
+  description: |
+    API REST do Forseti, motor de liquidação financeira do Bifrost.
+    Oferece endpoints para gestão de liquidações, reconciliação, geração de remessas e relatórios.
+
+    Todas as operações financeiras são registradas no ledger imutável com garantias ACID (double-entry).
+    Valores monetários sempre em centavos (int64) para evitar erros de ponto flutuante.
+
+    **Segurança:** Autenticação via JWT Bearer token. Rate limiting por merchant_id. PAN mascarado em todas as respostas.
+  version: 3.0.0
+  contact:
+    name: Bifrost Finance Team
+    email: finance@bifrost.io
+
+servers:
+  - url: https://api.bifrost.io/forseti
+    description: Production Settlement Engine
+
+paths:
+  /v1/settlement-runs:
+    get:
+      summary: List Settlement Runs
+      description: Lista execuções de liquidação com filtros por data, status e merchant.
+      operationId: listSettlementRuns
+      tags: [Settlement]
+      parameters:
+        - name: from_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, IN_PROGRESS, COMPLETED, FAILED]
+        - name: merchant_id
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Settlement runs retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedSettlementRuns"
+
+  /v1/clearing-batches:
+    get:
+      summary: List Clearing Batches
+      description: Lista arquivos de clearing das bandeiras (IPM/BaseII).
+      operationId: listClearingBatches
+      tags: [Clearing]
+      responses:
+        "200":
+          description: Clearing batches list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedClearingBatches"
+
+  /v1/reconciliation-reports:
+    get:
+      summary: List Reconciliation Reports
+      description: Lista relatórios de conciliação (interno vs externo).
+      operationId: listReconciliationReports
+      tags: [Reconciliation]
+      responses:
+        "200":
+          description: Reconciliation reports
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedReconciliationReports"
+
+  /v1/merchants/{merchant_id}/statement:
+    get:
+      summary: Get Merchant Settlement Statement
+      description: Agenda de recebíveis do lojista.
+      operationId: getMerchantStatement
+      tags: [Statements]
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Merchant statement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantStatement"
+
+  /v1/disputes:
+    get:
+      summary: List Disputes
+      description: Lista chargebacks e contestações.
+      operationId: listDisputes
+      tags: [Disputes]
+      responses:
+        "200":
+          description: Disputes list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedDisputes"
+
+  /v1/merchants/{merchant_id}/anticipation/simulate:
+    post:
+      summary: Simulate Anticipation
+      description: Simula oferta de antecipação de recebíveis.
+      operationId: simulateAnticipation
+      tags: [Anticipation]
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnticipationSimulationRequest"
+      responses:
+        "200":
+          description: Anticipation offer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnticipationOffer"
+
+  /v1/ledger/postings:
+    get:
+      summary: List Ledger Postings
+      description: Lançamentos contábeis (journal entries) do ledger imutável.
+      operationId: listPostings
+      tags: [Ledger]
+      responses:
+        "200":
+          description: Ledger postings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedPostings"
+
+  /v1/audit-trail:
+    get:
+      summary: Get Audit Trail
+      description: Trilha de auditoria de operações financeiras.
+      operationId: getAuditTrail
+      tags: [Audit]
+      responses:
+        "200":
+          description: Audit trail entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedAuditTrail"
+
+components:
+  schemas:
+    SettlementRun:
+      type: object
+      required: [id, settlement_date, status, total_gross_amount, total_net_amount, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        settlement_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [PENDING, IN_PROGRESS, COMPLETED, FAILED]
+        total_gross_amount:
+          type: integer
+          format: int64
+        total_net_amount:
+          type: integer
+          format: int64
+        total_fee_amount:
+          type: integer
+          format: int64
+        transaction_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ClearingBatch:
+      type: object
+      required: [id, scheme, clearing_date, status, total_amount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scheme:
+          type: string
+          enum: [VISA, MASTERCARD, ELO, HIPERCARD]
+        clearing_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [RECEIVED, PROCESSING, MATCHED, ERROR]
+        total_amount:
+          type: integer
+          format: int64
+        transaction_count:
+          type: integer
+        received_at:
+          type: string
+          format: date-time
+
+    ReconciliationReport:
+      type: object
+      required: [id, report_date, status, internal_total, external_total]
+      properties:
+        id:
+          type: string
+          format: uuid
+        report_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [PENDING, IN_PROGRESS, RECONCILED, DIVERGENCES_FOUND, ERROR]
+        internal_total:
+          type: integer
+          format: int64
+        external_total:
+          type: integer
+          format: int64
+        variance:
+          type: integer
+          format: int64
+
+    SettlementEntry:
+      type: object
+      required: [id, merchant_id, payable_date, net_amount, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        payable_date:
+          type: string
+          format: date
+        gross_amount:
+          type: integer
+          format: int64
+        fee_amount:
+          type: integer
+          format: int64
+        net_amount:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, CLEARED, PAID, DISPUTED, CANCELLED]
+
+    MerchantStatement:
+      type: object
+      required: [merchant_id, total_pending, entries]
+      properties:
+        merchant_id:
+          type: string
+        period_from:
+          type: string
+          format: date
+        period_to:
+          type: string
+          format: date
+        total_pending:
+          type: integer
+          format: int64
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettlementEntry"
+
+    Dispute:
+      type: object
+      required: [id, merchant_id, status, amount_in_hold]
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        scheme:
+          type: string
+          enum: [VISA, MASTERCARD, ELO, HIPERCARD]
+        status:
+          type: string
+          enum: [RECEIVED, UNDER_REVIEW, WON, LOST, PENDING_EVIDENCE, RESOLVED]
+        amount_in_hold:
+          type: integer
+          format: int64
+        original_amount:
+          type: integer
+          format: int64
+
+    AnticipationOffer:
+      type: object
+      required: [offer_id, merchant_id, available_amount, net_amount, valid_until]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+        available_amount:
+          type: integer
+          format: int64
+        discount_percentage:
+          type: number
+          format: double
+        discount_amount:
+          type: integer
+          format: int64
+        net_amount:
+          type: integer
+          format: int64
+        valid_until:
+          type: string
+          format: date-time
+
+    Posting:
+      type: object
+      required: [posting_id, transaction_id, account_code, amount, side, created_at]
+      properties:
+        posting_id:
+          type: string
+          format: uuid
+        transaction_id:
+          type: string
+          format: uuid
+        account_code:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        side:
+          type: string
+          enum: [DEBIT, CREDIT]
+        created_at:
+          type: string
+          format: date-time
+
+    AuditTrailEntry:
+      type: object
+      required: [audit_id, operation_type, timestamp]
+      properties:
+        audit_id:
+          type: string
+          format: uuid
+        operation_type:
+          type: string
+          enum: [SETTLEMENT, ADJUSTMENT, DISPUTE, ANTICIPATION, REVERSAL]
+        merchant_id:
+          type: string
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        operator_id:
+          type: string
+        change_description:
+          type: string
+        amount_affected:
+          type: integer
+          format: int64
+          nullable: true
+
+    PaginatedSettlementRuns:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettlementRun"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    PaginatedClearingBatches:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClearingBatch"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    PaginatedReconciliationReports:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationReport"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    PaginatedDisputes:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Dispute"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    PaginatedPostings:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Posting"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    PaginatedAuditTrail:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditTrailEntry"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    Pagination:
+      type: object
+      required: [page, limit, total, total_pages]
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+
+    AnticipationSimulationRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: integer
+          format: int64
+
+security:
+  - bearerAuth: []
+
+securitySchemes:
+  bearerAuth:
+    type: http
+    scheme: bearer
+    bearerFormat: JWT
+
+tags:
+  - name: Settlement
+    description: Settlement runs and liquidation operations
+  - name: Clearing
+    description: Clearing batch processing and matching
+  - name: Reconciliation
+    description: Financial reconciliation reports
+  - name: Statements
+    description: Merchant settlement statements (agenda de recebíveis)
+  - name: Disputes
+    description: Chargeback/dispute management
+  - name: Anticipation
+    description: Anticipation of receivables (antecipação)
+  - name: Ledger
+    description: Double-entry ledger (accounting)
+  - name: Audit
+    description: Audit trail and compliance

@@ -1,0 +1,420 @@
+syntax = "proto3";
+
+package bifrost.muninn.v1;
+
+option go_package = "github.com/bifrostpayments/muninn/api/v1/muninn";
+option java_package = "com.bifrost.muninn.api.v1";
+option java_multiple_files = true;
+
+// Muninn gRPC Services
+//
+// This specification defines the gRPC services for the Muninn Edge SDK.
+// Services are organized by responsibility:
+// - TransactionGateway: Core transaction authorization and status polling
+// - DeviceService: Device activation, attestation, and status
+
+// TransactionGateway handles all transaction-related operations.
+service TransactionGateway {
+  // Submit a transaction for authorization.
+  //
+  // Idempotency: Same idempotency_key -> same response. Safe for retry.
+  // Offline behavior: If home cell unreachable, transaction buffered locally.
+  rpc Submit(TransactionRequest) returns (TransactionResponse);
+
+  // Poll transaction status after submission.
+  // Used when initial submission returned PENDING_OFFLINE or in async patterns.
+  rpc GetStatus(GetStatusRequest) returns (TransactionResponse);
+
+  // Submit blind reversal to failover cell.
+  // Used when home cell unreachable; requires cryptographic signature (ECDSA P-256).
+  // See ADR-MUN-002 for full specification.
+  rpc BlindReversal(BlindReversalRequest) returns (BlindReversalResponse);
+}
+
+// DeviceService handles device lifecycle and integrity verification.
+service DeviceService {
+  // Activate device (onboarding) with Certificate Signing Request.
+  // Returns issued certificate for subsequent mTLS connections.
+  rpc Activate(ActivateRequest) returns (ActivateResponse);
+
+  // Attest device integrity using platform-specific mechanisms.
+  // Android: Play Integrity API token
+  // iOS: App Attest challenge response
+  rpc Attest(AttestRequest) returns (AttestResponse);
+
+  // Get device operational status.
+  // Returns panic mode state, offline queue size, cert expiration, etc.
+  rpc GetDeviceStatus(GetDeviceStatusRequest) returns (DeviceStatusResponse);
+}
+
+// ============================================================================
+// Transaction Gateway Messages
+// ============================================================================
+
+message TransactionRequest {
+  // Merchant identifier (15 chars, from certificate CN field)
+  string merchant_id = 1;
+
+  // Device UUID (from certificate SAN)
+  string device_id = 2;
+
+  // Amount in cents (e.g., 10050 = R$ 100.50)
+  int64 amount_cents = 3;
+
+  // Opaque encrypted blob containing card data (PAN, expiry, CVV).
+  // Encrypted at device with Acquirer's public key.
+  // Decrypted only by Acquirer HSM; Heimdall and intermediates never decrypt.
+  bytes pan_token = 4;
+
+  // Unique request ID for idempotency (UUID v4).
+  // Same key -> same response. Safe for automatic retry.
+  string idempotency_key = 5;
+
+  // Transaction product type
+  TransactionType product_type = 6;
+
+  // ISO 8583 processing code (6 digits; defaults to "000000")
+  string processing_code = 7;
+
+  // Number of installments (1 = cash/debit)
+  int32 installments = 8;
+
+  // Merchant's internal reference
+  string merchant_reference = 9;
+
+  // SDK runtime metadata for analytics and debugging
+  RequestMetadata request_metadata = 10;
+
+  // Merchant-specific metadata (max 100 key-value pairs)
+  map<string, string> metadata = 11;
+}
+
+message RequestMetadata {
+  // Request timestamp (device local time, RFC 3339)
+  string timestamp = 1;
+
+  // Muninn SDK semantic version (e.g., "0.1.0")
+  string sdk_version = 2;
+
+  // Runtime platform
+  Platform platform = 3;
+
+  // Device model identifier (e.g., "SM-G950F", "iPhone12,1")
+  string device_model = 4;
+
+  // Device language locale (BCP 47, e.g., "pt-BR")
+  string language = 5;
+
+  // Client IP address (IPv4)
+  string client_ip = 6;
+}
+
+message TransactionResponse {
+  // Transaction status
+  Status status = 1;
+
+  // Unique transaction ID assigned by Heimdall
+  string transaction_id = 2;
+
+  // ISO 8583 response code (2 chars)
+  string response_code = 3;
+
+  // 6-char authorization code (alphanumeric)
+  string authorization_code = 4;
+
+  // Raw response from issuer network (if available)
+  string network_response = 5;
+
+  // Retrieval Reference Number from issuer
+  string rrn = 6;
+
+  // Systems Trace Audit Number
+  string stan = 7;
+
+  // Response timestamp (RFC 3339)
+  string timestamp = 8;
+
+  // Receipt information for transaction printout
+  ReceiptData receipt_data = 9;
+
+  // Cryptographic proof for blind reversal verification on failover
+  MerkleProof merkle_proof = 10;
+
+  // Non-fatal warnings (e.g., "certificate expires in 6 days")
+  repeated string warnings = 11;
+
+  // Response metadata (processing time, cell, trace ID)
+  ResponseMetadata response_metadata = 12;
+}
+
+message ReceiptData {
+  // Merchant name (for receipt)
+  string merchant_name = 1;
+
+  // Merchant Category Code (4 digits)
+  string merchant_mcc = 2;
+
+  // Terminal ID
+  string terminal_id = 3;
+
+  // Masked PAN (format: 411111****1111)
+  string pan_masked = 4;
+
+  // Amount in cents
+  int64 amount = 5;
+
+  // Transaction timestamp
+  string timestamp = 6;
+
+  // Authorization code
+  string authorization_code = 7;
+}
+
+message MerkleProof {
+  // Merkle tree root hash (SHA-256, base64-encoded)
+  bytes root_hash = 1;
+
+  // Sibling hashes for proof reconstruction
+  repeated bytes siblings = 2;
+
+  // Block height in Merkle tree
+  int32 block_height = 3;
+
+  // ECDSA P-256 SHA-256 signature over root hash (base64)
+  bytes signature = 4;
+}
+
+message ResponseMetadata {
+  // Request processing time (milliseconds)
+  int32 processing_time_ms = 1;
+
+  // Cell that processed the request
+  string processing_cell = 2;
+
+  // Trace ID for end-to-end tracing
+  string trace_id = 3;
+}
+
+message GetStatusRequest {
+  // Merchant ID
+  string merchant_id = 1;
+
+  // Transaction ID to query
+  string transaction_id = 2;
+}
+
+message BlindReversalRequest {
+  // Merchant identifier
+  string merchant_id = 1;
+
+  // Device UUID
+  string device_id = 2;
+
+  // Original transaction ID being reversed
+  string original_tx_id = 3;
+
+  // Reversal amount in cents
+  int64 amount_cents = 4;
+
+  // Unix timestamp (seconds) when reversal was initiated
+  int64 timestamp_unix = 5;
+
+  // ECDSA P-256 SHA-256 signature over canonical JSON payload (base64).
+  // Payload includes: merchant_id, device_id, original_tx_id, amount_cents, timestamp_unix.
+  bytes signature = 6;
+
+  // Signature algorithm (always "ES256" = ECDSA P-256 with SHA-256)
+  string signature_algorithm = 7;
+
+  // Key ID for public key lookup on spare cell
+  string key_id = 8;
+
+  // Home cell ID (for cell selection on spare)
+  string home_cell_id = 9;
+
+  // Spare cell ID being used
+  string spare_cell_id = 10;
+
+  // Optional nonce for replay protection (v2 feature; not yet required)
+  bytes nonce = 11;
+}
+
+message BlindReversalResponse {
+  // Whether reversal was accepted
+  bool success = 1;
+
+  // Details (success message or rejection reason)
+  string detail = 2;
+
+  // Reversal transaction ID (if accepted)
+  string reversal_id = 3;
+
+  // ISO 8583 response code
+  string response_code = 4;
+}
+
+// ============================================================================
+// Device Service Messages
+// ============================================================================
+
+message ActivateRequest {
+  // 6-8 character activation code provisioned by Svalinn.
+  // User enters in app during onboarding; SDK sends for verification.
+  string activation_code = 1;
+
+  // Device fingerprint hash (SHA-256 of device identifiers).
+  // Prevents certificate misuse on cloned devices.
+  bytes device_fingerprint = 2;
+
+  // Certificate Signing Request in PEM format (PKCS#10).
+  // Generated by SDK using device's secure key (Secure Enclave / Keystore).
+  string csr_pem = 3;
+
+  // Runtime platform
+  Platform platform = 4;
+
+  // Device model identifier
+  string device_model = 5;
+
+  // If true, activation requires manual review (not instant)
+  bool request_manual_review = 6;
+}
+
+message ActivateResponse {
+  // Activation status
+  ActivationStatus status = 1;
+
+  // X.509 certificate in PEM format (valid for 1 year)
+  string certificate_pem = 2;
+
+  // CA certificate chain in PEM format (root + intermediates)
+  string ca_chain_pem = 3;
+
+  // Certificate expiration timestamp (RFC 3339)
+  string expires_at = 4;
+
+  // Request tracking ID (for support)
+  string request_id = 5;
+
+  // Status message (e.g., rejection reason)
+  string detail = 6;
+}
+
+message AttestRequest {
+  // Platform-specific attestation token:
+  // - Android: Play Integrity API token (JWT)
+  // - iOS: App Attest challenge response (binary)
+  bytes attestation_token = 1;
+
+  // Optional challenge sent by server for replay protection
+  bytes challenge = 2;
+}
+
+message AttestResponse {
+  // Whether device integrity check passed
+  bool valid = 1;
+
+  // Device trust score (0-100; 100 = highest trust)
+  int32 trust_score = 2;
+
+  // If true, device should be blocked from transaction processing
+  bool block_device = 3;
+
+  // Reason for blocking (if applicable)
+  string block_reason = 4;
+
+  // Non-blocking security warnings
+  repeated string warnings = 5;
+}
+
+message GetDeviceStatusRequest {
+  // Device UUID
+  string device_id = 1;
+}
+
+message DeviceStatusResponse {
+  // Whether device is in Panic Mode (security lockdown)
+  bool panic_mode = 1;
+
+  // Panic Mode trigger reason (if panic_mode=true)
+  PanicReason panic_reason = 2;
+
+  // Number of transactions in local queue (SiP-Edge)
+  int32 offline_queue_size = 3;
+
+  // Certificate expiration timestamp (RFC 3339)
+  string certificate_expires_at = 4;
+
+  // Days until certificate renewal reminder (triggers at 7 days)
+  int32 days_until_renewal = 5;
+
+  // Version of cached topology map
+  string topology_cached_version = 6;
+
+  // Currently running SDK version
+  string sdk_version = 7;
+
+  // Timestamp of last successful transaction
+  string last_transaction_at = 8;
+
+  // Timestamp of last Panic Mode recovery attempt
+  string last_recovery_attempt_at = 9;
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum TransactionType {
+  TRANSACTION_TYPE_UNSPECIFIED = 0;
+  DEBIT = 1;
+  CREDIT = 2;
+  PIX = 3;
+  VOUCHER = 4;
+  PREAUTH = 5;
+}
+
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0;
+  ANDROID = 1;
+  IOS = 2;
+  POS_LINUX = 3;
+  POS_RTOS = 4;
+  NODE_JS = 5;
+  GO = 6;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  // Authorization granted by issuer
+  APPROVED = 1;
+  // Authorization denied by issuer
+  DECLINED = 2;
+  // System error (e.g., timeout); merchant should retry
+  ERROR = 3;
+  // Transaction queued locally (home cell unreachable)
+  PENDING_OFFLINE = 4;
+}
+
+enum ActivationStatus {
+  ACTIVATION_STATUS_UNSPECIFIED = 0;
+  // Certificate issued immediately
+  ISSUED = 1;
+  // Awaiting manual review (check again after 24h)
+  PENDING_REVIEW = 2;
+  // Activation denied (invalid code, duplicate device, etc.)
+  REJECTED = 3;
+}
+
+enum PanicReason {
+  PANIC_REASON_UNSPECIFIED = 0;
+  PANIC_CERT_EXPIRED = 1;
+  PANIC_CERT_REVOKED = 2;
+  PANIC_CERT_SIGNATURE_INVALID = 3;
+  PANIC_TOPOLOGY_SIGNATURE_INVALID = 4;
+  PANIC_ROOT_DETECTED = 5;
+  PANIC_JAILBREAK_DETECTED = 6;
+  PANIC_ATTESTATION_FAILED = 7;
+  PANIC_CRL_VERIFICATION_FAILED = 8;
+  PANIC_OTHER = 9;
+}

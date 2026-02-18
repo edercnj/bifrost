@@ -1,0 +1,59 @@
+graph TD
+    %% Nós do Sistema
+    Muninn[📱 Muninn SDK]
+    Huginn[🧠 Huginn Core]
+    Sidecar[🌳 Yggdrasil Sidecar]
+    Heimdall[🦅 Heimdall Discovery]
+    Forseti[⚖️ Forseti Settlement]
+    Vanir[👁 Vanir Master Data]
+    Svalinn[🛡 Svalinn PKI]
+    Brokkr[🔨 Brokkr Operator]
+    Sindri[🏗 Sindri Provisioner]
+
+    %% Infraestrutura
+    MinIO[💾 MinIO Global]
+    Yuga[🐘 YugabyteDB]
+    Immu[⛓️ immuDB Ledger]
+    Rabbit[🐇 RabbitMQ]
+    CDN[☁️ CDN]
+
+    %% Relacionamentos Muninn
+    Muninn -->|1. Get Topology| Heimdall
+    Muninn -->|2. Send Tx| Huginn
+    Muninn -->|mTLS| Svalinn
+
+    %% Relacionamentos Heimdall
+    Heimdall -->|Publish Map| MinIO
+    Heimdall -->|Sign Map| Svalinn
+    MinIO -->|Cache| CDN
+    Muninn -.->|Fetch Map| CDN
+
+    %% Relacionamentos Huginn
+    Huginn -->|Local gRPC| Sidecar
+    Huginn -->|Async Event| Rabbit
+    Rabbit -->|Consume Sales| Forseti
+
+    %% Relacionamentos Sidecar (Yggdrasil)
+    Sidecar -->|Consensus/Ledger| Immu
+    Sidecar -->|World State| Yuga
+    Sidecar -->|Verify Identity| Svalinn
+
+    %% Relacionamentos Vanir
+    Vanir -->|Placement Rules| Sidecar
+    Vanir -->|Master Data| Yuga
+    Vanir -.->|Notify Change| Brokkr
+
+    %% Relacionamentos Operacionais
+    Brokkr -->|Manage Lifecycle| Huginn
+    Sindri -->|Provision Infra| Yuga
+
+    %% Estilização
+    classDef client fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef core fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef data fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px;
+    classDef infra fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+
+    class Muninn client;
+    class Huginn,Forseti,Vanir,Heimdall,Brokkr,Sindri,Svalinn core;
+    class Sidecar,Immu,Yuga data;
+    class MinIO,Rabbit,CDN infra;

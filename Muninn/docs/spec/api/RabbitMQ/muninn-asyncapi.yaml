@@ -1,0 +1,532 @@
+asyncapi: '2.6.0'
+info:
+  title: Muninn Event Stream API
+  version: 0.1.0
+  description: |
+    # Muninn — Asynchronous Event Specification
+
+    This specification defines the event stream contracts for the Muninn Edge SDK.
+    All events are published to RabbitMQ in CloudEvents 1.0 envelope format.
+
+    ## Event Model
+
+    **CloudEvents 1.0 Standard:**
+    - Universal envelope format for all event types
+    - Language/platform agnostic
+    - Includes trace correlation (trace_id, span_id)
+    - Extensible attributes for domain-specific data
+
+    **Delivery Guarantees:**
+    - At-least-once: Events may be delivered multiple times (idempotent subscribers recommended)
+    - Ordered: Events from same device/merchant preserved in order
+    - TTL-based: Events expire after 7 days in queue
+
+    **Compression:**
+    - gzip compression applied for events > 1KB
+    - Subscribers should decompress automatically
+
+    ## Event Categories
+
+    1. **Device Lifecycle Events**
+       - `device.activated`: Device successfully onboarded and certified
+       - `device.panic`: Security violation triggered Panic Mode lockdown
+
+    2. **Transaction Events**
+       - `transaction.buffered`: Transaction queued in SiP-Edge (store & forward)
+
+    3. **Reversal Events**
+       - `blindreversal.submitted`: Failover reversal sent to spare cell
+
+    4. **Configuration Events**
+       - `topology.updated`: Cell topology map changed
+       - `certificate.revoked`: Svalinn revoked a device certificate
+
+    ## Observability
+
+    All events include trace correlation fields enabling end-to-end tracing
+    across device → Heimdall → Risk Engine → Analytics pipeline.
+
+  contact:
+    name: Bifrost Platform Team
+    url: https://bifrost.example.com
+
+servers:
+  - url: amqp://rabbitmq.bifrost.io:5672/bifrost
+    protocol: amqp
+    description: Production message broker (RabbitMQ)
+    variables:
+      vhost:
+        default: /bifrost
+  - url: amqp://rabbitmq-staging.bifrost.io:5672/bifrost
+    protocol: amqp
+    description: Staging environment
+  - url: amqp://localhost:5672/bifrost
+    protocol: amqp
+    description: Local development
+
+defaultContentType: application/cloudevents+json
+
+channels:
+  bifrost.muninn.edge.exchange/device.activated:
+    description: Device activation completion event
+    publish:
+      operationId: publishDeviceActivated
+      message:
+        $ref: '#/components/messages/DeviceActivatedMessage'
+
+  bifrost.muninn.edge.exchange/device.panic:
+    description: Device panic mode (security violation) event
+    publish:
+      operationId: publishDevicePanic
+      message:
+        $ref: '#/components/messages/DevicePanicMessage'
+
+  bifrost.muninn.edge.exchange/transaction.buffered:
+    description: Transaction buffered in SiP-Edge (offline queue)
+    publish:
+      operationId: publishTransactionBuffered
+      message:
+        $ref: '#/components/messages/TransactionBufferedMessage'
+
+  bifrost.muninn.edge.exchange/blindreversal.submitted:
+    description: Blind reversal submitted to failover cell
+    publish:
+      operationId: publishBlindReversalSubmitted
+      message:
+        $ref: '#/components/messages/BlindReversalSubmittedMessage'
+
+  bifrost.muninn.edge.exchange/topology.updated:
+    description: Cell topology map updated by Heimdall
+    subscribe:
+      operationId: subscribeTopologyUpdated
+      message:
+        $ref: '#/components/messages/TopologyUpdatedMessage'
+
+  bifrost.muninn.edge.exchange/certificate.revoked:
+    description: Certificate revoked by Svalinn PKI Authority
+    subscribe:
+      operationId: subscribeCertificateRevoked
+      message:
+        $ref: '#/components/messages/CertificateRevokedMessage'
+
+components:
+  messages:
+    CloudEventHeader:
+      type: object
+      description: CloudEvents 1.0 standard envelope
+      required:
+        - specversion
+        - type
+        - source
+        - id
+        - time
+      properties:
+        specversion:
+          type: string
+          enum: ['1.0']
+          description: CloudEvents specification version
+        type:
+          type: string
+          description: |
+            Event type in reverse-DNS format.
+            Examples: "com.bifrost.muninn.device.activated", "com.bifrost.muninn.transaction.buffered"
+          pattern: '^[a-z]+\.[a-z]+\.[a-z]+\.[a-z]+\.[a-z]+$'
+        source:
+          type: string
+          format: uri
+          description: Origin of the event
+          example: "urn:bifrost:muninn:device:550e8400-e29b-41d4-a716-446655440000"
+        id:
+          type: string
+          format: uuid
+          description: Unique event ID (for deduplication)
+        time:
+          type: string
+          format: date-time
+          description: Event timestamp (ISO 8601)
+        subject:
+          type: string
+          description: Subject of the event (e.g., merchant_id)
+          example: "123456789012345"
+        datacontenttype:
+          type: string
+          default: application/json
+          description: Content type of data attribute
+        traceparent:
+          type: string
+          pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[01]$'
+          description: W3C Trace Context (traceparent header format)
+          example: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+
+    DeviceActivatedMessage:
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/messages/CloudEventHeader'
+          - type: object
+            required:
+              - data
+            properties:
+              data:
+                type: object
+                description: Device activation event payload
+                required:
+                  - device_id
+                  - merchant_id
+                  - certificate_serial
+                  - activated_at
+                properties:
+                  device_id:
+                    type: string
+                    format: uuid
+                    description: Device UUID
+                    example: "550e8400-e29b-41d4-a716-446655440000"
+                  merchant_id:
+                    type: string
+                    pattern: '^\d{15}$'
+                    description: Merchant ID
+                    example: "123456789012345"
+                  certificate_serial:
+                    type: string
+                    description: Certificate serial number (hex)
+                    example: "0a:1b:2c:3d:4e"
+                  certificate_fingerprint:
+                    type: string
+                    description: Certificate SHA-256 fingerprint
+                    example: "1234567890abcdef..."
+                  device_fingerprint:
+                    type: string
+                    description: Device fingerprint hash
+                    example: "fedcba9876543210..."
+                  device_model:
+                    type: string
+                    maxLength: 64
+                    description: Device model identifier
+                    example: "SM-G950F"
+                  sdk_version:
+                    type: string
+                    pattern: '^\d+\.\d+\.\d+$'
+                    description: Muninn SDK version
+                    example: "0.1.0"
+                  platform:
+                    type: string
+                    enum: [ANDROID, IOS, POS_LINUX, POS_RTOS, NODE_JS, GO]
+                    description: Runtime platform
+                    example: "ANDROID"
+                  activated_at:
+                    type: string
+                    format: date-time
+                    description: Activation timestamp
+                  ip_address:
+                    type: string
+                    format: ipv4
+                    description: Client IP address during activation
+
+    DevicePanicMessage:
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/messages/CloudEventHeader'
+          - type: object
+            required:
+              - data
+            properties:
+              data:
+                type: object
+                description: Device panic mode event
+                required:
+                  - device_id
+                  - merchant_id
+                  - reason
+                  - panic_mode_entered_at
+                properties:
+                  device_id:
+                    type: string
+                    format: uuid
+                    description: Device UUID
+                  merchant_id:
+                    type: string
+                    pattern: '^\d{15}$'
+                    description: Merchant ID
+                  reason:
+                    type: string
+                    enum: [
+                      CERT_EXPIRED,
+                      CERT_REVOKED,
+                      CERT_SIGNATURE_INVALID,
+                      TOPOLOGY_SIGNATURE_INVALID,
+                      ROOT_DETECTED,
+                      JAILBREAK_DETECTED,
+                      ATTESTATION_FAILED,
+                      CRL_VERIFICATION_FAILED,
+                      OTHER
+                    ]
+                    description: Panic trigger reason
+                    example: "CERT_REVOKED"
+                  reason_detail:
+                    type: string
+                    description: Detailed reason message
+                    example: "Certificate revoked by Svalinn PKI Authority on 2026-02-15"
+                  panic_mode_entered_at:
+                    type: string
+                    format: date-time
+                    description: When Panic Mode was triggered
+                  recovery_available:
+                    type: boolean
+                    description: Whether automatic recovery is possible (within 72h)
+                    example: true
+                  recovery_attempts:
+                    type: integer
+                    description: Number of failed recovery attempts so far
+                    example: 0
+                  requires_manual_intervention:
+                    type: boolean
+                    description: Whether manual re-provisioning is required
+                    example: false
+
+    TransactionBufferedMessage:
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/messages/CloudEventHeader'
+          - type: object
+            required:
+              - data
+            properties:
+              data:
+                type: object
+                description: Transaction buffered in SiP-Edge (offline queue)
+                required:
+                  - device_id
+                  - merchant_id
+                  - transaction_id
+                  - amount_cents
+                  - reason
+                properties:
+                  device_id:
+                    type: string
+                    format: uuid
+                    description: Device UUID
+                  merchant_id:
+                    type: string
+                    pattern: '^\d{15}$'
+                    description: Merchant ID
+                  transaction_id:
+                    type: string
+                    format: uuid
+                    description: Transaction ID
+                  amount_cents:
+                    type: integer
+                    format: int64
+                    description: Transaction amount in cents
+                    example: 10050
+                  product_type:
+                    type: string
+                    enum: [DEBIT, CREDIT, PIX, VOUCHER, PREAUTH]
+                    description: Transaction product type
+                    example: "DEBIT"
+                  reason:
+                    type: string
+                    enum: [
+                      HOME_CELL_UNREACHABLE,
+                      ALL_CELLS_FAILED,
+                      TIMEOUT,
+                      NETWORK_ERROR,
+                      OTHER
+                    ]
+                    description: Why transaction was buffered
+                    example: "HOME_CELL_UNREACHABLE"
+                  attempt_count:
+                    type: integer
+                    description: Number of retry attempts so far
+                    example: 0
+                  queue_size:
+                    type: integer
+                    description: Current size of offline queue (number of buffered transactions)
+                    example: 1
+                  will_retry_at:
+                    type: string
+                    format: date-time
+                    description: Scheduled retry timestamp (on network restore)
+                  panic_mode_active:
+                    type: boolean
+                    description: Whether device is in Panic Mode
+                    example: false
+
+    BlindReversalSubmittedMessage:
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/messages/CloudEventHeader'
+          - type: object
+            required:
+              - data
+            properties:
+              data:
+                type: object
+                description: Blind reversal submitted to failover cell
+                required:
+                  - device_id
+                  - merchant_id
+                  - original_tx_id
+                  - home_cell_id
+                  - spare_cell_id
+                properties:
+                  device_id:
+                    type: string
+                    format: uuid
+                    description: Device UUID
+                  merchant_id:
+                    type: string
+                    pattern: '^\d{15}$'
+                    description: Merchant ID
+                  original_tx_id:
+                    type: string
+                    format: uuid
+                    description: Original transaction ID being reversed
+                  amount_cents:
+                    type: integer
+                    format: int64
+                    description: Reversal amount in cents
+                    example: 10050
+                  product_type:
+                    type: string
+                    enum: [DEBIT, CREDIT, PIX, VOUCHER, PREAUTH]
+                    description: Original transaction type
+                  home_cell_id:
+                    type: string
+                    description: ID of unreachable home cell
+                    example: "cell-sp-001"
+                  spare_cell_id:
+                    type: string
+                    description: ID of spare cell receiving reversal
+                    example: "cell-sp-backup-001"
+                  signature_algorithm:
+                    type: string
+                    enum: ["ES256"]
+                    description: Signature algorithm (ECDSA P-256 SHA-256)
+                  key_id:
+                    type: string
+                    description: Device key ID used for signature
+                    example: "device-key-001"
+                  timestamp_unix:
+                    type: integer
+                    format: int64
+                    description: Unix timestamp of reversal submission
+                    example: 1739721600
+                  response_code:
+                    type: string
+                    pattern: '^[0-9A-Z]{2}$'
+                    description: ISO 8583 response code from spare cell
+                    example: "00"
+                  accepted:
+                    type: boolean
+                    description: Whether reversal was accepted by spare cell
+                    example: true
+
+    TopologyUpdatedMessage:
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/messages/CloudEventHeader'
+          - type: object
+            required:
+              - data
+            properties:
+              data:
+                type: object
+                description: Topology map update notification
+                required:
+                  - topology_version
+                  - change_type
+                  - download_url
+                properties:
+                  topology_version:
+                    type: string
+                    pattern: '^\d+\.\d+\.\d+$'
+                    description: New topology version
+                    example: "1.2.4"
+                  change_type:
+                    type: string
+                    enum: [
+                      NEW_CELL,
+                      CELL_REMOVED,
+                      CELL_DRAINED,
+                      PRIORITY_CHANGE,
+                      LATENCY_CHANGE,
+                      OTHER
+                    ]
+                    description: Type of topology change
+                    example: "PRIORITY_CHANGE"
+                  affected_cell_id:
+                    type: string
+                    description: Cell ID affected by change
+                    example: "cell-sp-001"
+                  new_home_cell:
+                    type: string
+                    description: New home cell ID (if home cell changed)
+                  old_home_cell:
+                    type: string
+                    description: Previous home cell ID (if home cell changed)
+                  download_url:
+                    type: string
+                    format: uri
+                    description: CDN URL to download new topology map
+                    example: "https://cdn.heimdall.io/topology/1.2.4/map.json"
+                  triggered_at:
+                    type: string
+                    format: date-time
+                    description: When change was made
+
+    CertificateRevokedMessage:
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/messages/CloudEventHeader'
+          - type: object
+            required:
+              - data
+            properties:
+              data:
+                type: object
+                description: Certificate revocation notification
+                required:
+                  - certificate_serial
+                  - reason
+                  - revocation_time
+                properties:
+                  certificate_serial:
+                    type: string
+                    description: Certificate serial number (hex)
+                    example: "0a:1b:2c:3d:4e"
+                  device_id:
+                    type: string
+                    format: uuid
+                    description: Device UUID (if known)
+                  merchant_id:
+                    type: string
+                    pattern: '^\d{15}$'
+                    description: Merchant ID
+                  reason:
+                    type: string
+                    enum: [
+                      KEY_COMPROMISE,
+                      CESSATION_OF_OPERATION,
+                      AFFILIATION_CHANGED,
+                      SUPERSEDED,
+                      UNSPECIFIED
+                    ]
+                    description: Revocation reason
+                    example: "KEY_COMPROMISE"
+                  revocation_time:
+                    type: string
+                    format: date-time
+                    description: When certificate was revoked
+                  grace_period_seconds:
+                    type: integer
+                    description: Grace period (seconds) before device is blocked
+                    example: 86400
+                  manual_intervention_required:
+                    type: boolean
+                    description: Whether manual re-provisioning is needed
+                    example: true

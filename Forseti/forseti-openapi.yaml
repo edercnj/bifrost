@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: Forseti API (Settlement)
+  version: 1.0.0
+  description: API for clearing, settlement and financial reconciliation.
+tags:
+  - name: Settlement
+  - name: Statement
+paths:
+  /v1/settlement/calculate:
+    post:
+      summary: Calculate Settlement
+      operationId: calculateSettlement
+      responses:
+        '200':
+          description: Calculation result
+  /v1/statement/{merchantId}:
+    get:
+      summary: Get Merchant Statement
+      operationId: getStatement
+      responses:
+        '200':
+          description: Statement data
