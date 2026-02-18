@@ -14,14 +14,14 @@ tech_stack:
     "Caffeine 3.1.8 (Cache L1)",
     "Yugabyte Operator 2.20.2",
     "Kubernetes 1.29+",
-    "gRPC (HTTP/2, Protobuf v3)",
+    "REST (HTTP/2, JSON)",
     "RabbitMQ 3.13.6 (AMQP 0.9.1)",
   ]
 protocols:
   [
     "RESP3 (Redis Serialization Protocol v3)",
-    "gRPC over HTTP/2 (RFC 7540)",
-    "Protobuf v3 (proto3 syntax)",
+    "REST over HTTP/2 (RFC 7540)",
+    "OpenAPI v3",
     "mTLS (TLS 1.3, RFC 8446)",
     "AMQP 0.9.1 (RabbitMQ)",
   ]
@@ -181,12 +181,12 @@ C4Context
 
     Rel(sre, ledger, "Audita integridade / Histórico", "immoclient")
     Rel(vanir, world, "Lê dados de negócio", "SQL")
-    Rel(sindri, ledger, "Comita nova infraestrutura", "gRPC")
+    Rel(sindri, ledger, "Comita nova infraestrutura", "REST")
 
     Rel(ledger, world, "Materializa estado", "Internal Sync")
 
-    Rel(heimdall, world, "Lê mapas", "gRPC")
-    Rel(bifrost_core, world, "Valida Provas", "mTLS/gRPC")
+    Rel(heimdall, world, "Lê mapas", "REST")
+    Rel(bifrost_core, world, "Valida Provas", "mTLS/REST")
 
     Rel(rabbit, bifrost_core, "Replicação Verificável", "AMQP/TLS")
 ```
@@ -288,7 +288,7 @@ sequenceDiagram
         Sidecar->>YB: Execução direta na shard conhecida
         YB-->>Sidecar: Resultado
     else Cache Miss / Epoch desatualizado
-        Sidecar->>TopoSVC: GetShardForTenant(tenant_id) [gRPC]
+        Sidecar->>TopoSVC: GetShardForTenant(tenant_id) [REST]
         TopoSVC-->>Sidecar: shard_id, conn_info, topology_epoch
         Sidecar->>Sidecar: ResolveCell(MerchantID)
         Sidecar->>YB: Execução na nova shard
@@ -584,43 +584,40 @@ Todas as operações são instrumentadas com OpenTelemetry:
 
 ## 8. Interfaces & Contratos (Protobuf)
 
-A comunicação no Yggdrasil segue contratos estritos definidos em Protobuf.
+A comunicação no Yggdrasil segue contratos estritos definidos em OpenAPI (JSON Schema).
 
 ### 8.1 Estrutura do Bloco (Chain)
 
 > [!NOTE]
 > **Especificações de Protocolo**
 >
-> - Protobuf: [proto3 syntax](https://protobuf.dev/programming-guides/proto3/)
->   (Google Protocol Buffers v3)
-> - gRPC: [HTTP/2 (RFC 7540)](https://datatracker.ietf.org/doc/html/rfc7540) +
->   [gRPC Core](https://grpc.io/docs/)
+> - Schema: [JSON Schema](https://json-schema.org/)
+> - REST: [HTTP/2 (RFC 7540)](https://datatracker.ietf.org/doc/html/rfc7540) +
+>   [OpenAPI v3](https://spec.openapis.org/oas/v3.1.0)
 > - Assinatura: Ed25519 ([RFC
 >   8032](https://datatracker.ietf.org/doc/html/rfc8032))
 
-```protobuf
-syntax = "proto3";
-package bifrost.yggdrasil.chain.v1;
-import "google/protobuf/timestamp.proto";
-
-// O Micro-Bloco selado pelo Sidecar
-message MicroBlock {
-  uint64 height = 1;                // Altura do bloco na cadeia local
-  bytes previous_hash = 2;          // Hash do bloco anterior (SHA-256, 32 bytes)
-  bytes merkle_root = 3;            // Raiz da árvore de Merkle das transações (SHA-256)
-  int64 timestamp = 4;              // Unix Timestamp (nanossegundos)
-  string proposer_id = 5;           // ID do Sidecar que selou (Validator ID)
-  bytes signature = 6;              // Assinatura digital (Ed25519, RFC 8032) do header
-  repeated bytes transactions = 7;  // Dados brutos (opcional no header global)
+````protobuf
+```json
+{
+  "MicroBlock": {
+    "height": "integer (uint64)", // Altura do bloco na cadeia local
+    "previous_hash": "string (base64)", // Hash do bloco anterior (SHA-256)
+    "merkle_root": "string (base64)", // Raiz da árvore de Merkle (SHA-256)
+    "timestamp": "integer (unix nano)", // Unix Timestamp
+    "proposer_id": "string", // ID do Sidecar que selou (Validator ID)
+    "signature": "string (base64)", // Assinatura digital (Ed25519)
+    "transactions": ["..."] // Dados brutos (opcional no header global)
+  },
+  "MerkleProof": {
+    "target_hash": "string (base64)", // Hash do dado sendo verificado
+    "sibling_hashes": ["string (base64)"], // Caminho da árvore até a raiz
+    "block_height": "integer (uint64)" // Bloco onde o dado reside
+  }
 }
+````
 
-// A Prova de Inclusão para Verificação no Cliente
-message MerkleProof {
-  bytes target_hash = 1;            // Hash do dado sendo verificado (SHA-256)
-  repeated bytes sibling_hashes = 2;// Caminho da árvore até a raiz
-  uint64 block_height = 3;          // Bloco onde o dado reside
-}
-```
+````
 
 ### 8.2 Entidades de Configuração (JSON)
 
@@ -637,7 +634,7 @@ assinados.
   "actions": [...]
   // Ver Huginn.md para o schema completo
 }
-```
+````
 
 O armazenamento no Ledger garante:
 
@@ -663,10 +660,10 @@ O armazenamento no Ledger garante:
 | ADR-DATA-010 | Modelo CP/AP               | Topologia Global Forte e Cópias Locais Assíncronas.     |
 | ADR-DATA-011 | Stand-in Processing (SiP)  | Buffer em Disco e StatefulSet para Resiliência.         |
 | ADR-DATA-012 | Storage Key Modeling       | Tabela de Journal com Chave Composta para Localidade.   |
-| ADR-DATA-013 | Contratos Internos         | gRPC entre Huginn e Sidecar (EventStore/ContextLoader). |
+| ADR-DATA-013 | Contratos Internos         | REST entre Huginn e Sidecar (EventStore/ContextLoader). |
 | ADR-DATA-014 | [DEPRECATED] Rust Core     | Substituído por Go (Unificação de Stack).               |
 | ADR-DATA-015 | [DEPRECATED] RocksDB       | Substituído por YugabyteDB (LSM Distribuído).           |
-| ADR-DATA-016 | [DEPRECATED] libp2p        | Substituído por gRPC Mesh e Service Mesh.               |
+| ADR-DATA-016 | [DEPRECATED] libp2p        | Substituído por REST Mesh e Service Mesh.               |
 | ADR-DATA-017 | [DEPRECATED] PoA Consensus | Substituído por PoA (Svalinn Authority).                |
 | ADR-DATA-018 | [DEPRECATED] Fork Choice   | Substituído por Cadeia Determinística de Headers.       |
 | ADR-DATA-019 | Adoção de Go               | Unificação de Stack para o Core Node.                   |
@@ -713,7 +710,7 @@ Metadados de implantação do Yggdrasil Topology Store.
 | Caffeine Cache | [github.com/ben-manes/caffeine](https://github.com/ben-manes/caffeine) | 3.1.8    |
 | RabbitMQ       | [rabbitmq.com/docs](https://www.rabbitmq.com/docs)                     | 3.13.x   |
 | gRPC           | [grpc.io/docs](https://grpc.io/docs)                                   | 1.60.x   |
-| Protobuf       | [protobuf.dev](https://protobuf.dev/programming-guides/proto3/)        | v3       |
+| OpenAPI        | [spec.openapis.org](https://spec.openapis.org/oas/v3.1.0)              | v3.1     |
 | OpenTelemetry  | [opentelemetry.io/docs](https://opentelemetry.io/docs/)                | 1.34.x   |
 | TLS 1.3        | [RFC 8446](https://datatracker.ietf.org/doc/html/rfc8446)              | RFC 8446 |
 | HTTP/2         | [RFC 7540](https://datatracker.ietf.org/doc/html/rfc7540)              | RFC 7540 |

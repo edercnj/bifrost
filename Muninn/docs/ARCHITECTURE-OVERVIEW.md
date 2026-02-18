@@ -80,13 +80,13 @@ Balancers de Hardware centralizados e reduzindo a latência do primeiro salto.
 O Muninn é agnóstico de plataforma, mas possui implementações nativas para
 garantir performance e acesso a hardware seguro.
 
-| Domínio         | Componente          | Tecnologia / Padrão                       | Justificativa Arquitetural                                                                                                |
-| :-------------- | :------------------ | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| **Core**        | **`muninn-router`** | **Shared C++ Core / Kotlin / Swift**      | Lógica unificada de CSLB e tratamento de mapas para garantir comportamento idêntico em todas as plataformas.              |
-| **Segurança**   | **Criptografia**    | **E2EE (AES-256-GCM / DUKPT)**            | O dado do cartão nasce criptografado no hardware e só é aberto no HSM do Adquirente. [INFERIDO - Padrão de Mercado]       |
-|                 | **Identidade**      | **mTLS (TLS 1.3 / X.509)**                | Autenticação mútua obrigatória. A chave privada (ECDSA P-256) nunca sai do Secure Enclave. [INFERIDO - Padrão de Mercado] |
-| **Rede**        | **Protocolo**       | **HTTP/2 (RFC 7540) + Protobuf (proto3)** | Multiplexação e payload binário compacto para redes móveis instáveis (3G/4G).                                             |
-| **Resiliência** | **Fallback**        | **DNS Seed List**                         | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
+| Domínio         | Componente          | Tecnologia / Padrão                  | Justificativa Arquitetural                                                                                                |
+| :-------------- | :------------------ | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| **Core**        | **`muninn-router`** | **Shared C++ Core / Kotlin / Swift** | Lógica unificada de CSLB e tratamento de mapas para garantir comportamento idêntico em todas as plataformas.              |
+| **Segurança**   | **Criptografia**    | **E2EE (AES-256-GCM / DUKPT)**       | O dado do cartão nasce criptografado no hardware e só é aberto no HSM do Adquirente. [INFERIDO - Padrão de Mercado]       |
+|                 | **Identidade**      | **mTLS (TLS 1.3 / X.509)**           | Autenticação mútua obrigatória. A chave privada (ECDSA P-256) nunca sai do Secure Enclave. [INFERIDO - Padrão de Mercado] |
+| **Rede**        | **Protocolo**       | **HTTP/2 (RFC 7540) + JSON**         | Multiplexação e payload JSON para redes móveis.                                                                           |
+| **Resiliência** | **Fallback**        | **DNS Seed List**                    | Lista de sementes DNS hardcoded para bootstrapping em caso de falha da CDN.                                               |
 
 ### Contratos de Compatibilidade (Muninn 2.2.0)
 
@@ -419,7 +419,7 @@ sequenceDiagram
     Note right of SDK: **Nota:** O "Sidecar" referenciado nos diagramas é o **Yggdrasil Sidecar** (Backend),<br/>não um componente do SDK. O SDK conecta diretamente ao Ingress.
 
     SDK->>Sidecar: POST /authorize (mTLS)Payload Assinado)
-    Sidecar->>UBC1: Forward (gRPC Local)
+    Sidecar->>UBC1: Forward (REST Local)
     UBC1-->>SDK: 200 OK (Approved)
 ```
 

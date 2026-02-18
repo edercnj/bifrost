@@ -133,7 +133,7 @@ e a confiança da plataforma.
 
 | Componente                  | Papel                                                               | Documentação Detalhada                                                    |
 | :-------------------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------ |
-| **Svalinn Core**            | **The Gatekeeper.** Interface de Emissão e Validação via gRPC.      | **👉 [svalinn-core](./components/svalinn-core.md)**                       |
+| **Svalinn Core**            | **The Gatekeeper.** Interface de Emissão e Validação via REST.      | **👉 [svalinn-core](./components/svalinn-core.md)**                       |
 | **Svalinn API**             | A interface de entrada (Gateway) para clientes externos e internos. | N/A                                                                       |
 | **Svalinn CRL Distributor** | **The Town Crier.** Distribuidor de Listas de Revogação.            | **👉 [svalinn-crl-distributor](./components/svalinn-crl-distributor.md)** |
 | **Svalinn Issuer**          | **Workload Identity.** Serviço (K8s) para emissão automática.       | **👉 [svalinn-issuer](./components/svalinn-issuer.md)**                   |
@@ -182,13 +182,13 @@ C4Context
     System_Ext(rabbitmq, "RabbitMQ", "Event Bus")
 
     Rel(merchant, muninn, "Digita Código", "UI")
-    Rel(muninn, svalinn, "Envia CSR", "gRPC/mTLS")
+    Rel(muninn, svalinn, "Envia CSR", "REST/mTLS")
     Rel(svalinn, keycloak, "Valida Código", "HTTPS")
-    Rel(svalinn, vanir, "Valida Merchant", "gRPC")
+    Rel(svalinn, vanir, "Valida Merchant", "REST")
     Rel(svalinn, vault, "Assina CSR", "Mecanismo Interno")
     Rel(svalinn, rabbitmq, "Publica Eventos", "AMQP")
     Rel(vanir, rabbitmq, "Publica Suspensão", "AMQP")
-    Rel(svalinn, ipp, "Assina certs para", "gRPC/mTLS")
+    Rel(svalinn, ipp, "Assina certs para", "REST/mTLS")
     Rel(ipp, huginn, "Injenta SVIDs", "K8s API")
     Rel(operator, vault, "Unseal (Shamir)", "UI/CLI")
     Rel(huginn, svalinn, "Busca CRLs", "Async")
@@ -647,7 +647,7 @@ ele precisa conhecer previamente a Chave Pública da Root CA.
 | ADR-SEC-006 | **Renovação Automática**      | Processo de rotação iniciado pelo SDK para evitar expiração de certificados. | Mantém a continuidade do serviço sem intervenção manual.                 |
 | ADR-SEC-007 | **Fluxo Zero Trust**          | Combinação de mTLS e assinatura de payload para segurança total.             | Elimina a necessidade de tokens de sessão no fluxo transacional.         |
 | ADR-SEC-008 | **Governança e Revogação**    | Auditoria multi-regional e distribuição de CRLs para bloqueio rápido.        | Permite revogar dispositivos comprometidos em tempo hábil.               |
-| ADR-SEC-009 | **API gRPC**                  | Contrato de serviço via gRPC/Protobuf para gestão de certificados.           | Define interfaces estritas e eficientes para automação e integração.     |
+| ADR-SEC-009 | **API REST**                  | Contrato de serviço via REST/OpenAPI para gestão de certificados.            | Define interfaces estritas e eficientes para automação e integração.     |
 
 ---
 

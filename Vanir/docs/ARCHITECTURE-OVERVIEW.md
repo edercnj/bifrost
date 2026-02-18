@@ -10,7 +10,7 @@ tech_stack:
     "Quarkus 3.17.2",
     "YugabyteDB 2.20.2",
     "RabbitMQ 3.13.6 (AMQP 0-9-1)",
-    "gRPC over HTTP/2 (RFC 7540)",
+    "REST over HTTP/2 (RFC 7540)",
     "Vanir API",
     "Debezium 2.5.4 (Embedded Engine)",
   ]
@@ -106,7 +106,7 @@ diretamente no Master Data.
 
 | Componente           | Tipo de Integração       | Propósito                                                                                          |
 | -------------------- | ------------------------ | -------------------------------------------------------------------------------------------------- |
-| **Sindri/Brokkr**    | Consulta Síncrona (gRPC) | Verifica capacidade e existência de Stamps antes de decisões de Placement.                         |
+| **Sindri/Brokkr**    | Consulta Síncrona (REST) | Verifica capacidade e existência de Stamps antes de decisões de Placement.                         |
 | **Yggdrasil Core**   | Registro de Configuração | Registra hashes globais de configuração e Epochs de catálogo para auditoria e reconciliação.       |
 | **Heimdall**         | Publicação de Eventos    | Alimenta o serviço de descoberta com a topologia atualizada de roteamento (Merchant → Stamp).      |
 | **Svalinn**          | Validação e Revogação    | Valida identidades durante onboarding e revoga certificados durante suspensão de Merchants.        |
@@ -121,7 +121,7 @@ Master Data.
 
 | Componente     | Papel                                                          | Documentação Detalhada               |
 | :------------- | :------------------------------------------------------------- | :----------------------------------- |
-| **Vanir Core** | **The Brain.** Motor de Placement, Background Jobs e API gRPC. | **👉 [vanir-core](./vanir-core.md)** |
+| **Vanir Core** | **The Brain.** Motor de Placement, Background Jobs e API REST. | **👉 [vanir-core](./vanir-core.md)** |
 | **Vanir API**  | **The Gateway.** Porta de Entrada Unificada (REST/gRPC).       | **👉 [vanir-api](./vanir-api.md)**   |
 
 ### 2.1 Stack Tecnológico
@@ -172,12 +172,12 @@ direcionam todas as decisões de design:
    cliente de um Stamp para outro sem alterar sua identidade ou configurações.
 
 3. **Eventual Consistency para Stamps ():** Os Stamps consumidores não precisam
-   estar sincronizados com o Vanir no milissegundo. O contrato de consistência
-   permite atrasos de segundos (P99 < 5s) para propagação de mudanças
-   cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
+estar sincronizados com o Vanir no milissegundo. O contrato de consistência
+permite atrasos de segundos (P99 < 5s) para propagação de mudanças
+cadastrais. Isso simplifica drasticamente a arquitetura de replicação.
 <!-- ENRICHED: Added P99 metric for replication lag -->
 
-1. **High Availability para Leitura:** Embora o Vanir seja um singleton de
+4. **High Availability para Leitura:** Embora o Vanir seja um singleton de
    escrita, ele deve estar sempre disponível para consultas de segurança
    (Svalinn validando identidades) e roteamento (Heimdall construindo mapas de
    topologia). Leituras são escaláveis via réplicas de leitura do YugabyteDB.
@@ -213,10 +213,10 @@ C4Context
     Rel(operator, vanir, "Gerencia Cadastros", "GraphQL")
     Rel(legacy, vanir, "Sincroniza Dados Históricos", "CDC / Batch")
 
-    Rel(vanir, sindri, "Consulta Capacidade de Stamps", "gRPC")
-    Rel(vanir, svalinn, "Valida/Revoga Identidades", "gRPC")
+    Rel(vanir, sindri, "Consulta Capacidade de Stamps", "REST")
+    Rel(vanir, svalinn, "Valida/Revoga Identidades", "REST")
     Rel(vanir, heimdall, "Publica Topologia de Roteamento", "Event")
-    Rel(vanir, ygg_core, "Registra Epoch de Catálogo", "gRPC")
+    Rel(vanir, ygg_core, "Registra Epoch de Catálogo", "REST")
 
     Rel(vanir, stamp_a, "Replica Master Data", "Event Bus")
     Rel(vanir, stamp_b, "Replica Master Data", "Event Bus")
@@ -357,7 +357,7 @@ C4Component
 
     Rel(command_bus, core_worker, "Consome comandos", "AMQP 0-9-1")
     Rel(core_worker, yugabyte, "Persiste Master Data", "SQL")
-    Rel(core_worker, svalinn, "Valida/Revoga", "gRPC")
+    Rel(core_worker, svalinn, "Valida/Revoga", "REST")
 
     Rel(controller_cdc, yugabyte, "Tail WAL", "CDC")
     Rel(controller_cdc, event_bus, "Publica eventos", "AMQP 0-9-1")
@@ -489,7 +489,7 @@ Yggdrasil.
 1. **Placement Decision:** Vanir decide que `MerchantX` deve mover de `Stamp A`
    para `Stamp B`.
 2. **Scope Update:** Vanir chama `Sidecar.UpdateScope(MerchantX,
-   NewHome=StampB)`.
+NewHome=StampB)`.
 3. **Data Movement (Yggdrasil):**
    - O **Yggdrasil** detecta a mudança de escopo via CDC.
    - O mecanismo de replicação envia o snapshot do dado para o `Stamp B`
@@ -527,7 +527,7 @@ papel como fonte de verdade para dados cadastrais sensíveis.
 | Persona             | Método de Autenticação | Provedor       | Contexto de Uso                                                         |
 | ------------------- | ---------------------- | -------------- | ----------------------------------------------------------------------- |
 | **Operador Humano** | OIDC / Bearer Token    | Keycloak       | Acesso ao Portal Backoffice GraphQL. Sessões de 8h com MFA obrigatório. |
-| **Serviço Interno** | mTLS (X.509)           | Svalinn        | Comunicação gRPC entre Vanir e outros componentes do Control Plane.     |
+| **Serviço Interno** | mTLS (X.509)           | Svalinn        | Comunicação REST entre Vanir e outros componentes do Control Plane.     |
 | **Sistema Legado**  | API Key + IP Whitelist | Vanir Internal | Ingestão de dados via CDC. Acesso restrito a endpoints de sync.         |
 | **Admin Sistema**   | Bastion / SSH Certs    | Teleport       | Acesso de emergência ao banco de dados. Requer aprovação de 2 pessoas.  |
 
@@ -600,7 +600,7 @@ pela .
 
 ## 8. Especificações de Interfaces (Contratos)
 
-- **API gRPC:** Detalhada em **👉 [vanir-core](./vanir-core.md)**.
+- **API REST:** Detalhada em **👉 [vanir-core](./vanir-core.md)**.
 - **RabbitMQ Events:** Detalhados em **👉 [vanir-core](./vanir-core.md)**.
 
 ### 8.2 Config Transaction (Oracle Protocol)

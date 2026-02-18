@@ -19,7 +19,7 @@ tech_stack:
     "Kubernetes 1.29+",
     "Java 21",
     "Quarkus 3.17.2",
-    "gRPC/Protobuf",
+    "REST/OpenAPI",
     "ISO8583",
     "YugabyteDB 2.20.x",
     "Dragonfly 1.21.1",
@@ -198,7 +198,7 @@ tecnologias Cloud‑Native, Open Source e **_Everything on Kubernetes_**.
 
 | Nome da Lib         | Linguagem | Propósito                                                                                                    |
 | :------------------ | :-------- | :----------------------------------------------------------------------------------------------------------- |
-| `bifrost-go-common` | Go        | Logging (Zap), tracing (OTEL), métricas (Prometheus) e interceptors gRPC padrão.                             |
+| `bifrost-go-common` | Go        | Logging (Zap), tracing (OTEL), métricas (Prometheus) e interceptors HTTP padrão.                             |
 | `bifrost-proto`     | Protobuf  | Repositório central de contratos `.proto` de toda a plataforma (Huginn, Muninn, Heimdall, Vanir, Yggdrasil). |
 
 ### 2.3 Estratégia de Computação
@@ -309,15 +309,15 @@ C4Container
     Person(sdk, "Muninn SDK", "Cliente com CSLB")
 
     System_Boundary(stamp, "Infrastructure Stamp (Região)") {
-        Container(gateway, "Ingress / Cell Gateway", "Envoy/gRPC", "Termina mTLS e encaminha para Huginn")
-        Container(huginn, "Huginn", "Go/gRPC", "Orquestração de pagamentos; stateless")
-        Container(sidecar, "Yggdrasil Sidecar", "Go/gRPC", "Data Plane local; cache L1; SiP buffer")
+        Container(gateway, "Ingress / Cell Gateway", "Envoy/HTTP", "Termina mTLS e encaminha para Huginn")
+        Container(huginn, "Huginn", "Go/HTTP", "Orquestração de pagamentos; stateless")
+        Container(sidecar, "Yggdrasil Sidecar", "Go/HTTP", "Data Plane local; cache L1; SiP buffer")
         ContainerDb(dragonfly, "Dragonfly", "In‑Memory/On‑Disk", "Cache L2 e projeções")
         ContainerDb(yugabyte, "YugabyteDB Regional", "YSQL", "Journal / Event Store")
         ContainerQueue(rabbit, "RabbitMQ Regional (Opcional)", "AMQP", "Filas locais / integração intra‑Stamp")
 
-        Rel(gateway, huginn, "Roteia", "gRPC")
-        Rel(huginn, sidecar, "I/O de Dados", "gRPC localhost")
+        Rel(gateway, huginn, "Roteia", "REST")
+        Rel(huginn, sidecar, "I/O de Dados", "REST localhost")
         Rel(sidecar, yugabyte, "Read/Write", "YSQL Smart Routing")
         Rel(sidecar, dragonfly, "Read/Cache", "RESP")
         Rel(huginn, rabbit, "Publica eventos locais", "AMQP")
@@ -455,7 +455,7 @@ sequenceDiagram
     Note over SDK, Gateway: 2. Roteamento Client-Side
     SDK->>Gateway: POST /authorize (mTLS, destino = Home Cell 01)
 
-    Gateway->>Huginn: gRPC Authorize()
+    Gateway->>Huginn: POST /authorize
     Huginn->>Sidecar: GetContext(merchant_id, device_id)
 
     alt Cache L1 Hit
@@ -737,7 +737,7 @@ Exemplos de SLOs:
 
 - **Vanir GraphQL:** operações de Master Data (`createMerchant`,
   `updateMerchant`, `listDevices`).
-- **Sindri API (gRPC/REST):** políticas de infraestrutura, rotação de Stamps,
+- **Sindri API (REST):** políticas de infraestrutura, rotação de Stamps,
   inspeção de capacidade.
 - **Heimdall API:** rebuild de mapas, operação sobre Seed Nodes.
 - **Svalinn API:** emissão, rotação e revogação de certificados.
@@ -783,9 +783,9 @@ _Tabela resumida (não exaustiva):_
 
 | Interface                | Tipo        | Latência Alvo (p95) | SLO Disponibilidade | Observações                                     |
 | :----------------------- | :---------- | :------------------ | :------------------ | :---------------------------------------------- |
-| Muninn → Gateway         | Sync gRPC   | < 150ms             | 99.95%              | Caminho crítico de autorização.                 |
-| Gateway → Huginn         | Local gRPC  | < 5ms               | 99.99%              | Mesmo Stamp / cluster.                          |
-| Huginn → Sidecar         | Local gRPC  | < 2ms               | 99.99%              | Compartilha Pod/Node.                           |
+| Muninn → Gateway         | Sync REST   | < 150ms             | 99.95%              | Caminho crítico de autorização.                 |
+| Gateway → Huginn         | Local REST  | < 5ms               | 99.99%              | Mesmo Stamp / cluster.                          |
+| Huginn → Sidecar         | Local REST  | < 2ms               | 99.99%              | Compartilha Pod/Node.                           |
 | Sidecar → Yugabyte (Hot) | YSQL        | < 15ms              | 99.95%              | Latência intra‑AZ.                              |
 | Heimdall → Muninn (Maps) | HTTPS (CDN) | < 50ms (global)     | 99.99%              | Não crítico em tempo real, mas crítico p/ boot. |
 | Vanir → Stamps (Eventos) | AMQP        | < 5s                | 99.9%               | Consistência eventual do catálogo.              |

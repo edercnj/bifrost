@@ -5,7 +5,7 @@ type: Component-Architecture
 version: 3.0.0 (Bifrost Chain Architecture)
 compatibility: ["yggdrasil-v3.0", "muninn-v3.0", "vanir-v3.0", "svalinn-v3.0"]
 tech_stack:
-  ["Java 21", "Quarkus 3.17.2", "gRPC 1.60.0", "ISO8583", "Kubernetes"]
+  ["Java 21", "Quarkus 3.17.2", "REST (OpenAPI)", "ISO8583", "Kubernetes"]
 domain: Payments-Core
 owners: ["Bifrost Platform Team"]
 status: Final
@@ -96,7 +96,7 @@ e contratos rígidos.
 | Domínio             | Componente            | Tecnologia / Padrão            | Justificativa Arquitetural                                                                  |
 | :------------------ | :-------------------- | :----------------------------- | :------------------------------------------------------------------------------------------ |
 | **Runtime**         | **Core Logic**        | **Java 21 / Quarkus**          | Alta concorrência (Virtual Threads) e baixo footprint de memória para milhares de réplicas. |
-| **Comunicação**     | **Protocolo Interno** | **gRPC (v1.58+) / Protobuf**   | Comunicação binária eficiente e tipada com o Sidecar e Conectores.                          |
+| **Comunicação**     | **Protocolo Interno** | **REST (v1.58+) / OpenAPI**    | Comunicação JSON eficiente e tipada com o Sidecar e Conectores.                             |
 |                     | **Protocolo Externo** | **ISO 8583 (1987) / TCP**      | Sockets persistentes e multiplexados para comunicação bancária legado.                      |
 | **Persistência**    | **Database**          | **YugabyteDB 2.20.x (LTS)**    | Banco SQL distribuído compatível com Postgres, usado para o Journal de eventos.             |
 | **Observabilidade** | **Telemetry**         | **OpenTelemetry SDK (v1.21+)** | Instrumentação padrão para Tracing, Metrics e Logs.                                         |
@@ -109,8 +109,8 @@ A arquitetura lógica é materializada nos seguintes artefatos Kubernetes:
 
 | Nome Técnico             | Tipo                      | Stack             | Responsabilidade                                                                                                                | Origem / ADR |
 | :----------------------- | :------------------------ | :---------------- | :------------------------------------------------------------------------------------------------------------------------------ | :----------- |
-| `huginn-gateway`         | **Service** (Deployment)  | Java 21 / gRPC    | **Ingress Gateway**. Terminação mTLS com terminais, validação de segurança e conversão de protocolo (ISO/JSON -> gRPC interno). |              |
-| `huginn-core`            | **Service** (StatefulSet) | Java 21 / gRPC    | **Core Orchestrator**. Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless.      |              |
+| `huginn-gateway`         | **Service** (Deployment)  | Java 21 / HTTP    | **Ingress Gateway**. Terminação mTLS com terminais, validação de segurança e conversão de protocolo (ISO/JSON -> REST interno). |              |
+| `huginn-core`            | **Service** (StatefulSet) | Java 21 / HTTP    | **Core Orchestrator**. Orquestrador de regras de negócio. Valida transações, calcula taxas e decide roteamento. Stateless.      |              |
 | `huginn-connector-cielo` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Cielo. Mantém túnel TCP persistente e isolamento de falha.                                              |              |
 | `huginn-connector-rede`  | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Rede.                                                                                                   |              |
 | `huginn-connector-stone` | **Service** (Deployment)  | Go 1.22 / ISO8583 | Gateway específico para Stone.                                                                                                  |              |
@@ -125,7 +125,7 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 - **Papel:** Porteiro e Tradutor.
 - **Responsabilidade:** Recebe o tráfego bruto ("Borda") dos terminais via mTLS.
   Realiza a terminação TLS, validação de segurança inicial e saneamento de
-  protocolo (convertendo JSON/ISO para o gRPC interno limpo).
+  protocolo (convertendo JSON/ISO para o REST interno limpo).
 - **Trust Anchor (Svalinn):** Utiliza a **Bifrost Root CA** injetada via
   ConfigMap/Secret para validar os certificados clientes (Muninn).
 - **Revogação:** Consulta a CRL atualizada disponibilizada pelo **Yggdrasil
@@ -158,7 +158,7 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 #### 4. Huginn Connectors (The Arms)
 
 - **Papel:** Adaptadores e Isolamento (Egress).
-- **Responsabilidade:** Traduzem o gRPC interno para os protocolos legados das
+- **Responsabilidade:** Traduzem o REST interno para os protocolos legados das
   adquirentes (ISO8583/TCP). Mantêm os sockets persistentes e gerenciam a
   instabilidade externa.
 - **Por que existe:** Atuam como **Bulkheads**. Se a Cielo cair, apenas o
@@ -166,10 +166,10 @@ Para clarificar as responsabilidades dentro do ecossistema Huginn:
 
 ### 2.3 Bibliotecas e SDKs Internos
 
-| Nome da Lib             | Linguagem | Propósito                                                                                             | Origem            |
-| :---------------------- | :-------- | :---------------------------------------------------------------------------------------------------- | :---------------- |
-| `bifrost-iso8583-lib`   | Go        | Parser/Packer de mensagens ISO 8583 otimizado e compatível com dialetos de adquirentes locais.        |                   |
-| `huginn-grpc-contracts` | Protobuf  | Definições de serviço `Authorize`, `Capture`, `Cancel` usadas pelo Muninn (via Gateway) e Conectores. | `Huginn.md` (8.1) |
+| Nome da Lib            | Linguagem | Propósito                                                                                             | Origem            |
+| :--------------------- | :-------- | :---------------------------------------------------------------------------------------------------- | :---------------- |
+| `bifrost-iso8583-lib`  | Go        | Parser/Packer de mensagens ISO 8583 otimizado e compatível com dialetos de adquirentes locais.        |                   |
+| `huginn-api-contracts` | OpenAPI   | Definições de serviço `Authorize`, `Capture`, `Cancel` usadas pelo Muninn (via Gateway) e Conectores. | `Huginn.md` (8.1) |
 
 ---
 
@@ -184,7 +184,7 @@ sua robustez e velocidade:
    necessário para processar uma transação deve ser injetado ou buscado no
    Sidecar. Isso permite escala horizontal infinita.
 2. **Simbiose com Sidecar ():** O Huginn delega _todas_ as operações de I/O de
-   dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via gRPC Localhost.
+   dados (DB, Cache, Eventos) para o Yggdrasil Sidecar via REST Localhost.
 3. **Isolamento de Conectores ():** Integrações com terceiros (Adquirentes) são
    instáveis. Elas rodam em Pods separados (Bulkheads) para que um travamento na
    Cielo não afete a Rede.
@@ -242,7 +242,7 @@ C4Container
     title Diagrama de Containers - Huginn Orchestrator
 
     Container_Boundary(cluster, "Kubernetes Cluster") {
-        Container(gateway, "Huginn Gateway", "Java/gRPC", "Ingress Layer: Terminação mTLS e validação de token.")
+        Container(gateway, "Huginn Gateway", "Java/HTTP", "Ingress Layer: Terminação mTLS e validação de token.")
         Container(core, "Huginn Core", "Java/Quarkus", "Business Logic: Motor de regras stateless.")
 
         Container_Boundary(pod, "Pod Core") {
@@ -257,9 +257,9 @@ C4Container
     System_Ext(acq, "Adquirentes", "Cielo/Rede/Stone")
 
     Rel(terminal, gateway, "mTLS/HTTP2", "Internet")
-    Rel(gateway, core, "gRPC", "Cluster IP")
-    Rel(core, sidecar, "gRPC (Localhost)", "Loopback")
-    Rel(core, conn_cielo, "gRPC", "Cluster IP")
+    Rel(gateway, core, "REST", "Cluster IP")
+    Rel(core, sidecar, "REST (Localhost)", "Loopback")
+    Rel(core, conn_cielo, "REST", "Cluster IP")
     Rel(conn_cielo, acq, "ISO8583/TCP", "VPN/Direct Link")
 ```
 
@@ -355,7 +355,7 @@ C4Component
         Component(app_logic, "Business Logic", "Go", "Regras de validação, cálculo de taxas e decisão.")
 
         Boundary(sidecar_boundary, "Yggdrasil Sidecar (Data Plane)", "Go") {
-            Component(api_adapter, "Local gRPC API", "Server", "Interface localhost.")
+            Component(api_adapter, "Local REST API", "Server", "Interface localhost.")
             Component(l1_cache, "L1 Cache", "RAM", "Cache de topologia e dados quentes.")
             Component(sip_manager, "SiP Manager", "Logic", "Detecta falha e ativa buffer offline.")
         }
@@ -366,13 +366,13 @@ C4Component
     Container(connector_cielo, "huginn-connector-cielo", "Service Separado", "Mantém túnel TCP com Cielo.")
     Container(connector_rede, "huginn-connector-rede", "Service Separado", "Mantém túnel TCP com Rede.")
 
-    Rel(gateway, app_logic, "1. Authorize", "gRPC / mTLS")
-    Rel(app_logic, api_adapter, "2. Get Context / 4. Save", "gRPC (localhost)")
+    Rel(gateway, app_logic, "1. Authorize", "REST / mTLS")
+    Rel(app_logic, api_adapter, "2. Get Context / 4. Save", "REST (localhost)")
     Rel(api_adapter, l1_cache, "Leitura < 1ms")
     Rel(api_adapter, sip_manager, "Fallback em Falha")
     Rel(sip_manager, local_buffer, "Persistência Segura")
-    Rel(app_logic, connector_cielo, "3. Route (if Cielo)", "gRPC")
-    Rel(app_logic, connector_rede, "3. Route (if Rede)", "gRPC")
+    Rel(app_logic, connector_cielo, "3. Route (if Cielo)", "REST")
+    Rel(app_logic, connector_rede, "3. Route (if Rede)", "REST")
 ```
 
 ### 4.2 Fluxo Transacional Completo (End-to-End)
@@ -388,15 +388,15 @@ flowchart LR
         Gateway[🚪 Huginn Gateway]
     end
 
-    Gateway -->|gRPC| Huginn
+    Gateway -->|REST| Huginn
 
     subgraph "Core Layer (Business Logic & State)"
-        Huginn[🐦 Huginn Core] -.->|gRPC Local| Sidecar[🧭 Yggdrasil Sidecar]
+        Huginn[🐦 Huginn Core] -.->|REST Local| Sidecar[🧭 Yggdrasil Sidecar]
     end
 
-    Huginn -->|gRPC| ConnCielo
-    Huginn -->|gRPC| ConnRede
-    Huginn -->|gRPC| ConnStone
+    Huginn -->|REST| ConnCielo
+    Huginn -->|REST| ConnRede
+    Huginn -->|REST| ConnStone
 
     subgraph "Egress Layer (Integration & Bulkheads)"
         ConnCielo[🔌 Huginn Connector Cielo]
@@ -476,7 +476,7 @@ sequenceDiagram
     participant Acquirer as 🏛️ Adquirente
 
     SDK->>Huginn: 1. Authorize Request
-    Huginn->>Connector: 2. gRPC Call (Deadline: 15s)
+    Huginn->>Connector: 2. REST Call (Deadline: 15s)
     Connector->>Acquirer: 3. ISO8583 Msg
 
     Note right of Huginn: 🕒 Clock at 15s (Expired)
@@ -736,7 +736,7 @@ garantir a saúde financeira e técnica.
 
 | Métrica                   | Tipo      | Descrição                                     | Labels         |
 | :------------------------ | :-------- | :-------------------------------------------- | :------------- |
-| `grpc_latency_seconds`    | Histogram | Latência interna do processamento (p95, p99). | `method`       |
+| `http_latency_seconds`    | Histogram | Latência interna do processamento (p95, p99). | `method`       |
 | `sip_trigger_count`       | Counter   | Quantas vezes o modo offline foi ativado.     | `cause`        |
 | `connector_circuit_state` | Gauge     | Estado do Circuit Breaker (0=Closed, 1=Open). | `connector_id` |
 
@@ -752,53 +752,50 @@ O Huginn utiliza **OpenTelemetry** para propagar o `TraceContext` desde o SDK
 
 ## 8. Especificações de Interfaces (Contratos)
 
-A comunicação entre Huginn e seus satélites é estritamente tipada via Protobuf.
+A comunicação entre Huginn e seus satélites é estritamente tipada via JSON Schema/OpenAPI.
 
-### 8.1 Authorize Service (Internal gRPC)
+### 8.1 Authorize Service (Internal REST)
 
-```protobuf
-syntax = "proto3";
+```yaml
+paths:
+  /authorize:
+    post:
+      summary: Processa uma autorização síncrona.
+      operationId: Authorize
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizeRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizeResponse"
+```
 
-package bifrost.huginn.v1;
+#### Schemas
 
-// Enumeração de Métodos de Pagamento suportados
-enum PaymentMethod {
-  PAYMENT_METHOD_UNSPECIFIED = 0;
-  CREDIT_CARD = 1;
-  DEBIT_CARD = 2;
-  PIX = 3;
-  VOUCHER = 4;
-}
-
-service PaymentService {
-  // Processa uma autorização síncrona.
-  // Chamado EXCLUSIVAMENTE pelo 'huginn-gateway'.
-  rpc Authorize (AuthorizeRequest) returns (AuthorizeResponse);
-}
-
-message AuthorizeRequest {
-  string merchant_id = 1; // UUID
-  int64 amount_cents = 2;
-  string currency = 3; // ISO 4217
-  PaymentMethod method = 4;
-  int32 installments = 5; // 1-12
-  string capture_mode = 6; // 'CONTACTLESS', 'CHIP', etc.
-  string card_token = 7; // Token seguro (Vault)
-
-  // Metadados de segurança injetados pelo Sidecar
-  map<string, string> security_context = 10;
-}
-
-message AuthorizeResponse {
-  enum Status {
-    APPROVED = 0;
-    DECLINED = 1;
-    ERROR = 2;
+````json
+{
+  "AuthorizeRequest": {
+    "merchant_id": "string (UUID)",
+    "amount_cents": "integer",
+    "currency": "string (ISO 4217)",
+    "method": "enum (CREDIT_CARD, DEBIT_CARD, PIX, VOUCHER)",
+    "installments": "integer (1-12)",
+    "capture_mode": "string (CONTACTLESS, CHIP)",
+    "card_token": "string (Vault Token)",
+    "security_context": "map<string, string>"
+  },
+  "AuthorizeResponse": {
+    "status": "enum (APPROVED, DECLINED, ERROR)",
+    "authorization_code": "string",
+    "response_message": "string"
   }
-  Status status = 1;
-  string authorization_code = 2; // Código da Adquirente
-  string response_message = 3;
 }
+```}
 
 // Serviço do Sidecar (Yggdrasil) consumido pelo Huginn
 service SidecarService {
@@ -820,7 +817,7 @@ message PaymentContextResponse {
   uint64 block_height = 11;         // Bloco de origem da configuração
   bytes rule_signature = 12;        // Assinatura da Regra JSON (Svalinn)
 }
-```
+````
 
 ### 8.2 Event Schemas (Domain Events)
 
