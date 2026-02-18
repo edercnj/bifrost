@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: Svalinn PKI Authority
+  version: 3.0.0
+  description: Certificate Authority API for Zero Trust Architecture.
+servers:
+  - url: https://api.bifrost.io/svalinn
+paths:
+  /v1/certificate/sign:
+    post:
+      summary: Sign a Certificate Signing Request (CSR)
+      operationId: signCertificate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignCertificateRequest'
+      responses:
+        '200':
+          description: Certificate signed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignCertificateResponse'
+
+  /v1/certificate/revoke:
+    post:
+      summary: Revoke a certificate
+      operationId: revokeCertificate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeCertificateRequest'
+      responses:
+        '200':
+          description: Certificate revoked
+
+components:
+  schemas:
+    SignCertificateRequest:
+      type: object
+      required:
+        - csr
+        - role
+      properties:
+        csr:
+          type: string
+          format: byte
+          description: PKCS#10 CSR (PEM/DER) base64 encoded
+        role:
+          type: string
+          example: MERCHANT
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    SignCertificateResponse:
+      type: object
+      properties:
+        certificate:
+          type: string
+          format: byte
+          description: X.509 Certificate (PEM) base64 encoded
+        ca_chain:
+          type: string
+          format: byte
+        expires_at:
+          type: integer
+          format: int64
+
+    RevokeCertificateRequest:
+      type: object
+      required:
+        - serial_number
+        - reason
+      properties:
+        serial_number:
+          type: string
+        reason:
+          type: string

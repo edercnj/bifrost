@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: Yggdrasil Sidecar API
+  version: 3.0.0
+  description: Local sidecar API for context loading and ledger access.
+servers:
+  - url: http://localhost:9090
+paths:
+  /v1/context/{merchant_id}:
+    get:
+      summary: Get aggregated payment context
+      operationId: getPaymentContext
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Context loaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentContextResponse'
+components:
+  schemas:
+    PaymentContextResponse:
+      type: object
+      properties:
+        is_active:
+          type: boolean
+        acquirer_id:
+          type: string
+        feature_flags:
+          type: object
+          additionalProperties:
+            type: string
+        merkle_proof:
+          type: string
+          format: byte
+        block_height:
+          type: integer
+          format: int64
+        rule_signature:
+          type: string
+          format: byte

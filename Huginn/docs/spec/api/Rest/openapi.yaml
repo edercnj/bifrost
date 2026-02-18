@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: Huginn Payment Orchestrator
+  version: 3.0.0
+  description: Payment orchestration API for Bifrost Chain Architecture.
+servers:
+  - url: https://api.bifrost.io/huginn
+paths:
+  /v1/authorize:
+    post:
+      summary: Authorize a payment transaction
+      operationId: authorize
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizeRequest'
+      responses:
+        '200':
+          description: Transaction processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
+components:
+  schemas:
+    AuthorizeRequest:
+      type: object
+      required:
+        - merchant_id
+        - amount_cents
+        - currency
+        - method
+        - card_token
+      properties:
+        merchant_id:
+          type: string
+          format: uuid
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          example: BRL
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        installments:
+          type: integer
+          minimum: 1
+          maximum: 12
+        capture_mode:
+          type: string
+        card_token:
+          type: string
+        security_context:
+          type: object
+          additionalProperties:
+            type: string
+
+    AuthorizeResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [APPROVED, DECLINED, ERROR]
+        authorization_code:
+          type: string
+        response_message:
+          type: string
+
+    PaymentMethod:
+      type: string
+      enum:
+        - CREDIT_CARD
+        - DEBIT_CARD
+        - PIX
+        - VOUCHER

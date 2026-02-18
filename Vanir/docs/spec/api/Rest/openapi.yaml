@@ -1,0 +1,58 @@
+openapi: 3.0.3
+info:
+  title: Vanir Master Data API
+  version: 3.0.0
+  description: Management API for Master Data and Oracle Injection.
+servers:
+  - url: https://api.bifrost.io/vanir
+paths:
+  /v1/chain/transaction:
+    post:
+      summary: Submit a configuration transaction to the chain
+      operationId: submitTransaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigurationTransaction'
+      responses:
+        '200':
+          description: Transaction accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ack_block_height:
+                    type: integer
+                    format: int64
+
+components:
+  schemas:
+    ConfigurationTransaction:
+      type: object
+      required:
+        - oracle_id
+        - timestamp
+        - operation
+        - payload_hash
+        - signature
+      properties:
+        oracle_id:
+          type: string
+        timestamp:
+          type: integer
+          format: int64
+        operation:
+          type: string
+        payload_hash:
+          type: string
+          format: byte
+        signature:
+          type: string
+          format: byte
+        payload:
+          type: string
+          format: byte
+          description: Optional embedded payload or reference

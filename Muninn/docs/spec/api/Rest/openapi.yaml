@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: Muninn Gateway API
+  version: 3.0.0
+  description: BFF API for Muninn SDK.
+servers:
+  - url: https://api.bifrost.io/gateway
+paths:
+  /v1/authorize:
+    post:
+      summary: Authorize a transaction from SDK
+      operationId: authorizeFromSdk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizeRequest'
+      responses:
+        '200':
+          description: Transaction approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        '400':
+          description: Bad request or validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    AuthorizeRequest:
+      type: object
+      required:
+        - merchant_id
+        - amount_cents
+        - pan_token
+        - idempotency_key
+      properties:
+        merchant_id:
+          type: string
+          format: uuid
+        amount_cents:
+          type: integer
+          format: int64
+        pan_token:
+          type: string
+          description: Opaque E2EE blob
+        idempotency_key:
+          type: string
+          format: uuid
+
+    AuthorizeResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [APPROVED, DECLINED, ERROR]
+        authorization_code:
+          type: string
+        network_response:
+          type: string
+        errors:
+          type: array
+          items:
+            type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+        proof:
+          $ref: '#/components/schemas/MerkleProof'
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        retryable:
+          type: boolean
+        details:
+          type: object
+          additionalProperties:
+            type: string
+
+    MerkleProof:
+      type: object
+      properties:
+        root_hash:
+          type: string
+          format: byte
+        siblings:
+          type: array
+          items:
+            type: string
+            format: byte
+        block_height:
+          type: integer
+          format: int64
