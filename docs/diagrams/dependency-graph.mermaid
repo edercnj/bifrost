@@ -1,0 +1,65 @@
+graph TD
+    %% Cores dos componentes
+    classDef java fill:#f96,stroke:#333,stroke-width:2px;
+    classDef go fill:#69c,stroke:#333,stroke-width:2px;
+    classDef infra fill:#ddd,stroke:#333,stroke-width:1px,stroke-dasharray: 5 5;
+
+    %% Atores
+    User([Merchant/User])
+    Admin([Ops/Admin])
+
+    %% Edge
+    subgraph Edge [Muninn Smart Client]
+        MUN[Muninn SDK]:::java
+    end
+
+    %% Célula (Data Plane)
+    subgraph Cell [Transaction Cell]
+        HUG[Huginn (Authorizer)]:::java
+        FOR[Forseti (Settlement)]:::java
+        YGG[Yggdrasil (Data Mesh)]:::java
+        MIM[Mimir (Protocol Server)]:::java
+        BRK[Brokkr (Local Operator)]:::go
+        
+        %% DBs Locais
+        DB_CELL[(Yugabyte Local)]:::infra
+        MQ_CELL((RabbitMQ Local)):::infra
+    end
+
+    %% Control Plane (Global)
+    subgraph ControlPlane [Global Management]
+        SVA[Svalinn (PKI)]:::java
+        HEI[Heimdall (Discovery)]:::java
+        VAN[Vanir (Master Data)]:::java
+        SIN[Sindri (Global Provisioner)]:::go
+        BIF[Bifrost Core (API Gateway)]:::java
+
+        %% DBs Globais
+        DB_GLOBAL[(Yugabyte Global)]:::infra
+        OBJ_STORE[(MinIO/S3)]:::infra
+    end
+
+    %% Relações - Fluxo de Transação
+    User -->|ISO 8583| MUN
+    MUN -->|mTLS/TCP| HUG
+    HUG -->|gRPC/proto| YGG
+    HUG -->|gRPC/proto| MIM
+    HUG -->|Async Event| MQ_CELL
+    MQ_CELL -->|Consume| FOR
+    FOR -->|Persist| DB_CELL
+
+    %% Relações - Gestão
+    Admin -->|REST| BIF
+    BIF -->|REST| VAN
+    VAN -->|Sync| YGG
+    SVA -->|Sign Certs| MUN & HUG & HEI
+
+    %% Relações - Infra
+    SIN -->|Provision| Cell
+    BRK -->|Manage| Cell
+    HEI -->|Topology Map| OBJ_STORE
+    MUN -->|Download Map| OBJ_STORE
+
+    %% Dependencia de Dados
+    YGG -->|Cache/DB| DB_CELL
+    VAN -->|Master Data| DB_GLOBAL
