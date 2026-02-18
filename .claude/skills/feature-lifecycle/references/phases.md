@@ -6,59 +6,62 @@ Detailed guidance for each phase of the feature lifecycle.
 
 ### Story → Package Mapping
 
-| Story | Package(s) | Key Classes | Layer |
-|-------|-----------|-------------|-------|
-| STORY-000 | (all) | Project setup, pom.xml, module-info | Infra |
-| STORY-001 | `type` | IsoFieldType, Formatter, Encoding, LengthType | 1 |
-| STORY-002 | `bitmap` | IsoBitmap | 1 |
-| STORY-003 | `registry` | DataElementDef, DataElementRegistry, SubElementParser | 2 |
-| STORY-004 | `mti` | MessageTypeIndicator | 1 |
-| STORY-005 | `pack` | IsoPacker | 2 |
-| STORY-006 | `unpack` | IsoUnpacker, IsoCursor | 2 |
-| STORY-007 | `dialect` | IsoDialect, IsoVersion, DialectBuilder | 2 |
-| STORY-008 | `annotation` | @DataElement, AnnotationRegistryLoader | 2 |
-| STORY-009 | `mapper`, `annotation` | IsoMapper, @IsoMessage, @IsoField, IsoMessageMetadata | 3 |
-| STORY-010 | `converter` | FieldConverter, built-in converters | 3 |
-| STORY-011 | `annotation`, `mapper` | @CompositeField, @SubField, @TlvField | 3 |
-| STORY-012 | `exception` | IsoException hierarchy, ValidationMode | Cross |
-| STORY-013 | `util` | IsoDump, HexDump, IsoMessageLogger | Cross |
+| Story     | Package(s)             | Key Classes                                           | Layer |
+| --------- | ---------------------- | ----------------------------------------------------- | ----- |
+| STORY-000 | (all)                  | Project setup, pom.xml, module-info                   | Infra |
+| STORY-001 | `type`                 | IsoFieldType, Formatter, Encoding, LengthType         | 1     |
+| STORY-002 | `bitmap`               | IsoBitmap                                             | 1     |
+| STORY-003 | `registry`             | DataElementDef, DataElementRegistry, SubElementParser | 2     |
+| STORY-004 | `mti`                  | MessageTypeIndicator                                  | 1     |
+| STORY-005 | `pack`                 | IsoPacker                                             | 2     |
+| STORY-006 | `unpack`               | IsoUnpacker, IsoCursor                                | 2     |
+| STORY-007 | `dialect`              | IsoDialect, IsoVersion, DialectBuilder                | 2     |
+| STORY-008 | `annotation`           | @DataElement, AnnotationRegistryLoader                | 2     |
+| STORY-009 | `mapper`, `annotation` | IsoMapper, @IsoMessage, @IsoField, IsoMessageMetadata | 3     |
+| STORY-010 | `converter`            | FieldConverter, built-in converters                   | 3     |
+| STORY-011 | `annotation`, `mapper` | @CompositeField, @SubField, @TlvField                 | 3     |
+| STORY-012 | `exception`            | IsoException hierarchy, ValidationMode                | Cross |
+| STORY-013 | `util`                 | IsoDump, HexDump, IsoMessageLogger                    | Cross |
 
 ### Story → ADR Mapping
 
-| Story | ADRs to Read |
-|-------|-------------|
-| STORY-000 | ADR-001, ADR-007 |
-| STORY-001 | ADR-001, ADR-008 |
-| STORY-002 | ADR-001, ADR-008 |
-| STORY-003 | ADR-002, ADR-005 |
-| STORY-004 | ADR-001, ADR-003, ADR-008 |
+| Story     | ADRs to Read                       |
+| --------- | ---------------------------------- |
+| STORY-000 | ADR-001, ADR-007                   |
+| STORY-001 | ADR-001, ADR-008                   |
+| STORY-002 | ADR-001, ADR-008                   |
+| STORY-003 | ADR-002, ADR-005                   |
+| STORY-004 | ADR-001, ADR-003, ADR-008          |
 | STORY-005 | ADR-002, ADR-003, ADR-005, ADR-008 |
 | STORY-006 | ADR-002, ADR-003, ADR-005, ADR-008 |
-| STORY-007 | ADR-003, ADR-005 |
-| STORY-008 | ADR-002 |
-| STORY-009 | ADR-009, ADR-005 |
-| STORY-010 | ADR-010 |
-| STORY-011 | ADR-009 |
-| STORY-012 | ADR-004, ADR-011 |
-| STORY-013 | ADR-008 |
+| STORY-007 | ADR-003, ADR-005                   |
+| STORY-008 | ADR-002                            |
+| STORY-009 | ADR-009, ADR-005                   |
+| STORY-010 | ADR-010                            |
+| STORY-011 | ADR-009                            |
+| STORY-012 | ADR-004, ADR-011                   |
+| STORY-013 | ADR-008                            |
 
 ## Phase 1: Architecture Review Guidance
 
 The architect reviewer should focus on:
 
 ### For Layer 1 Stories (001, 002, 004)
+
 - Are value objects modeled as records?
 - Are enums used for fixed sets (field types, length types, encodings)?
 - Is validation in compact constructors?
 - No dependencies on Layer 2 or 3
 
 ### For Layer 2 Stories (003, 005, 006, 007, 008)
+
 - Is the builder pattern used for Registry and Dialect?
 - Is SubElementParser a sealed interface?
 - Is IsoCursor safe (bounds checking on every read)?
 - Are encoding axes independent (MTI, bitmap, field)?
 
 ### For Layer 3 Stories (009, 010, 011)
+
 - Is reflection cached in IsoMessageMetadata?
 - Are FieldConverters stateless?
 - Is @IsoMessage → IsoDialect mapping correct?
@@ -87,32 +90,32 @@ ISO test scenarios reference: .claude/skills/test-scenario-planner/references/is
 
 ### Test Categories to Plan (All 5 Mandatory)
 
-| Category | What to Plan | Minimum Scenarios |
-|----------|-------------|-------------------|
-| Happy Path | One per public method | 1 per method |
-| Error Path | One per applicable exception type | 1 per exception |
-| Boundary | Triplet (at-min, at-max, past-max) per boundary | 3 per boundary value |
-| Parametrized | Type × value matrices with @CsvSource/@EnumSource | Full matrix |
-| Roundtrip | Pack → unpack → compare (if applicable) | 3+ (minimal, typical, maximal) |
+| Category     | What to Plan                                      | Minimum Scenarios              |
+| ------------ | ------------------------------------------------- | ------------------------------ |
+| Happy Path   | One per public method                             | 1 per method                   |
+| Error Path   | One per applicable exception type                 | 1 per exception                |
+| Boundary     | Triplet (at-min, at-max, past-max) per boundary   | 3 per boundary value           |
+| Parametrized | Type × value matrices with @CsvSource/@EnumSource | Full matrix                    |
+| Roundtrip    | Pack → unpack → compare (if applicable)           | 3+ (minimal, typical, maximal) |
 
 ### Output Usage
 
 The test plan document is used by:
 
-| Phase | How it uses the test plan |
-|-------|--------------------------|
+| Phase                    | How it uses the test plan                                         |
+| ------------------------ | ----------------------------------------------------------------- |
 | Phase 2 (Implementation) | Developers write tests following the plan, checking off scenarios |
-| Phase 3 (QA Reviewer) | QA reviewer validates all planned scenarios were implemented |
-| Phase 5 (Tech Lead) | Tech Lead checks test completeness against the plan |
+| Phase 3 (QA Reviewer)    | QA reviewer validates all planned scenarios were implemented      |
+| Phase 5 (Tech Lead)      | Tech Lead checks test completeness against the plan               |
 
 ### Story-Specific Test Focus
 
-| Story Layer | Primary Test Focus |
-|-------------|-------------------|
-| Layer 1 (001, 002, 004) | Charset validation, padding, boundary values, enum coverage |
-| Layer 2 (003, 005, 006, 007) | Registry correctness, pack/unpack roundtrip, encoding matrix |
-| Layer 3 (009, 010, 011) | POJO mapping, converter accuracy, annotation validation |
-| Cross-cutting (012, 013) | Exception context richness, log output format, sensitive data masking |
+| Story Layer                  | Primary Test Focus                                                    |
+| ---------------------------- | --------------------------------------------------------------------- |
+| Layer 1 (001, 002, 004)      | Charset validation, padding, boundary values, enum coverage           |
+| Layer 2 (003, 005, 006, 007) | Registry correctness, pack/unpack roundtrip, encoding matrix          |
+| Layer 3 (009, 010, 011)      | POJO mapping, converter accuracy, annotation validation               |
+| Cross-cutting (012, 013)     | Exception context richness, log output format, sensitive data masking |
 
 ---
 
@@ -180,6 +183,56 @@ Then review the listed files following the instructions in the agent definition.
 Output your review in the format specified in the agent definition.
 ```
 
+## Phase 3b: Consolidated Scorecard
+
+After all reviewers complete Phase 3, consolidate results into a single scorecard saved at `docs/reviews/STORY-NNN-consolidated.md`.
+
+### Consolidated Scorecard Template
+
+```
+## Consolidated Review — STORY-NNN
+
+### Data: YYYY-MM-DD
+
+### Scorecard Resumo
+
+| Reviewer | Score | Max | % | Status |
+|----------|-------|-----|---|--------|
+| Database | XX | 16 | XX% | ✅/⚠️/❌ |
+| DevOps | XX | 20 | XX% | ✅/⚠️/❌ |
+| Performance | XX | 26 | XX% | ✅/⚠️/❌ |
+| QA | XX | 24 | XX% | ✅/⚠️/❌ |
+| Security | XX | 20 | XX% | ✅/⚠️/❌ |
+| Observability | XX | 18 | XX% | ✅/⚠️/❌ |
+| **Tech Lead** | **XX** | **40** | **XX%** | **GO/CONDITIONAL/NO-GO** |
+
+### Score Total: XXX/164
+
+### Decisão Final: 🟢 GO | 🟡 CONDITIONAL GO | 🔴 NO-GO
+
+### Issues Críticos Consolidados
+- [Security #N] Descrição
+- [Performance #N] Descrição
+
+### Items para Próxima Iteração
+- [QA #N] Descrição
+- [DevOps #N] Descrição
+```
+
+### Quando Gerar
+
+- SEMPRE após todos os reviewers da Phase 3
+- SEMPRE antes da Phase 4 (Consolidation)
+- O Consolidated Scorecard guia as prioridades da Phase 4
+
+### Critérios de Aprovação Global
+
+| Condição                              | Decisão               |
+| ------------------------------------- | --------------------- |
+| Tech Lead GO + zero CRÍTICOS          | 🟢 Proceed            |
+| Tech Lead CONDITIONAL + zero CRÍTICOS | 🟡 Fix & proceed      |
+| Qualquer CRÍTICO ou Tech Lead NO-GO   | 🔴 Fix all, re-review |
+
 ## Phase 4: Fix Priority Order
 
 1. **CRITICAL from Security** → Fix immediately (input validation, buffer bounds)
@@ -219,34 +272,34 @@ Make a GO/NO-GO decision.
 
 ### Decision Handling
 
-| Decision | Action |
-|----------|--------|
-| **GO** | Proceed to Phase 6 (Commit) |
-| **CONDITIONAL GO** | Proceed, note items for next iteration |
-| **NO-GO** | Return to Phase 4, fix items, re-run Phase 5 |
+| Decision           | Action                                       |
+| ------------------ | -------------------------------------------- |
+| **GO**             | Proceed to Phase 6 (Commit)                  |
+| **CONDITIONAL GO** | Proceed, note items for next iteration       |
+| **NO-GO**          | Return to Phase 4, fix items, re-run Phase 5 |
 
 ### Clean Code Checks (Non-Negotiable)
 
 The Tech Lead verifies these Clean Code principles:
 
-| Check | Threshold | Reference |
-|-------|-----------|-----------|
-| Variable names | All intention-revealing | Clean Code Cap. 2 |
-| Method size | <= 20 lines | Clean Code Cap. 3 |
-| Method params | <= 3 parameters | Clean Code Cap. 3 |
-| Class size | <= 200 lines (250 enum max) | Clean Code Cap. 10 |
-| Magic values | Zero tolerance | Clean Code Cap. 17 |
-| Code duplication | Zero tolerance | Clean Code Cap. 12 |
+| Check            | Threshold                   | Reference          |
+| ---------------- | --------------------------- | ------------------ |
+| Variable names   | All intention-revealing     | Clean Code Cap. 2  |
+| Method size      | <= 20 lines                 | Clean Code Cap. 3  |
+| Method params    | <= 3 parameters             | Clean Code Cap. 3  |
+| Class size       | <= 200 lines (250 enum max) | Clean Code Cap. 10 |
+| Magic values     | Zero tolerance              | Clean Code Cap. 17 |
+| Code duplication | Zero tolerance              | Clean Code Cap. 12 |
 
 ### SOLID Checks (Non-Negotiable)
 
-| Principle | What to Verify |
-|-----------|---------------|
-| SRP | Each class has one reason to change |
-| OCP | New types added without modifying existing code |
-| LSP | Sealed interface implementations are interchangeable |
-| ISP | No fat interfaces |
-| DIP | Dependencies injected, not looked up |
+| Principle | What to Verify                                       |
+| --------- | ---------------------------------------------------- |
+| SRP       | Each class has one reason to change                  |
+| OCP       | New types added without modifying existing code      |
+| LSP       | Sealed interface implementations are interchangeable |
+| ISP       | No fat interfaces                                    |
+| DIP       | Dependencies injected, not looked up                 |
 
 ## Phase 6: Commit Message Templates
 
@@ -287,35 +340,35 @@ Keep under 70 characters. The title should match the main commit message scope.
 
 ### PR Body Sections
 
-| Section | Purpose | Required |
-|---------|---------|----------|
-| Summary | What was built and why | Yes |
-| Key Changes | Bullet list of main changes | Yes |
-| Architecture Decisions | Layer, patterns, ADRs | Yes |
-| Test Results | Pass count, coverage % | Yes |
-| Code Review Summary | Table of findings by reviewer | Yes |
-| Remaining MEDIUM/LOW | Deferred findings | Only if exist |
-| Checklist | DoD verification | Yes |
-| Stories | Implements/Unblocks/Depends on | Yes |
+| Section                | Purpose                        | Required      |
+| ---------------------- | ------------------------------ | ------------- |
+| Summary                | What was built and why         | Yes           |
+| Key Changes            | Bullet list of main changes    | Yes           |
+| Architecture Decisions | Layer, patterns, ADRs          | Yes           |
+| Test Results           | Pass count, coverage %         | Yes           |
+| Code Review Summary    | Table of findings by reviewer  | Yes           |
+| Remaining MEDIUM/LOW   | Deferred findings              | Only if exist |
+| Checklist              | DoD verification               | Yes           |
+| Stories                | Implements/Unblocks/Depends on | Yes           |
 
 ### PR Scope per Story
 
-| Story | PR Scope | Estimated Size |
-|-------|----------|---------------|
-| STORY-000 | Project setup — pom.xml, module-info, package dirs | S |
-| STORY-001 | IsoFieldType enum, formatters, Encoding, LengthType | M |
-| STORY-002 | IsoBitmap — primary/secondary, bit management | S |
-| STORY-003 | DataElementDef, Registry, SubElementParser (sealed) | L |
-| STORY-004 | MTI parser, version detection, request↔response | M |
-| STORY-005 | IsoPacker serializer | M |
-| STORY-006 | IsoUnpacker + IsoCursor deserializer | M |
-| STORY-007 | IsoDialect, IsoVersion, DialectBuilder | M |
-| STORY-008 | @DataElement annotation, AnnotationRegistryLoader | M |
-| STORY-009 | IsoMapper, @IsoMessage, @IsoField — full Hibernate layer | L |
-| STORY-010 | FieldConverter interface + 7 built-in converters | M |
-| STORY-011 | @CompositeField, @SubField, nested POJO mapping | L |
-| STORY-012 | IsoException hierarchy, ValidationMode | S |
-| STORY-013 | IsoDump, HexDump, IsoMessageLogger | S |
+| Story     | PR Scope                                                 | Estimated Size |
+| --------- | -------------------------------------------------------- | -------------- |
+| STORY-000 | Project setup — pom.xml, module-info, package dirs       | S              |
+| STORY-001 | IsoFieldType enum, formatters, Encoding, LengthType      | M              |
+| STORY-002 | IsoBitmap — primary/secondary, bit management            | S              |
+| STORY-003 | DataElementDef, Registry, SubElementParser (sealed)      | L              |
+| STORY-004 | MTI parser, version detection, request↔response          | M              |
+| STORY-005 | IsoPacker serializer                                     | M              |
+| STORY-006 | IsoUnpacker + IsoCursor deserializer                     | M              |
+| STORY-007 | IsoDialect, IsoVersion, DialectBuilder                   | M              |
+| STORY-008 | @DataElement annotation, AnnotationRegistryLoader        | M              |
+| STORY-009 | IsoMapper, @IsoMessage, @IsoField — full Hibernate layer | L              |
+| STORY-010 | FieldConverter interface + 7 built-in converters         | M              |
+| STORY-011 | @CompositeField, @SubField, nested POJO mapping          | L              |
+| STORY-012 | IsoException hierarchy, ValidationMode                   | S              |
+| STORY-013 | IsoDump, HexDump, IsoMessageLogger                       | S              |
 
 ### PR Labels (if repository supports)
 
@@ -326,10 +379,10 @@ Keep under 70 characters. The title should match the main commit message scope.
 
 ### Error Handling for PR Phase
 
-| Scenario | Action |
-|----------|--------|
-| `gh` CLI not authenticated | Print: `Run gh auth login to authenticate` |
-| Remote `origin` not configured | Print: `Run git remote add origin <url>` |
-| Push rejected (out of date) | `git pull --rebase origin main`, re-push |
-| PR creation fails | Show error, print manual `gh pr create` command |
-| Branch already has open PR | Print existing PR URL, ask user if should update |
+| Scenario                       | Action                                           |
+| ------------------------------ | ------------------------------------------------ |
+| `gh` CLI not authenticated     | Print: `Run gh auth login to authenticate`       |
+| Remote `origin` not configured | Print: `Run git remote add origin <url>`         |
+| Push rejected (out of date)    | `git pull --rebase origin main`, re-push         |
+| PR creation fails              | Show error, print manual `gh pr create` command  |
+| Branch already has open PR     | Print existing PR URL, ask user if should update |

@@ -83,19 +83,44 @@ O review deve ser salvo em: `docs/reviews/STORY-NNN-tech-lead.md`
 
 ### Pontuação: XX/40
 
-### Detalhamento por Seção
+### Scorecard Detalhado
+
+| # | Categoria | Item | Pts | Max | Status |
+|---|-----------|------|-----|-----|--------|
+| 1 | Hygiene | Sem warnings compilação/linter? | X | 1 | ✅/❌ |
+| 2 | Hygiene | Nomes descritivos + Javadoc/GoDoc? | X | 1 | ✅/❌ |
+| 3 | Hygiene | Imports organizados? | X | 1 | ✅/❌ |
+| 4 | Hygiene | Conventional Commits? | X | 1 | ✅/❌ |
+| 5 | Hygiene | Sem credenciais hardcoded? | X | 1 | ✅/❌ |
+| 6 | Architecture | Java: Hexagonal (Domain isolado)? | X | 2 | ✅/❌ |
+| 7 | Architecture | Go: Kubebuilder patterns? | X | 2 | ✅/❌ |
+| 8 | Architecture | Idempotência garantida? | X | 2 | ✅/❌ |
+| 9 | Architecture | Separação responsabilidades (SOLID)? | X | 2 | ✅/❌ |
+| 10 | Architecture | DI correto (CDI/Wire)? | X | 2 | ✅/❌ |
+| 11 | Resilience | Timeouts em chamadas externas? | X | 2 | ✅/❌ |
+| 12 | Resilience | Tratamento de erros adequado? | X | 2 | ✅/❌ |
+| 13 | Resilience | Circuit Breakers/Retries? | X | 2 | ✅/❌ |
+| 14 | Resilience | Logs estruturados? | X | 2 | ✅/❌ |
+| 15 | Resilience | Native Build / sem goroutine leaks? | X | 2 | ✅/❌ |
+| 16 | Testing | Happy Path + Edge Cases? | X | 3 | ✅/❌ |
+| 17 | Testing | Testcontainers/EnvTest? | X | 3 | ✅/❌ |
+| 18 | Testing | Sem Thread.sleep (Awaitility)? | X | 2 | ✅/❌ |
+| 19 | Testing | Cobertura > 80% negócio? | X | 2 | ✅/❌ |
+| 20 | Security | Sem Injection flaws? | X | 2 | ✅/❌ |
+| 21 | Security | Validação de Input rigorosa? | X | 2 | ✅/❌ |
+| 22 | Security | Dependências vulneráveis checadas? | X | 1 | ✅/❌ |
+
+Status: ✅ = Atende | ⚠️ = Parcial | ❌ = Não atende | N/A = N/A
+
+### Resumo por Seção
+
 | Seção | Pontos | Max | Status |
 |-------|--------|-----|--------|
-| A. Higiene de Código | X | 8 | ✅/❌ |
-| B. Clean Code — Naming | X | 4 | ✅/❌ |
-| C. Clean Code — Funções | X | 5 | ✅/❌ |
-| D. Clean Code — Formatação | X | 4 | ✅/❌ |
-| E. Clean Code — Design | X | 3 | ✅/❌ |
-| F. Tratamento de Erros | X | 3 | ✅/❌ |
-| G. SOLID + Arquitetura | X | 5 | ✅/❌ |
-| H. Quarkus & Infra | X | 4 | ✅/❌ |
-| I. Testes | X | 3 | ✅/❌ |
-| J. Segurança & Produção | X | 1 | ✅/❌ |
+| Code Hygiene & Standards | X | 5 | ✅/❌ |
+| Architecture & Design | X | 10 | ✅/❌ |
+| Resilience & Performance | X | 10 | ✅/❌ |
+| Testing | X | 10 | ✅/❌ |
+| Security | X | 5 | ✅/❌ |
 
 ### Issues CRÍTICOS (bloqueantes)
 Para cada issue:
@@ -115,13 +140,13 @@ Para cada issue:
 - JaCoCo: XX% line, XX% branch
 
 ### Análise Cross-File
-[consistência entre classes, patterns uniformes, imports entre camadas, código duplicado entre handlers]
+[consistência entre classes, patterns, imports, duplicação]
 
 ### Verificação de Correções (Fase 4)
-[issues que foram corrigidos durante Fase 4 — confirmar que correções não introduziram novos problemas]
+[issues corrigidos — confirmar sem novos problemas]
 
 ### Observações
-[comentários gerais sobre qualidade, padrões positivos observados, sugestões de refatoração futura]
+[comentários gerais, padrões positivos, sugestões]
 ```
 
 ## Ciclo de Correção NO-GO
