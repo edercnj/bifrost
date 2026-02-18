@@ -104,7 +104,38 @@ O motor que coloca as coisas em produção.
 
 ---
 
-## 6. Ordem de Bootstrapping
+## 7. Estratégia Distribuída (Resiliência de Stamp)
+
+Para garantir que cada **Stamp** seja uma unidade de sobrevivência autônoma, a
+fundação também deve ser distribuída. Não podemos depender de um "cérebro central"
+para operações críticas em tempo real.
+
+### 7.1. Observabilidade Federada
+
+O modelo é **"Coletar Localmente, Consultar Globalmente"**.
+
+| Componente   | No Stamp (Local)                               | No Control Plane (Global)                | Resiliência                              |
+| :----------- | :--------------------------------------------- | :--------------------------------------- | :--------------------------------------- |
+| **Métricas** | **Prometheus + Thanos**<br>Dados recentes (2h) | **Thanos Query**<br>Visão federada       | Stamp segue coletando<br>se Global cair. |
+| **Logs**     | **Promtail**<br>Coleta e envia                 | **Loki Distribuído**<br>Ingestão central | Buffer no node se<br>conexão cair.       |
+| **Tracing**  | **OTEL Col.**<br>Amostragem                    | **Tempo**<br>Storage de traces           | Traces úteis para<br>debug global.       |
+
+### 7.2. Segurança Distribuída
+
+O modelo é **"Autoridade Central, Verificação Local"**.
+
+| Componente     | No Stamp (Local)                       | No Global                          | Resiliência                            |
+| :------------- | :------------------------------------- | :--------------------------------- | :------------------------------------- |
+| **Secrets**    | **Vault Agent**<br>Cache de secrets    | **Vault Cluster**<br>Mestre        | Pod roda c/ cache<br>sem Vault Global. |
+| **Identidade** | **Svalinn (Local)**<br>ou Cert-Manager | **Svalinn (Root)**<br>Emissor Raiz | Renovação local de<br>curta duração.   |
+
+> **Conceito Chave:** O Stamp deve conseguir operar (processar pagamentos
+> pré-autorizados ou em modo SiP) mesmo se o link com o Control Plane for
+> cortado. A camada de fundação local garante isso.
+
+---
+
+## 8. Ordem de Bootstrapping
 
 1. **Terraform Apply:** Cria VPCs, Clusters K8s e Banco de Dados de Gestão.
 2. **Infra Apps Deploy:**
