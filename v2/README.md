@@ -73,7 +73,7 @@ v2/
 
 | Serviço | Domínio | Runtime | Localização | Descrição |
 | :------ | :------ | :------ | :---------- | :-------- |
-| [Huginn](services/huginn.md) | Transactional | Java 21 / Quarkus 3.x | Cell (Stamps Regionais) | Gateway de Pagamentos — authorize, confirm (0202), undo (0420), refund, reverse (0400) |
+| [Huginn](services/huginn.md) | Transactional | Java 21 / Quarkus 3.x | Cell (Stamps Regionais) | Gateway de Pagamentos — authorize, confirm (X202), undo (X420), refund, reverse (X400). Usa b8583 para ISO8583 (versão por Dialect) |
 | [Muninn](services/muninn.md) | Edge | Kotlin/Swift/C++/Node.js | Device (client-side) | Client SDK — CSLB, mTLS, failover |
 | [Vanir](services/vanir.md) | Control Plane | Java 21 / Quarkus 3.x | Stamp-MGMT | Master Data, Placement, Topologia |
 | [Svalinn](services/svalinn.md) | Control Plane | Java 21 / Quarkus 3.x | Stamp-MGMT | PKI, Certificados, mTLS |
