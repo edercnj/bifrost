@@ -18,7 +18,7 @@ Huginn é o gateway transacional da plataforma. Recebe transações de pagamento
 
 ### Responsabilidades
 
-- Processamento de transações: authorize (por produto: credit, debit, voucher), capture, cancel, refund.
+- Processamento de transações: authorize (por produto: credit, debit, voucher), confirm (0202), undo (desfazimento 0420), refund (estorno), reverse (blind reversal 0400).
 - Módulo de protocolo EMV/BIN/CAPK (`huginn-protocol-module`) — resolve tabelas EMV, valida BIN ranges, gerencia CAPK. Deriva `brand` e `product_type` a partir da tabela de BINs (sem necessidade de envio no payload).
 - Routing Rules Engine — seleção de adquirente e validação de negócio via regras declarativas JSON (assinadas pelo [Svalinn](svalinn.md)).
 - Cache L1 in-process (Caffeine) com invalidação via eventos Kafka (`MasterDataChanged`) — cachea contexto de merchant/device e regras de roteamento.
@@ -59,27 +59,27 @@ Dentro de cada **Cell** em Stamps Regionais (Nível 3). Deployment: `huginn-core
 
 ### 2.1 Transaction State Machine
 
-Cada transação segue uma máquina de estados explícita. Transições inválidas são rejeitadas pelo domain layer (código Java) antes de qualquer persistência.
+Cada transação segue uma máquina de estados explícita baseada no modelo **single-message TEF brasileiro** (ciclo de 3 pernas: 0200 → 0210 → 0202). Transições inválidas são rejeitadas pelo domain layer (código Java) antes de qualquer persistência.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: authorize recebido
+    [*] --> PENDING: 0200 enviado à adquirente
 
-    PENDING --> AUTHORIZED: adquirente aprovou
-    PENDING --> DECLINED: adquirente recusou / regra bloqueou
+    PENDING --> APPROVED: 0210 response_code 00
+    PENDING --> DECLINED: 0210 recusou / regra bloqueou
     PENDING --> TIMEOUT: context deadline excedido (15s)
 
-    AUTHORIZED --> CAPTURED: capture solicitado
-    AUTHORIZED --> CANCELLED: cancel solicitado (void pré-captura)
-    AUTHORIZED --> REVERSED: reversal solicitado (0400 Void)
+    APPROVED --> CONFIRMED: 0202 confirmação enviada
+    APPROVED --> UNDONE: 0420 desfazimento (antes da confirmação)
+    APPROVED --> REVERSED: 0400 blind reversal (cross-cell)
 
-    CAPTURED --> REFUNDED: refund solicitado (pós-captura)
+    CONFIRMED --> REFUNDED: 0200 estorno (pós-liquidação)
 
     DECLINED --> [*]
     TIMEOUT --> [*]
-    CANCELLED --> [*]
+    UNDONE --> [*]
     REVERSED --> [*]
-    CAPTURED --> [*]
+    CONFIRMED --> [*]
     REFUNDED --> [*]
 ```
 
@@ -87,28 +87,30 @@ stateDiagram-v2
 
 | Estado | Descrição | Terminal? |
 | :--- | :--- | :--- |
-| `PENDING` | Authorize recebido, aguardando resposta da adquirente | Não |
-| `AUTHORIZED` | Adquirente aprovou. Aguardando capture | Não |
-| `CAPTURED` | Valor reservado. Elegível para refund | Sim |
+| `PENDING` | 0200 enviada, aguardando 0210 da adquirente | Não |
+| `APPROVED` | Adquirente aprovou (0210 recebido, `response_code: 00`). Aguardando confirmação 0202 | Não |
+| `CONFIRMED` | Ciclo completo — 0202 enviada. Transação financeiramente efetivada. Elegível para estorno | Sim |
 | `DECLINED` | Adquirente recusou ou regra de negócio bloqueou | Sim |
 | `TIMEOUT` | Context deadline excedido (15s). SDK pode retentar com mesma `idempotency_key` | Sim |
-| `CANCELLED` | Void pré-captura. Autorização cancelada | Sim |
-| `REVERSED` | Reversal executado (0400 Void pós-autorização) | Sim |
-| `REFUNDED` | Estorno pós-captura emitido | Sim |
+| `UNDONE` | Desfazimento (0420) executado antes da confirmação. Transação anulada | Sim |
+| `REVERSED` | Blind reversal (0400) executado via cross-cell failover | Sim |
+| `REFUNDED` | Estorno pós-liquidação emitido | Sim |
 
 **Transições válidas:**
 
-| De → Para | Operação | Condição |
-| :--- | :--- | :--- |
-| PENDING → AUTHORIZED | authorize | Adquirente retorna `response_code: 00` |
-| PENDING → DECLINED | authorize | Adquirente retorna código de recusa, ou regra de validação bloqueia |
-| PENDING → TIMEOUT | authorize | Context deadline de 15s excedido |
-| AUTHORIZED → CAPTURED | capture | `idempotency_key` da autorização original |
-| AUTHORIZED → CANCELLED | cancel | Void pré-captura |
-| AUTHORIZED → REVERSED | reverse | 0400 Void (inclui blind reversal cross-cell) |
-| CAPTURED → REFUNDED | refund | Valor ≤ valor capturado |
+| De → Para | Operação | MTI | Condição |
+| :--- | :--- | :--- | :--- |
+| PENDING → APPROVED | authorize | 0200/0210 | Adquirente retorna `response_code: 00` |
+| PENDING → DECLINED | authorize | 0200/0210 | Adquirente retorna código de recusa, ou regra de validação bloqueia |
+| PENDING → TIMEOUT | authorize | 0200/— | Context deadline de 15s excedido |
+| APPROVED → CONFIRMED | confirm | 0202 | Confirmação enviada após receber 0210 com sucesso |
+| APPROVED → UNDONE | undo | 0420 | Desfazimento antes da confirmação (ex: erro no PDV, falha de impressão) |
+| APPROVED → REVERSED | reverse | 0400 | Blind reversal cross-cell (SDK detectou timeout na Home Cell) |
+| CONFIRMED → REFUNDED | refund | 0200/0210 | Estorno pós-liquidação. Valor ≤ valor confirmado |
 
 > **Nota:** Não existe estado `SETTLED`. Liquidação não é responsabilidade do Huginn (gateway puro).
+>
+> **Auto-reversal da adquirente:** Se Huginn não enviar a 0202 (confirmação) dentro do timeout da adquirente, a adquirente executa auto-reversal. O Huginn deve monitorar esse cenário e marcar a transação como `UNDONE` (reconciliação).
 
 ### 2.2 Validações de Negócio
 
@@ -283,8 +285,8 @@ Tabela append-only (somente INSERT). Registro imutável de todas as operações 
 | Campo | Tipo | Obrigatório | Descrição |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGSERIAL | PK | Identificador sequencial |
-| `operation` | VARCHAR(20) | Sim | `authorize`, `capture`, `cancel`, `refund`, `reverse` |
-| `status` | VARCHAR(20) | Sim | Estado da transação (conforme state machine seção 2.1) |
+| `operation` | VARCHAR(20) | Sim | `authorize`, `confirm`, `undo`, `refund`, `reverse` |
+| `status` | VARCHAR(20) | Sim | Estado da transação (conforme state machine seção 2.1): `PENDING`, `APPROVED`, `CONFIRMED`, `DECLINED`, `TIMEOUT`, `UNDONE`, `REVERSED`, `REFUNDED` |
 | `idempotency_key` | VARCHAR(64) | Sim (UNIQUE) | Chave de idempotência |
 | `merchant_id` | VARCHAR(36) | Sim | Identificador do merchant |
 | `device_id` | VARCHAR(36) | Sim | Identificador do device |
@@ -316,15 +318,23 @@ Tabela append-only (somente INSERT). Registro imutável de todas as operações 
 
 ### 3.6 Mapeamento ISO8583 (API REST ↔ ISO8583)
 
+**Modelo: Single-Message TEF (padrão brasileiro)**
+
+O Bifrost opera no modelo single-message, onde a mensagem 0200 já embute autorização e captura financeira em uma única mensagem. O ciclo transacional possui três pernas: **request (0200) → response (0210) → confirmação (0202)**.
+
 **Message Type Indicators (MTI):**
 
 | Operação Bifrost | MTI Request | MTI Response | Descrição |
 | :--- | :--- | :--- | :--- |
-| authorize | 0100 | 0110 | Authorization request/response |
-| capture | 0200 | 0210 | Financial transaction request/response |
-| cancel (void) | 0200 | 0210 | Financial com processing code de cancelamento |
-| refund | 0200 | 0210 | Financial com processing code de estorno |
-| reverse | 0400 | 0410 | Reversal request/response |
+| authorize | 0200 | 0210 | Financial transaction request/response (auth+capture single-message) |
+| confirm | 0202 | — | Advice de confirmação — fecha o ciclo transacional. Sem resposta esperada |
+| undo (desfazimento) | 0420 | 0430 | Reversal advice — desfaz transação antes da liquidação (pré-settlement) |
+| refund (estorno) | 0200 | 0210 | Financial com processing code de estorno (pós-liquidação) |
+| reverse (blind) | 0400 | 0410 | Reversal request — cross-cell failover |
+
+> **Por que single-message?** Padrão TEF brasileiro. As adquirentes (Cielo, Rede, Stone, etc.) operam neste modelo. A 0200 já é a transação financeira completa. A 0202 (confirmação) é obrigatória para fechar o ciclo — sem ela, a adquirente executa auto-reversal após timeout.
+>
+> **Diferença de 0420 vs 0400:** A 0420 é um reversal advice (store-and-forward, point-to-point, entrega garantida). A 0400 é um reversal request (end-to-end, usado apenas no cenário de blind reversal cross-cell).
 
 **Mapeamento de Data Elements:**
 
@@ -519,7 +529,7 @@ O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo
 
 | Campo | Tipo | Presença | Descrição |
 | :--- | :--- | :--- | :--- |
-| `status` | ENUM | Sempre | Estado resultante: `AUTHORIZED`, `DECLINED`, `TIMEOUT` |
+| `status` | ENUM | Sempre | Estado resultante: `APPROVED`, `DECLINED`, `TIMEOUT` |
 | `authorization_code` | VARCHAR(6) | Se aprovado | Código de autorização da adquirente (DE38) |
 | `response_code` | VARCHAR(2) | Sempre | Código ISO8583 (DE39). `00`=aprovado, `05`=recusado, `51`=saldo insuficiente |
 | `response_message` | STRING | Sempre | Descrição legível do resultado |
@@ -545,24 +555,24 @@ O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo
 
 > `brand` e `product` aparecem no response (derivados pelo Huginn), mas não são enviados no request.
 
-**Campos do Response (pós-autorização — capture, cancel, refund, reverse):**
+**Campos do Response (pós-autorização — undo, refund, reverse):**
 
 | Campo | Tipo | Presença | Descrição |
 | :--- | :--- | :--- | :--- |
-| `status` | ENUM | Sempre | Estado resultante: `CAPTURED`, `CANCELLED`, `REFUNDED`, `REVERSED` |
+| `status` | ENUM | Sempre | Estado resultante: `UNDONE`, `REFUNDED`, `REVERSED` |
 | `authorization_code` | VARCHAR(6) | Se disponível | Código de autorização original |
 | `response_code` | VARCHAR(2) | Sempre | Código ISO8583 |
 | `response_message` | STRING | Sempre | Descrição legível |
 | `nsu_acquirer` | VARCHAR(20) | Sempre | NSU da operação |
 | `idempotency_key` | VARCHAR(64) | Sempre | Chave da operação atual |
 | `original_idempotency_key` | VARCHAR(64) | Sempre | Chave da autorização original |
-| `amount` | BIGINT | Se aplicável | Valor da operação (capture/refund) |
+| `amount` | BIGINT | Se aplicável | Valor da operação (refund) |
 
 **Error codes:**
 
 | HTTP | Cenário | Código no body | Ação do SDK |
 | :--- | :--- | :--- | :--- |
-| 200 | Sucesso (aprovado ou recusado) | `AUTHORIZED`, `DECLINED` | Exibe resultado |
+| 200 | Sucesso (aprovado ou recusado) | `APPROVED`, `DECLINED` | Exibe resultado. Se `APPROVED`, SDK sinaliza conclusão para Huginn enviar 0202 |
 | 400 | Request inválido | `MERCHANT_INACTIVE`, `DEVICE_NOT_FOUND`, `BRAND_NOT_ALLOWED`, `PRODUCT_MISMATCH`, `AMOUNT_EXCEEDS_LIMIT`, `BIN_NOT_FOUND`, `INPUT_MODE_NOT_SUPPORTED`, `EMV_DATA_REQUIRED`, `FACILITATOR_DATA_REQUIRED`, `INSTALLMENT_NOT_ALLOWED` | Corrigir payload |
 | 401 | mTLS inválido | `CERT_MISMATCH` | Renovar certificado via [Svalinn](svalinn.md) |
 | 429 | Rate limit excedido | — | Retentar após `Retry-After` |
@@ -578,8 +588,8 @@ O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo
 ### 5.1 — Autorização Crédito à Vista
 
 **Endpoint:** `POST /api/v1/credit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - Merchant ativo e device provisionado (cache L1/L2)
@@ -599,7 +609,7 @@ O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo
 
 
 #### Mapeamento ISO8583 Relevante
-DE3=`003000` (crédito à vista), DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV
+MTI 0200/0210 (single-message). DE3=`003000` (crédito à vista), DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Após 0210 aprovado, Huginn envia 0202 (confirmação).
 
 #### Cenários de Erro
 
@@ -614,8 +624,8 @@ DE3=`003000` (crédito à vista), DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV
 ### 5.2 — Autorização Crédito Parcelado
 
 **Endpoint:** `POST /api/v1/credit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - Mesmas de 5.1
@@ -635,7 +645,7 @@ DE3=`003000` (crédito à vista), DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV
 
 
 #### Mapeamento ISO8583 Relevante
-DE3=`003800` (parcelado lojista) ou `003900` (parcelado emissor), DE22=`051` (chip), DE48 SE14=quantidade parcelas, DE52=PIN Data, DE55=EMV TLV
+MTI 0200/0210 (single-message). DE3=`003800` (parcelado lojista) ou `003900` (parcelado emissor), DE22=`051` (chip), DE48 SE14=quantidade parcelas, DE52=PIN Data, DE55=EMV TLV. Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -653,8 +663,8 @@ DE3=`003800` (parcelado lojista) ou `003900` (parcelado emissor), DE22=`051` (ch
 ### 5.3 — Autorização Crédito — Sub-Adquirente (Facilitador)
 
 **Endpoint:** `POST /api/v1/credit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - Merchant cadastrado como facilitador no [Vanir](vanir.md) (`is_payment_facilitator=true`)
@@ -672,7 +682,7 @@ Todos os campos de `payment_facilitator` (ver seção 4.3)
 - `brand` → BIN table / tag 84. `product` = `credit` (endpoint). DE3 conforme installments (ver 5.1/5.2)
 
 #### Mapeamento ISO8583 Relevante
-DE3=`003000` (crédito à vista) ou `003800`/`003900` (parcelado), DE22=`051` (chip), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE52=PIN Data, DE55=EMV TLV, DE62/63=dados facilitador (formato Visa)
+MTI 0200/0210 (single-message). DE3=`003000` (crédito à vista) ou `003800`/`003900` (parcelado), DE22=`051` (chip), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE52=PIN Data, DE55=EMV TLV, DE62/63=dados facilitador (formato Visa). Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -690,8 +700,8 @@ DE3=`003000` (crédito à vista) ou `003800`/`003900` (parcelado), DE22=`051` (c
 ### 5.4 — Autorização Débito
 
 **Endpoint:** `POST /api/v1/debit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - BIN com `product_type` = `DEBIT` ou `MULTIPLE`
@@ -710,7 +720,7 @@ DE3=`003000` (crédito à vista) ou `003800`/`003900` (parcelado), DE22=`051` (c
 
 
 #### Mapeamento ISO8583 Relevante
-DE3=`002000` (débito), DE22=`071` (contactless), DE55=EMV TLV. Nota: débito contactless sem PIN → DE52 ausente
+MTI 0200/0210 (single-message). DE3=`002000` (débito), DE22=`071` (contactless), DE55=EMV TLV. Nota: débito contactless sem PIN → DE52 ausente. Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -726,8 +736,8 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE55=EMV TLV. Nota: débito co
 ### 5.5 — Autorização Débito — Sub-Adquirente (Facilitador)
 
 **Endpoint:** `POST /api/v1/debit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - BIN com `product_type` = `DEBIT` ou `MULTIPLE`
@@ -749,7 +759,7 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE55=EMV TLV. Nota: débito co
 
 
 #### Mapeamento ISO8583 Relevante
-DE3=`002000` (débito), DE22=`071` (contactless), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE55=EMV TLV, DE62/63=dados facilitador (formato Visa)
+MTI 0200/0210 (single-message). DE3=`002000` (débito), DE22=`071` (contactless), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE55=EMV TLV, DE62/63=dados facilitador (formato Visa). Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -767,8 +777,8 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE43=nome/endereço sub-mercha
 ### 5.6 — Autorização Voucher
 
 **Endpoint:** `POST /api/v1/voucher/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - BIN com `product_type` = `VOUCHER`
@@ -787,7 +797,7 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE43=nome/endereço sub-mercha
 
 
 #### Mapeamento ISO8583 Relevante
-DE3=`002000`, DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa rede específica da bandeira (Alelo, Sodexo, VR, etc.)
+MTI 0200/0210 (single-message). DE3=`002000`, DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa rede específica da bandeira (Alelo, Sodexo, VR, etc.). Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -804,8 +814,8 @@ DE3=`002000`, DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa 
 ### 5.7 — Autorização Transit — TAP_IN (Débito Contactless)
 
 **Endpoint:** `POST /api/v1/debit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - Merchant com MCC 4111 (transporte urbano) ou 4112 (ferroviário)
@@ -827,7 +837,7 @@ DE3=`002000`, DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa 
 - `brand` → BIN table / tag 84. `product` = `debit` (endpoint). DE3 = `002000` (débito)
 
 #### Mapeamento ISO8583 Relevante
-DE3=`002000` (débito), DE22=`071` (contactless), DE4=`000000000000` (amount=0, diferido), DE55=EMV TLV, DE60=flag de autorização diferida transit
+MTI 0200/0210 (single-message). DE3=`002000` (débito), DE22=`071` (contactless), DE4=`000000000000` (amount=0, diferido), DE55=EMV TLV, DE60=flag de autorização diferida transit. Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -844,8 +854,8 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE4=`000000000000` (amount=0, 
 ### 5.8 — Autorização Transit — TAP_OUT / AGGREGATED / DEBT_RECOVERY
 
 **Endpoint:** `POST /api/v1/debit/authorize`
-**MTI ISO8583:** 0100 / 0110
-**Transição de estado:** PENDING → AUTHORIZED / DECLINED / TIMEOUT
+**MTI ISO8583:** 0200 / 0210 (single-message) + 0202 (confirmação)
+**Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após 0202)
 
 #### Pré-condições
 - Mesmas de 5.7
@@ -864,7 +874,7 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE4=`000000000000` (amount=0, 
 
 
 #### Mapeamento ISO8583 Relevante
-DE3=`002000` (débito), DE22=`071` (contactless), DE4=valor real, DE55=EMV TLV, DE60=flags transit. AGGREGATED: ODA mandatória para Mastercard
+MTI 0200/0210 (single-message). DE3=`002000` (débito), DE22=`071` (contactless), DE4=valor real, DE55=EMV TLV, DE60=flags transit. AGGREGATED: ODA mandatória para Mastercard. Após 0210 aprovado, Huginn envia 0202 (confirmação)
 
 #### Cenários de Erro
 
@@ -879,86 +889,74 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE4=valor real, DE55=EMV TLV, 
 
 ---
 
-### 5.9 — Captura (Capture)
+### 5.9 — Confirmação (Confirm)
 
-**Endpoint:** `POST /api/v1/capture`
-**MTI ISO8583:** 0200 / 0210
-**Transição de estado:** AUTHORIZED → CAPTURED
+**Endpoint:** Interno (automático após 0210 aprovado)
+**MTI ISO8583:** 0202 (advice de confirmação — sem resposta esperada)
+**Transição de estado:** APPROVED → CONFIRMED
+
+> **Nota:** No modelo single-message TEF, a confirmação NÃO é um endpoint REST exposto ao SDK. É uma operação interna do Huginn que fecha o ciclo transacional com a adquirente após receber 0210 com aprovação.
 
 #### Pré-condições
-- Transação original no estado `AUTHORIZED`
-- `idempotency_key` referencia a autorização original
+- Transação no estado `APPROVED` (0210 recebido com `response_code: 00`)
+- Impressão de comprovante concluída no terminal (sinalizado pelo SDK)
 
 #### Regras de Negócio Aplicáveis
-- Transação deve estar em `AUTHORIZED` (state machine — seção 2.1)
-- `amount` ≤ valor autorizado (captura parcial permitida)
-- Idempotency: se capture duplicado, retorna resposta cacheada
+- Confirmação é obrigatória para efetivar a transação. Sem 0202, a adquirente executa auto-reversal após timeout
+- Huginn deve enviar 0202 dentro do timeout da adquirente (tipicamente 30-90s dependendo da adquirente)
+- Se falha no envio da 0202, Huginn retentar com store-and-forward (advice é point-to-point, entrega garantida)
 
-#### Campos Obrigatórios
-
-| Campo | Tipo | Descrição |
-| :--- | :--- | :--- |
-| `merchant_id` | VARCHAR(36) | Mesmo da autorização |
-| `idempotency_key` | VARCHAR(64) | Nova chave para o capture |
-| `original_idempotency_key` | VARCHAR(64) | Chave da autorização original |
-| `amount` | BIGINT | Valor a capturar (centavos). ≤ valor autorizado |
-
-#### Campos Derivados
-- Não há derivação: `brand`, `product`, `acquirer_id` herdados da autorização original via `original_idempotency_key`
-
-
-#### Mapeamento ISO8583 Relevante
-MTI 0200/0210 (financeiro). DE3=processing code da transação original, DE37=RRN da autorização, DE38=authorization_code original
+#### Dados da 0202
+- Mesmos DE da 0200 original (DE2, DE3, DE4, DE11, DE12, DE13, DE37, DE38, DE41, DE42)
+- A 0202 é um advice — não espera resposta da adquirente (fire-and-forget com retransmissão)
 
 #### Cenários de Erro
 
 | Cenário | HTTP | Código |
 | :--- | :--- | :--- |
-| Transação original não encontrada | 404 | `TRANSACTION_NOT_FOUND` |
-| Transação não está em AUTHORIZED | 400 | `INVALID_STATE_TRANSITION` |
-| `amount` > valor autorizado | 400 | `AMOUNT_EXCEEDS_LIMIT` |
-| Capture duplicado (idempotent) | 200 | Retorna resposta cacheada |
-| Adquirente recusa captura | 200 | `DECLINED` |
+| Transação não está em APPROVED | 400 | `INVALID_STATE_TRANSITION` |
+| Timeout no envio da 0202 | — | Huginn retransmite (store-and-forward) |
+| Falha persistente | — | Alerta operacional. Risco de auto-reversal pela adquirente |
 
 ---
 
-### 5.10 — Cancelamento (Cancel / Void)
+### 5.10 — Desfazimento (Undo)
 
-**Endpoint:** `POST /api/v1/cancel`
-**MTI ISO8583:** 0200 / 0210 (com processing code de cancelamento)
-**Transição de estado:** AUTHORIZED → CANCELLED
+**Endpoint:** `POST /api/v1/undo`
+**MTI ISO8583:** 0420 / 0430 (reversal advice)
+**Transição de estado:** APPROVED → UNDONE
 
 #### Pré-condições
-- Transação original no estado `AUTHORIZED` (pré-captura)
+- Transação no estado `APPROVED` (0210 recebido, mas 0202 **ainda não enviada**)
+- Cenários: erro no PDV após aprovação, falha na impressão, operador cancelou antes de confirmar
 
 #### Regras de Negócio Aplicáveis
-- Apenas transações não capturadas (void pré-captura)
-- Cancela 100% do valor autorizado
+- Apenas transações aprovadas que **ainda não foram confirmadas** (APPROVED, não CONFIRMED)
+- Desfaz 100% do valor aprovado
+- Se transação já foi confirmada (CONFIRMED), usar **refund** (estorno pós-liquidação)
+- 0420 é um advice (store-and-forward) — entrega garantida, point-to-point
 
 #### Campos Obrigatórios
 
 | Campo | Tipo | Descrição |
 | :--- | :--- | :--- |
-| `merchant_id` | VARCHAR(36) | Mesmo da autorização |
-| `idempotency_key` | VARCHAR(64) | Nova chave para o cancel |
-| `original_idempotency_key` | VARCHAR(64) | Chave da autorização original |
+| `merchant_id` | VARCHAR(36) | Mesmo da transação original |
+| `idempotency_key` | VARCHAR(64) | Mesma chave da transação original |
 
 #### Campos Derivados
-- Não há derivação: `brand`, `product`, `acquirer_id` herdados da autorização original via `original_idempotency_key`
-
+- Não há derivação: `brand`, `product`, `acquirer_id` herdados da transação original
 
 #### Mapeamento ISO8583 Relevante
-MTI 0200/0210 (financeiro com processing code de cancelamento). DE3=cancelamento, DE37=RRN da autorização, DE38=authorization_code original
+MTI 0420/0430 (reversal advice). DE3=processing code original, DE4=valor original, DE37=RRN da transação, DE38=authorization_code original. Nota: 0420 é advice (store-and-forward), não request
 
 #### Cenários de Erro
 
 | Cenário | HTTP | Código |
 | :--- | :--- | :--- |
 | Transação original não encontrada | 404 | `TRANSACTION_NOT_FOUND` |
-| Transação não está em AUTHORIZED | 400 | `INVALID_STATE_TRANSITION` |
-| Transação já capturada (usar refund) | 400 | `INVALID_STATE_TRANSITION` |
-| Cancel duplicado (idempotent) | 200 | Retorna resposta cacheada |
-| Adquirente recusa cancelamento | 200 | `DECLINED` |
+| Transação não está em APPROVED | 400 | `INVALID_STATE_TRANSITION` |
+| Transação já confirmada (usar refund) | 400 | `INVALID_STATE_TRANSITION` |
+| Undo duplicado (idempotent) | 200 | Retorna resposta cacheada |
 
 ---
 
@@ -966,38 +964,39 @@ MTI 0200/0210 (financeiro com processing code de cancelamento). DE3=cancelamento
 
 **Endpoint:** `POST /api/v1/refund`
 **MTI ISO8583:** 0200 / 0210 (DE3 com processing code de estorno)
-**Transição de estado:** CAPTURED → REFUNDED
+**Transição de estado:** CONFIRMED → REFUNDED
 
 #### Pré-condições
-- Transação original no estado `CAPTURED` (pós-captura)
+- Transação original no estado `CONFIRMED` (ciclo completo — 0202 já enviada)
 
 #### Regras de Negócio Aplicáveis
-- `amount` ≤ valor capturado (estorno parcial permitido)
-- Estorno total: `amount` = valor capturado
+- `amount` ≤ valor confirmado (estorno parcial permitido)
+- Estorno total: `amount` = valor confirmado
+- Estorno é uma nova transação financeira (0200 com processing code de refund), não um advice
 
 #### Campos Obrigatórios
 
 | Campo | Tipo | Descrição |
 | :--- | :--- | :--- |
-| `merchant_id` | VARCHAR(36) | Mesmo da autorização |
+| `merchant_id` | VARCHAR(36) | Mesmo da transação original |
 | `idempotency_key` | VARCHAR(64) | Nova chave para o refund |
-| `original_idempotency_key` | VARCHAR(64) | Chave da autorização original |
-| `amount` | BIGINT | Valor a estornar (centavos). ≤ valor capturado |
+| `original_idempotency_key` | VARCHAR(64) | Chave da transação original |
+| `amount` | BIGINT | Valor a estornar (centavos). ≤ valor confirmado |
 
 #### Campos Derivados
-- Não há derivação: `brand`, `product`, `acquirer_id` herdados da autorização original via `original_idempotency_key`
-
+- Não há derivação: `brand`, `product`, `acquirer_id` herdados da transação original via `original_idempotency_key`
 
 #### Mapeamento ISO8583 Relevante
-MTI 0200/0210 (financeiro com processing code de estorno). DE3=estorno (processing code específico), DE37=RRN da autorização, DE38=authorization_code original, DE4=valor do estorno
+MTI 0200/0210 (financial com processing code de estorno). DE3=`200000` (refund), DE37=RRN da transação original, DE38=authorization_code original, DE4=valor do estorno. Após 0210 aprovado, Huginn envia 0202 (confirmação do estorno)
 
 #### Cenários de Erro
 
 | Cenário | HTTP | Código |
 | :--- | :--- | :--- |
 | Transação original não encontrada | 404 | `TRANSACTION_NOT_FOUND` |
-| Transação não está em CAPTURED | 400 | `INVALID_STATE_TRANSITION` |
-| `amount` > valor capturado | 400 | `AMOUNT_EXCEEDS_LIMIT` |
+| Transação não está em CONFIRMED | 400 | `INVALID_STATE_TRANSITION` |
+| Transação está em APPROVED (usar undo) | 400 | `INVALID_STATE_TRANSITION` |
+| `amount` > valor confirmado | 400 | `AMOUNT_EXCEEDS_LIMIT` |
 | Refund duplicado (idempotent) | 200 | Retorna resposta cacheada |
 | Adquirente recusa estorno | 200 | `DECLINED` |
 
@@ -1007,7 +1006,7 @@ MTI 0200/0210 (financeiro com processing code de estorno). DE3=estorno (processi
 
 **Endpoint:** `POST /api/v1/reverse`
 **MTI ISO8583:** 0400 / 0410
-**Transição de estado:** (qualquer) → REVERSED
+**Transição de estado:** APPROVED → REVERSED
 
 #### Pré-condições
 - SDK (Muninn) detectou timeout ou falha de conexão com Home Cell
@@ -1017,7 +1016,7 @@ MTI 0200/0210 (financeiro com processing code de estorno). DE3=estorno (processi
 #### Regras de Negócio Aplicáveis
 - `merchant_id` do certificado mTLS deve coincidir com `merchant_id` do payload
 - Mesma `idempotency_key` da transação original — previne reversal duplicado
-- Apenas `authorize` (não se aplica a capture/refund)
+- Apenas `authorize` (não se aplica a refund/undo)
 - Cell-02 envia 0400 Void à adquirente **sem consultar DB da Cell-01** (que está offline)
 
 #### Fluxo
@@ -1043,7 +1042,7 @@ MTI 0200/0210 (financeiro com processing code de estorno). DE3=estorno (processi
 
 
 #### Mapeamento ISO8583 Relevante
-MTI 0400/0410 (reversal/void). DE3=processing code original, DE37=RRN (se disponível), DE38=authorization_code (se disponível). Nota: blind reversal pode não ter DE38 se autorização original não completou
+MTI 0400/0410 (reversal request — end-to-end). DE3=processing code original, DE37=RRN (se disponível), DE38=authorization_code (se disponível). Nota: blind reversal pode não ter DE38 se transação original não completou na Home Cell. Diferente do 0420 (advice/store-and-forward), o 0400 é um request que espera 0410 como resposta
 
 #### Cenários de Erro
 
@@ -1153,13 +1152,14 @@ MTI 0400/0410 (reversal/void). DE3=processing code original, DE37=RRN (se dispon
 
 | Endpoint | Método | Descrição | SLO Latência (p95) | SLO Disponibilidade |
 | :--- | :--- | :--- | :--- | :--- |
-| `/api/v1/capture` | POST | Captura de transação | < 150ms | 99.95% |
-| `/api/v1/cancel` | POST | Cancelamento (void pré-captura) | < 150ms | 99.95% |
-| `/api/v1/refund` | POST | Estorno (pós-captura) | < 150ms | 99.95% |
-| `/api/v1/reverse` | POST | Blind reversal (cross-cell) | < 150ms | 99.95% |
+| `/api/v1/undo` | POST | Desfazimento (0420 — antes da confirmação) | < 150ms | 99.95% |
+| `/api/v1/refund` | POST | Estorno (0200 — pós-confirmação/liquidação) | < 150ms | 99.95% |
+| `/api/v1/reverse` | POST | Blind reversal (0400 — cross-cell failover) | < 150ms | 99.95% |
 | `/admin/audit/events` | GET | Consulta de auditoria | < 500ms | 99.9% |
 
-> **Por que endpoints separados por produto?** Observabilidade nativa (métricas por path), rate limiting granular (token bucket por path), validação simplificada (handler sabe o que aceitar), contratos OpenAPI distintos. Capture/cancel/refund/reverse são genéricos porque operam sobre transação existente.
+> **Por que endpoints separados por produto?** Observabilidade nativa (métricas por path), rate limiting granular (token bucket por path), validação simplificada (handler sabe o que aceitar), contratos OpenAPI distintos. Undo/refund/reverse são genéricos porque operam sobre transação existente.
+>
+> **Onde está o confirm?** A confirmação (0202) é uma operação **interna** do Huginn — não é exposta como endpoint REST. Huginn envia automaticamente a 0202 à adquirente após receber 0210 aprovado e o SDK sinalizar conclusão (impressão ok). O SDK não controla a 0202 diretamente.
 
 **Headers obrigatórios:**
 

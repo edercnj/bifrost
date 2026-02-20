@@ -73,7 +73,7 @@ Estes padrões se aplicam a **todos** os serviços da plataforma. Cada seção d
 | **Unitário**    | Lógica de domínio (regras de pagamento, state machine, validações) | JUnit 5 + Mockito + AssertJ           | ≥ 80% do domínio                           |
 | **Integração**  | Serviço ↔ PostgreSQL, Dragonfly, Kafka                              | Quarkus @QuarkusTest + Testcontainers | Todos os adapters                          |
 | **Contrato**    | Contratos REST entre serviços                                      | Pact (Consumer-Driven Contracts)      | Todos os pares de serviço                  |
-| **E2E**         | Fluxo completo: Muninn → Ingress → Huginn → DB → resposta          | Staging + k6/Gatling                  | authorize, capture, cancel, refund         |
+| **E2E**         | Fluxo completo: Muninn → Ingress → Huginn → DB → resposta          | Staging + k6/Gatling                  | authorize, confirm, undo, refund, reverse  |
 | **Performance** | SLAs: p99 < 200ms, TPS por Cell                                    | k6/Gatling com carga sustentada       | baseline + stress + soak                   |
 | **Chaos**       | Resiliência: kill DB, kill Kafka, network partition                | Chaos Mesh (K8s native)               | SiP, failover, kafka_fallback drain       |
 | **Segurança**   | mTLS, certificados, injeção, OWASP Top 10                          | OWASP ZAP + Trivy + Snyk              | Pipeline CI/CD                             |

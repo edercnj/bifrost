@@ -68,6 +68,6 @@ sequenceDiagram
 | :--------------------------------------- | :-------------------------------------------------------- | :-------------------------------------------------------------- |
 | Kill PostgreSQL da Cell (5 min)          | SiP ativa, transações continuam, buffer drena ao retornar | Zero transações perdidas, < 500ms latência extra durante SiP    |
 | Kill Kafka Global                        | Huginn processa transações (`kafka_fallback` absorve)     | Transações não impactadas. Eventos buffered em `kafka_fallback` |
-| Particionar Stamp do Stamp-MGMT (30 min) | Stamp opera autonomamente                                 | Zero impacto em authorize/capture. Master Data usa cache local  |
+| Particionar Stamp do Stamp-MGMT (30 min) | Stamp opera autonomamente                                 | Zero impacto em authorize/confirm. Master Data usa cache local  |
 | Kafka consumer lag > 30s                 | Alertas disparam, Portal mostra dados stale               | Alerta < 1 min. Portal exibe banner "dados desatualizados"      |
 | OOM kill de um Pod Huginn                | K8s reinicia, Muninn faz failover para Spare Cell         | Recovery < 30s. Sem perdas (idempotency_key previne duplicatas) |

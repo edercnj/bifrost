@@ -51,7 +51,7 @@ Nada (é um SDK client-side).
 | [Heimdall](heimdall.md) | `GET /api/v1/topology/merchants/{id}`       | HTTPS GET  | Mapa de topologia assinado       |
 | [Svalinn](svalinn.md)  | Certificado X.509 (ativação do dispositivo) | mTLS       | Device Identity                  |
 | [Huginn](huginn.md)   | `POST /api/v1/{credit\|debit\|voucher}/authorize` | HTTPS+mTLS | Autorização de pagamento (por produto) |
-| [Huginn](huginn.md)   | `POST /api/v1/{capture\|cancel\|refund\|reverse}` | HTTPS+mTLS | Operações pós-autorização        |
+| [Huginn](huginn.md)   | `POST /api/v1/{undo\|refund\|reverse}` | HTTPS+mTLS | Operações pós-autorização (desfazimento, estorno, blind reversal) |
 | [Vanir](vanir.md)     | `GET /api/v1/tables/{version\|aids\|capks\|bins}` | HTTPS      | Carga de tabelas EMV (inicialização) |
 
 ## Fluxo Principal (CSLB + Failover)
@@ -86,8 +86,9 @@ sequenceDiagram
     T->>C: GENERATE AC (1st) — solicita ARQC para ir online
     C-->>T: ARQC + EMV Tags (9F26, 9F27, 9F10, 9F36, etc.)
     T->>H: POST /api/v1/{product}/authorize (payload com emv_data TLV)
-    H->>A: ISO8583 0100 (DE55 = EMV TLV)
-    A-->>H: ISO8583 0110 (DE38, DE39, tag 91, 8A, 71, 72)
+    H->>A: ISO8583 0200 (DE55 = EMV TLV) — single-message TEF
+    A-->>H: ISO8583 0210 (DE38, DE39, tag 91, 8A, 71, 72)
+    Note over H,A: Huginn envia 0202 (confirmação) internamente
     H-->>T: Response JSON (com emv_response)
     T->>C: EXTERNAL AUTHENTICATE (tag 91 — ARPC)
     T->>C: ISSUER SCRIPTS (tags 71, 72 se presentes)
