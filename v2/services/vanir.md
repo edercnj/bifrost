@@ -58,6 +58,22 @@ stateDiagram-v2
 
 ---
 
+## Configuração Operacional (Merchant/Device)
+
+Além dos dados cadastrais, o Vanir distribui parâmetros operacionais para o ecossistema. Estes campos fazem parte do contexto do merchant/device e são consumidos pelo [Muninn](muninn.md) (SDK) e pelo [Huginn](huginn.md) (gateway).
+
+| Campo | Tipo | Default | Consumidor | Descrição |
+| :--- | :--- | :--- | :--- | :--- |
+| `sdk_timeout_seconds` | INTEGER | 35 | [Muninn](muninn.md#timeout-do-sdk) | Tempo máximo que o SDK aguarda resposta do Huginn. Deve respeitar a cadeia de timeouts: Socket (T) < Context Deadline (T+2s) < SDK Timeout (T+5s). Ver [Huginn — Timeout Cascade](huginn.md#31-timeouts--circuit-breakers) |
+| `max_installments` | INTEGER | 12 | [Huginn](huginn.md) | Número máximo de parcelas permitido para o merchant |
+| `max_amount` | BIGINT | — | [Huginn](huginn.md) | Valor máximo por transação (centavos). Se não configurado, usa limite global |
+| `is_payment_facilitator` | BOOLEAN | false | [Huginn](huginn.md) | Se o merchant opera como sub-adquirente/facilitador |
+| `default_acquirer` | VARCHAR(20) | — | [Huginn](huginn.md) | Rota default quando nenhuma Routing Rule casar |
+
+> Alterações nestes campos geram evento `MerchantUpdated` no Kafka Global, consumido pelo [Huginn](huginn.md) para invalidação do cache L1.
+
+---
+
 ## Tabelas EMV (AID, CAPK, BIN)
 
 O Vanir é o **source of truth** para as tabelas EMV usadas na inicialização de terminais (via [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal)) e na validação de transações pelo [Huginn](huginn.md) (tabela de BINs cacheada no L1).
