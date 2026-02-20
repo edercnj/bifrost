@@ -128,7 +128,7 @@ stateDiagram-v2
 
 > **Nota:** Não existe estado `SETTLED`. Liquidação não é responsabilidade do Huginn (gateway puro).
 >
-> **Auto-reversal da adquirente:** Se Huginn não enviar a X202 (confirmação) dentro do timeout da adquirente, a adquirente executa auto-reversal. O Huginn deve monitorar esse cenário e marcar a transação como `UNDONE` (reconciliação).
+> **Ausência de X202 (confirmação):** O comportamento da adquirente quando não recebe a X202 dentro do timeout varia por adquirente: algumas executam auto-reversal (desfazem a transação), outras auto-confirmam (efetivam a transação sem X202). Huginn deve tratar ambos os cenários na reconciliação, consultando o comportamento configurado por adquirente.
 
 ### 2.2 Validações de Negócio
 
@@ -364,7 +364,7 @@ O Bifrost opera no modelo single-message, onde a mensagem X200 já embute autori
 | refund (estorno) | X200 | X210 | Financial com processing code de estorno (pós-liquidação) |
 | reverse (blind) | X400 | X410 | Reversal request — cross-cell failover |
 
-> **Por que single-message?** Padrão TEF brasileiro. As adquirentes (Cielo, Rede, Stone, etc.) operam neste modelo. A X200 já é a transação financeira completa. A X202 (confirmação) é obrigatória para fechar o ciclo — sem ela, a adquirente executa auto-reversal após timeout.
+> **Por que single-message?** Padrão TEF brasileiro. As adquirentes (Cielo, Rede, Stone, etc.) operam neste modelo. A X200 já é a transação financeira completa. A X202 (confirmação) fecha o ciclo transacional — sem ela, o comportamento varia por adquirente (auto-reversal ou auto-confirmação após timeout).
 >
 > **Diferença de X420 vs X400:** A X420 é um reversal advice (store-and-forward, point-to-point, entrega garantida). A X400 é um reversal request (end-to-end, usado apenas no cenário de blind reversal cross-cell).
 
@@ -950,7 +950,7 @@ MTI X200/X210 (single-message). DE3=`002000` (débito), DE22=`071` (contactless)
 - Impressão de comprovante concluída no terminal (sinalizado pelo SDK)
 
 #### Regras de Negócio Aplicáveis
-- Confirmação é obrigatória para efetivar a transação. Sem X202, a adquirente executa auto-reversal após timeout
+- Confirmação é obrigatória para fechar o ciclo transacional. Sem X202, o comportamento varia por adquirente (auto-reversal ou auto-confirmação após timeout)
 - Huginn deve enviar X202 dentro do timeout da adquirente (tipicamente 30-90s dependendo da adquirente)
 - Se falha no envio da X202, Huginn retentar com store-and-forward (advice é point-to-point, entrega garantida)
 
@@ -964,7 +964,7 @@ MTI X200/X210 (single-message). DE3=`002000` (débito), DE22=`071` (contactless)
 | :--- | :--- | :--- |
 | Transação não está em APPROVED | 400 | `INVALID_STATE_TRANSITION` |
 | Timeout no envio da X202 | — | Huginn retransmite (store-and-forward) |
-| Falha persistente | — | Alerta operacional. Risco de auto-reversal pela adquirente |
+| Falha persistente | — | Alerta operacional. Comportamento depende da adquirente (auto-reversal ou auto-confirmação) |
 
 ---
 
