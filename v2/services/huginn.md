@@ -14,8 +14,8 @@ Huginn é o gateway transacional da plataforma. Recebe transações de pagamento
 
 ## Responsabilidades
 
-- Processamento de transações: authorize, capture, cancel, refund.
-- Módulo de protocolo EMV/BIN/CAPK (`huginn-protocol-module`) — resolve tabelas EMV, valida BIN ranges, gerencia CAPK.
+- Processamento de transações: authorize (por produto: credit, debit, voucher), capture, cancel, refund.
+- Módulo de protocolo EMV/BIN/CAPK (`huginn-protocol-module`) — resolve tabelas EMV, valida BIN ranges, gerencia CAPK. Deriva `brand` e `product_type` a partir da tabela de BINs (sem necessidade de envio no payload).
 - Routing Rules Engine — seleção de adquirente e validação de negócio via regras declarativas JSON (assinadas pelo [Svalinn](svalinn.md)).
 - Cache L1 in-process (Caffeine) com invalidação via eventos Kafka (`MasterDataChanged`) — cachea contexto de merchant/device e regras de roteamento.
 - Stand-in Processing (SiP) — buffer em PVC local criptografado para contingência.
@@ -172,17 +172,20 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 | `merchant_id` | VARCHAR(36) | Sim | UUID format |
 | `device_id` | VARCHAR(36) | Sim | UUID format |
 | `idempotency_key` | VARCHAR(64) | Sim | Único por merchant |
-| `amount` | BIGINT | Sim | > 0 (centavos) |
+| `amount` | BIGINT | Sim | > 0 (centavos). Para transit `TAP_IN` com autorização diferida, pode ser 0 |
 | `currency` | VARCHAR(3) | Sim | ISO-4217 (BRL, USD, etc.) |
-| `product` | VARCHAR(10) | Sim | `credit`, `debit`, `voucher` |
 | `card_data` | OBJECT | Sim | Ver seção CardData abaixo |
 | `card_data.input_mode` | ENUM | Sim | `CHIP_EMV`, `CONTACTLESS_EMV`, `MAGNETIC_STRIPE`, `TYPED`, `FALLBACK_MAGNETIC` |
 | `card_data.pan_token` | VARCHAR(64) | Sim | Token do cartão (nunca PAN real) |
-| `card_data.brand` | ENUM | Sim | VISA, MASTERCARD, ELO, AMEX, HIPERCARD |
 | `terminal_info` | OBJECT | Sim | Ver seção TerminalInfo abaixo |
-| `installments` | OBJECT | Não | Ver seção Installments abaixo |
+| `installments` | OBJECT | Não | Apenas em `/credit/authorize`. Ver seção Installments |
 | `payment_facilitator` | OBJECT | Não | Obrigatório se merchant é facilitador. Ver seção PaymentFacilitator |
 | `transit` | OBJECT | Não | Obrigatório se MCC 4111/4112. Ver seção Transit |
+
+> **Campos derivados (não enviados no request):**
+> - `brand` — derivado da tabela de BINs (via `pan_token` detokenizado → BIN range) ou da tag 84 (AID) no `emv_data`. O `huginn-protocol-module` resolve em cache L1.
+> - `product` — implícito no endpoint chamado (`/credit/`, `/debit/`, `/voucher/`). Para BINs do tipo `MULTIPLE` (suportam crédito + débito), o SDK (Muninn) apresenta a tela de seleção ao portador e chama o endpoint correto.
+> - `product_type` — validado contra a tabela de BINs. Se o endpoint é `/credit/authorize` mas o BIN é puramente débito, retorna 400 `PRODUCT_MISMATCH`.
 
 ### Negócio (código — domain layer)
 
@@ -190,7 +193,8 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 | :--- | :--- | :--- |
 | Merchant ativo | Cache L1/L2 → PG | 400 `MERCHANT_INACTIVE` |
 | Device provisionado e vinculado ao merchant | Cache L1/L2 → PG | 400 `DEVICE_NOT_FOUND` |
-| Card brand habilitada para o merchant | Routing Rules (VALIDATION) | 400 `BRAND_NOT_ALLOWED` |
+| Brand derivada (BIN/AID) habilitada para o merchant | Routing Rules (VALIDATION) + BIN table | 400 `BRAND_NOT_ALLOWED` |
+| Product (endpoint) compatível com BIN `product_type` | BIN table (Cache L1) | 400 `PRODUCT_MISMATCH` |
 | Amount ≤ limite configurado (por merchant ou global) | Routing Rules (VALIDATION) | 400 `AMOUNT_EXCEEDS_LIMIT` |
 | mTLS cert binding: `merchant_id` no certificado == `merchant_id` no payload | Certificado X.509 | 401 `CERT_MISMATCH` |
 | Idempotency: request duplicado | Dragonfly L2 → PG | 200 (retorna resposta cacheada) |
@@ -198,7 +202,7 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 | InputMode compatível com capabilities do terminal | `terminal_info.physical_characteristics` | 400 `INPUT_MODE_NOT_SUPPORTED` |
 | EMV data presente quando input_mode = CHIP_EMV ou CONTACTLESS_EMV | Payload | 400 `EMV_DATA_REQUIRED` |
 | PaymentFacilitator completo se merchant é facilitador | Cache L1 (merchant config) | 400 `FACILITATOR_DATA_REQUIRED` |
-| Installments type compatível com produto (crédito) | Routing Rules (VALIDATION) | 400 `INSTALLMENT_NOT_ALLOWED` |
+| Installments presente apenas em `/credit/authorize` | Endpoint + Payload | 400 `INSTALLMENT_NOT_ALLOWED` |
 
 ---
 
@@ -349,10 +353,10 @@ Tipicamente **20–30+ CAPKs** por terminal (múltiplas chaves por bandeira, cad
 
 ### Tabela de BINs (Bank Identification Numbers)
 
-A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a bandeira, tipo de produto e capacidades. O `huginn-protocol-module` usa esta tabela para:
-- Resolver a `brand` a partir do BIN (caso o terminal não envie)
-- Validar que o BIN é conhecido e habilitado
-- Determinar `product_type` (crédito, débito, prepaid) para roteamento
+A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a bandeira, tipo de produto e capacidades. O `huginn-protocol-module` usa esta tabela como **source of truth** para:
+- **Derivar `brand`** a partir do BIN (campo não enviado no request — Huginn resolve internamente)
+- **Validar `product`** — o endpoint chamado (`/credit/`, `/debit/`, `/voucher/`) deve ser compatível com o `product_type` do BIN. Ex: BIN puramente débito + `/credit/authorize` → 400 `PRODUCT_MISMATCH`
+- Determinar capacidades do BIN (EMV, contactless, internacional) para roteamento
 
 | Campo | Tipo | Descrição |
 | :--- | :--- | :--- |
@@ -412,7 +416,6 @@ O objeto `card_data` contém todos os dados do instrumento de pagamento. Os camp
 | :--- | :--- | :--- | :--- |
 | `input_mode` | ENUM | Sim | Modo de captura: `CHIP_EMV`, `CONTACTLESS_EMV`, `MAGNETIC_STRIPE`, `TYPED`, `FALLBACK_MAGNETIC` |
 | `pan_token` | VARCHAR(64) | Sim | Token do cartão. Nunca PAN real. Gerado pelo [Svalinn](svalinn.md) ou vault externo |
-| `brand` | ENUM | Sim | VISA, MASTERCARD, ELO, AMEX, HIPERCARD. Pode ser resolvido via BIN table pelo `huginn-protocol-module` |
 | `expiration_date` | VARCHAR(4) | Sim (typed/mag) | Formato MMYY |
 | `pan_sequence_number` | VARCHAR(3) | Condicional | Diferencia cartões com mesmo PAN (tag EMV 5F34). Obrigatório em CHIP_EMV |
 | `service_code` | VARCHAR(3) | Condicional | 3 dígitos do Service Code (tarja magnética). Obrigatório em MAGNETIC_STRIPE e FALLBACK_MAGNETIC |
@@ -486,7 +489,7 @@ Quando o merchant opera como facilitador de pagamento (sub-adquirente), campos a
 
 ## Parcelas (Installments)
 
-O objeto `installments` detalha o parcelamento da transação. Aplicável apenas a transações de crédito.
+O objeto `installments` detalha o parcelamento da transação. **Aceito apenas no endpoint `/api/v1/credit/authorize`** — débito e voucher não parcelam. Se enviado em outros endpoints, retorna 400 `INSTALLMENT_NOT_ALLOWED`.
 
 | Campo | Tipo | Obrigatório | Descrição |
 | :--- | :--- | :--- | :--- |
@@ -511,7 +514,7 @@ O objeto `installments` detalha o parcelamento da transação. Aplicável apenas
 | `WITH_INTEREST` | Com juros. Portador paga valor total + juros |
 
 **Regras de negócio:**
-- Parcelamento só é permitido para `product` = `credit`. Débito e voucher não parcelam.
+- Parcelamento só é aceito em `/api/v1/credit/authorize`. O endpoint de débito e voucher rejeita o campo.
 - Quantidade máxima de parcelas é configurável por merchant (no [Vanir](vanir.md)). Default global: 12.
 - Valor mínimo por parcela é configurável por merchant. Default global: R$ 5,00 (500 centavos).
 
@@ -619,10 +622,10 @@ CREATE TABLE payment_events (
     amount BIGINT NOT NULL,                    -- valor em centavos
     currency VARCHAR(3) NOT NULL,              -- ISO 4217 (BRL, USD)
 
-    -- Dados do produto e cartão
-    product VARCHAR(10) NOT NULL,              -- credit, debit, voucher
+    -- Dados do produto e cartão (derivados, não enviados no request)
+    product VARCHAR(10) NOT NULL,              -- credit, debit, voucher (derivado do endpoint chamado)
     input_mode VARCHAR(20) NOT NULL,           -- CHIP_EMV, CONTACTLESS_EMV, MAGNETIC_STRIPE, TYPED, FALLBACK_MAGNETIC
-    brand VARCHAR(20),                         -- VISA, MASTERCARD, ELO, AMEX, HIPERCARD
+    brand VARCHAR(20) NOT NULL,                -- VISA, MASTERCARD, ELO, AMEX, HIPERCARD (derivado da tabela BIN / tag 84 AID)
     pan_token VARCHAR(64) NOT NULL,            -- Token do cartão (nunca PAN)
 
     -- Parcelas
@@ -805,14 +808,32 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
 
 ### Expõe (REST/JSON)
 
+**Autorização por produto:**
+
+| Endpoint                         | Método | Descrição                      | SLO Latência (p95) | SLO Disponibilidade |
+| :------------------------------- | :----- | :----------------------------- | :------------------ | :------------------ |
+| `/api/v1/credit/authorize`       | POST   | Autorização de crédito (aceita `installments`) | < 150ms | 99.95%           |
+| `/api/v1/debit/authorize`        | POST   | Autorização de débito          | < 150ms             | 99.95%              |
+| `/api/v1/voucher/authorize`      | POST   | Autorização de voucher/benefício | < 150ms           | 99.95%              |
+
+**Operações pós-autorização (produto já conhecido pela transação original):**
+
 | Endpoint                | Método | Descrição                      | SLO Latência (p95) | SLO Disponibilidade |
 | :---------------------- | :----- | :----------------------------- | :------------------ | :------------------ |
-| `/api/v1/authorize`     | POST   | Autorização de pagamento       | < 150ms             | 99.95%              |
 | `/api/v1/capture`       | POST   | Captura de transação           | < 150ms             | 99.95%              |
 | `/api/v1/cancel`        | POST   | Cancelamento (void pré-captura) | < 150ms             | 99.95%              |
 | `/api/v1/refund`        | POST   | Estorno (pós-captura)          | < 150ms             | 99.95%              |
 | `/api/v1/reverse`       | POST   | Blind reversal (cross-cell failover) | < 150ms       | 99.95%              |
 | `/admin/audit/events`   | GET    | Consulta de auditoria on-demand | < 500ms             | 99.9%               |
+
+> **Por que endpoints separados por produto?**
+> - **Observabilidade nativa:** métricas por path são automáticas (`rate(http_requests_total{path="/api/v1/credit/authorize"})`). Taxa de aprovação crédito vs débito sem parsear body.
+> - **Rate limiting granular:** token bucket por path no Ingress/Quarkus. Limites diferentes para crédito vs débito sem lógica custom.
+> - **Validação simplificada:** o handler de `/credit/authorize` sabe que `installments` é válido; `/debit/authorize` rejeita `installments` sem lógica condicional.
+> - **Contratos OpenAPI distintos:** cada endpoint tem schema próprio — credit aceita `installments`, debit e voucher não. Sem `oneOf` complexos.
+> - **Routing Rules Engine:** pode usar path como condição direta.
+>
+> Capture, cancel, refund e reverse são genéricos porque operam sobre uma transação já existente (o `product` já está registrado no `payment_events`). O blind reversal não precisa de produto (envia 0400 Void diretamente).
 
 **Headers obrigatórios:**
 
@@ -821,7 +842,7 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
 | `X-Bifrost-Idempotency-Key` | UUIDv4 ou string até 64 chars | Garantia de exactly-once |
 | `x-failover-origin` | `cell-<id>` | Apenas em `/api/v1/reverse` — indica Cell de origem |
 
-**Request payload (authorize — exemplo completo CHIP_EMV):**
+**Exemplo 1 — `POST /api/v1/credit/authorize` (CHIP_EMV com parcelas):**
 
 ```json
 {
@@ -830,11 +851,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
   "idempotency_key": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
   "amount": 15000,
   "currency": "BRL",
-  "product": "credit",
   "card_data": {
     "input_mode": "CHIP_EMV",
     "pan_token": "tok_abc123def456",
-    "brand": "VISA",
     "expiration_date": "1228",
     "pan_sequence_number": "01",
     "emv_data": "9F2608A1B2C3D4E5F678...9F2701809F100706011203A00000...",
@@ -858,7 +877,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
 }
 ```
 
-**Request payload (authorize — exemplo TYPED sem EMV):**
+> `brand` não está no payload — será derivada pelo `huginn-protocol-module` via BIN table (pan_token → BIN → VISA) e confirmada pela tag 84 do `emv_data`.
+
+**Exemplo 2 — `POST /api/v1/credit/authorize` (TYPED sem EMV):**
 
 ```json
 {
@@ -867,11 +888,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
   "idempotency_key": "8d9e7780-8536-51ef-a55c-f18gd2g01bf8",
   "amount": 5000,
   "currency": "BRL",
-  "product": "credit",
   "card_data": {
     "input_mode": "TYPED",
     "pan_token": "tok_xyz789ghi012",
-    "brand": "MASTERCARD",
     "expiration_date": "0627",
     "security_code_status": "PROVIDED"
   },
@@ -884,7 +903,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
 }
 ```
 
-**Request payload (authorize — exemplo Transit CONTACTLESS):**
+> Sem `emv_data` (digitação manual). Sem `installments` = à vista. `brand` derivada do BIN.
+
+**Exemplo 3 — `POST /api/v1/debit/authorize` (Transit CONTACTLESS):**
 
 ```json
 {
@@ -893,11 +914,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
   "idempotency_key": "transit-tap-uuid",
   "amount": 0,
   "currency": "BRL",
-  "product": "debit",
   "card_data": {
     "input_mode": "CONTACTLESS_EMV",
     "pan_token": "tok_transit_abc",
-    "brand": "VISA",
     "emv_data": "9F2608...9F270180..."
   },
   "terminal_info": {
@@ -914,7 +933,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
 }
 ```
 
-**Request payload (authorize — exemplo PaymentFacilitator):**
+> Endpoint `/debit/authorize` — transporte usa débito. `amount: 0` porque é autorização diferida (TAP_IN). `brand` derivada do EMV tag 84.
+
+**Exemplo 4 — `POST /api/v1/debit/authorize` (PaymentFacilitator):**
 
 ```json
 {
@@ -923,11 +944,9 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
   "idempotency_key": "pf-txn-uuid",
   "amount": 8500,
   "currency": "BRL",
-  "product": "debit",
   "card_data": {
     "input_mode": "CHIP_EMV",
     "pan_token": "tok_pf_abc",
-    "brand": "ELO",
     "pan_sequence_number": "01",
     "emv_data": "9F2608...9F270180..."
   },
@@ -954,6 +973,8 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
   }
 }
 ```
+
+> `brand` e `product_type` derivados do BIN. Huginn valida que o BIN suporta débito (já que endpoint é `/debit/`).
 
 **Response schema (autorização aprovada):**
 
@@ -983,6 +1004,8 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
   }
 }
 ```
+
+> **Nota:** `brand` e `product` aparecem no **response** (derivados pelo Huginn), mas **não são enviados no request**. O `brand` vem da tabela BIN/AID, e o `product` vem do endpoint chamado.
 
 **Error codes:**
 
