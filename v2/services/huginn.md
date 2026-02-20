@@ -220,46 +220,7 @@ Cada transação chega ao Huginn com um `input_mode` que determina quais campos 
 | `TYPED` | `pan_token`, `expiration_date`, `security_code_status` | 012 | Digitação manual (cartão não presente ou fallback) |
 | `FALLBACK_MAGNETIC` | `track2_equivalent`, `service_code` | 801 | Fallback de chip para tarja (chip falhou na leitura) |
 
-### Fluxo de Leitura EMV (CHIP_EMV)
-
-```mermaid
-sequenceDiagram
-    participant T as Terminal/PinPad
-    participant C as Chip Card
-    participant H as Huginn
-    participant A as Adquirente
-
-    T->>C: SELECT AID (Application Selection)
-    C-->>T: AID selecionado + FCI
-    T->>C: GET PROCESSING OPTIONS (GPO)
-    C-->>T: AIP + AFL (Application Interchange Profile + File Locator)
-    T->>C: READ RECORD (lê dados do cartão)
-    C-->>T: PAN, Expiry, Track2Eq, CVM List
-    Note over T: Offline Data Authentication (SDA/DDA/CDA)
-    Note over T: Cardholder Verification (PIN/Signature/NoCVM)
-    T->>C: GENERATE AC (1st) — solicita ARQC para ir online
-    C-->>T: ARQC + EMV Tags (9F26, 9F27, 9F10, 9F36, etc.)
-    T->>H: POST /api/v1/authorize (payload com emv_data TLV)
-    H->>A: ISO8583 0100 (DE55 = EMV TLV)
-    A-->>H: ISO8583 0110 (DE38, DE39, tag 91, 8A, 71, 72)
-    H-->>T: Response JSON (com emv_response)
-    T->>C: EXTERNAL AUTHENTICATE (tag 91 — ARPC)
-    T->>C: ISSUER SCRIPTS (tags 71, 72 se presentes)
-    T->>C: GENERATE AC (2nd) — TC (aprovado) ou AAC (recusado)
-    C-->>T: TC ou AAC
-```
-
-### Fluxo de Leitura Contactless (CONTACTLESS_EMV)
-
-O fluxo contactless é uma versão simplificada do EMV contact:
-1. **Tap:** terminal detecta cartão no campo NFC
-2. **Kernel Selection:** baseado no AID, seleciona kernel apropriado (qVSDC para Visa, MChip para Mastercard, ExpressPay para Amex)
-3. **Application Selection + GPO + Read Records** — tudo em uma única interação rápida
-4. **Generate AC:** chip gera ARQC/TC/AAC
-5. **Dados empacotados:** terminal monta TLV com tags EMV reduzidas
-6. **Envio ao Huginn:** mesmo fluxo REST
-
-> **Nota:** Em transações contactless de baixo valor (abaixo do floor limit da bandeira), o chip pode gerar TC diretamente (offline approval) sem ir online. O Huginn deve tratar ambos os cenários.
+> **Fluxos de leitura EMV:** Os fluxos de captura de dados EMV (CHIP_EMV e CONTACTLESS_EMV) são responsabilidade do terminal/SDK e estão documentados no [Muninn](muninn.md#fluxo-de-leitura-emv-chip_emv). O Huginn recebe os dados já empacotados em TLV no campo `emv_data`.
 
 ---
 
@@ -307,103 +268,23 @@ O Huginn recebe estas tags na resposta ISO8583 e as repassa ao terminal no campo
 
 ---
 
-## Carga de Tabelas EMV (Table Loading / Inicialização)
+## Tabelas EMV no Huginn (Cache e Referências)
 
-Antes de processar transações EMV, o terminal precisa ser inicializado com 3 conjuntos de tabelas. Este processo é chamado de **carga de tabelas** ou **inicialização do terminal**. As tabelas são gerenciadas pelo [Vanir](vanir.md) (Control Plane / Master Data) e distribuídas ao terminal sob demanda.
+As tabelas EMV (AID, CAPK, BIN) são gerenciadas pelo [Vanir](vanir.md#tabelas-emv-aid-capk-bin) e distribuídas ao terminal pelo [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal). O Huginn consome apenas a tabela de BINs via cache L1.
 
-### Tabela de AIDs (Application Identifiers)
+> **Tabelas de AIDs e CAPKs:** As definições completas das tabelas de AIDs (Application Identifiers) e CAPKs (Certificate Authority Public Keys) estão documentadas no [Vanir](vanir.md#tabelas-emv-aid-capk-bin), que é o source of truth para master data. O terminal recebe estas tabelas durante a inicialização (ver [Muninn — Carga de Tabelas](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal)).
 
-Cada AID define uma aplicação de pagamento que o terminal suporta. O terminal e o cartão negociam qual AID utilizar durante o Application Selection.
+### Tabela de BINs (Cache L1 no Huginn)
 
-| Campo | Tipo | Descrição |
-| :--- | :--- | :--- |
-| `aid` | HEX (5-16 bytes) | Application Identifier = RID (5 bytes, identifica a bandeira) + PIX (identifica o produto) |
-| `application_label` | VARCHAR(16) | Nome visível da aplicação (`"VISA CREDIT"`, `"MASTERCARD"`, `"ELO DEBITO"`) |
-| `application_preferred_name` | VARCHAR(16) | Nome preferencial (idioma local) |
-| `terminal_floor_limit` | BIGINT | Valor mínimo para ir online (centavos). Abaixo disso, chip pode aprovar offline |
-| `tac_denial` | HEX (5 bytes) | Terminal Action Code — Denial. Bits que forçam recusa offline |
-| `tac_online` | HEX (5 bytes) | Terminal Action Code — Online. Bits que forçam ida ao online |
-| `tac_default` | HEX (5 bytes) | Terminal Action Code — Default. Bits aplicados quando terminal não consegue ir online |
-| `target_percentage` | INTEGER (0-99) | Percentual para random transaction selection (transações offline aleatórias) |
-| `max_target_percentage` | INTEGER (0-99) | Máximo para random selection |
-| `threshold_value` | BIGINT | Valor limite para random selection (centavos) |
-| `partial_aid_selection` | BOOLEAN | Se true, suporta seleção parcial de AID (recomendado pelas bandeiras) |
-| `contactless_floor_limit` | BIGINT | Floor limit específico para contactless (centavos) |
-| `contactless_cvm_limit` | BIGINT | Acima deste valor, contactless exige CVM (PIN/assinatura) |
-| `contactless_transaction_limit` | BIGINT | Valor máximo permitido para contactless (centavos) |
-
-Tipicamente **6–12 AIDs** por terminal: VISA crédito (`A0000000031010`), VISA débito (`A0000000032010`), Mastercard crédito (`A0000000041010`), Mastercard débito/Maestro (`A0000000043060`), ELO crédito (`A00000000401`), ELO débito (`A00000000402`), AMEX (`A000000025010801`), etc.
-
-### Tabela de CAPKs (Certificate Authority Public Keys)
-
-CAPKs são as chaves públicas das Certificate Authorities (CAs) de cada bandeira. O terminal usa estas chaves para verificar a cadeia de certificados do cartão durante Offline Data Authentication (SDA/DDA/CDA).
-
-| Campo | Tipo | Descrição |
-| :--- | :--- | :--- |
-| `rid` | HEX (5 bytes) | Registered Application Provider Identifier (`A000000003`=VISA, `A000000004`=Mastercard, `A000000004`=ELO) |
-| `index` | HEX (1 byte) | Índice da CAPK. O cartão indica qual CAPK usar via tag 8F (CA Public Key Index) |
-| `modulus` | HEX (var, 128-256 bytes) | Módulo da chave pública RSA |
-| `exponent` | HEX (1 ou 3 bytes) | Expoente RSA: `03` (mais comum) ou `010001` |
-| `hash` | HEX (20 bytes) | SHA-1 hash da chave concatenada para validação de integridade |
-| `expiration_date` | DATE | Data de expiração da CAPK. Terminal deve rejeitar CAPKs expiradas |
-| `hash_algorithm` | ENUM | `SHA1` (padrão EMVCo) |
-| `pk_algorithm` | ENUM | `RSA` |
-
-Tipicamente **20–30+ CAPKs** por terminal (múltiplas chaves por bandeira, cada uma com índice diferente).
-
-### Tabela de BINs (Bank Identification Numbers)
-
-A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a bandeira, tipo de produto e capacidades. O `huginn-protocol-module` usa esta tabela como **source of truth** para:
+O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo [Vanir](vanir.md#tabela-de-bins-bank-identification-numbers)) no cache L1 (Caffeine). Esta cópia é usada para:
 - **Derivar `brand`** a partir do BIN (campo não enviado no request — Huginn resolve internamente)
 - **Validar `product`** — o endpoint chamado (`/credit/`, `/debit/`, `/voucher/`) deve ser compatível com o `product_type` do BIN. Ex: BIN puramente débito + `/credit/authorize` → 400 `PRODUCT_MISMATCH`
 - Determinar capacidades do BIN (EMV, contactless, internacional) para roteamento
 
-| Campo | Tipo | Descrição |
-| :--- | :--- | :--- |
-| `bin_range_start` | VARCHAR(8) | Início do range de BIN (ex: `40000000`) |
-| `bin_range_end` | VARCHAR(8) | Fim do range de BIN (ex: `49999999`) |
-| `brand` | ENUM | VISA, MASTERCARD, ELO, AMEX, HIPERCARD |
-| `product_type` | ENUM | `CREDIT`, `DEBIT`, `PREPAID`, `VOUCHER`, `MULTIPLE` (débito+crédito) |
-| `issuer_id` | VARCHAR(11) | Identificador do emissor (BIN do emissor ou código proprietário) |
-| `issuer_name` | VARCHAR(30) | Nome do emissor (para display e métricas) |
-| `emv_supported` | BOOLEAN | Se o BIN suporta chip EMV |
-| `contactless_supported` | BOOLEAN | Se o BIN suporta contactless |
-| `international` | BOOLEAN | Se o BIN é internacional |
-| `country_code` | VARCHAR(3) | País do emissor (ISO 3166) |
+> **Source of truth:** A definição completa da tabela de BINs (10 campos) está no [Vanir](vanir.md#tabela-de-bins-bank-identification-numbers). Invalidação via Kafka `MasterDataChanged`.
 
-### Fluxo de Carga de Tabelas
-
-```mermaid
-sequenceDiagram
-    participant T as Terminal
-    participant V as Vanir (Control Plane)
-    participant PP as PinPad (Biblioteca Compartilhada)
-
-    T->>V: GET /api/v1/tables/version
-    V-->>T: { aids_hash, capks_hash, bins_hash }
-    Note over T: Compara hashes locais vs remotos
-    alt Tabelas desatualizadas
-        T->>V: GET /api/v1/tables/aids
-        V-->>T: Lista completa de AIDs
-        T->>V: GET /api/v1/tables/capks
-        V-->>T: Lista completa de CAPKs
-        T->>V: GET /api/v1/tables/bins
-        V-->>T: Lista completa de BINs
-        T->>PP: PP_DownloadTables(aids, capks)
-        PP-->>T: OK — tabelas carregadas
-    end
-    Note over T: Terminal pronto para transações EMV
-```
-
-**APIs de tabelas (no [Vanir](vanir.md), não no Huginn):**
-
-| Endpoint | Método | Descrição |
-| :--- | :--- | :--- |
-| `/api/v1/tables/version` | GET | Retorna hashes das tabelas atuais (para verificação de atualização) |
-| `/api/v1/tables/aids` | GET | Lista completa de AIDs configurados |
-| `/api/v1/tables/capks` | GET | Lista completa de CAPKs |
-| `/api/v1/tables/bins` | GET | Lista completa de BIN ranges |
-
+> **Fluxo de carga de tabelas:** O fluxo de inicialização do terminal (download de AIDs, CAPKs e BINs) está documentado no [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal). As APIs de tabelas são expostas pelo [Vanir](vanir.md#apis-de-tabelas-emv).
+>
 > **Nota:** O Huginn não gerencia tabelas diretamente — isso é responsabilidade do Vanir. Porém, o `huginn-protocol-module` mantém uma cópia da tabela de BINs no cache L1 (Caffeine) para resolução rápida de brand e validação de BIN no momento da autorização. Invalidação via Kafka `MasterDataChanged`.
 
 ---
@@ -1071,6 +952,7 @@ Quando o [Muninn](muninn.md) SDK faz failover de Cell-01 (indisponível) para Ce
 ### Soft (Degradáveis)
 
 - Kafka Global (centralização async — `kafka_fallback` absorve indisponibilidade)
+- [Vanir](vanir.md) (tabela de BINs via Kafka `MasterDataChanged` → cache L1. Se Kafka indisponível, cache L1 serve por até 30s TTL)
 - Adquirentes (ISO8583)
 
 ### Contingência
