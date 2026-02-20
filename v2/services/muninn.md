@@ -54,12 +54,30 @@ Nada (é um SDK client-side).
 | [Huginn](huginn.md)   | `POST /api/v1/{undo\|refund\|reverse}` | HTTPS+mTLS | Operações pós-autorização (desfazimento, estorno, blind reversal) |
 | [Vanir](vanir.md)     | `GET /api/v1/tables/{version\|aids\|capks\|bins}` | HTTPS      | Carga de tabelas EMV (inicialização) |
 
+## Timeout do SDK
+
+O Muninn não possui timeout hardcoded. O valor do SDK Timeout é recebido como parte da configuração de inicialização distribuída pelo [Vanir](vanir.md) (campo `sdk_timeout_seconds` no contexto do merchant/device) e respeita a **cadeia de timeouts** definida no [Huginn — seção 3.1](huginn.md#31-timeouts--circuit-breakers):
+
+| Parâmetro | Origem | Valor Default | Descrição |
+| :--- | :--- | :--- | :--- |
+| `sdk_timeout_seconds` | [Vanir](vanir.md) (configuração do merchant/device) | 35s | Tempo máximo que o SDK aguarda resposta do Huginn antes de considerar timeout |
+
+> **Regra da cadeia:** O SDK Timeout (35s default) é sempre maior que o Context Deadline do Huginn (32s default), que por sua vez é maior que o Socket Timeout do Huginn com a adquirente (30s default). Isso garante que o Muninn sempre receba uma resposta adequada do Huginn (aprovação, recusa, ou 504 timeout) antes de estourar seu próprio timer. Ver detalhes em [Huginn — Timeout Cascade](huginn.md#31-timeouts--circuit-breakers).
+
+**Comportamento em caso de timeout do SDK:**
+
+| Cenário | Ação do Muninn |
+| :--- | :--- |
+| Resposta recebida dentro do `sdk_timeout_seconds` | Processa normalmente (aprovação, recusa, erro) |
+| Timeout do SDK excedido sem resposta | Exibe erro ao operador. Pode retentar com mesma `idempotency_key` |
+| Timeout do SDK excedido + failover configurado | Redireciona para Spare Cell com `x-failover-origin` (ver jornada 5.12 do [Huginn](huginn.md)) |
+
 ## Fluxo Principal (CSLB + Failover)
 
 1. SDK consulta [Heimdall](heimdall.md) → recebe mapa de topologia (Home Cell + Spare Cells, assinado ES256).
 2. SDK valida assinatura com chave pública embarcada.
 3. SDK envia transação para Home Cell via mTLS.
-4. Se Home Cell falha → failover para Spare Cells com `x-failover-origin`.
+4. Se Home Cell falha ou SDK Timeout excedido → failover para Spare Cells com `x-failover-origin`.
 5. Se Heimdall indisponível → usa mapa cacheado (respeitando TTL) → último recurso: Anycast DNS.
 
 ---

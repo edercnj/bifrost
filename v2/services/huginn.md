@@ -70,7 +70,7 @@ stateDiagram-v2
 
     PENDING --> APPROVED: X210 response_code 00
     PENDING --> DECLINED: X210 recusou / regra bloqueou
-    PENDING --> TIMEOUT: context deadline excedido (15s)
+    PENDING --> TIMEOUT: context deadline excedido
 
     APPROVED --> CONFIRMED: X202 confirmação enviada
     APPROVED --> UNDONE: X420 desfazimento (antes da confirmação)
@@ -109,7 +109,7 @@ stateDiagram-v2
 | `APPROVED` | Adquirente aprovou (X210 recebido, `response_code: 00`). Aguardando confirmação X202 | Não |
 | `CONFIRMED` | Ciclo completo — X202 enviada. Transação financeiramente efetivada. Elegível para estorno | Sim |
 | `DECLINED` | Adquirente recusou ou regra de negócio bloqueou | Sim |
-| `TIMEOUT` | Context deadline excedido (15s). SDK pode retentar com mesma `idempotency_key` | Sim |
+| `TIMEOUT` | Context deadline excedido (default 32s, ver seção 3.1). SDK pode retentar com mesma `idempotency_key` | Sim |
 | `UNDONE` | Desfazimento (X420) executado antes da confirmação. Transação anulada | Sim |
 | `REVERSED` | Blind reversal (X400) executado via cross-cell failover | Sim |
 | `REFUNDED` | Estorno pós-liquidação emitido | Sim |
@@ -120,7 +120,7 @@ stateDiagram-v2
 | :--- | :--- | :--- | :--- |
 | PENDING → APPROVED | authorize | X200/X210 | Adquirente retorna `response_code: 00` |
 | PENDING → DECLINED | authorize | X200/X210 | Adquirente retorna código de recusa, ou regra de validação bloqueia |
-| PENDING → TIMEOUT | authorize | X200/— | Context deadline de 15s excedido |
+| PENDING → TIMEOUT | authorize | X200/— | Context deadline excedido (ver seção 3.1 — Timeout Cascade) |
 | APPROVED → CONFIRMED | confirm | X202 | Confirmação enviada após receber X210 com sucesso |
 | APPROVED → UNDONE | undo | X420 | Desfazimento antes da confirmação (ex: erro no PDV, falha de impressão) |
 | APPROVED → REVERSED | reverse | X400 | Blind reversal cross-cell (SDK detectou timeout na Home Cell) |
@@ -220,16 +220,30 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 
 ### 3.1 Timeouts & Circuit Breakers
 
+**Cadeia de Timeouts (Timeout Cascade)**
+
+Em transações financeiras, cada camada precisa de tempo para receber a resposta da camada abaixo, processar e devolver. O timeout mais curto fica na ponta (adquirente) e cresce em direção ao cliente (Muninn). Isso garante que cada camada receba uma resposta adequada (sucesso, erro ou timeout) da camada inferior, evitando respostas órfãs e reconciliação desnecessária.
+
+| Camada | Timeout | Valor Default | Lógica |
+| :--- | :--- | :--- | :--- |
+| **Socket Timeout** (Huginn → Adquirente) | T | 30s | Base da cadeia. Tempo máximo que o conector ISO8583/TCP espera resposta da adquirente. Configurável por adquirente |
+| **Context Deadline** (Huginn end-to-end) | T + 2s | 32s | Absorve o socket timeout + processamento interno (validações, routing, persistência). Se o socket timeout estourar, Huginn ainda tem margem para registrar o TIMEOUT e responder 504 ao SDK |
+| **SDK Timeout** (Muninn → Huginn) | T + 5s | 35s | Absorve o context deadline do Huginn + latência de rede (mTLS handshake, Cell routing). O Muninn sempre recebe uma resposta do Huginn (aprovação, recusa ou timeout) antes de estourar seu próprio timer |
+
+> **Regra fundamental:** `Socket Timeout < Context Deadline < SDK Timeout`. Se essa ordem for invertida, o Huginn pode retornar 504 antes de receber a resposta da adquirente (gerando respostas órfãs) ou o Muninn pode timeout antes do Huginn responder (gerando retentativas desnecessárias).
+
+**Configuração dinâmica dos timeouts:**
+
+O Socket Timeout (T) é configurável por adquirente (cada adquirente pode ter tempos de resposta diferentes). O Context Deadline e o SDK Timeout são derivados de T automaticamente. O Muninn recebe o SDK Timeout como parte da configuração de inicialização distribuída pelo [Vanir](vanir.md) (campo `sdk_timeout_seconds` no contexto do merchant/device), evitando valores hardcoded no SDK.
+
+**Demais Timeouts e Circuit Breakers:**
+
 | Timeout | Valor | Escopo | Comportamento |
 | :--- | :--- | :--- | :--- |
-| **Context Deadline** | 15s | Negócio (end-to-end) | Retorna 504 ao SDK. Transação registrada como `TIMEOUT`. SDK pode retentar com mesma `idempotency_key` |
-| **Socket Timeout** | 30s | Adquirente (ISO8583/TCP) | Conector fecha conexão. Resposta tardia descartada (reconciliação batch D+1) |
 | **Circuit Breaker Threshold** | 3 falhas consecutivas | Huginn ↔ PostgreSQL | Ativa SiP mode |
 | **Circuit Breaker Half-Open** | 10s | Huginn ↔ PostgreSQL | Probe de health para tentar fechar o circuito |
 | **Cache L1 TTL** | 30s | Caffeine (in-process) | Invalidado via Kafka `MasterDataChanged` |
 | **Cache L2 TTL** | 3600s | Dragonfly (por Stamp) | LRU eviction |
-
-> **Respostas tardias de adquirentes** (após context deadline) não são tratadas inline pelo Huginn. Reconciliação batch externa (D+1) resolve discrepâncias. Risco residual < 0.01%.
 
 ### 3.2 Retry Logic & Failover (Huginn → Adquirente)
 
