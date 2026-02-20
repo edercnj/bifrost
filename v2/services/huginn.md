@@ -35,7 +35,7 @@ Huginn é o gateway transacional da plataforma. Recebe transações de pagamento
 | **Cache L1**         | Caffeine (in-process)            | `max-size: 10000`, `ttl: 30s`. Hot set only (~10-15MB/pod). Invalidado por `MasterDataChanged` via Kafka. |
 | **Cache L2**         | Dragonfly (RESP, por Stamp)      | 1 instância compartilhada por Stamp. Cache puro LRU. Proteção de DB contra thundering herd.  |
 | **Mensageria**       | Kafka Global (KRaft)             | Publica transações para centralização. Consome eventos de Master Data para invalidação de cache. |
-| **Kafka Fallback**   | Tabela `kafka_fallback` (PG Cell) | Buffer local quando Kafka indisponível. Drainer automático reprocessa ao reconectar.          |
+| **Kafka Fallback**   | Tabela `kafka_fallback` (PG Cell) | Buffer local quando Kafka indisponível. Drainer automático reprocessa ao reconectar. |
 | **Protocolo legado** | ISO 8583 (1987) / TCP            | Comunicação com adquirentes (Cielo, Rede, Stone, etc.).                            |
 | **SiP buffer**       | PVC local criptografado          | Buffer de contingência em disco. Detalhes de criptografia e sizing na modelagem do Huginn. |
 
@@ -47,11 +47,11 @@ Huginn é o gateway transacional da plataforma. Recebe transações de pagamento
 - **Locality-Aware:** processamento na região do Home Stamp do Merchant. Sem transações síncronas intercontinentais.
 - **Survival Unit:** opera isoladamente com dependências mínimas (PG local + cache).
 - **Circuit Breaker:** entre Huginn e conectores ISO8583 (timeouts rígidos) e entre Huginn e PostgreSQL local (ativa SiP quando aberto).
-- **Kafka publish + Fallback:** após INSERT no PG, Huginn publica no Kafka Global. Se Kafka falhar, persiste na tabela `kafka_fallback` (PG Cell local). Drainer automático (`@Scheduled`) drena `kafka_fallback` quando Kafka retorna.
+- **Kafka publish + Fallback:** após INSERT no PG, Huginn publica no Kafka Global. Se Kafka falhar, persiste na tabela `kafka_fallback` (PG Cell local). Drainer automático drena `kafka_fallback` quando Kafka retorna.
 
 ### Localização
 
-Dentro de cada **Cell** em Stamps Regionais (Nível 3). Deployment: `huginn-core` (stateless, com PVC para SiP buffer). Namespace: `cell-<tenant>-<n>`.
+Dentro de cada **Cell** em Stamps Regionais (Nível 3). Deployment: `huginn-core` (stateless, com PVC para SiP buffer).
 
 ---
 
@@ -145,30 +145,23 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 | **ROUTING** | Seleção de adquirente | `card.brand == VISA && amount > 10000 → CIELO` |
 | **VALIDATION** | Bloqueio por regra de negócio | `amount > max_limit → BLOCK`, `bin IN restricted_list → BLOCK` |
 
-**Formato da Regra:**
+**Contrato da Regra:**
 
-```json
-{
-  "rule_id": "route-visa-high-value",
-  "version": "1.0.0",
-  "type": "ROUTING",
-  "priority": 100,
-  "conditions": [
-    { "field": "card.brand", "operator": "EQUALS", "value": "VISA" },
-    { "field": "transaction.amount", "operator": "GREATER_THAN", "value": 10000 }
-  ],
-  "actions": [
-    { "type": "SET_ACQUIRER", "value": "CIELO" }
-  ],
-  "signature": "<ES256 assinado pelo Svalinn>"
-}
-```
+| Campo | Tipo | Descrição |
+| :--- | :--- | :--- |
+| `rule_id` | VARCHAR | Identificador único da regra |
+| `version` | SEMVER | Versionamento semântico |
+| `type` | ENUM | `ROUTING` (seleção de adquirente) ou `VALIDATION` (bloqueio) |
+| `priority` | INTEGER | Menor = maior prioridade. Primeira match vence |
+| `conditions` | ARRAY | Lista de condições com `field` (`card.brand`, `transaction.amount`, etc.), `operator` (`EQUALS`, `GREATER_THAN`, `IN`, `NOT_IN`), `value` |
+| `actions` | ARRAY | Lista de ações com `type` (`SET_ACQUIRER`, `BLOCK`), `value` |
+| `signature` | STRING | Assinatura ES256 pelo [Svalinn](svalinn.md). Regra com assinatura inválida é rejeitada |
 
 **Pipeline de Avaliação:**
 
-1. **Carregamento:** regras cacheadas no L1 (Caffeine), invalidadas via Kafka `MasterDataChanged`.
+1. **Carregamento:** regras cacheadas no L1, invalidadas via Kafka `MasterDataChanged`.
 2. **Verificação de assinatura:** ES256 ([Svalinn](svalinn.md)). Regra com assinatura inválida é rejeitada.
-3. **Avaliação:** JSON → AST in-memory (Java nativo). Determinístico, sem sandbox (sem execução de código arbitrário).
+3. **Avaliação:** determinístico, sem sandbox (sem execução de código arbitrário).
 4. **Prioridade:** regras ordenadas por `priority` (menor = maior prioridade). Primeira match vence.
 5. **Fallback:** se nenhuma regra de ROUTING casar, usa rota default do merchant (configurada no [Vanir](vanir.md)).
 
@@ -198,7 +191,7 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 
 | Camada | Chave | TTL | Propósito |
 | :--- | :--- | :--- | :--- |
-| Dragonfly L2 | `idem:{merchant_id}:{idempotency_key}` | 24h | Fast path — evita hit no PG para duplicatas recentes |
+| Dragonfly L2 | chave composta merchant_id + idempotency_key | 24h | Fast path — evita hit no PG para duplicatas recentes |
 | PostgreSQL | `idempotency_key` UNIQUE constraint | Permanente (append-only) | Garantia final — previne duplicata mesmo após cache expirar |
 
 ---
@@ -226,7 +219,7 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 | 4xx / Erro lógico (recusa) | 0 | — | Fail fast. Retorna `DECLINED` ao SDK |
 | Circuit Breaker aberto | 0 | — | Fail fast. Retorna 502 ao SDK |
 
-**Backoff:** `2^attempt + random(0..500ms)`. Attempt 1: ~1s, Attempt 2: ~2s.
+**Backoff:** Exponencial com jitter. ~1s no primeiro retry, ~2s no segundo.
 
 **Failover de rota:** se a Routing Rules Engine tiver rota alternativa configurada (`fallback_acquirer`), Huginn tenta a segunda rota após esgotar retries da primeira. Limitado a 1 failover (evita cascata).
 
@@ -236,7 +229,7 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 | :--- | :--- | :--- | :--- |
 | TPS por Cell | Infraestrutura | Ingress Controller + K8s HPA | Configurável por Stamp |
 | RPS por Merchant | Negócio | Token bucket (Caffeine in-process) | Configurável por merchant (Vanir) |
-| Max body size | Segurança | Quarkus config (`quarkus.http.limits.max-body-size`) | 64KB |
+| Max body size | Segurança | Quarkus config | 64KB |
 
 **Resposta:** `429 Too Many Requests` com header `Retry-After: <seconds>`.
 
@@ -279,80 +272,47 @@ stateDiagram-v2
 | Drenagem | Idempotency-based: `idempotency_key` garante exactly-once na reconciliação |
 | Backpressure | Buffer > 90% → rejeita novas transações (503). Retoma abaixo de 70% |
 
-### 3.5 Modelo de Dados
+### 3.5 Modelo de Dados (`payment_events`)
 
-```sql
-CREATE TABLE payment_events (
-    id BIGSERIAL PRIMARY KEY,
-    operation VARCHAR(20) NOT NULL,            -- authorize, capture, cancel, refund, reverse
-    status VARCHAR(20) NOT NULL
-        CHECK (status IN ('PENDING','AUTHORIZED','CAPTURED','DECLINED','TIMEOUT','CANCELLED','REVERSED','REFUNDED')),
-    idempotency_key VARCHAR(64) NOT NULL UNIQUE,
-    merchant_id VARCHAR(36) NOT NULL,
-    device_id VARCHAR(36) NOT NULL,
-    stamp_id VARCHAR(36) NOT NULL,
-    amount BIGINT NOT NULL,                    -- valor em centavos
-    currency VARCHAR(3) NOT NULL,              -- ISO 4217 (BRL, USD)
+Tabela append-only (somente INSERT). Registro imutável de todas as operações transacionais.
 
-    -- Dados do produto e cartão (derivados, não enviados no request)
-    product VARCHAR(10) NOT NULL,              -- credit, debit, voucher (derivado do endpoint chamado)
-    input_mode VARCHAR(20) NOT NULL,           -- CHIP_EMV, CONTACTLESS_EMV, MAGNETIC_STRIPE, TYPED, FALLBACK_MAGNETIC
-    brand VARCHAR(20) NOT NULL,                -- VISA, MASTERCARD, ELO, AMEX, HIPERCARD (derivado da tabela BIN / tag 84 AID)
-    pan_token VARCHAR(64) NOT NULL,            -- Token do cartão (nunca PAN)
+**Regra de Segurança:** RBAC restrito — role de escrita tem apenas permissão INSERT. Nenhuma role possui UPDATE ou DELETE. Requisito de auditoria e compliance PCI-DSS.
 
-    -- Parcelas
-    installments_qty INTEGER DEFAULT 1,        -- número de parcelas
-    installments_type VARCHAR(20),             -- MERCHANT_INSTALLMENT, ISSUER_INSTALLMENT, NO_INSTALLMENT
+**Campos principais:**
 
-    -- Resposta da adquirente
-    authorization_code VARCHAR(6),             -- código de autorização (DE38)
-    nsu_acquirer VARCHAR(20),                  -- NSU da adquirente
-    nsu_terminal VARCHAR(20),                  -- STAN do terminal (DE11)
-    acquirer_id VARCHAR(20),                   -- identificador da adquirente roteada
-    response_code VARCHAR(2),                  -- código de resposta ISO8583 (DE39)
+| Campo | Tipo | Obrigatório | Descrição |
+| :--- | :--- | :--- | :--- |
+| `id` | BIGSERIAL | PK | Identificador sequencial |
+| `operation` | VARCHAR(20) | Sim | `authorize`, `capture`, `cancel`, `refund`, `reverse` |
+| `status` | VARCHAR(20) | Sim | Estado da transação (conforme state machine seção 2.1) |
+| `idempotency_key` | VARCHAR(64) | Sim (UNIQUE) | Chave de idempotência |
+| `merchant_id` | VARCHAR(36) | Sim | Identificador do merchant |
+| `device_id` | VARCHAR(36) | Sim | Identificador do device |
+| `stamp_id` | VARCHAR(36) | Sim | Stamp onde a transação foi processada |
+| `amount` | BIGINT | Sim | Valor em centavos |
+| `currency` | VARCHAR(3) | Sim | ISO 4217 (BRL, USD) |
+| `product` | VARCHAR(10) | Sim | `credit`, `debit`, `voucher` (derivado do endpoint) |
+| `input_mode` | VARCHAR(20) | Sim | Modo de entrada do cartão |
+| `brand` | VARCHAR(20) | Sim | Bandeira derivada (BIN table / tag 84 AID) |
+| `pan_token` | VARCHAR(64) | Sim | Token do cartão (nunca PAN real) |
+| `installments_qty` | INTEGER | Não (default=1) | Número de parcelas |
+| `installments_type` | VARCHAR(20) | Condicional | Tipo de parcelamento |
+| `authorization_code` | VARCHAR(6) | Condicional | Código de autorização da adquirente (DE38) |
+| `nsu_acquirer` | VARCHAR(20) | Condicional | NSU da adquirente |
+| `nsu_terminal` | VARCHAR(20) | Condicional | STAN do terminal (DE11) |
+| `acquirer_id` | VARCHAR(20) | Condicional | Adquirente roteada |
+| `response_code` | VARCHAR(2) | Condicional | Código de resposta ISO8583 (DE39) |
+| `is_payment_facilitator` | BOOLEAN | Não (default=false) | Se transação é de facilitador |
+| `facilitator_id` | VARCHAR(14) | Condicional | CNPJ do facilitador |
+| `sub_merchant_id` | VARCHAR(15) | Condicional | ID do sub-merchant |
+| `transit_type` | VARCHAR(20) | Condicional | Tipo de transação transit (NULL se não é transporte) |
+| `acquirer_response` | JSONB | Não | Resposta completa da adquirente (inclui EMV response tags) |
+| `request_metadata` | JSONB | Não | Terminal info, EMV data hash, routing info (sem dados sensíveis) |
+| `created_at` | TIMESTAMPTZ | Sim (auto) | Timestamp de criação |
 
-    -- Facilitador de pagamento
-    is_payment_facilitator BOOLEAN DEFAULT FALSE,
-    facilitator_id VARCHAR(14),                -- CNPJ do facilitador
-    sub_merchant_id VARCHAR(15),               -- ID do sub-merchant
+**Constraints:** `idempotency_key` UNIQUE, `status` CHECK contra valores da state machine.
 
-    -- Transporte
-    transit_type VARCHAR(20),                  -- NULL se não é transporte
-
-    -- Dados complementares (JSONB para flexibilidade)
-    acquirer_response JSONB,                   -- resposta completa da adquirente (inclui EMV response tags)
-    request_metadata JSONB,                    -- terminal info, EMV data hash, routing info (sem dados sensíveis)
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Índices para consultas frequentes
-CREATE INDEX idx_payment_events_merchant ON payment_events (merchant_id, created_at DESC);
-CREATE INDEX idx_payment_events_status ON payment_events (status) WHERE status IN ('PENDING', 'AUTHORIZED');
-CREATE INDEX idx_payment_events_facilitator ON payment_events (facilitator_id, sub_merchant_id) WHERE is_payment_facilitator = TRUE;
-
--- RBAC: role 'huginn_writer' tem apenas INSERT. Nenhuma role tem UPDATE/DELETE.
-```
-
-**Fluxo de Escrita:**
-
-```mermaid
-flowchart TD
-    subgraph Transaction ["Fluxo Transacional"]
-        direction TB
-        Huginn[Huginn Gateway] -->|1. INSERT append-only| PG[(PostgreSQL Cell)]
-        Huginn -->|2. Kafka.publish| Kafka[(Kafka Global)]
-        Huginn -->|2b. Se Kafka falha| Fallback[(kafka_fallback PG Cell)]
-        Huginn -->|3. Cache contexto| L1[Caffeine L1 In-Process ~10MB/pod]
-        Huginn -->|4. Cache miss L1| DF[(Dragonfly L2 por Stamp)]
-    end
-
-    subgraph Centralization ["Centralização Async"]
-        direction TB
-        Kafka -.->|Consumer| ReportingDB[(PG Reporting Stamp-MGMT)]
-        Fallback -.->|Drainer @Scheduled| Kafka
-    end
-```
+**Fluxo de Escrita:** INSERT no PG local → Kafka publish → (se Kafka falha) kafka_fallback no PG → drainer automático reprocessa ao reconectar.
 
 ### 3.6 Mapeamento ISO8583 (API REST ↔ ISO8583)
 
@@ -555,33 +515,48 @@ O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo
 
 ### 4.8 Response Schema e Error Codes
 
-**Response (autorização aprovada):**
+**Campos do Response (autorização):**
 
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "123456",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654321",
-  "nsu_terminal": "000123",
-  "idempotency_key": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "trace_id": "w3c-trace-id-abc123",
-  "brand": "VISA",
-  "product": "credit",
-  "input_mode": "CHIP_EMV",
-  "acquirer_id": "CIELO",
-  "installments": { "quantity": 3, "type": "MERCHANT_INSTALLMENT" },
-  "emv_response": {
-    "issuer_authentication_data": "91 0A 1234567890ABCDEF1234",
-    "authorization_response_code": "3030",
-    "issuer_script_1": "71 1A ...",
-    "issuer_script_2": "72 0E ..."
-  }
-}
-```
+| Campo | Tipo | Presença | Descrição |
+| :--- | :--- | :--- | :--- |
+| `status` | ENUM | Sempre | Estado resultante: `AUTHORIZED`, `DECLINED`, `TIMEOUT` |
+| `authorization_code` | VARCHAR(6) | Se aprovado | Código de autorização da adquirente (DE38) |
+| `response_code` | VARCHAR(2) | Sempre | Código ISO8583 (DE39). `00`=aprovado, `05`=recusado, `51`=saldo insuficiente |
+| `response_message` | STRING | Sempre | Descrição legível do resultado |
+| `nsu_acquirer` | VARCHAR(20) | Se aprovado | NSU da adquirente |
+| `nsu_terminal` | VARCHAR(20) | Se aprovado | STAN do terminal (DE11) |
+| `idempotency_key` | VARCHAR(64) | Sempre | Eco da chave enviada no request |
+| `trace_id` | STRING | Sempre | W3C Trace ID para rastreabilidade distribuída |
+| `brand` | VARCHAR(20) | Sempre | Bandeira derivada pelo Huginn (não enviada no request) |
+| `product` | VARCHAR(10) | Sempre | Produto derivado do endpoint (não enviado no request) |
+| `input_mode` | VARCHAR(20) | Sempre | Eco do modo de entrada |
+| `acquirer_id` | VARCHAR(20) | Se aprovado | Adquirente que processou |
+| `installments` | OBJECT | Se parcelado | Eco de `quantity` e `type` |
+| `emv_response` | OBJECT | Se EMV | Sub-objeto com tags de resposta EMV |
+
+**Sub-objeto `emv_response`:**
+
+| Campo | Tipo | Descrição |
+| :--- | :--- | :--- |
+| `issuer_authentication_data` | HEX STRING | ARPC (tag 91). Terminal usa para EXTERNAL AUTHENTICATE |
+| `authorization_response_code` | HEX STRING | Tag 8A. `3030`=aprovado |
+| `issuer_script_1` | HEX STRING | Tag 71. Scripts ANTES do 2nd Generate AC |
+| `issuer_script_2` | HEX STRING | Tag 72. Scripts DEPOIS do 2nd Generate AC |
 
 > `brand` e `product` aparecem no response (derivados pelo Huginn), mas não são enviados no request.
+
+**Campos do Response (pós-autorização — capture, cancel, refund, reverse):**
+
+| Campo | Tipo | Presença | Descrição |
+| :--- | :--- | :--- | :--- |
+| `status` | ENUM | Sempre | Estado resultante: `CAPTURED`, `CANCELLED`, `REFUNDED`, `REVERSED` |
+| `authorization_code` | VARCHAR(6) | Se disponível | Código de autorização original |
+| `response_code` | VARCHAR(2) | Sempre | Código ISO8583 |
+| `response_message` | STRING | Sempre | Descrição legível |
+| `nsu_acquirer` | VARCHAR(20) | Sempre | NSU da operação |
+| `idempotency_key` | VARCHAR(64) | Sempre | Chave da operação atual |
+| `original_idempotency_key` | VARCHAR(64) | Sempre | Chave da autorização original |
+| `amount` | BIGINT | Se aplicável | Valor da operação (capture/refund) |
 
 **Error codes:**
 
@@ -622,57 +597,6 @@ O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `credit` (endpoint). DE3 = `003000` (crédito à vista)
 
-#### Exemplo de Request (CHIP_EMV)
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "device_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-  "idempotency_key": "cred-avista-uuid-001",
-  "amount": 5000,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CHIP_EMV",
-    "pan_token": "tok_abc123def456",
-    "expiration_date": "1228",
-    "pan_sequence_number": "01",
-    "emv_data": "9F2608A1B2C3D4E5F678...9F2701809F100706011203A00000...",
-    "pin_block": {
-      "encrypted_pin_block": "A1B2C3D4E5F6A7B8",
-      "encryption_type": "DUKPT_3DES",
-      "ksn": "FFFF9876543210E00001"
-    }
-  },
-  "terminal_info": {
-    "terminal_id": "BIF00001",
-    "serial_number": "SN123456789",
-    "physical_characteristics": "PINPAD_CHIP_SAM_CONTACTLESS",
-    "authentication_method": "ONLINE_PIN"
-  }
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "123456",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654321",
-  "nsu_terminal": "000123",
-  "idempotency_key": "cred-avista-uuid-001",
-  "brand": "VISA",
-  "product": "credit",
-  "input_mode": "CHIP_EMV",
-  "acquirer_id": "CIELO",
-  "emv_response": {
-    "issuer_authentication_data": "91 0A 1234567890ABCDEF1234",
-    "authorization_response_code": "3030"
-  }
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`003000` (crédito à vista), DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV
@@ -709,67 +633,6 @@ DE3=`003000` (crédito à vista), DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV
 #### Campos Derivados
 - DE3 = `003800` (parcelado lojista) ou `003900` (parcelado emissor)
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "device_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-  "idempotency_key": "cred-parcelado-uuid-001",
-  "amount": 15000,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CHIP_EMV",
-    "pan_token": "tok_abc123def456",
-    "expiration_date": "1228",
-    "pan_sequence_number": "01",
-    "emv_data": "9F2608A1B2C3D4E5F678...",
-    "pin_block": {
-      "encrypted_pin_block": "A1B2C3D4E5F6A7B8",
-      "encryption_type": "DUKPT_3DES",
-      "ksn": "FFFF9876543210E00001"
-    }
-  },
-  "terminal_info": {
-    "terminal_id": "BIF00001",
-    "serial_number": "SN123456789",
-    "physical_characteristics": "PINPAD_CHIP_SAM_CONTACTLESS",
-    "authentication_method": "ONLINE_PIN"
-  },
-  "installments": {
-    "quantity": 3,
-    "type": "MERCHANT_INSTALLMENT",
-    "interest": "WITHOUT_INTEREST"
-  }
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "654321",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654322",
-  "nsu_terminal": "000124",
-  "idempotency_key": "cred-parcelado-uuid-001",
-  "brand": "MASTERCARD",
-  "product": "credit",
-  "input_mode": "CHIP_EMV",
-  "acquirer_id": "REDE",
-  "installments": {
-    "quantity": 3,
-    "type": "MERCHANT_INSTALLMENT",
-    "interest": "WITHOUT_INTEREST"
-  },
-  "emv_response": {
-    "issuer_authentication_data": "91 0A ...",
-    "authorization_response_code": "3030"
-  }
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`003800` (parcelado lojista) ou `003900` (parcelado emissor), DE22=`051` (chip), DE48 SE14=quantidade parcelas, DE52=PIN Data, DE55=EMV TLV
@@ -805,69 +668,8 @@ DE3=`003800` (parcelado lojista) ou `003900` (parcelado emissor), DE22=`051` (ch
 #### Campos Obrigatórios Adicionais
 Todos os campos de `payment_facilitator` (ver seção 4.3)
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "facilitator-uuid",
-  "device_id": "sub-merchant-device-uuid",
-  "idempotency_key": "pf-credit-uuid-001",
-  "amount": 8500,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CHIP_EMV",
-    "pan_token": "tok_pf_abc",
-    "pan_sequence_number": "01",
-    "emv_data": "9F2608...9F270180..."
-  },
-  "terminal_info": {
-    "terminal_id": "PF000123",
-    "serial_number": "SN-PF-123",
-    "physical_characteristics": "MPOS_CHIP_CONTACTLESS",
-    "authentication_method": "ONLINE_PIN"
-  },
-  "payment_facilitator": {
-    "facilitator_id": "12345678901",
-    "sub_merchant": {
-      "id": "SUB001",
-      "name": "Loja do Joao",
-      "mcc": "5411",
-      "address": "Rua Augusta 1234",
-      "city": "Sao Paulo",
-      "state": "SP",
-      "country_code": "076",
-      "postal_code": "01310100",
-      "tax_id": "12345678000199"
-    },
-    "soft_descriptor": "JOAO*LOJA"
-  }
-}
-```
-
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `credit` (endpoint). DE3 conforme installments (ver 5.1/5.2)
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "789012",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654323",
-  "nsu_terminal": "000125",
-  "idempotency_key": "pf-credit-uuid-001",
-  "brand": "VISA",
-  "product": "credit",
-  "input_mode": "CHIP_EMV",
-  "acquirer_id": "CIELO",
-  "payment_facilitator": {
-    "facilitator_id": "12345678901",
-    "sub_merchant_id": "SUB001"
-  }
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`003000` (crédito à vista) ou `003800`/`003900` (parcelado), DE22=`051` (chip), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE52=PIN Data, DE55=EMV TLV, DE62/63=dados facilitador (formato Visa)
@@ -906,46 +708,6 @@ DE3=`003000` (crédito à vista) ou `003800`/`003900` (parcelado), DE22=`051` (c
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `debit` (endpoint). DE3 = `002000` (débito)
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "device_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-  "idempotency_key": "debit-uuid-001",
-  "amount": 3500,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CONTACTLESS_EMV",
-    "pan_token": "tok_debit_abc",
-    "emv_data": "9F2608...9F270180..."
-  },
-  "terminal_info": {
-    "terminal_id": "BIF00001",
-    "serial_number": "SN123456789",
-    "physical_characteristics": "PINPAD_CHIP_SAM_CONTACTLESS",
-    "authentication_method": "NO_PASSWORD"
-  }
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "345678",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654324",
-  "nsu_terminal": "000126",
-  "idempotency_key": "debit-uuid-001",
-  "brand": "VISA",
-  "product": "debit",
-  "input_mode": "CONTACTLESS_EMV",
-  "acquirer_id": "STONE"
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`002000` (débito), DE22=`071` (contactless), DE55=EMV TLV. Nota: débito contactless sem PIN → DE52 ausente
@@ -985,65 +747,6 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE55=EMV TLV. Nota: débito co
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `debit` (endpoint). DE3 = `002000` (débito)
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "facilitator-uuid",
-  "device_id": "sub-merchant-device-uuid",
-  "idempotency_key": "pf-debit-uuid-001",
-  "amount": 4200,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CONTACTLESS_EMV",
-    "pan_token": "tok_pf_debit_abc",
-    "emv_data": "9F2608...9F270180..."
-  },
-  "terminal_info": {
-    "terminal_id": "PF000456",
-    "serial_number": "SN-PF-456",
-    "physical_characteristics": "MPOS_CHIP_CONTACTLESS",
-    "authentication_method": "NO_PASSWORD"
-  },
-  "payment_facilitator": {
-    "facilitator_id": "12345678901",
-    "sub_merchant": {
-      "id": "SUB002",
-      "name": "Mercado da Maria",
-      "mcc": "5411",
-      "address": "Av Paulista 500",
-      "city": "Sao Paulo",
-      "state": "SP",
-      "country_code": "076",
-      "postal_code": "01310000",
-      "tax_id": "98765432000188"
-    },
-    "soft_descriptor": "MARIA*MERC"
-  }
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "456789",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654325",
-  "nsu_terminal": "000127",
-  "idempotency_key": "pf-debit-uuid-001",
-  "brand": "MASTERCARD",
-  "product": "debit",
-  "input_mode": "CONTACTLESS_EMV",
-  "acquirer_id": "REDE",
-  "payment_facilitator": {
-    "facilitator_id": "12345678901",
-    "sub_merchant_id": "SUB002"
-  }
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`002000` (débito), DE22=`071` (contactless), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE55=EMV TLV, DE62/63=dados facilitador (formato Visa)
@@ -1082,47 +785,6 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE43=nome/endereço sub-mercha
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `voucher` (endpoint). DE3 = `002000` (voucher usa mesmo processing code de débito)
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "device_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-  "idempotency_key": "voucher-uuid-001",
-  "amount": 2500,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CHIP_EMV",
-    "pan_token": "tok_voucher_abc",
-    "pan_sequence_number": "01",
-    "emv_data": "9F2608...9F270180..."
-  },
-  "terminal_info": {
-    "terminal_id": "BIF00001",
-    "serial_number": "SN123456789",
-    "physical_characteristics": "PINPAD_CHIP_SAM_CONTACTLESS",
-    "authentication_method": "ONLINE_PIN"
-  }
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "567890",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654326",
-  "nsu_terminal": "000128",
-  "idempotency_key": "voucher-uuid-001",
-  "brand": "ALELO",
-  "product": "voucher",
-  "input_mode": "CHIP_EMV",
-  "acquirer_id": "CIELO"
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`002000`, DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa rede específica da bandeira (Alelo, Sodexo, VR, etc.)
@@ -1161,58 +823,8 @@ DE3=`002000`, DE22=`051` (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa 
 #### Campos Obrigatórios Adicionais
 `transit.transportation_mode`, `transit.transaction_type`, `transit.deferred_authorization`
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "transit-operator-uuid",
-  "device_id": "validator-gate-uuid",
-  "idempotency_key": "transit-tap-uuid-001",
-  "amount": 0,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CONTACTLESS_EMV",
-    "pan_token": "tok_transit_abc",
-    "emv_data": "9F2608...9F270180..."
-  },
-  "terminal_info": {
-    "terminal_id": "VLD00042",
-    "serial_number": "SN-VALIDATOR-042",
-    "physical_characteristics": "PINPAD_CHIP_CONTACTLESS",
-    "authentication_method": "NO_PASSWORD"
-  },
-  "transit": {
-    "transportation_mode": "METRO",
-    "transaction_type": "TAP_IN",
-    "deferred_authorization": true
-  }
-}
-```
-
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `debit` (endpoint). DE3 = `002000` (débito)
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "000000",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654327",
-  "nsu_terminal": "000129",
-  "idempotency_key": "transit-tap-uuid-001",
-  "brand": "VISA",
-  "product": "debit",
-  "input_mode": "CONTACTLESS_EMV",
-  "acquirer_id": "CIELO",
-  "transit": {
-    "transaction_type": "TAP_IN",
-    "deferred_authorization": true
-  }
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`002000` (débito), DE22=`071` (contactless), DE4=`000000000000` (amount=0, diferido), DE55=EMV TLV, DE60=flag de autorização diferida transit
@@ -1250,55 +862,6 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE4=`000000000000` (amount=0, 
 #### Campos Derivados
 - `brand` → BIN table / tag 84. `product` = `debit` (endpoint). DE3 = `002000` (débito)
 
-#### Exemplo de Request (AGGREGATED)
-
-```json
-{
-  "merchant_id": "transit-operator-uuid",
-  "device_id": "validator-gate-uuid",
-  "idempotency_key": "transit-agg-uuid-001",
-  "amount": 1320,
-  "currency": "BRL",
-  "card_data": {
-    "input_mode": "CONTACTLESS_EMV",
-    "pan_token": "tok_transit_abc",
-    "emv_data": "9F2608...9F270180..."
-  },
-  "terminal_info": {
-    "terminal_id": "VLD00042",
-    "serial_number": "SN-VALIDATOR-042",
-    "physical_characteristics": "PINPAD_CHIP_CONTACTLESS",
-    "authentication_method": "NO_PASSWORD"
-  },
-  "transit": {
-    "transportation_mode": "METRO",
-    "transaction_type": "AGGREGATED",
-    "aggregation_id": "agg-period-uuid-001"
-  }
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "AUTHORIZED",
-  "authorization_code": "112233",
-  "response_code": "00",
-  "response_message": "Approved",
-  "nsu_acquirer": "987654328",
-  "nsu_terminal": "000130",
-  "idempotency_key": "transit-agg-uuid-001",
-  "brand": "MASTERCARD",
-  "product": "debit",
-  "input_mode": "CONTACTLESS_EMV",
-  "acquirer_id": "REDE",
-  "transit": {
-    "transaction_type": "AGGREGATED",
-    "aggregation_id": "agg-period-uuid-001"
-  }
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 DE3=`002000` (débito), DE22=`071` (contactless), DE4=valor real, DE55=EMV TLV, DE60=flags transit. AGGREGATED: ODA mandatória para Mastercard
@@ -1343,31 +906,6 @@ DE3=`002000` (débito), DE22=`071` (contactless), DE4=valor real, DE55=EMV TLV, 
 #### Campos Derivados
 - Não há derivação: `brand`, `product`, `acquirer_id` herdados da autorização original via `original_idempotency_key`
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "idempotency_key": "capture-uuid-001",
-  "original_idempotency_key": "cred-avista-uuid-001",
-  "amount": 5000
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "CAPTURED",
-  "authorization_code": "123456",
-  "response_code": "00",
-  "response_message": "Captured",
-  "nsu_acquirer": "987654329",
-  "idempotency_key": "capture-uuid-001",
-  "original_idempotency_key": "cred-avista-uuid-001",
-  "amount": 5000
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 MTI 0200/0210 (financeiro). DE3=processing code da transação original, DE37=RRN da autorização, DE38=authorization_code original
@@ -1408,29 +946,6 @@ MTI 0200/0210 (financeiro). DE3=processing code da transação original, DE37=RR
 #### Campos Derivados
 - Não há derivação: `brand`, `product`, `acquirer_id` herdados da autorização original via `original_idempotency_key`
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "idempotency_key": "cancel-uuid-001",
-  "original_idempotency_key": "cred-avista-uuid-001"
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "CANCELLED",
-  "authorization_code": "123456",
-  "response_code": "00",
-  "response_message": "Cancelled",
-  "nsu_acquirer": "987654330",
-  "idempotency_key": "cancel-uuid-001",
-  "original_idempotency_key": "cred-avista-uuid-001"
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 MTI 0200/0210 (financeiro com processing code de cancelamento). DE3=cancelamento, DE37=RRN da autorização, DE38=authorization_code original
@@ -1472,31 +987,6 @@ MTI 0200/0210 (financeiro com processing code de cancelamento). DE3=cancelamento
 #### Campos Derivados
 - Não há derivação: `brand`, `product`, `acquirer_id` herdados da autorização original via `original_idempotency_key`
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "idempotency_key": "refund-uuid-001",
-  "original_idempotency_key": "cred-avista-uuid-001",
-  "amount": 5000
-}
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "REFUNDED",
-  "authorization_code": "123456",
-  "response_code": "00",
-  "response_message": "Refunded",
-  "nsu_acquirer": "987654331",
-  "idempotency_key": "refund-uuid-001",
-  "original_idempotency_key": "cred-avista-uuid-001",
-  "amount": 5000
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 MTI 0200/0210 (financeiro com processing code de estorno). DE3=estorno (processing code específico), DE37=RRN da autorização, DE38=authorization_code original, DE4=valor do estorno
@@ -1551,34 +1041,6 @@ MTI 0200/0210 (financeiro com processing code de estorno). DE3=estorno (processi
 #### Campos Derivados
 - Não há derivação: reversal cego envia 0400 à adquirente sem consultar dados da transação original (Cell de origem offline)
 
-#### Exemplo de Request
-
-```json
-{
-  "merchant_id": "550e8400-e29b-41d4-a716-446655440000",
-  "idempotency_key": "cred-avista-uuid-001"
-}
-```
-
-**Headers:**
-```
-x-failover-origin: cell-01
-Content-Type: application/json
-```
-
-#### Exemplo de Response
-
-```json
-{
-  "status": "REVERSED",
-  "response_code": "00",
-  "response_message": "Reversed",
-  "nsu_acquirer": "987654332",
-  "idempotency_key": "cred-avista-uuid-001",
-  "failover_origin": "cell-01",
-  "processed_by": "cell-02"
-}
-```
 
 #### Mapeamento ISO8583 Relevante
 MTI 0400/0410 (reversal/void). DE3=processing code original, DE37=RRN (se disponível), DE38=authorization_code (se disponível). Nota: blind reversal pode não ter DE38 se autorização original não completou
