@@ -8,6 +8,8 @@ domain: <Transactional | Control Plane | Infrastructure | Edge>
 
 # <Nome> — <Subtítulo Descritivo>
 
+> **Convenção de cross-references:** usar links relativos para outros serviços — `[NomeServiço](nome-servico.md)` ou `[NomeServiço](nome-servico.md#secao-especifica)`. Para documentos da raiz V2, usar `../` — ex: `[Padrões Globais](../02-padroes-globais.md)`. Manter links bidirecionais quando dois serviços se referenciam mutuamente.
+
 ---
 
 ## 1. Visão Geral
@@ -146,6 +148,20 @@ stateDiagram-v2
 ## 3. Especificações de Plataforma
 
 ### 3.1 Timeouts & Circuit Breakers
+
+#### Timeout Cascade (se o serviço participa de cadeia síncrona)
+
+> Quando o serviço faz parte de uma cadeia síncrona multi-camada (ex: SDK → Gateway → Adquirente), os timeouts devem formar uma cascata onde cada camada tem margem para receber a resposta da camada abaixo, processar e devolver. **Regra:** timeout da ponta (downstream) < timeout do serviço < timeout do caller (upstream). Isso evita respostas órfãs e retentativas desnecessárias. Ver [Huginn — Timeout Cascade](huginn.md#31-timeouts--circuit-breakers) como referência.
+
+| Camada | Timeout | Valor Default | Lógica |
+| :--- | :--- | :--- | :--- |
+| **<Downstream>** (serviço → dependência) | T | <valor> | Base da cadeia. <descrição> |
+| **<Este serviço>** (end-to-end) | T + <margem> | <valor> | Absorve downstream + processamento interno |
+| **<Upstream>** (caller → este serviço) | T + <margem maior> | <valor> | Absorve este serviço + latência de rede |
+
+> **Nota:** Remover esta subseção se o serviço não participa de cadeia síncrona com timeouts interdependentes.
+
+#### Timeouts e Circuit Breakers
 
 | Timeout | Valor | Escopo | Comportamento |
 | :--- | :--- | :--- | :--- |
