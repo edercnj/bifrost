@@ -632,7 +632,8 @@ sequenceDiagram
     Note over Svalinn: 4. Validação Criptográfica (sem Keycloak)
     Svalinn->>Svalinn: Verify Ed25519 Signature (Vanir public key)
     Svalinn->>Svalinn: Check expires_at (TTL: 72h)
-    Svalinn->>Svalinn: Check nonce uniqueness (activation_codes_used)
+    Svalinn->>Svalinn: INSERT activation_codes_used (nonce) ON CONFLICT DO NOTHING
+    Svalinn->>Svalinn: Abort if INSERT did not return row
 
     Svalinn->>Vanir: GetMerchantStatus("M-123")
     Vanir-->>Svalinn: Active
@@ -641,7 +642,7 @@ sequenceDiagram
     Svalinn->>Vault: Write PKI/Sign (CSR, TTL=Configured)
     Vault-->>Svalinn: Certificado X.509 Assinado
 
-    Svalinn->>Svalinn: INSERT activation_codes_used (nonce, cert_serial)
+    Svalinn->>Svalinn: UPDATE activation_codes_used SET cert_serial
     Svalinn->>Svalinn: INSERT svalinn_audit_log (CERT_ISSUED)
     Svalinn->>Svalinn: Kafka publish CertIssued (ou kafka_fallback)
 

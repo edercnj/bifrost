@@ -377,19 +377,19 @@ O Vanir já é a source of truth de merchants e devices. O Svalinn já é a auto
 2. **Validação Local no Svalinn (sem Keycloak):** Ao receber o CSR + ActivationCode, o Svalinn:
    - Decodifica e verifica a assinatura Ed25519 usando a chave pública do Vanir (já conhecida via Trust Store interno)
    - Verifica `expires_at` (rejeita se expirado — TTL sugerido: 72h)
-   - Verifica `nonce` unicidade via tabela `activation_codes_used` (PostgreSQL Global) para prevenir replay
+   - Faz `INSERT ... ON CONFLICT DO NOTHING` na `activation_codes_used` e aborta se não inserir (reserva atômica do nonce)
    - Consulta Vanir para confirmar `merchant_id` status = ACTIVE (chamada REST, já existente no fluxo atual)
-   - Se tudo válido, assina o CSR normalmente via Vault
+   - Se tudo válido, assina o CSR normalmente via Vault e atualiza `cert_serial` da linha reservada
 
 3. **Modelo de Dados — Tabela de Códigos Consumidos:**
    ```sql
-   CREATE TABLE activation_codes_used (
-       nonce           VARCHAR(64) PRIMARY KEY,    -- Nonce do ActivationCode
-       merchant_id     VARCHAR(36) NOT NULL,
-       device_type     VARCHAR(30) NOT NULL,
-       consumed_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-       cert_serial     VARCHAR(128) NOT NULL       -- Serial do certificado emitido
-   );
+  CREATE TABLE activation_codes_used (
+      nonce           VARCHAR(64) PRIMARY KEY,    -- Nonce do ActivationCode
+      merchant_id     VARCHAR(36) NOT NULL,
+      device_type     VARCHAR(30) NOT NULL,
+      consumed_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      cert_serial     VARCHAR(128)               -- Serial do certificado emitido
+  );
    -- Cleanup: DELETE WHERE consumed_at < NOW() - INTERVAL '90 days'
    -- (código já expirou há muito tempo, nonce não será reutilizado)
    ```
