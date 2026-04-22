@@ -14,14 +14,14 @@ domain: Transactional
 
 ### Objetivo
 
-Huginn é o gateway transacional da plataforma. Recebe transações de pagamento, resolve o protocolo EMV, roteia para a adquirente correta e retorna a resposta. Stateless por design, com cache L1 in-process e buffer SiP para contingência. Não faz liquidação — opera exclusivamente como gateway.
+Huginn é o gateway transacional da plataforma. Recebe transações de pagamento, resolve o protocolo EMV, roteia para a adquirente correta e retorna a resposta. Stateless por design, com cache L2 compartilhado (Dragonfly) e buffer SiP para contingência. Não faz liquidação — opera exclusivamente como gateway.
 
 ### Responsabilidades
 
 - Processamento de transações: authorize (por produto: credit, debit, voucher), confirm (X202), undo (desfazimento X420), refund (estorno), reverse (blind reversal X400).
 - Módulo de protocolo EMV/BIN/CAPK (`huginn-protocol-module`) — resolve tabelas EMV, valida BIN ranges, gerencia CAPK. Deriva `brand` e `product_type` a partir da tabela de BINs (sem necessidade de envio no payload).
 - Routing Rules Engine — seleção de adquirente e validação de negócio via regras declarativas JSON (assinadas pelo [Svalinn](svalinn.md)).
-- Cache L1 in-process (Caffeine) com invalidação via eventos Kafka (`MasterDataChanged`) — cachea contexto de merchant/device e regras de roteamento.
+- Cache L2 (Dragonfly) compartilhado por Stamp, com invalidação via eventos Kafka (`MasterDataChanged`) — cacheia contexto de merchant/device e regras de roteamento.
 - Stand-in Processing (SiP) — buffer em PVC local criptografado para contingência.
 - Conexão com adquirentes via ISO 8583 / TCP com connection pool persistente (keep-alive) e circuit breaker por adquirente (Resilience4j). Cada adquirente opera em bulkhead isolado — falha em uma adquirente não impacta as demais.
 - Registro de transações em tabela append-only particionada (`payment_events`) para auditoria. Publicação assíncrona no Kafka Global via Outbox Pattern (a própria `payment_events` é o outbox).
@@ -32,7 +32,6 @@ Huginn é o gateway transacional da plataforma. Recebe transações de pagamento
 | :------------------- | :------------------------------- | :--------------------------------------------------------------------------------- |
 | **Runtime**          | Java 21 / Quarkus 3.x            | Stateless. Deployment como `huginn-core` dentro de cada Cell.                      |
 | **Banco**            | PostgreSQL 16+ (por Cell)        | Instância dedicada gerenciada por CloudNativePG. Tabela `payment_events`.          |
-| **Cache L1**         | Caffeine (in-process)            | `max-size: 10000`, `ttl: 30s`. Hot set only (~10-15MB/pod). Invalidado por `MasterDataChanged` via Kafka. |
 | **Cache L2**         | Dragonfly (RESP, por Stamp)      | 1 instância compartilhada por Stamp. Cache puro LRU. Proteção de DB contra thundering herd.  |
 | **Mensageria**       | Kafka Global (KRaft)             | Publica transações para centralização. Consome eventos de Master Data para invalidação de cache. |
 | **Outbox Publisher**  | Background thread (Quarkus `@Scheduled`) | Outbox Pattern: `payment_events` é o outbox. Polling a cada 100ms, batch de 100. Elimina `kafka_fallback` e desacopla Kafka do hot path. |
@@ -139,17 +138,17 @@ stateDiagram-v2
 
 | Validação | Fonte de Dados | Resposta se Falhar |
 | :--- | :--- | :--- |
-| Merchant ativo | Cache L1/L2 → PG | 400 `MERCHANT_INACTIVE` |
-| Device provisionado e vinculado ao merchant | Cache L1/L2 → PG | 400 `DEVICE_NOT_FOUND` |
+| Merchant ativo | Dragonfly L2 → PG | 400 `MERCHANT_INACTIVE` |
+| Device provisionado e vinculado ao merchant | Dragonfly L2 → PG | 400 `DEVICE_NOT_FOUND` |
 | Brand derivada (BIN/AID) habilitada para o merchant | Routing Rules (VALIDATION) + BIN table | 400 `BRAND_NOT_ALLOWED` |
-| Product (endpoint) compatível com BIN `product_type` | BIN table (Cache L1) | 400 `PRODUCT_MISMATCH` |
+| Product (endpoint) compatível com BIN `product_type` | BIN table (Dragonfly L2 → PG) | 400 `PRODUCT_MISMATCH` |
 | Amount ≤ limite configurado (por merchant ou global) | Routing Rules (VALIDATION) | 400 `AMOUNT_EXCEEDS_LIMIT` |
 | mTLS cert binding: `merchant_id` no certificado == `merchant_id` no payload | Certificado X.509 | 401 `CERT_MISMATCH` |
 | Idempotency: request duplicado | Dragonfly L2 → PG | 200 (retorna resposta cacheada) |
-| BIN range válido e habilitado | Cache L1 (tabela BIN) | 400 `BIN_NOT_FOUND` |
+| BIN range válido e habilitado | BIN table (Dragonfly L2 → PG) | 400 `BIN_NOT_FOUND` |
 | InputMode compatível com capabilities do terminal | `terminal_info.physical_characteristics` | 400 `INPUT_MODE_NOT_SUPPORTED` |
 | EMV data presente quando input_mode = CHIP_EMV ou CONTACTLESS_EMV | Payload | 400 `EMV_DATA_REQUIRED` |
-| PaymentFacilitator completo se merchant é facilitador | Cache L1 (merchant config) | 400 `FACILITATOR_DATA_REQUIRED` |
+| PaymentFacilitator completo se merchant é facilitador | Dragonfly L2 → PG | 400 `FACILITATOR_DATA_REQUIRED` |
 | Installments presente apenas em `/credit/authorize` | Endpoint + Payload | 400 `INSTALLMENT_NOT_ALLOWED` |
 
 **Validações de Pós-Autorização (undo, refund, reverse) — Transaction Ownership:**
@@ -167,7 +166,7 @@ stateDiagram-v2
 ### 2.3 Campos Derivados
 
 > **Campos derivados (não enviados no request):**
-> - `brand` — derivado da tabela de BINs (via `pan_token` detokenizado → BIN range) ou da tag 84 (AID) no `emv_data`. O `huginn-protocol-module` resolve em cache L1.
+> - `brand` — derivado da tabela de BINs (via `pan_token` detokenizado → BIN range) ou da tag 84 (AID) no `emv_data`. O `huginn-protocol-module` resolve consultando BIN table via Dragonfly L2 (fallback PG).
 > - `product` — implícito no endpoint chamado (`/credit/`, `/debit/`, `/voucher/`). Para BINs do tipo `MULTIPLE` (suportam crédito + débito), o SDK (Muninn) apresenta a tela de seleção ao portador e chama o endpoint correto.
 > - `product_type` — validado contra a tabela de BINs. Se o endpoint é `/credit/authorize` mas o BIN é puramente débito, retorna 400 `PRODUCT_MISMATCH`.
 
@@ -199,7 +198,7 @@ Huginn decide para qual adquirente enviar cada transação usando regras declara
 
 **Pipeline de Avaliação:**
 
-1. **Carregamento:** regras cacheadas no L1 com refresh-ahead (ver seção 3.12), invalidadas via Kafka `MasterDataChanged`.
+1. **Carregamento:** regras cacheadas no Dragonfly L2, invalidadas via Kafka `MasterDataChanged`.
 2. **Verificação de assinatura:** ES256 ([Svalinn](svalinn.md)). Regra com assinatura inválida é rejeitada.
 3. **Avaliação VALIDATION:** regras de bloqueio avaliadas primeiro (fail-fast). Determinístico, sem sandbox.
 4. **Avaliação ROUTING / COST_OPTIMIZED:** regras de roteamento avaliadas por prioridade. Primeira match vence.
@@ -216,8 +215,8 @@ score(acquirer) = (1 - cost_bps / 10000) × approval_rate × (1 - slow_call_rate
 ```
 
 Onde:
-- `cost_bps` — custo em basis points, obtido da Acquirer Cost Table (cacheada no L1, gerenciada pelo [Vanir](vanir.md), assinada pelo [Svalinn](svalinn.md))
-- `approval_rate` — taxa de aprovação por {adquirente, produto, brand} em sliding window de 1h (Caffeine L1, dados derivados localmente)
+- `cost_bps` — custo em basis points, obtido da Acquirer Cost Table (cacheada no Dragonfly L2, gerenciada pelo [Vanir](vanir.md), assinada pelo [Svalinn](svalinn.md))
+- `approval_rate` — taxa de aprovação por {adquirente, produto, brand} em sliding window de 1h (agregado por pod e consolidado no Dragonfly L2)
 - `slow_call_rate` — taxa de chamadas lentas do circuit breaker da adquirente (Resilience4j, ver seção 3.11)
 
 O candidato com maior score vence. Se `weight > 0`, o peso garante percentual mínimo de tráfego para a adquirente (ex: `weight: 20` = pelo menos 20% do tráfego, para mínimo contratual). Em cold start (dados insuficientes), fallback para ordem dos candidates.
@@ -235,7 +234,7 @@ O candidato com maior score vence. Se `weight > 0`, o peso garante percentual m�
 | `effective_date` | DATE | Vigência do contrato |
 | `signature` | STRING | Assinatura ES256 pelo [Svalinn](svalinn.md) |
 
-> A tabela é atualizada mensalmente (ou sob demanda quando contratos mudam). Cacheada no L1 do Huginn com invalidação via `MasterDataChanged`. Assinada pelo [Svalinn](svalinn.md) para integridade.
+> A tabela é atualizada mensalmente (ou sob demanda quando contratos mudam). Cacheada no Dragonfly L2 com invalidação via `MasterDataChanged`. Assinada pelo [Svalinn](svalinn.md) para integridade.
 
 **Origem e Publicação:**
 
@@ -306,7 +305,6 @@ O Muninn recebe o SDK Timeout como parte da configuração de inicialização di
 | **Circuit Breaker Threshold (DB)** | 3 falhas consecutivas | Huginn ↔ PostgreSQL | Ativa SiP mode |
 | **Circuit Breaker Half-Open (DB)** | 10s | Huginn ↔ PostgreSQL | Probe de health para tentar fechar o circuito |
 | **Circuit Breaker (Adquirente)** | 50% failure rate (sliding window 20 calls) | Huginn ↔ Adquirente (por adquirente) | Fail-fast para failover_acquirer. Ver seção 3.11 |
-| **Cache L1 TTL (safety net)** | 120s | Caffeine (in-process) | Invalidação primária via Kafka `MasterDataChanged`. TTL é safety net. Refresh-ahead a 100s (ver seção 3.12) |
 | **Cache L2 TTL** | 3600s | Dragonfly (por Stamp) | LRU eviction |
 
 ### 3.2 Retry Logic & Failover (Huginn → Adquirente)
@@ -327,7 +325,7 @@ O Muninn recebe o SDK Timeout como parte da configuração de inicialização di
 | Limite | Escopo | Mecanismo | Valor Default |
 | :--- | :--- | :--- | :--- |
 | TPS por Cell | Infraestrutura | Ingress Controller + K8s HPA | Configurável por Stamp |
-| RPS por Merchant | Negócio | Token bucket (Caffeine in-process) | Configurável por merchant (Vanir) |
+| RPS por Merchant | Negócio | Token bucket distribuído (Dragonfly L2, atômico) | Configurável por merchant (Vanir) |
 | Max body size | Segurança | Quarkus config | 64KB |
 
 **Resposta:** `429 Too Many Requests` com header `Retry-After: <seconds>`.
@@ -570,9 +568,9 @@ A tabela abaixo define o mapeamento que o conector ISO8583 do Huginn deve implem
 
 ### 3.8 Tabelas EMV no Huginn (Cache de BINs)
 
-As tabelas EMV (AID, CAPK, BIN) são gerenciadas pelo [Vanir](vanir.md#tabelas-emv-aid-capk-bin) e distribuídas ao terminal pelo [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal). O Huginn consome apenas a tabela de BINs via cache L1.
+As tabelas EMV (AID, CAPK, BIN) são gerenciadas pelo [Vanir](vanir.md#tabelas-emv-aid-capk-bin) e distribuídas ao terminal pelo [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal). O Huginn consome apenas a tabela de BINs via Dragonfly (cache compartilhado L2).
 
-O `huginn-protocol-module` mantém uma cópia da tabela de BINs (gerenciada pelo [Vanir](vanir.md#tabela-de-bins-bank-identification-numbers)) no cache L1 (Caffeine). Esta cópia é usada para derivar `brand`, validar `product` e determinar capacidades do BIN para roteamento.
+O `huginn-protocol-module` mantém acesso rápido à tabela de BINs (gerenciada pelo [Vanir](vanir.md#tabela-de-bins-bank-identification-numbers)) via cache L2 (Dragonfly). Esta cópia é usada para derivar `brand`, validar `product` e determinar capacidades do BIN para roteamento.
 
 > **Source of truth:** A definição completa da tabela de BINs (10 campos) está no [Vanir](vanir.md#tabela-de-bins-bank-identification-numbers). Invalidação via Kafka `MasterDataChanged`. Tabelas de AIDs e CAPKs também no [Vanir](vanir.md#tabelas-emv-aid-capk-bin).
 
@@ -695,42 +693,43 @@ Cada adquirente opera em isolamento completo via circuit breaker + bulkhead (thr
 2. Ambas (primária e fallback) em OPEN → fail-fast 502 para SDK
 3. SDK (Muninn) recebe 502 → failover de Cell (se Spare Cell disponível)
 
-### 3.12 Cache Strategy (Refresh-Ahead + Event-Driven)
+### 3.12 Cache Strategy (L2-only + Event-Driven Invalidation)
 
-O cache L1 (Caffeine) usa **invalidação por evento como mecanismo primário** e TTL como safety net. O padrão refresh-ahead elimina cache misses para chaves hot.
+O Huginn usa **apenas** cache compartilhado (Dragonfly L2) para dados do hot path. A consistência é obtida por **invalidação por eventos** (mecanismo primário) e TTL no L2 como safety net.
 
-**Configuração Caffeine:**
+**Princípios:**
+1. **Hit no L2** → retorna imediatamente (network hop).
+2. **Miss no L2** → consulta PostgreSQL (Cell), popula L2, retorna.
+3. **Evento Kafka (`MasterDataChanged`, `MerchantUpdated`, `ArtifactRevoked`)** → invalida chaves específicas no L2 (override do TTL).
 
-| Parâmetro | Valor | Descrição |
-| :--- | :--- | :--- |
-| `max-size` | 10000 | Hot set (~10-15MB/pod) |
-| `refreshAfterWrite` | 100s | Refresh assíncrono. Retorna valor stale imediatamente, atualiza em background |
-| `expireAfterWrite` | 120s + jitter(0-20s) | Safety net. Jitter distribui expiração entre pods |
+**Chaves e namespaces (exemplos):**
+- Contexto merchant/device: `txn:ctx:{merchant_id}:{device_id}`
+- BIN table (por versão/hash): `txn:bins:{bins_hash}` (ou `txn:bins:current`)
+- Routing rules: `txn:rules:{version}`
+- Acquirer cost table: `txn:cost:{version}`
+- Rate limiting: `txn:rl:{merchant_id}:{path}`
 
-**Fluxo:**
-1. **Acesso a chave com < 100s** → hit direto, sem I/O
-2. **Acesso a chave com 100-120s** → retorna valor stale imediatamente, dispara refresh assíncrono via Dragonfly L2 (ou PG se L2 miss)
-3. **Chave com > 120s+jitter sem acesso** → expira, próximo acesso é cache miss
-4. **Evento Kafka `MasterDataChanged`** → invalida chave específica imediatamente (override do TTL)
+> Observação: evitar `SCAN`/bulk operations no keyspace transacional. Invalidações devem ser pontuais (DEL por chave/prefixo controlado).
 
-> O jitter no TTL distribui expiração entre pods, eliminando o thundering herd periódico (cenário anterior: 30s fixo causava rajada simultânea de cache misses a cada 30s).
+### 3.13 Deploy/Restart (Sem Warm-Up de L1)
 
-### 3.13 Cache Warm-Up no Deploy/Restart
+Sem cache local por pod, não existe “warm-up de L1”. O cold-start se limita a aquecer conexões e permitir que o L2 absorva o working set compartilhado.
 
-Para evitar cold-start penalty em pods novos (rolling deploy, scale-up), o Huginn implementa warm-up antes de aceitar tráfego.
+**Boas práticas:**
+1. **Connection warm-up** para Dragonfly (pool pronto antes de aceitar tráfego).
+2. **Gradual Traffic Ramp-Up:** pod novo recebe tráfego gradualmente (10% → 50% → 100% ao longo de 30s). Configurável via weight no Service mesh ou Ingress.
 
-**Estratégia de Warm-Up:**
+### 3.13.1 Observabilidade e Proteções (L2-only)
 
-1. **Dragonfly Scan:** No startup, pod consulta top-N chaves do Dragonfly L2 (itens mais recentemente acessados — proxy para "mais prováveis de serem necessários"):
-   - Carrega top 1000 merchants ativos no L1
-   - Carrega routing rules no L1
-   - Carrega BIN table no L1
+**Métricas mínimas (Dragonfly db0 / namespace `txn:`):**
+- `dragonfly_cmd_latency_ms{db, cmd}` — alertar por p95/p99 de `GET`, `SET`, `DEL`
+- `dragonfly_evictions_total{db}` — evictions sustentadas no `db0`
+- `dragonfly_connected_clients{db}` e `dragonfly_used_memory_bytes{db}` — pressão de conexões/memória
 
-2. **PG Fallback (se Dragonfly miss):** `SELECT DISTINCT merchant_id FROM payment_events WHERE created_at > NOW() - interval '1 hour' ORDER BY created_at DESC LIMIT 1000`
-
-3. **Readiness Probe vinculada ao Warm-Up:** Pod só é marcado `Ready` (aceita tráfego via Service) quando warm-up completa ou atinge timeout de 10s (o que ocorrer primeiro).
-
-4. **Gradual Traffic Ramp-Up:** Pod novo recebe tráfego gradualmente (10% → 50% → 100% ao longo de 30s). Configurável via weight no Service mesh ou Ingress.
+**Proteções:**
+- **Circuit breaker/timeout** para chamadas ao Dragonfly (evita thread starvation no hot path).
+- **Fallback controlado para PG** (com limites) para evitar thundering herd quando L2 degrada.
+- **Invalidação pontual** via eventos Kafka (evitar scan/flush no `txn:`).
 
 ### 3.14 Dragonfly Namespace Isolation
 
@@ -979,7 +978,7 @@ A detokenização do PAN acontece exclusivamente no conector ISO8583, com isolam
 **Transição de estado:** PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)
 
 #### Pré-condições
-- Merchant ativo e device provisionado (cache L1/L2)
+- Merchant ativo e device provisionado (Dragonfly L2 → PG)
 - BIN do cartão com `product_type` = `CREDIT` ou `MULTIPLE`
 - Tabelas EMV carregadas no terminal (se CHIP_EMV/CONTACTLESS_EMV)
 
@@ -1451,38 +1450,37 @@ MTI X400/X410 (reversal request — end-to-end). DE3=processing code original, D
 
 ## 6. Jornadas de Sincronização (Vanir → Huginn)
 
-### 6.1 — Recebimento de Tabelas EMV (BINs → Cache L1)
+### 6.1 — Recebimento de Tabelas EMV (BINs → Cache L2)
 
 **Trigger:** Evento Kafka `MasterDataChanged` no topic `bifrost.masterdata.changes`
 **Origem:** [Vanir](vanir.md) (alteração na tabela de BINs)
-**Destino:** Cache L1 Caffeine do Huginn
+**Destino:** Cache L2 (Dragonfly) do Huginn
 
 **Fluxo:**
 
 1. Vanir altera tabela de BINs (POST/PUT `/api/v1/tables/bins`).
 2. Vanir publica `MasterDataChanged` no Kafka Global.
-3. Huginn (consumer) recebe evento → invalida entrada no cache L1 Caffeine.
-4. Próxima transação faz cache miss L1 → consulta Dragonfly L2 → se miss, consulta PG.
-5. Cache L1 reconstruído com novos dados de BIN.
+3. Huginn (consumer) recebe evento → invalida chave(s) de BIN table no Dragonfly L2.
+4. Próxima transação faz cache miss no L2 → consulta PG → repopula Dragonfly L2.
 
 **Dados envolvidos:** 10 campos da tabela de BINs (ver [Vanir — Tabela de BINs](vanir.md#tabela-de-bins-bank-identification-numbers)).
 
 **Impacto:** Derivação de `brand`, validação de `product_type`, roteamento. Se cache desatualizado, risco de `PRODUCT_MISMATCH` incorreto ou roteamento para adquirente errada.
 
-**Contingência:** Se Kafka indisponível, cache L1 serve dados stale por até 30s (TTL). Kafka fallback no Vanir garante entrega eventual.
+**Contingência:** Se Kafka indisponível, o L2 pode servir dados stale até o TTL expirar. O Kafka fallback no Vanir garante entrega eventual.
 
 ### 6.2 — Recebimento de Contexto de Merchant/Terminal
 
 **Trigger:** Eventos Kafka `MerchantUpdated`, `MerchantSuspended`, `DeviceActivated` no topic `bifrost.masterdata.changes`
 **Origem:** [Vanir](vanir.md)
-**Destino:** Cache L1 Caffeine do Huginn
+**Destino:** Cache L2 (Dragonfly) do Huginn
 
 **Fluxo:**
 
 1. Vanir atualiza merchant/device (status, configurações).
 2. Vanir publica evento no Kafka Global.
-3. Huginn invalida cache L1 do merchant/device afetado.
-4. Próxima transação recarrega contexto atualizado.
+3. Huginn invalida chave(s) de contexto do merchant/device afetado no Dragonfly L2.
+4. Próxima transação recarrega contexto atualizado (L2 miss → PG).
 
 **Dados envolvidos:** Status do merchant (ativo/suspenso), device vinculado, `is_payment_facilitator`, `max_installments`, `max_amount`, rota default.
 
@@ -1492,15 +1490,15 @@ MTI X400/X410 (reversal request — end-to-end). DE3=processing code original, D
 
 **Trigger:** Evento Kafka `MasterDataChanged` no topic `bifrost.masterdata.changes`
 **Origem:** [Vanir](vanir.md) (alteração em regras de roteamento)
-**Destino:** Cache L1 Caffeine do Huginn
+**Destino:** Cache L2 (Dragonfly) do Huginn
 
 **Fluxo:**
 
 1. Operador cria/atualiza regra no Vanir.
 2. [Svalinn](svalinn.md) assina a regra (ES256).
 3. Vanir publica `MasterDataChanged` no Kafka.
-4. Huginn invalida regras no cache L1.
-5. Próxima avaliação carrega regras atualizadas.
+4. Huginn invalida chaves de rules no Dragonfly L2.
+5. Próxima avaliação carrega regras atualizadas (L2 miss → origem).
 6. Verificação de assinatura ES256 — regra com assinatura inválida é rejeitada.
 
 **Dados envolvidos:** Regras JSON com `rule_id`, `type` (ROUTING, VALIDATION, COST_OPTIMIZED), `priority`, `conditions`, `actions`/`candidates`, `signature`. Inclui também Acquirer Cost Table (atualizada separadamente).
@@ -1511,14 +1509,14 @@ MTI X400/X410 (reversal request — end-to-end). DE3=processing code original, D
 
 **Trigger:** Evento Kafka `MasterDataChanged` no topic `bifrost.masterdata.changes`
 **Origem:** [Vanir](vanir.md) (alteração na tabela de custos por adquirente)
-**Destino:** Cache L1 Caffeine do Huginn
+**Destino:** Cache L2 (Dragonfly) do Huginn
 
 **Fluxo:**
 
 1. Operação comercial atualiza custos no Vanir (renegociação de contrato, nova faixa de volume).
 2. [Svalinn](svalinn.md) assina a tabela atualizada (ES256).
 3. Vanir publica `MasterDataChanged` no Kafka.
-4. Huginn invalida Acquirer Cost Table no cache L1.
+4. Huginn invalida chaves de cost table no Dragonfly L2.
 5. Próxima avaliação `COST_OPTIMIZED` carrega custos atualizados.
 
 **Dados envolvidos:** `acquirer_id`, `product`, `brand`, `installments_range`, `volume_tier`, `cost_bps`, `effective_date`, `signature`.
@@ -1537,14 +1535,13 @@ MTI X400/X410 (reversal request — end-to-end). DE3=processing code original, D
 ### Soft (Degradáveis)
 
 - Kafka Global (centralização async — Outbox Pattern absorve indisponibilidade, ver seção 3.6)
-- [Vanir](vanir.md) (tabela de BINs + Acquirer Cost Table via Kafka `MasterDataChanged` → cache L1. Se Kafka indisponível, cache L1 serve por até 120s TTL com refresh-ahead)
+- [Vanir](vanir.md) (tabela de BINs + Acquirer Cost Table via Kafka `MasterDataChanged` → cache L2. Se Kafka indisponível, L2 serve dados stale até TTL)
 - Adquirentes (ISO8583 via connection pool persistente — ver seção 3.10)
 - Vault Transit ([Svalinn](svalinn.md)) — chave de criptografia do SiP buffer (envelope encryption)
 
 ### Contingência
 
 - SiP buffer absorve indisponibilidade do DB (state machine: HEALTHY → DEGRADED → DRAINING → HEALTHY). Risk-based authorization por merchant. Adaptive drain rate
-- Caffeine L1 absorve indisponibilidade do Dragonfly por até 120s (refresh-ahead + TTL com jitter)
 - Outbox Pattern absorve indisponibilidade do Kafka (registros acumulam em `payment_events` com `published_at = NULL`)
 - Circuit breaker por adquirente (Resilience4j) isola falhas. Failover imediato para `fallback_acquirer` quando circuito abre
 - X202 Store-and-Forward (tabela `pending_confirmations`) garante entrega de confirmações mesmo com pod death
@@ -1591,7 +1588,7 @@ MTI X400/X410 (reversal request — end-to-end). DE3=processing code original, D
 | PostgreSQL | JDBC (local à Cell) | SQL | `payment_events` (journal + outbox), `pending_confirmations` (X202 store-and-forward), `cross_cell_reconciliation` |
 | Dragonfly (db0) | `GET/SET txn:*` | RESP | Cache L2 transacional (contexto, idempotency, routing rules). Namespace isolado |
 | Kafka | Outbox Publisher: `bifrost.transactions.<stamp>.<cell>` | Kafka protocol | Centralização assíncrona via Outbox Pattern |
-| Kafka | Consumer: `bifrost.masterdata.changes` | Kafka protocol | Invalidação de cache L1 (BINs, merchants, routing rules, acquirer cost table) |
+| Kafka | Consumer: `bifrost.masterdata.changes` | Kafka protocol | Invalidação de cache L2 (BINs, merchants, routing rules, acquirer cost table) |
 | Kafka | Producer: `bifrost.reconciliation` | Kafka protocol | Eventos de reconciliação cross-cell e `ConfirmationFailed` |
 | Adquirentes | Connection pool TCP persistente (keep-alive) | ISO 8583 / TLS | Autorização/captura. Health probe via X800. Circuit breaker + bulkhead por adquirente |
 | Vault Transit ([Svalinn](svalinn.md)) | `POST /v1/transit/encrypt` | HTTPS | Chave de criptografia para SiP buffer (envelope encryption, AES-256-GCM) |

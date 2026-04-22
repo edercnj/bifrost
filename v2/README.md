@@ -142,7 +142,7 @@ graph TB
 | Versão | Data       | Descrição                                                                                                                |
 | ------ | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
 | 6.0.0  | 2026-02-19 | **Kafka Global.** Substituição total do RabbitMQ por Apache Kafka (KRaft). Remoção do Outbox Pattern. Novo padrão Kafka Fallback (buffer local em PG quando Kafka indisponível). ADR-029. |
-| 5.3.0  | 2026-02-19 | **Cache L1+L2 explicitado.** Dragonfly definido como 1 instância por Stamp (compartilhado entre Cells). Justificativa da arquitetura em duas camadas (Caffeine L1 + Dragonfly L2). |
+| 5.3.0  | 2026-02-19 | **Cache L1+L2 explicitado (deprecated).** Arquitetura em duas camadas (Caffeine L1 + Dragonfly L2). Foi posteriormente substituída por L2-only para eliminar custo linear por pod. |
 | 5.2.0  | 2026-02-19 | **Simplificação Gateway.** Remoção de settlement/Forseti, Event Sourcing/CQRS, Projector/CDC. Modelo de dados simplificado para gateway transacional. |
 | 5.1.0  | 2026-02-19 | **PostgreSQL por Cell.** Substituição do YugabyteDB por PostgreSQL (CloudNativePG). Centralização de dados via Outbox Pattern + RabbitMQ. Novo ADR-028. |
 | 5.0.0  | 2026-02-19 | **Reestruturação por Serviço.** Documento reorganizado para ser consumido por agentes de IA. Cada serviço é self-contained. |

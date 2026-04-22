@@ -20,7 +20,7 @@ Hub Global de Master Data, Placement e Topologia. Fonte única de verdade para d
 - Publicação de eventos de domínio no Kafka Global.
 - Gestão do ciclo de vida de entidades (state machine: Pending → Active → Suspended → Closed).
 - Fonte de verdade consultada por [Heimdall](heimdall.md) (topologia), [Svalinn](svalinn.md) (validação de Merchant na ativação de dispositivo), e [Muninn](muninn.md) (tabelas EMV para inicialização de terminais).
-- Gestão de tabelas EMV: AIDs, CAPKs e BINs — distribuídas ao terminal (Muninn) e cacheadas pelo [Huginn](huginn.md) (BINs no L1 para derivação de brand e validação de produto).
+- Gestão de tabelas EMV: AIDs, CAPKs e BINs — distribuídas ao terminal (Muninn) e cacheadas pelo [Huginn](huginn.md) no cache compartilhado (Dragonfly L2) para derivação de brand e validação de produto.
 
 ## Stack Tecnológico
 
@@ -70,13 +70,13 @@ Além dos dados cadastrais, o Vanir distribui parâmetros operacionais para o ec
 | `is_payment_facilitator` | BOOLEAN | false | [Huginn](huginn.md) | Se o merchant opera como sub-adquirente/facilitador |
 | `default_acquirer` | VARCHAR(20) | — | [Huginn](huginn.md) | Rota default quando nenhuma Routing Rule casar |
 
-> Alterações nestes campos geram evento `MerchantUpdated` no Kafka Global, consumido pelo [Huginn](huginn.md) para invalidação do cache L1.
+> Alterações nestes campos geram evento `MerchantUpdated` no Kafka Global, consumido pelo [Huginn](huginn.md) para invalidação do cache L2 (Dragonfly).
 
 ---
 
 ## Tabelas EMV (AID, CAPK, BIN)
 
-O Vanir é o **source of truth** para as tabelas EMV usadas na inicialização de terminais (via [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal)) e na validação de transações pelo [Huginn](huginn.md) (tabela de BINs cacheada no L1).
+O Vanir é o **source of truth** para as tabelas EMV usadas na inicialização de terminais (via [Muninn](muninn.md#carga-de-tabelas-emv-inicialização-do-terminal)) e na validação de transações pelo [Huginn](huginn.md) (tabela de BINs cacheada no Dragonfly L2).
 
 ### Tabela de AIDs (Application Identifiers)
 
@@ -121,7 +121,7 @@ Tipicamente **20–30+ CAPKs** por terminal (múltiplas chaves por bandeira, cad
 ### Tabela de BINs (Bank Identification Numbers)
 
 A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a bandeira, tipo de produto e capacidades. Consumida por:
-- **[Huginn](huginn.md)** — `huginn-protocol-module` cacheia no L1 (Caffeine) para derivar `brand`, validar `product_type` (endpoint vs BIN) e resolver capacidades para roteamento.
+- **[Huginn](huginn.md)** — `huginn-protocol-module` consulta a tabela via cache compartilhado (Dragonfly L2) para derivar `brand`, validar `product_type` (endpoint vs BIN) e resolver capacidades para roteamento.
 - **[Muninn](muninn.md)** — SDK armazena localmente para seleção de produto em BINs `MULTIPLE` (crédito + débito).
 
 | Campo | Tipo | Descrição |
@@ -149,7 +149,7 @@ A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a band
 | `/api/v1/tables/capks` | POST/PUT | Gestão de CAPKs (criação/atualização) |
 | `/api/v1/tables/bins` | POST/PUT | Gestão de BIN ranges (criação/atualização) |
 
-> **Nota:** Alterações nas tabelas EMV geram evento `MasterDataChanged` no Kafka Global. O [Huginn](huginn.md) consome este evento para invalidar o cache L1 da tabela de BINs. O [Muninn](muninn.md) verifica versões periodicamente via `GET /api/v1/tables/version`.
+> **Nota:** Alterações nas tabelas EMV geram evento `MasterDataChanged` no Kafka Global. O [Huginn](huginn.md) consome este evento para invalidar o cache L2 da tabela de BINs. O [Muninn](muninn.md) verifica versões periodicamente via `GET /api/v1/tables/version`.
 
 ---
 
@@ -190,7 +190,7 @@ A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a band
 
 - **No Stamp-MGMT:** consistência forte (escrita direto no PostgreSQL Global).
 - **Nos Stamps regionais:** consistência eventual (segundos) via Kafka.
-- **Topologia:** controlada por eventos de placement. [Huginn](huginn.md) invalida cache L1 ao receber `MasterDataChanged` via Kafka.
+- **Topologia:** controlada por eventos de placement. [Huginn](huginn.md) invalida cache L2 ao receber `MasterDataChanged` via Kafka.
 
 ## Dependências
 

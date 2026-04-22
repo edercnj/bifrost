@@ -27,19 +27,13 @@ sequenceDiagram
 
     Gateway->>Huginn: POST /api/v1/authorize
 
-    alt Cache L1 Hit (Caffeine)
-        Huginn->>Huginn: Contexto em memória (Caffeine)
-    else Cache L1 Miss
-        alt Cache L2 Hit (Dragonfly)
-            Huginn->>DF: GET context:merchant_id:device_id
-            DF-->>Huginn: Contexto
-            Huginn->>Huginn: Atualiza L1
-        else Cache L2 Miss
-            Huginn->>PG: SELECT ... FROM merchant_context
-            PG-->>Huginn: Row(s)
-            Huginn->>Huginn: Atualiza L1 (Caffeine)
-            Huginn->>DF: SET context (TTL)
-        end
+    alt Cache L2 Hit (Dragonfly)
+        Huginn->>DF: GET context:merchant_id:device_id
+        DF-->>Huginn: Contexto
+    else Cache L2 Miss
+        Huginn->>PG: SELECT ... FROM merchant_context
+        PG-->>Huginn: Row(s)
+        Huginn->>DF: SET context (TTL)
     end
 
     Huginn->>Huginn: Regras de negócio + chamada adquirente (ISO8583)

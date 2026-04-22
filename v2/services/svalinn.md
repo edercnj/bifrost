@@ -928,7 +928,7 @@ sequenceDiagram
 
 **Emergency Override via Kafka:**
 - Evento `ArtifactRevoked` no topic `bifrost.security.artifacts`.
-- Huginn consome e remove imediatamente a regra do cache L1 e L2.
+- Huginn consome e remove imediatamente a regra do cache compartilhado (Dragonfly L2).
 - Muninn consome (via Heimdall CDN ou push) e descarta mapa revogado.
 
 **Force Version (Revogação Implícita):**

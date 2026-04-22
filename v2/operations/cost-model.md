@@ -17,6 +17,12 @@ section: cost-model
 
 > Nota: Kafka Global roda no Stamp-MGMT (custo alocado ao Control Plane, não a cada Stamp Regional). Stamps regionais não possuem broker de mensageria local — publicam diretamente no Kafka Global.
 
+### Notas (Cache L2-only)
+
+- **Remoção de Cache L1 por pod**: o custo de cache deixa de escalar linearmente com o número de pods (memória duplicada por pod) e passa a se concentrar no **Dragonfly por Stamp**.
+- **Sizing do Dragonfly**: com L2-only no hot path, qualquer aumento de working set (ctx + BINs + rules + idempotency + rate limit) pode exigir ajuste de **RAM/CPU** no Dragonfly.
+- **Efeito no PostgreSQL**: evictions/indisponibilidade do Dragonfly deslocam carga para o PG por Cell; capacity planning deve considerar esse cenário (picos e degradação).
+
 ## 12.2 Regras de Right-Sizing
 
 | Regra                | Threshold                          | Ação                                       |

@@ -13,7 +13,7 @@ section: adrs
 | ADR-BIFROST-004     | Topologia Física em Stamps                                                           | Infra          |
 | ADR-BIFROST-005     | Inteligência na Borda (CSLB + [Heimdall](../services/heimdall.md) + [Muninn](../services/muninn.md))                                    | Edge           |
 | ADR-BIFROST-006     | Matriz de Autenticação Zero-Trust                                                    | Segurança      |
-| ADR-BIFROST-007     | Cache em duas camadas: Caffeine L1 in-process (latência zero, resiliência) + Dragonfly L2 por Stamp (pool compartilhado) | Dados          |
+| ADR-BIFROST-007     | (Superseded) Cache em duas camadas: Caffeine L1 in-process + Dragonfly L2 por Stamp | Dados          |
 | ADR-BIFROST-008     | Dragonfly como Cache L2 por Stamp (1 instância compartilhada entre Cells, somente cache LRU)                            | Desempenho     |
 | ADR-BIFROST-009     | Uso de LocalStack em Dev/CI para mocks de provedores                                 | DevOps         |
 | ADR-BIFROST-010     | Arquitetura Locality-Aware com Geo-Partitioning por Home Region                      | Arquitetura    |

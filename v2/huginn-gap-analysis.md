@@ -131,10 +131,10 @@ Além do custo, a approval rate varia entre adquirentes por segmento. Cielo pode
 
 2. **Acquirer Cost Table (gerenciada no Vanir):** Tabela de custos por adquirente, atualizada mensalmente (ou sob demanda quando contratos mudam):
    - `acquirer_id`, `product` (credit/debit/voucher), `brand` (VISA/MASTER/ELO/etc), `installments_range`, `volume_tier`, `cost_bps` (custo em basis points)
-   - Cacheada no L1 do Huginn (mesmo mecanismo de `MasterDataChanged`)
+   - Cacheada no Dragonfly L2 (mesmo mecanismo de `MasterDataChanged`)
    - Assinada pelo Svalinn (mesma cadeia de confiança das routing rules)
 
-3. **Approval Rate Scoring (realtime):** O Huginn já tem `huginn_approval_rate` como métrica. Estender para coletar approval rate por {adquirente, produto, brand} em sliding window de 1h. Armazenar em Caffeine L1 (dados derivados, não precisa de PG). Quando o tipo é `COST_OPTIMIZED`, a engine calcula:
+3. **Approval Rate Scoring (realtime):** O Huginn já tem `huginn_approval_rate` como métrica. Estender para coletar approval rate por {adquirente, produto, brand} em sliding window de 1h. Armazenar no Dragonfly L2 (dados derivados) para manter consistência entre pods. Quando o tipo é `COST_OPTIMIZED`, a engine calcula:
    ```
    score(acquirer) = (1 - cost_bps/10000) × approval_rate × (1 - slow_call_rate)
    ```
@@ -217,23 +217,17 @@ Além do custo, a approval rate varia entre adquirentes por segmento. Cielo pode
 
 ---
 
-### GAP-HUG-006 — Cache L1 TTL de 30s Causa Thundering Herd Periódico (P1)
+### GAP-HUG-006 — Remoção do Cache L1 e Pressão no L2 (P1)
 
-**Diagnóstico:** O Caffeine L1 tem `ttl: 30s` e `max-size: 10000`. Em um deployment com N pods Huginn por Cell, todos os pods que cachearam a mesma chave no mesmo segundo terão cache miss simultâneo após 30s, gerando uma rajada de queries ao Dragonfly L2 (ou ao PG, se L2 também expirou).
+**Diagnóstico:** Com a remoção do cache L1 por pod, o Dragonfly L2 se torna o único cache do hot path. Qualquer degradação no L2 (latência de GET/SET, evictions, CPU saturada) se traduz diretamente em aumento de latência transacional.
 
-**Impacto:** Para um merchant ativo com 100 TPS e 10 pods, a cada 30s todos os 10 pods fazem cache miss simultâneo para o contexto desse merchant. Se 500 merchants estão ativos em uma Cell, isso gera ~5000 cache misses simultâneos a cada 30s, criando um padrão de dente de serra na latência do Dragonfly/PG. Em Stamps com alta densidade, o pico de carga periódico pode saturar o Dragonfly e degradar a latência transacional.
+**Impacto:** Latência p99 do authorize aumenta e pode haver aumento de carga no PostgreSQL em caso de misses/evictions. Em Stamps com alta densidade, isso pode degradar throughput e disponibilidade percebida.
 
 **Plano de Correção:**
-
-1. **TTL com Jitter (Randomized Expiration):** Em vez de TTL fixo de 30s, usar TTL = 30s + random(0, 10s). Cada pod, cada chave, expira em momento diferente. Distribui os cache misses uniformemente ao longo do tempo.
-
-2. **Refresh-Ahead (Caffeine `refreshAfterWrite`):** Caffeine suporta refresh assíncrono. Configurar `refreshAfterWrite: 25s` com `expireAfterWrite: 60s`. Quando a chave tem 25s, o próximo acesso dispara refresh assíncrono (retorna valor stale imediatamente, atualiza em background). A chave só é removida se ninguém a acessar por 60s. Isso elimina cache miss para chaves hot — o refresh acontece antes da expiração.
-
-3. **Invalidação por Evento (já existente) como Primary:** Manter `MasterDataChanged` via Kafka como mecanismo primário de invalidação. O TTL passa a ser safety net (caso o evento Kafka se perca), não o mecanismo principal de freshness.
-
-4. **Aumentar TTL Base para 120s:** Com invalidação por evento como primary, o TTL pode ser mais longo (120s). Isso reduz cache misses periódicos em 4x enquanto mantém a garantia de freshness via Kafka.
-
-5. **Documentar no Huginn.md:** Atualizar seção de Cache L1 com configuração refresh-ahead e justificativa.
+1. **SLOs de L2:** definir e alertar p95/p99 de `GET/SET` no Dragonfly por database (`db0`) e por comando.
+2. **Capacity planning:** sizing de RAM/CPU do Dragonfly por Stamp baseado em working set (ctx + rules + bins + idempotency + rate limit).
+3. **Eviction control:** monitorar `evictions_total` no `db0`. Alerta se evictions transacionais > threshold sustentado.
+4. **Fallback controlado para PG:** circuit breaker/limites para evitar thundering herd no PostgreSQL quando L2 degrada.
 
 ---
 
@@ -311,15 +305,15 @@ Além do custo, a approval rate varia entre adquirentes por segmento. Cielo pode
 
 ### GAP-HUG-010 — Ausência de Cache Warm-Up em Deploy/Restart (P1)
 
-**Diagnóstico:** Quando um pod Huginn inicia (novo deploy, restart, scale-up), o cache L1 Caffeine está vazio. As primeiras transações sofrem cache miss para cada merchant/device/BIN consultado, gerando queries ao Dragonfly L2 e potencialmente ao PG.
+**Diagnóstico:** Sem cache local por pod, a penalidade de cold-start está concentrada em (1) warm-up de conexões/pools e (2) capacidade do L2 em servir o working set compartilhado. Pod novo não “aquece L1”, mas pode aumentar concorrência sobre o L2 e, em caso de misses, sobre o PG.
 
 **Impacto:** Em rolling deploy de 10 pods, cada pod novo tem cold cache. Se o deploy leva 2 minutos e cada pod processa 500 TPS, são ~60k transações com latência elevada por pod (adicional de ~500μs por cache miss L2, ou ~2ms se miss L2 e hit PG). Em cenários de scale-up rápido (Black Friday, pico de fim de dia), todos os pods novos começam frios simultaneamente, criando uma onda de carga no Dragonfly/PG.
 
 **Plano de Correção:**
 
-1. **Warm-Up via Dragonfly Scan:** No startup, antes de marcar readiness, o pod faz scan das top-N chaves no Dragonfly L2 (ex: top 1000 merchants ativos) e carrega no L1. O Dragonfly mantém LRU, então os itens mais recentemente acessados são os mais prováveis de serem necessários.
+1. **Connection warm-up:** garantir pool de conexões para Dragonfly pronto antes de readiness.
 
-2. **Warm-Up Selectivo via PG:** Query `SELECT DISTINCT merchant_id, device_id FROM payment_events WHERE created_at > NOW() - interval '1 hour' ORDER BY created_at DESC LIMIT 1000`. Carrega contexto desses merchants no L1.
+2. **Evitar operações pesadas:** não usar `SCAN`/bulk preload no keyspace `txn:` durante startup. Se precisar, limitar por orçamento de tempo/OPS e fazer fora do hot path.
 
 3. **Readiness Probe Vinculada ao Warm-Up:** Pod só é marcado Ready (aceita tráfego) quando warm-up completa ou atinge timeout de 10s (o que ocorrer primeiro). Previne que o load balancer envie tráfego para pod com cache frio.
 
@@ -545,11 +539,11 @@ Os seguintes gaps do Svalinn (documento `svalinn-gap-analysis.md`) têm impacto 
 | GAP-HUG-003 | Routing com Otimização de Custo | P0 | Receita (MDR) | L | 2-4 |
 | GAP-HUG-004 | Timeout Tiered Card-Present | P0 | UX + transações perdidas | S | 1 |
 | GAP-HUG-005 | X202 Store-and-Forward | P0 | Integridade transacional | M | 2-3 |
-| GAP-HUG-006 | Cache L1 Thundering Herd | P1 | Latência periódica | S | 3 |
+| GAP-HUG-006 | Remoção do L1 + pressão no L2 | P1 | Latência periódica | S | 3 |
 | GAP-HUG-007 | Dragonfly Isolamento | P1 | Contention | S | 3 |
 | GAP-HUG-008 | Kafka Async / Outbox Pattern | P1 | Latência hot path | M | 3-4 |
 | GAP-HUG-009 | Métricas de Custo/Rentabilidade | P1 | Visibilidade financeira | M | 4-5 |
-| GAP-HUG-010 | Cache Warm-Up no Deploy | P1 | Cold-start penalty | S | 4 |
+| GAP-HUG-010 | Deploy/Restart sem warm-up de L1 | P1 | Cold-start penalty | S | 4 |
 | GAP-HUG-011 | Particionamento payment_events | P1 | Performance DB long-term | M | 5 |
 | GAP-HUG-012 | Reconciliação Cross-Cell | P2 | Consistência | M | 5-6 |
 | GAP-HUG-013 | SiP Risk-Based Authorization | P2 | Eficácia SiP | S | 6 |
@@ -576,14 +570,14 @@ Os seguintes gaps do Svalinn (documento `svalinn-gap-analysis.md`) têm impacto 
 **Sprint 3 — Performance:**
 - GAP-HUG-003: Routing com otimização de custo (início — acquirer cost table no Vanir)
 - GAP-HUG-005: X202 store-and-forward (conclusão)
-- GAP-HUG-006: Cache L1 refresh-ahead + TTL jitter
+- GAP-HUG-006: SLOs/capacity do Dragonfly L2 (L2-only hot path)
 - GAP-HUG-007: Dragonfly namespace isolation
 
 **Sprint 4 — Cost Optimization + Observability:**
 - GAP-HUG-003: Routing engine COST_OPTIMIZED (conclusão)
 - GAP-HUG-008: Kafka outbox pattern
 - GAP-HUG-009: Métricas de custo (início)
-- GAP-HUG-010: Cache warm-up no deploy
+- GAP-HUG-010: readiness + connection warm-up (L2-first)
 - GAP-HUG-015: Latency breakdown por fase
 
 **Sprint 5 — Data Management:**
@@ -617,7 +611,7 @@ Os seguintes gaps do Svalinn (documento `svalinn-gap-analysis.md`) têm impacto 
 | Margem perdida por routing sub-ótimo | ~R$ 2M/mês (1B TPV) | < R$ 500k/mês | ~R$ 1.5M/mês |
 | Downtime por cascading failure (sem circuit breaker) | ~30min/mês | < 5min/mês | 6x melhoria |
 | Latência p99 authorize (card-present) | ~180ms + outliers 5s+ | < 150ms, outliers < 1s | Previsibilidade |
-| Custo infra por transação | Baseline | -15% (predictive scaling + warm-up) | Eficiência |
+| Custo infra por transação | Baseline | -15% (predictive scaling + ramp-up) | Eficiência |
 
 ---
 

@@ -20,9 +20,8 @@ Estes padrões se aplicam a **todos** os serviços da plataforma. Cada seção d
 - **Modelo de escrita:** append-only (somente INSERT). Tabela `payment_events` registra cada transação. Sem UPDATE/DELETE (RBAC no banco).
 - **Centralização de dados:** Huginn publica transações diretamente no Kafka Global. Consumer no Stamp-MGMT persiste no PostgreSQL Reporting. Se Kafka indisponível, fallback para tabela `kafka_fallback` no PG Cell local (mesmo padrão do SiP: buffer local + drenagem automática).
 - **Auditoria:** imutabilidade via RBAC. `idempotency_key UNIQUE` previne duplicação. `created_at TIMESTAMPTZ` para rastreabilidade.
-- **Cache L1 (in-process):** Caffeine por pod Huginn. Cacheia apenas hot set (merchants/devices ativos). `max-size: 10000`, `ttl: 30s`. Custo: ~10-15MB por pod. Benefício: latência zero (~50ns vs ~500μs de rede), resiliência a falha do L2 (serve do cache local por 30s enquanto Dragonfly se recupera).
-- **Cache L2 (compartilhado por Stamp):** Dragonfly v1.x (multi-threaded), 1 instância por Stamp. Cache puro LRU, `default-ttl: 3600s`. Compartilhado entre todas as Cells do Stamp. Absorve cache misses do L1, protege PostgreSQL de thundering herd. Usado por Huginn (contexto transacional) e Heimdall (mapas de topologia).
-- **Justificativa L1+L2:** L1 (Caffeine) elimina network hop no hot path e dá resiliência local. L2 (Dragonfly) evita cold-start penalty e concentra dados compartilhados (topologia, BIN tables) num pool único por Stamp — sem duplicação por Cell.
+- **Cache transacional (compartilhado por Stamp):** Dragonfly v1.x (multi-threaded), 1 instância por Stamp. Cache puro LRU, `default-ttl: 3600s`. Compartilhado entre todas as Cells do Stamp. Protege PostgreSQL de thundering herd e concentra hot data compartilhada (ex.: contexto transacional e tabelas de suporte no hot path).
+- **Justificativa (L2-only):** elimina duplicação de cache por pod e reduz custo linear por escala horizontal. Mantém cache compartilhado e previsível por Stamp, com invalidação por eventos Kafka para consistência.
 
 ## 2.3 Segurança (Zero Trust)
 

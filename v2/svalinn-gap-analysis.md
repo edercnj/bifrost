@@ -286,7 +286,7 @@ O vetor mais provável em produção é o comprometimento de backup e a indispon
 
 1. **Artifact Revocation List (ARL):** Análogo à CRL, mas para artefatos. O Svalinn publica uma ARL que lista `artifact_type + artifact_version + kid` revogados. O Huginn e o Muninn consultam a ARL antes de aplicar um artefato.
 
-2. **Emergency Override via Kafka:** Evento `ArtifactRevoked` no topic `bifrost.security.artifacts`. O Huginn consome e remove imediatamente a regra do cache L1 e L2. O Muninn consome (via Heimdall CDN ou push) e descarta o mapa de topologia revogado.
+2. **Emergency Override via Kafka:** Evento `ArtifactRevoked` no topic `bifrost.security.artifacts`. O Huginn consome e remove imediatamente a regra do cache compartilhado (Dragonfly L2). O Muninn consome (via Heimdall CDN ou push) e descarta o mapa de topologia revogado.
 
 3. **Versão Forçada (Force Version):** O Svalinn pode publicar um artefato com flag `supersedes=[version_list]`. O consumidor, ao receber o novo artefato, invalida todas as versões listadas. Isso funciona como revogação implícita.
 

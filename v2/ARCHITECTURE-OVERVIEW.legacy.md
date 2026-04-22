@@ -38,6 +38,8 @@ status: Final
 
 ---
 
+> **LEGACY NOTICE:** este documento é mantido apenas como referência histórica. A arquitetura atual do Bifrost v2 **não usa Cache L1 (Caffeine/in-process)** — o hot path opera em **L2-only (Dragonfly) → PostgreSQL**. Para a versão vigente, use os documentos em `v2/` (ex.: `02-padroes-globais.md` e `services/huginn.md`).
+
 ## Histórico de Versões
 
 | Versão | Data       | Descrição                                                                                                                |

@@ -34,7 +34,6 @@ domain: <Transactional | Control Plane | Infrastructure | Edge>
 | :------------------- | :------------------------------- | :--------------------------------------------------------------------------------- |
 | **Runtime**          |                                  | Stateless/Stateful. Deployment como `<nome>-core` dentro de cada <localização>.    |
 | **Banco**            |                                  | Instância dedicada/compartilhada. Tabela(s) principal(is).                         |
-| **Cache L1**         |                                  | Estratégia, sizing, TTL, invalidação.                                              |
 | **Cache L2**         |                                  | Compartilhamento, protocolo, eviction policy.                                      |
 | **Mensageria**       |                                  | Topics produzidos/consumidos.                                                      |
 | **Fallback**         |                                  | Buffer local quando dependência indisponível.                                      |
