@@ -16,6 +16,7 @@
 v3/
 ├── README.md                      # este arquivo: índice, grafo, fases, convenções
 ├── _TEMPLATE-spec.md              # template obrigatório de spec
+├── FORGE-GAP-ANALYSIS.md          # ferramental: lacunas do Forge × v3 e plano de habilitação
 ├── referencias/
 │   ├── iso8583/                   # norma ISO 8583:2023 + anexos B–J (verbatim do v1)
 │   └── dialeto-cielo/             # mapa de bits e matriz de mensagens Cielo (movidos da raiz)
@@ -134,6 +135,8 @@ Transformações realizadas a partir do acervo não-v2:
 - `v1/IMPLEMENTATION_ROADMAP.md`, `v1/README.md`, `v1/Bifrost/docs/ARCHITECTURE-OVERVIEW.md` — substituídos pelo plano de fases deste README (ordem preservada, sem os serviços extintos).
 
 O diretório `v1/` permanece no repositório como acervo histórico; sua remoção é uma decisão futura e separada.
+
+> **Ferramental de implementação.** O Bifrost será desenvolvido com o [Forge](https://github.com/edercnj/forge). A análise de quais elementos de arquitetura declarados nestas specs o Forge ainda não sabe representar/gerar/testar/barrar — e o plano do que precisa ser acrescentado a ele — está em [`FORGE-GAP-ANALYSIS.md`](FORGE-GAP-ANALYSIS.md). Esse documento **não altera nenhuma spec**: é backlog do repositório `forge`.
 
 ## 6. Ciclo de vida de uma spec
 
