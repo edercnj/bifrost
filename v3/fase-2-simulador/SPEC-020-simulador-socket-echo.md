@@ -4,7 +4,7 @@ title: "Simulador — Infraestrutura Socket TCP e Echo Test (1804)"
 phase: 2
 services: [simulador]
 depends_on: [SPEC-010, SPEC-011, SPEC-001]
-status: proposed
+status: ready
 sources:
   - v1/Bifrost/docs/stories/BIF-001/BIF-001.md
   - v1/Bifrost/docs/stories/BIF-001/STORY-001.md
@@ -92,9 +92,48 @@ Decisões:
 - **Eventos Kafka:** N/A — o simulador não publica eventos; é um sistema fechado de teste.
 - **ISO 8583** (ver [`Annex E — Message Class Definitions`](../referencias/iso8583/ISO_8583_2021_Annex_E_Message_Class_Definitions.md) e [`Annex C — Data Elements`](../referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md)):
 
-**Framing TCP:** `[Len High Byte][Len Low Byte][ISO Message Bytes...]`
+### 7.1 Protocolo de framing (byte-a-byte)
 
-**Mapa de bits 1804 → 1814:**
+Layout de cada mensagem no stream TCP, idêntico na leitura e na escrita:
+
+| Offset | Tamanho | Campo | Conteúdo |
+| :-- | :-- | :-- | :-- |
+| 0 | 1 byte | Len High | Byte mais significativo do tamanho do corpo |
+| 1 | 1 byte | Len Low | Byte menos significativo do tamanho do corpo |
+| 2 | N bytes | Corpo ISO | MTI + bitmaps + DEs, packed pelo b8583 |
+
+- Length em **big-endian sem sinal**: `N = (LenHigh << 8) | LenLow`. O valor conta **apenas o corpo** — os 2 bytes do header não se incluem.
+- Faixa válida: `1 <= N <= 4096` (`max-frame-bytes`). `N = 0` ou `N > 4096` é **erro de framing**: incrementa `simulator_framing_errors_total` e **fecha a conexão** — com o stream dessincronizado não há como localizar o próximo frame com segurança.
+- Exemplos: corpo de 87 bytes ⇒ header `0x00 0x57`; corpo de 300 bytes ⇒ `0x01 0x2C`.
+- Escrita: o simulador faz o pack do corpo, calcula o tamanho e faz *prepend* do header; nunca envia frame sem header.
+- Corpo lido por completo mas **não parseável** pelo b8583: sem resposta, conexão fechada, nada persistido (decisão da §6 — não se auditam bytes corrompidos).
+
+### 7.2 Ciclo de vida da conexão
+
+| Estado | Transição | Gatilho |
+| :-- | :-- | :-- |
+| `ACCEPTED` | → `READING_LENGTH` | Handshake TCP concluído (e abaixo de `max-connections`) |
+| `READING_LENGTH` | → `READING_BODY` | 2 bytes de length lidos e dentro da faixa válida |
+| `READING_BODY` | → `PROCESSING` | N bytes do corpo lidos |
+| `PROCESSING` | → `WRITING` | Handler produziu a resposta |
+| `WRITING` | → `READING_LENGTH` | Resposta enviada; conexão permanece aberta (modo persistente) |
+| qualquer | → `CLOSED` | Read timeout de frame parcial, erro de framing, unpack inválido, EOF, fechamento pelo cliente |
+
+- **Persistente vs não-persistente:** o simulador **nunca** fecha a conexão por iniciativa própria após responder. Conexões não-persistentes caracterizam-se pelo **cliente** fechar após a resposta; os dois modos funcionam sem flag de configuração.
+- **Read timeout (slowloris):** aplica-se somente a frame **parcialmente lido** (length incompleto ou corpo incompleto por mais de `read-timeout`) ⇒ conexão fechada. Conexão ociosa sem frame pendente permanece aberta (keep-alive é responsabilidade do cliente, via echo), a menos que `idle-timeout` > 0.
+- **Limite de conexões:** ao atingir `max-connections`, novas conexões são aceitas e imediatamente fechadas (sem bytes), e `simulator_connections_rejected_total` é incrementada.
+
+Parâmetros de configuração (todos sobrescritíveis por variável de ambiente):
+
+| Parâmetro | Default | Descrição |
+| :-- | :-- | :-- |
+| `simulator.socket.port` | `9000` | Porta TCP ISO (STORY-001) |
+| `simulator.socket.read-timeout` | `30s` | Timeout para completar um frame parcial |
+| `simulator.socket.idle-timeout` | `0` (desabilitado) | Derruba conexão ociosa sem frame pendente |
+| `simulator.socket.max-connections` | `500` | Conexões simultâneas máximas |
+| `simulator.socket.max-frame-bytes` | `4096` | Tamanho máximo do corpo ISO |
+
+### 7.3 Mapa de bits 1804 → 1814
 
 | Bit | Nome | Formato | Req (1804) | Resp (1814) | Origem / Regra |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -104,6 +143,14 @@ Decisões:
 | 24 | Function Code | n 3 | M | M | **Echo** (`831` — Echo Test) |
 | 39 | Response Code | an 2 | - | M | **Generate** (`00`) |
 | 70 | Network Mgmt Info Code | n 3 | M | M | **Echo** (`301` — Echo Test) |
+
+Tratamento de desvios no handler de echo:
+
+| Condição | Comportamento |
+| :-- | :-- |
+| DE 24 ≠ `831` | Responde `1814` normalmente (validar `831` é boa prática, não obrigação — STORY-001); loga WARN |
+| Campo mandatório (7/11/24/70) ausente no `1804` | Responde `1814` com DE 39 = `30` (Format Error), ecoando os DEs presentes; request e response persistidas |
+| Corpo não parseável (unpack falha) | Sem resposta; fecha a conexão; nada persistido (§7.1) |
 
 ## 8. Modelo de Dados
 
@@ -127,9 +174,10 @@ CREATE TABLE iso_messages (
 ) PARTITION BY RANGE (received_at);
 
 CREATE INDEX idx_iso_messages_stan ON iso_messages (stan, received_at);
+CREATE INDEX idx_iso_messages_conn ON iso_messages (connection_id, received_at);
 ```
 
-- Particionamento diário por `received_at`; retenção de 30 dias (ambiente de teste), com `DROP PARTITION` agendado.
+- Particionamento diário por `received_at` (partições nomeadas `iso_messages_YYYYMMDD`); retenção de 30 dias (ambiente de teste), com `DROP PARTITION` agendado.
 - Modelo append-only (somente INSERT), alinhado ao padrão da plataforma.
 
 ## 9. Requisitos Não-Funcionais
@@ -140,6 +188,8 @@ Herda os padrões de [`v2/02-padroes-globais.md`](../../v2/02-padroes-globais.md
 - **Concorrência:** mínimo de 100 conexões simultâneas sem degradação nem cross-talk.
 - **Disponibilidade:** best-effort (ambiente de teste); sem SLO formal, mas restart limpo em < 10s.
 - **Throughput:** 500 TPS sustentados em laboratório (suficiente para testes de carga do Huginn).
+- **Estabelecimento de conexão:** accept + pronto para ler em < 100ms p99 (o pool do Huginn recria conexões sob falha).
+- **Footprint:** ≤ 64 KiB de buffers por conexão (100 conexões ≤ ~6,4 MiB de buffers de I/O).
 
 ## 10. Segurança
 
@@ -189,18 +239,61 @@ Cenário: Conexão persistente com múltiplos echos
   Quando envio 3 mensagens 1804 em sequência na mesma conexão
   Então devo receber 3 respostas 1814 na mesma conexão, na ordem
   E a conexão deve permanecer aberta após as respostas
+
+Cenário: Conexão não-persistente
+  Dado uma conexão TCP aberta
+  Quando envio um 1804, recebo o 1814 e fecho a conexão do lado cliente
+  Então o simulador deve liberar a conexão sem erro
+  E uma nova conexão subsequente deve funcionar normalmente
+
+Cenário: Read timeout de frame parcial (slowloris)
+  Dado uma conexão que enviou apenas 1 byte do length header
+  Quando nenhum byte adicional chega por mais que o read-timeout (30s)
+  Então o simulador deve fechar a conexão
+  E incrementar a métrica de conexões derrubadas por timeout
+
+Cenário: Length header fora da faixa válida
+  Dado que o cliente envia length header 0x0000 (ou maior que max-frame-bytes)
+  Quando o servidor valida o length
+  Então deve fechar a conexão imediatamente
+  E incrementar simulator_framing_errors_total
+  E não deve persistir nenhuma mensagem
+
+Cenário: Limite de conexões simultâneas excedido
+  Dado que max-connections conexões já estão abertas
+  Quando um novo cliente tenta conectar
+  Então a conexão excedente deve ser fechada sem bytes de resposta
+  E as conexões existentes devem continuar funcionando
+
+Cenário: Echo com Function Code diferente de 831
+  Dado um 1804 válido com DE 24 = "899"
+  Quando processado
+  Então o simulador deve responder 1814 com DE 39 = "00" ecoando o DE 24
+  E registrar um log de WARN
 ```
 
 ## 13. Plano de Entrega
 
-- Fatias sugeridas:
-  1. Servidor TCP + encoder/decoder de framing (2 bytes).
-  2. Integração b8583 (unpack/pack 1804/1814) + `EchoHandler`.
-  3. Persistência `iso_messages` + migrations (Flyway).
-  4. Instrumentação OTel + docker-compose local.
-  5. Testes de carga/concorrência.
-- **DoR:** porta TCP definida; dialeto b8583 do simulador definido; schema `iso_messages` aprovado; SPEC-010/011 disponíveis como dependência Maven.
-- **DoD:** cobertura > 90% em testes unitários; testes de integração com pacote binário real (sucesso, malformada, concorrência); 100% das mensagens persistidas; `docker compose up` sobe simulador + PostgreSQL prontos para uso; diagramas atualizados.
+Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):
+
+| Fatia | Escopo | Tamanho |
+| :-- | :-- | :-- |
+| S1 — Transporte e framing | Servidor NIO, encoder/decoder de 2 bytes (§7.1), estados de conexão (§7.2), read timeout, `max-connections`/`max-frame-bytes` | M |
+| S2 — Codec e EchoHandler | Integração b8583 (unpack/pack `1804`/`1814`), dispatcher por MTI, echo dos DEs 7/11/24/70, DE 39 e desvios (§7.3) | P |
+| S3 — Persistência | Tabela `iso_messages` + migrations Flyway + particionamento diário + job de retenção | P |
+| S4 — Observabilidade e compose | Spans/métricas/logs OTel + `docker-compose` simulador + PostgreSQL 16 | P |
+| S5 — Carga e resiliência | Suíte de 100 conexões simultâneas, 500 TPS, frames inválidos e timeouts | M |
+
+- **DoR (verificável antes de iniciar S1):**
+  - [ ] Porta ISO `9000` e parâmetros default (§7.2) aprovados com o time do Huginn.
+  - [ ] Dialeto b8583 do simulador registrado (SPEC-011); artefatos SPEC-010/011 publicados como dependência Maven.
+  - [ ] DDL de `iso_messages` (§8) revisada pela plataforma.
+- **DoD (verificável ao concluir S5):**
+  - [ ] Cobertura > 90% em testes unitários (relatório da CI).
+  - [ ] Testes de integração com pacote binário real: sucesso, `N=0`, `N>max-frame`, EOF prematuro, concorrência, conexão persistente e não-persistente.
+  - [ ] 100% das mensagens parseáveis persistidas (asserção por contagem no teste E2E).
+  - [ ] `docker compose up` sobe simulador + PostgreSQL e responde echo em < 60s.
+  - [ ] Diagramas C4/sequência atualizados; porta e framing documentados.
 
 ## 14. Referências
 

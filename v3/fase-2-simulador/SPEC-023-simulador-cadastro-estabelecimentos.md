@@ -4,7 +4,7 @@ title: "Simulador — Cadastro de Estabelecimentos/Terminais e Regras de Comport
 phase: 2
 services: [simulador]
 depends_on: [SPEC-020]
-status: proposed
+status: ready
 sources:
   - v1/Bifrost/docs/stories/BIF-001/BIF-001.md
   - v1/Bifrost/docs/stories/BIF-001/STORY-009.md
@@ -74,9 +74,11 @@ Ou seja: a configuração do terminal **sobrescreve** a do estabelecimento (`for
 ```mermaid
 flowchart TD
     A["1200 recebido"] --> B["Resolve TID (DE 41) e MID (DE 42) no cadastro"]
-    B --> C{"MID existe e TID pertence ao MID?"}
-    C -- "não" --> R["1210 DE 39 = '03'/'58' (inválido)"]
-    C -- "sim" --> D{"Config efetiva (TID > MID) tem TIMEOUT?"}
+    B --> C{"MID (DE 42) existe e está ativo?"}
+    C -- "não" --> R03["1210 DE 39 = '03' (Invalid Merchant)"]
+    C -- "sim" --> C2{"TID (DE 41) existe e pertence ao MID?"}
+    C2 -- "não" --> R58["1210 DE 39 = '58' (Not Permitted to Terminal)"]
+    C2 -- "sim" --> D{"Config efetiva (TID > MID) tem TIMEOUT?"}
     D -- "sim" --> S["sleep(timeoutSeconds, default 35) ou close conn"]
     S --> E
     D -- "não" --> E["Demais regras (Centavos etc. — SPEC-021)"]
@@ -89,15 +91,22 @@ O sleep de ~35s é deliberadamente maior que o timeout típico do cliente (~30s 
 - **Eventos Kafka / ISO 8583:** N/A nesta spec (o efeito das flags aparece nos fluxos ISO das SPEC-021/022).
 - **REST (OpenAPI 3.0):**
 
+Regras gerais do contrato:
+
+- **Autenticação:** header `X-API-Key` obrigatório em todas as rotas; ausente/inválida ⇒ `401` (problem+json).
+- **Paginação:** query `page` (default `0`) e `size` (default `20`, máx `100`); resposta em envelope `{ "content": [...], "page": 0, "size": 20, "totalElements": 42 }`.
+- **Erros:** corpo `application/problem+json` (RFC 7807): `{ "type": "about:blank", "title": "...", "status": 400, "detail": "...", "errors": [{ "field": "document", "message": "invalid check digit" }] }`.
+- **Content-Type:** `application/json; charset=utf-8` em requests e responses.
+
 | Método/Rota | Descrição | Respostas |
 | :-- | :-- | :-- |
-| `POST /v1/merchants` | Cria estabelecimento | `201`, `400` (validação), `409` (duplicado) |
-| `GET /v1/merchants/{merchantId}` | Consulta | `200`, `404` |
-| `GET /v1/merchants?flag=TIMEOUT&page=..` | Lista/filtra | `200` |
-| `PUT /v1/merchants/{merchantId}` | Atualiza dados/flags | `200`, `404` |
-| `DELETE /v1/merchants/{merchantId}` | Remove (soft delete) | `204`, `404` |
-| `POST /v1/merchants/{merchantId}/terminals` | Cria terminal | `201`, `400`, `404`, `409` |
-| `GET/PUT/DELETE /v1/merchants/{merchantId}/terminals/{terminalId}` | CRUD terminal | `200/204`, `404` |
+| `POST /v1/merchants` | Cria estabelecimento | `201` (recurso criado + `Location`), `400` (validação), `401`, `409` (duplicado) |
+| `GET /v1/merchants/{merchantId}` | Consulta | `200`, `401`, `404` |
+| `GET /v1/merchants?flag=TIMEOUT&page=0&size=20` | Lista/filtra por flag de comportamento | `200` (envelope paginado), `401` |
+| `PUT /v1/merchants/{merchantId}` | Atualiza dados/flags (substituição integral do recurso) | `200`, `400`, `401`, `404` |
+| `DELETE /v1/merchants/{merchantId}` | Remove (soft delete: `active=false`) | `204`, `401`, `404` |
+| `POST /v1/merchants/{merchantId}/terminals` | Cria terminal | `201`, `400`, `401`, `404` (merchant), `409` (TID duplicado no merchant) |
+| `GET/PUT/DELETE /v1/merchants/{merchantId}/terminals/{terminalId}` | CRUD terminal | `200`/`204`, `400`, `401`, `404` |
 
 **Exemplo — `POST /v1/merchants`:**
 
@@ -129,7 +138,82 @@ O sleep de ~35s é deliberadamente maior que o timeout típico do cliente (~30s 
 }
 ```
 
-- `behavior`: `NONE | TIMEOUT | DECLINE | CLOSE_CONNECTION`; `declineCode` (ex.: `"05"`) quando `DECLINE`; `timeoutMode`: `SLEEP | CLOSE` (RULE-002 admite responder após o sleep ou encerrar a conexão).
+**Exemplos de resposta:**
+
+`201 Created` (POST /v1/merchants) — echo do recurso + metadados, header `Location: /v1/merchants/2800000001`:
+
+```json
+{
+  "merchantId": "2800000001",
+  "document": "12345678000199",
+  "legalName": "Simulated Store LTDA",
+  "tradeName": "SimStore",
+  "mcc": "5411",
+  "address": { "street": "Rua Exemplo", "number": "100", "city": "Sao Paulo", "state": "SP", "zip": "01000-000", "country": "076" },
+  "configurations": { "behavior": "NONE", "forceTimeout": false, "allowedMccs": ["*"] },
+  "active": true,
+  "createdAt": "2026-08-20T12:00:00Z",
+  "updatedAt": "2026-08-20T12:00:00Z"
+}
+```
+
+`400 Bad Request` (CNPJ inválido, problem+json):
+
+```json
+{
+  "type": "about:blank",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "1 field(s) failed validation",
+  "errors": [{ "field": "document", "message": "invalid check digit (mod 11)" }]
+}
+```
+
+`409 Conflict` (duplicidade):
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Merchant ID already exists"
+}
+```
+
+### 7.1 Flags de comportamento — enum exaustivo
+
+Campo `configurations.behavior` (aplicável a Merchant **e** Terminal):
+
+| `behavior` | Semântica exata |
+| :-- | :-- |
+| `NONE` | Nenhum comportamento forçado; a transação segue o pipeline normal (validações + Regra dos Centavos). É o default quando `configurations` existe sem `behavior`. |
+| `TIMEOUT` | **Sleep não-bloqueante de `timeoutSeconds` (default 35s) ANTES de qualquer outra regra de negócio** (RULE-002). Ao fim do sleep: `timeoutMode=SLEEP` ⇒ processa o pipeline normalmente e responde (o DE 39 final reflete as demais regras); `timeoutMode=CLOSE` ⇒ encerra o socket sem responder. |
+| `DECLINE` | Responde imediatamente com DE 39 = `declineCode` (default `"05"`), **sem** avaliar a Regra dos Centavos; RRN gerado, DE 38 ausente. |
+| `CLOSE_CONNECTION` | Encerra o socket imediatamente ao rotear a transação, sem sleep e sem resposta (simula queda abrupta do autorizador). |
+
+Campos de `configurations` (todos opcionais; validados pela API):
+
+| Campo | Tipo / Faixa | Default | Observação |
+| :-- | :-- | :-- | :-- |
+| `behavior` | enum acima | `NONE` | Um único comportamento por configuração |
+| `timeoutSeconds` | inteiro `1`..`120` | `35` | Só relevante com `behavior=TIMEOUT` |
+| `timeoutMode` | `SLEEP` \| `CLOSE` | `SLEEP` | Só relevante com `behavior=TIMEOUT` |
+| `declineCode` | `an 2` (código DE 39 válido) | `"05"` | Só relevante com `behavior=DECLINE` |
+| `forceTimeout` | boolean | `false` | **Legado STORY-009:** `true` equivale a `behavior=TIMEOUT`; aceito por compatibilidade de payload e normalizado na persistência |
+| `allowedMccs` | array de `n 4` ou `["*"]` | `["*"]` | Consumido pelos perfis da SPEC-024 |
+
+### 7.2 Precedência e ordem de avaliação no pipeline ISO
+
+**Precedência TID > MID (RULE-002):** se o terminal possui objeto `configurations` próprio (mesmo com `behavior=NONE`), a configuração do MID é **integralmente ignorada**; a do MID vale somente quando o terminal não declara `configurations`. A matriz de 4 combinações da §6.1 é o teste canônico.
+
+Ordem de avaliação (fixa, antes da Regra dos Centavos da SPEC-021):
+
+1. MID (DE 42) inexistente ou `active=false` ⇒ DE 39 = `03` (Invalid Merchant).
+2. TID (DE 41) inexistente, `active=false` ou vinculado a outro MID ⇒ DE 39 = `58` (Transaction Not Permitted to Terminal).
+3. Resolve configuração efetiva (TID > MID).
+4. `behavior=CLOSE_CONNECTION` ⇒ fecha socket. `behavior=TIMEOUT` ⇒ sleep e, conforme `timeoutMode`, fecha ou segue.
+5. `behavior=DECLINE` ⇒ responde `declineCode`.
+6. `behavior=NONE` ⇒ demais regras (Centavos, produtos especiais etc.).
 
 ## 8. Modelo de Dados
 
@@ -163,13 +247,26 @@ CREATE INDEX idx_terminals_tid ON terminals (terminal_id);
 ```
 
 - Sem particionamento (baixo volume); retenção indefinida (massa de teste).
-- Seeds versionados junto às migrations: ex. `2800000001/TERM0001` (feliz), `TERMTOUT` (TIMEOUT), `MERCHDECL` (DECLINE `05`), perfis de transporte/voucher para a SPEC-024.
+- Validação do enum `behavior` na camada de API (JSONB não carrega CHECK); payload persistido já normalizado (`forceTimeout` → `behavior=TIMEOUT`).
+- **Seeds canônicos** (versionados junto às migrations Flyway, aplicação idempotente por chave natural):
+
+| `merchantId` | `terminalId` | Configuração | Propósito |
+| :-- | :-- | :-- | :-- |
+| `2800000001` | `TERM0001` | `NONE` / `NONE` | Caminho feliz |
+| `2800000002` | `TERMTOUT` | MID `NONE`, TID `TIMEOUT` (SLEEP, 35s) | RULE-002 linha "TID sim / MID não" |
+| `2800000003` | `TERM0003` | MID `TIMEOUT`, TID **sem** `configurations` | Herança do MID (timeout aplica) |
+| `2800000004` | `TERMNORM` | MID `TIMEOUT`, TID `NONE` | Precedência TID > MID (timeout **não** aplica) |
+| `2800000005` | `TERMCLOS` | TID `TIMEOUT` com `timeoutMode=CLOSE` | Queda após sleep |
+| `2800000006` | `TERMDECL` | TID `DECLINE` (`declineCode="05"`) | Recusa forçada |
+| `2800000007` | `TERMDROP` | TID `CLOSE_CONNECTION` | Queda abrupta sem sleep |
+| `2800000008` | `TERM0008` | perfil transporte (`allowedMccs: ["4111","4789"]`) | SPEC-024 |
+| `2800000009` | `TERM0009` | perfil voucher / sub-adquirente | SPEC-024 |
 
 ## 9. Requisitos Não-Funcionais
 
 Herda [`v2/02-padroes-globais.md`](../../v2/02-padroes-globais.md); deltas:
 
-- **Latência da API:** < 200ms p99 nos CRUDs.
+- **Latência da API:** < 200ms p99 nos CRUDs, a 50 req/s sustentados.
 - **Impacto no hot path ISO:** lookup de cadastro (com cache TTL 5s) adiciona < 5ms p99 à autorização.
 - **Precisão do timeout:** sleep de `timeoutSeconds` com desvio < 500ms (asserções de duração nos testes dependem disso).
 - **Propagação de flags:** alteração via API refletida no pipeline em no máximo 5s (TTL do cache).
@@ -243,17 +340,63 @@ Cenário: Seeds disponíveis após o startup
   Quando consulto GET /v1/merchants
   Então a massa canônica de teste (perfis feliz, TIMEOUT e DECLINE) deve existir
   E reexecutar o startup não deve duplicar os seeds
+
+Cenário: DECLINE força o código configurado
+  Dado o TID "TERMDECL" configurado com behavior DECLINE e declineCode "05"
+  E uma transação 1200 com valor terminando em ",00" (aprovaria pela Regra dos Centavos)
+  Quando processada
+  Então a resposta deve ter DE 39 = "05"
+  E NÃO deve conter Auth Code (DE 38)
+
+Cenário: CLOSE_CONNECTION encerra o socket sem resposta
+  Dado o TID "TERMDROP" configurado com behavior CLOSE_CONNECTION
+  Quando envio uma transação 1200 para esse TID
+  Então a conexão TCP deve ser encerrada sem nenhum frame de resposta
+  E a request deve estar persistida em iso_messages
+
+Cenário: Timeout com modo CLOSE
+  Dado o TID "TERMCLOS" com behavior TIMEOUT e timeoutMode CLOSE
+  Quando envio uma transação 1200
+  Então o simulador deve aguardar timeoutSeconds e encerrar a conexão sem responder
+
+Cenário: TID pertencente a outro MID
+  Dado o TID "TERM0001" vinculado ao MID "2800000001"
+  Quando envio uma transação 1200 com DE 41 = "TERM0001" e DE 42 = "2800000002"
+  Então devo responder com DE 39 = "58" (Not Permitted to Terminal)
+
+Cenário: Propagação de alteração de flag em até 5 segundos
+  Dado um TID sem flag que acabou de receber behavior TIMEOUT via PUT
+  Quando envio uma transação para esse TID após 5 segundos
+  Então a regra de timeout deve ser aplicada (cache TTL expirado)
+
+Cenário: Criação concorrente duplicada
+  Dado dois POST /v1/merchants simultâneos com o mesmo merchantId inédito
+  Quando processados
+  Então exatamente um deve responder 201
+  E o outro deve responder 409
 ```
 
 ## 13. Plano de Entrega
 
-- Fatias sugeridas:
-  1. CRUD Merchants + validações (unicidade, CNPJ/CPF, MCC) + OpenAPI publicada.
-  2. CRUD Terminals + herança/override de configurações.
-  3. Integração com o pipeline ISO: validação MID/TID + RULE-002 (SLEEP e CLOSE) com precedência TID > MID.
-  4. Comportamento `DECLINE` + seeds idempotentes + collection de exemplos (Bruno/Postman).
-- **DoR:** contrato OpenAPI revisado pelo time do Huginn; matriz de precedência RULE-002 aprovada; lista de seeds canônicos definida.
-- **DoD:** cobertura > 90%; testes de integração da matriz de precedência (4 combinações TID×MID); teste automatizado de duração (> 35s); Swagger publicado; seeds validados no compose; 100% das mensagens ISO persistidas.
+Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):
+
+| Fatia | Escopo | Tamanho |
+| :-- | :-- | :-- |
+| S1 — CRUD Merchants | Rotas + validações (unicidade, CNPJ/CPF mod 11, MCC) + problem+json + paginação + `X-API-Key` + OpenAPI publicada | M |
+| S2 — CRUD Terminals | Rotas aninhadas + normalização `forceTimeout` → `behavior` + herança/override de `configurations` | P |
+| S3 — Pipeline ISO + RULE-002 | Lookup com cache TTL 5s, ordem de avaliação (§7.2: `03`, `58`), TIMEOUT `SLEEP`/`CLOSE` não-bloqueante, precedência TID > MID | G |
+| S4 — DECLINE/CLOSE + seeds | Comportamentos `DECLINE` e `CLOSE_CONNECTION` + seeds canônicos idempotentes + collection de exemplos (Bruno/Postman) | P |
+
+- **DoR (verificável antes de iniciar S1):**
+  - [ ] Contrato OpenAPI (rotas, códigos, problem+json da §7) revisado pelo time do Huginn.
+  - [ ] Matriz de precedência RULE-002 (4 combinações TID×MID, §6.1) e ordem de avaliação `03`/`58` (§7.2) aprovadas.
+  - [ ] Lista de seeds canônicos (§8) definida e congelada para a certificação.
+- **DoD (verificável ao concluir S4):**
+  - [ ] Cobertura > 90% (relatório da CI).
+  - [ ] Testes de integração da matriz de precedência (4 combinações TID×MID) verdes.
+  - [ ] Teste automatizado de duração: resposta com flag TIMEOUT chega após ≥ 35s (desvio < 500ms).
+  - [ ] Swagger publicado no endpoint `/q/openapi`; seeds validados no compose (reexecução sem duplicar).
+  - [ ] 100% das mensagens ISO persistidas (inclusive nas transações com `CLOSE`).
 
 ## 14. Referências
 
