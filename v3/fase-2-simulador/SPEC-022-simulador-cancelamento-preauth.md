@@ -4,7 +4,7 @@ title: "Simulador — Cancelamento/Desfazimento (1420) e Pré-Autorização/Capt
 phase: 2
 services: [simulador]
 depends_on: [SPEC-021]
-status: proposed
+status: ready
 sources:
   - v1/Bifrost/docs/stories/BIF-001/BIF-001.md
   - v1/Bifrost/docs/stories/BIF-001/STORY-004.md
@@ -58,6 +58,16 @@ Completar o ciclo de vida transacional do `bifrost-simulator` com dois fluxos co
 
 Chave de matching primária: **Original STAN + Original Date (MMDDhhmmss) + Terminal ID**, extraída do DE 90 (Annex F da norma descreve o matching por data elements da mensagem original).
 
+**Regras de matching (aplicadas nesta ordem; match estrito, sem fallback):**
+
+1. **Parse do DE 90:** tamanho ≠ 42 ou caracteres não numéricos ⇒ `1430` com DE 39 = `30` (Format Error), sem consulta ao banco.
+2. **Busca:** `stan = STAN original (DE 90 pos 5-10)` **e** `terminal_id = DE 41 do 1420`, com `created_at` na janela `[agora − 24h, agora]` e o `MMDDhhmmss` derivado do `created_at` (UTC) da candidata igual ao do DE 90 (pos 11-20). A janela de 24h elimina a ambiguidade de virada de ano inerente ao formato `MMDDhhmmss`.
+3. **Cardinalidade:** 0 candidatas ⇒ `25`; > 1 candidata (STAN reutilizado dentro da janela) ⇒ usa a mais recente e loga WARN com as chaves.
+4. **Valor:** DE 4 do `1420` deve ser **igual** ao `amount` da original (reversal integral — DE 95 fora de escopo) ⇒ divergência ⇒ `64`.
+5. **Estado:** `COMPLETED`/`PENDING`/`CAPTURED` ⇒ reversão aceita (`00`, status → `REVERSED`); `REVERSED` ⇒ `94`; `EXPIRED` ⇒ `25` (pré-auth expirada não é reversível).
+
+**Idempotência do 1420:** retransmissão do mesmo `1420` (mesma chave `STAN do 1420 + DE 7 + TID`) devolve a resposta original (inclusive `00`), sem gerar novo evento — distinta do caso `94`, que é um **segundo** desfazimento com STAN novo.
+
 ```mermaid
 sequenceDiagram
     participant POS as Huginn/POS
@@ -95,6 +105,7 @@ Decisões:
 
 - A captura é um `1200` comum com **DE 38 mandatório**; o dispatcher da SPEC-021 detecta a presença de correlação (DE 38 casando com pré-auth `PENDING`) e roteia para o fluxo de captura.
 - Captura parcial: valor final `<=` reservado é aceito; o registro guarda `amount` (reservado) e `captured_amount` (final).
+- **Expiração:** parâmetro `simulator.preauth.ttl-minutes` (default `10080` = 7 dias; configurável em minutos para testes). Job `@Scheduled` a cada 60s marca `PENDING` com `expires_at < now()` como `EXPIRED` (precisão ±1 min). `expires_at = created_at + TTL` é gravado na criação da pré-auth.
 - Estados evoluem por **novos eventos append-only** em `transaction_events`, preservando o modelo somente-INSERT da plataforma; a visão corrente é materializada em `transactions.status`.
 
 ## 7. Contratos
@@ -108,22 +119,49 @@ Decisões:
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | MTI | Message Type | n 4 | M | M | **Generate** (`1430`) |
 | 2 | PAN | n..19 | M | M | **Echo** |
-| 4 | Amount | n 12 | M | M | **Echo** (comparado ao da original) |
+| 4 | Amount | n 12 | M | M | **Echo** (comparado ao da original — igualdade exata) |
+| 7 | Transmission Date/Time | n 10 | M | M | **Echo** |
 | 11 | STAN | n 6 | M | M | **Echo** (novo STAN do 1420) |
-| 39 | Response Code | an 2 | - | M | **Generate** (`00`/`25`/`64`/`94`) |
+| 12 | Time, Local | n 6 | M | M | **Echo** |
+| 13 | Date, Local | n 4 | M | M | **Echo** |
+| 39 | Response Code | an 2 | - | M | **Generate** (`00`/`25`/`30`/`64`/`94`) |
+| 41 | Terminal ID | ans 8 | M | M | **Echo** (compõe a chave de matching) |
+| 42 | Merchant ID | ans 15 | M | M | **Echo** |
+| 49 | Currency Code | n 3 | M | M | **Echo** (`986`) |
 | 90 | Original Data Elements | n 42 | M | M | **Echo** (chave de matching) |
 
 **Estrutura do DE 90 (42 dígitos):** pos 1-4 MTI original (`1200`), pos 5-10 STAN original, pos 11-20 data/hora original (`MMDDhhmmss`), pos 21-31 Acquirer ID original, pos 32-42 Forwarding ID original.
 
-**Mapa de bits 1100 → 1110 (pré-auth) e 1200 captura:**
+**Mapa de bits 1100 → 1110 (pré-auth) e 1200 (captura) → 1210:**
 
-| Bit | 1100 | 1110 | 1200 (captura) | 1210 | Regra |
-| :-- | :-- | :-- | :-- | :-- | :-- |
-| MTI | M | M (`1110`) | M | M (`1210`) | **Generate** |
-| 4 | M (valor estimado) | M | M (valor final `<=` reservado) | M | Parcial permitido |
-| 38 | - | **Generate** | **M** (Auth da pré-auth) | **Echo** | Chave de correlação |
-| 39 | - | **Generate** (Centavos) | - | **Generate** (`00`/`25`/`54`/`64`/`94`) | - |
-| 90 | - | - | O | O | Referência opcional à original |
+| Bit | Nome | Formato | 1100 | 1110 | 1200 (captura) | 1210 | Origem / Regra |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| MTI | Message Type | n 4 | M | M (`1110`) | M | M (`1210`) | **Generate** |
+| 2 | PAN | n..19 | M | M | M | M | **Echo** |
+| 3 | Processing Code | n 6 | M | M | M | M | **Echo** |
+| 4 | Amount | n 12 | M (valor estimado) | M | M (valor final `<=` reservado) | M | **Echo**; captura parcial permitida |
+| 7 | Transmission Date/Time | n 10 | M | M | M | M | **Echo** |
+| 11 | STAN | n 6 | M | M | M | M | **Echo** |
+| 12 | Time, Local | n 6 | M | M | M | M | **Echo** |
+| 13 | Date, Local | n 4 | M | M | M | M | **Echo** |
+| 22 | POS Entry Mode | n 3 | M | M | M | M | **Echo** |
+| 37 | RRN | an 12 | - | M | - | M | **Generate** (regra da SPEC-021) |
+| 38 | Auth Code | an 6 | - | **Generate** (se DE 39 = `00`) | **M** (Auth da pré-auth) | **Echo** | Chave de correlação da captura |
+| 39 | Response Code | an 2 | - | **Generate** (Regra dos Centavos) | - | **Generate** (`00`/`25`/`54`/`64`/`94`) | - |
+| 41 | Terminal ID | ans 8 | M | M | M | M | **Echo** |
+| 42 | Merchant ID | ans 15 | M | M | M | M | **Echo** |
+| 49 | Currency Code | n 3 | M | M | M | M | **Echo** (`986`) |
+| 90 | Original Data Elements | n 42 | - | - | O | O | Referência opcional à original |
+
+**Matriz de rejeição da captura (avaliada nesta ordem):**
+
+| Condição | DE 39 |
+| :-- | :-- |
+| DE 38 não casa com nenhuma pré-auth | `25` (Unable to Locate Record) |
+| Pré-auth encontrada com status `EXPIRED` | `54` (Expired) |
+| Pré-auth encontrada com status `CAPTURED` ou `REVERSED` | `94` (Duplicate) |
+| DE 4 da captura > `amount` reservado | `64` (Original Amount Incorrect) |
+| Pré-auth `PENDING` e DE 4 `<=` reservado | `00` (status → `CAPTURED`) |
 
 ## 8. Modelo de Dados
 
@@ -132,21 +170,28 @@ Evolução do schema da SPEC-021 (PostgreSQL 16):
 ```sql
 ALTER TABLE transactions
     ADD COLUMN captured_amount NUMERIC(12,2),
-    ADD COLUMN expires_at      TIMESTAMPTZ;
--- status passa a aceitar: COMPLETED | PENDING | CAPTURED | REVERSED | EXPIRED
+    ADD COLUMN expires_at      TIMESTAMPTZ,
+    ADD CONSTRAINT transactions_status_check
+        CHECK (status IN ('COMPLETED','PENDING','CAPTURED','REVERSED','EXPIRED'));
 
 CREATE TABLE transaction_events (
-    id             BIGINT GENERATED ALWAYS AS IDENTITY,
-    transaction_id BIGINT      NOT NULL,
-    event_type     TEXT        NOT NULL, -- AUTHORIZED | PRE_AUTHORIZED | CAPTURED | REVERSED | EXPIRED
-    amount         NUMERIC(12,2),
-    stan           CHAR(6),
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (id, created_at)
+    id                     BIGINT GENERATED ALWAYS AS IDENTITY,
+    transaction_id         BIGINT      NOT NULL,
+    transaction_created_at TIMESTAMPTZ NOT NULL,
+    event_type             TEXT        NOT NULL
+        CHECK (event_type IN ('AUTHORIZED','PRE_AUTHORIZED','CAPTURED','REVERSED','EXPIRED')),
+    amount                 NUMERIC(12,2),
+    stan                   CHAR(6),
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (id, created_at),
+    FOREIGN KEY (transaction_id, transaction_created_at)
+        REFERENCES transactions (id, created_at)
 ) PARTITION BY RANGE (created_at);
 
+CREATE INDEX idx_tx_events_txid ON transaction_events (transaction_id, created_at);
 CREATE INDEX idx_tx_matching ON transactions (stan, terminal_id, created_at);
 CREATE INDEX idx_tx_auth_code ON transactions (auth_code) WHERE status = 'PENDING';
+CREATE INDEX idx_tx_pending_expiry ON transactions (expires_at) WHERE status = 'PENDING';
 ```
 
 - Índice parcial por `auth_code` para correlação de captura O(1).
@@ -156,9 +201,10 @@ CREATE INDEX idx_tx_auth_code ON transactions (auth_code) WHERE status = 'PENDIN
 
 Herda [`v2/02-padroes-globais.md`](../../v2/02-padroes-globais.md); deltas:
 
-- **Latência:** matching do 1420 e correlação da captura em < 1s p99 (query indexada).
-- **Consistência:** transições de estado atômicas (transação de banco); dupla captura concorrente resulta em exatamente uma `CAPTURED` e uma rejeição `94`.
-- **Expiração:** precisão de ±1 min sobre o TTL configurado.
+- **Latência:** matching do 1420 e correlação da captura em < 1s p99 fim-a-fim; a query indexada de matching em < 50ms p99.
+- **Throughput:** 100 TPS de reversals/capturas sustentados, simultâneos aos 500 TPS de autorização (SPEC-021).
+- **Consistência:** transições de estado atômicas (transação de banco com `SELECT ... FOR UPDATE` do registro); dupla captura concorrente resulta em exatamente uma `CAPTURED` e uma rejeição `94`.
+- **Expiração:** precisão de ±1 min sobre o TTL configurado (job a cada 60s; varredura via índice parcial `idx_tx_pending_expiry`).
 
 ## 10. Segurança
 
@@ -225,18 +271,53 @@ Cenário: Captura de pré-autorização expirada
   Quando o job de expiração marca a transação como EXPIRED
   E recebo um 1200 de captura referenciando seu Auth Code
   Então devo recusar com Response Code "54" (Expired)
+
+Cenário: DE 90 malformado
+  Dado um 1420 cujo DE 90 tem 40 dígitos (tamanho inválido)
+  Quando processado
+  Então devo responder 1430 com Response Code "30" (Format Error)
+  E nenhuma consulta de matching deve ser executada
+
+Cenário: Dupla captura concorrente
+  Dado uma pré-auth PENDING de "500.00" com Auth Code "XYZ123"
+  Quando dois 1200 de captura com o mesmo Auth Code chegam simultaneamente
+  Então exatamente uma captura deve responder "00" com status CAPTURED
+  E a outra deve responder "94"
+  E o banco deve registrar exatamente um evento CAPTURED
+
+Cenário: Reversal de pré-autorização pendente
+  Dado uma pré-auth com status PENDING
+  Quando recebo um 1420 com DE 90 referenciando-a
+  Então devo responder 1430 com Response Code "00"
+  E o status deve mudar de PENDING para REVERSED
+
+Cenário: Retransmissão idempotente do 1420
+  Dado um 1420 já processado com sucesso (DE 39 "00")
+  Quando a mesma mensagem 1420 é retransmitida (mesmos STAN, DE 7 e TID)
+  Então devo responder novamente "00" sem gerar novo evento REVERSED
 ```
 
 ## 13. Plano de Entrega
 
-- Fatias sugeridas:
-  1. Parser DE 90 + matching + 1420 fluxo feliz e `25`.
-  2. Cenários de erro do reversal (`94`, `64`) + eventos append-only.
-  3. Handler 1100 + estado PENDING.
-  4. Captura via 1200 (total/parcial) + rejeições (`25`/`64`/`94`).
-  5. Job de expiração + `54`.
-- **DoR:** SPEC-021 entregue; estrutura do DE 90 validada com o Huginn; TTL default de pré-auth acordado; matriz de RCs de erro aprovada.
-- **DoD:** cobertura > 90%; integração fim-a-fim (authorize → reversal → check status; 1100 → captura → dupla captura); teste de concorrência de dupla captura; 100% das mensagens persistidas.
+Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):
+
+| Fatia | Escopo | Tamanho |
+| :-- | :-- | :-- |
+| S1 — Reversal fluxo feliz | Parser DE 90 (com `30` para malformado) + regras de matching (§6.1) + `1420` feliz e `25` | M |
+| S2 — Erros do reversal | Cenários `94`/`64` + eventos append-only em `transaction_events` + idempotência do 1420 | P |
+| S3 — Pré-autorização | Handler `1100 → 1110` + estado `PENDING` + `expires_at` | P |
+| S4 — Captura | Roteamento por DE 38 + captura total/parcial + matriz de rejeição (`25`/`54`/`64`/`94`) + lock pessimista | M |
+| S5 — Expiração | Job `@Scheduled` 60s + transição `EXPIRED` + rejeição `54` + índice parcial | P |
+
+- **DoR (verificável antes de iniciar S1):**
+  - [ ] SPEC-021 entregue (tabela `transactions`, Regra dos Centavos, RRN/Auth Code em produção de teste).
+  - [ ] Estrutura do DE 90 (42 dígitos, §7) validada com o Huginn.
+  - [ ] TTL default (`10080` min) e matriz de RCs de erro (`25`/`30`/`54`/`64`/`94`) aprovados.
+- **DoD (verificável ao concluir S5):**
+  - [ ] Cobertura > 90% (relatório da CI).
+  - [ ] Integração fim-a-fim: authorize → reversal → verificação de status; `1100` → captura parcial → dupla captura; expiração com TTL de 1 min.
+  - [ ] Teste de concorrência de dupla captura: exatamente uma `00` e uma `94`.
+  - [ ] 100% das mensagens persistidas (asserção por contagem em `iso_messages`).
 
 ## 14. Referências
 

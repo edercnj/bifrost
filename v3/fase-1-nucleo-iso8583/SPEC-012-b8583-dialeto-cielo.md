@@ -4,7 +4,7 @@ title: "b8583 — Dialeto Cielo (TEF Dedicado)"
 phase: 1
 services: [b8583, huginn]
 depends_on: [SPEC-011]
-status: proposed
+status: ready
 sources:
   - v3/referencias/dialeto-cielo/cielo-mapa-bits.md
   - v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md
@@ -67,7 +67,59 @@ flowchart TD
 
 1. **Parse em dois níveis:** o unpack do nível 1 entrega o valor bruto do BIT; o nível 2 é resolvido por um `SubfieldParser` Cielo (variação do `TlvParser` da SPEC-010 com length BCD e identificador numérico), retornando `Map<subId, valor>` tipado. O pack faz o caminho inverso, calculando `Tamanho do Subcampo` automaticamente.
 2. **Matriz como dado, não código:** a obrigatoriedade por fluxo é uma tabela declarativa (`fluxo × direção × BIT/subcampo → M | condicional(nota) | ausente`) validável no pack (modo STRICT) ou apenas reportável (LENIENT) — espelhando os modos da SPEC-010.
-3. **Golden files:** vetores hex versionados no repositório da lib (`src/test/resources/cielo/`), um por fluxo × direção, derivados dos exemplos da spec 4.1-09d; qualquer mudança de serialização quebra o teste de conformidade.
+3. **Golden files:** vetores hex versionados no repositório da lib, um conjunto por fluxo × direção, derivados dos exemplos da spec 4.1-09d; qualquer mudança de serialização quebra o teste de conformidade. Estratégia detalhada abaixo.
+
+**Estratégia de golden files (vetores de conformidade):**
+
+- **Estrutura de diretório** (recursos de teste da lib):
+
+```text
+src/test/resources/cielo/golden/
+├── credito-01/
+│   ├── send/
+│   │   ├── 001-venda-credito-avista-aprovada.golden
+│   │   ├── 002-venda-credito-parcelada.golden
+│   │   └── 003-venda-credito-emv-senha-online.golden
+│   └── recv/
+│       ├── 001-resposta-aprovada-000.golden
+│       ├── 002-resposta-negada-com-display.golden
+│       └── 003-resposta-emv-arpc-scripts.golden
+├── credito-05/            # mesma convenção send/recv
+├── debito-03/ … debito-32/
+├── moedeiro-19/
+└── cancelamento-06/
+    ├── send/001-cancelamento-com-transacao-original.golden
+    └── recv/001-resposta-cancelamento-aprovado.golden
+```
+
+- **Formato do arquivo `.golden`** — cabeçalho de metadados, mensagem completa em hex e decodificação esperada campo a campo (subcampos com notação `bit/sub`):
+
+```yaml
+meta:
+  descricao: "Venda crédito à vista aprovada (fluxo 01)"
+  fluxo: credito-01
+  direcao: send
+  mti: "1200"
+  spec_ref: "TEF Dedicado 4.1-09d — exemplo de mensagem financeira"
+hex: |
+  31323030 F2380425 89E08020 00000000 04000022
+  16411111 11111111 00300000 00000150 50 ...      # mensagem completa, 16 bytes/linha
+decoded:
+  mti: "1200"
+  3: "003000"
+  4: "000000015050"
+  11: "123456"
+  24: "0001"            # BCD já decodificado para dígitos
+  39: null              # ausente no SEND
+  47/04: "00000000000000"
+  61/01: "AXRRCCCCCVVY"
+  61/14: "..."
+  62/05: "..."
+```
+
+- **Harness de conformidade** (JUnit 5): um `@ParameterizedTest` descobre todos os `*.golden` do classpath e, para cada vetor, executa três asserts — (1) **pack**: serializar `decoded` e comparar byte a byte com `hex`; (2) **unpack**: desserializar `hex` e comparar campo a campo (incluindo subcampos nível 2) com `decoded`; (3) **roundtrip**: `unpack(hex) → pack → bytes` idêntico ao original. Falha reporta o primeiro offset divergente com dump hex mascarado do trecho.
+- **Inventário mínimo de vetores** (DoD das fatias S5/S6): crédito 01 e 05 — 3 SEND + 3 RECV cada (aprovada, negada, EMV); débito — 2 SEND + 2 RECV por variação relevante (senha online, Compre&Saque); moedeiro 19 — 2 SEND + 2 RECV (TIBC 1.0 e 3.0); cancelamento 06 — 1 SEND + 1 RECV. Total mínimo: **24 vetores**.
+- **Higiene de dados**: PANs somente da faixa de teste (BIN `411111...`), trilhas sintéticas, chaves fictícias; job de CI roda verificação Luhn sobre os `.golden` e falha se encontrar PAN válido fora da faixa de teste (seção 10).
 
 **Divergências Cielo × ISO 8583:1987 base (documentadas e testadas):**
 
@@ -118,18 +170,145 @@ flowchart TD
 | 62 | Dados EMV | LLLVAR | TLLV | Sub 05 (confirmação EMV TEF), 07 (resposta EMV do Host: ARPC tag 91, scripts tags 71/72), 08 (confirmação tarja/BR Code), 10 (indicativo de confirmação online `S` → enviar 1204), 29 (código da venda) |
 | 63 | Dados do Host | LLLVAR | TLLV | Sub 01 (carga de tabelas), 06 (mensagem para display — descritivo do DE-39), 07 (tabela 6B), 08 (impressão), 13 (ECI e-commerce), 29, 31, 37, 38... |
 
-- **Matriz de obrigatoriedade por fluxo** (resumo da [matriz de mensagens](../referencias/dialeto-cielo/cielo-matriz-mensagens.md); M = mandatório, números = condição/nota da spec, `-` = ausente):
+- **Matriz de obrigatoriedade por fluxo** — transcrição completa da [matriz de mensagens](../referencias/dialeto-cielo/cielo-matriz-mensagens.md) (transações de autorização, spec 4.1-09d). Legenda: **M** = mandatório; número = condicional segundo a nota correspondente da spec; `-` = ausente. Colunas: **Cr** = Créditos (fluxos 01 e 05), **Db** = Débitos (fluxos 03, 04, 15, 18 e 32), **Mo** = Moedeiro (fluxo 19), **Ca** = Cancelamento (fluxo 06), nas direções SEND (S) e RECV (R). Esta tabela é o **dado declarativo** carregado pelo `FlowValidator` — qualquer divergência com a referência é bug.
 
-| Fluxo | Direção | BITs mandatórios (M) | Condicionais relevantes |
-| :-- | :-- | :-- | :-- |
-| Crédito (01/05) | SEND | 03, 04, 11, 12, 22, 24, 41, 42, 43, 47/04, 49, 61/01, 61/14, 61/19, 61/21 | 02 (nota 07), 14 (02), 23 (28), 35 (01), 38 (04), 52/53 (06 — senha online), 54/01·03 (08), 55/07 (09), 60/01·02 (10), 61/10 (22), 62/05·08 (17) |
-| Crédito (01/05) | RECV | 03, 11, 12, 38 (13), 39, 41, 61/19, 63/06 | 04 (12), 54/35·55 (12), 56, 57/02, 62/07·10·11, 63/07·08·22·28·29·31·37·38 |
-| Débito (03/04/15/18/32) | SEND | Mesmos M do crédito | 54/02·04 (08 — Compre&Saque débito); demais condicionais análogos |
-| Débito (03/04/15/18/32) | RECV | 03, 11, 12, 38 (13), 39, 41, 61/19, 63/06 | 54/32·33·34 (14 — juros/TAC/IOF), 63/05 (14) |
-| Moedeiro (19) | SEND | 02, 03, 04, 11, 12, 14, 22, 24, 41, 42, 43, 49, 61/01, 61/14, 61/19 | 47/07 (30), 52/53 (06), 55/01 (15 — TIBC 1.0), 55/02 (16 — TIBC 3.0), 60/01·02 (10) |
-| Moedeiro (19) | RECV | 03, 11, 12, 39, 41, 61/19, 63/06 | 38 (13), 63/07·08·22·29 |
-| Cancelamento (06) | SEND | 03, 11, 12, 22, 24, 41, 43, 49, 54/05 (valor efetivo), 61/10, 61/14 | 02 (07), 04 (19), 38 (19 — autorização original), 42 (19), 61/09 (19 — dados da transação original), 61/19 (19), 62/05·08 (17) |
-| Cancelamento (06) | RECV | 03, 11, 12, 39, 41, 61/19, 63/06 | 38 (13), 56, 62/07·10·11, 63/07·08·22·28·29·31·38 |
+| BIT | Sub | Cr S | Cr R | Db S | Db R | Mo S | Mo R | Ca S | Ca R |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| 02 | — | 07 | - | 07 | - | M | - | 07 | - |
+| 03 | — | M | M | M | M | M | M | M | M |
+| 04 | — | M | 12 | M | 12 | M | - | 19 | - |
+| 11 | — | M | M | M | M | M | M | M | M |
+| 12 | — | M | M | M | M | M | M | M | M |
+| 14 | — | 02 | - | 02 | - | M | - | 02 | - |
+| 22 | — | M | - | M | - | M | - | M | - |
+| 23 | — | 28 | - | 28 | - | - | - | 28 | - |
+| 24 | — | M | - | M | - | M | - | M | - |
+| 31 | — | 01 | - | 01 | - | - | - | 01 | - |
+| 34 | — | 08 | - | 08 | - | - | - | 08 | - |
+| 35 | — | 01 | - | 01 | - | - | - | 01 | - |
+| 38 | — | 04 | 13 | 04 | 13 | M | 13 | 19 | 13 |
+| 39 | — | 32 | M | 32 | M | - | M | - | M |
+| 41 | — | M | M | M | M | M | M | M | M |
+| 42 | — | M | - | M | - | M | - | 19 | - |
+| 43 | — | M | - | M | - | M | - | M | - |
+| 45 | — | 01 | - | 01 | - | - | - | 01 | - |
+| 47 | 04 | M | - | M | - | M | - | M | - |
+| 47 | 07 | 30 | - | 30 | - | 30 | - | 30 | - |
+| 49 | — | M | - | M | - | M | - | M | - |
+| 52 | — | 06 | - | 06 | - | 06 | - | 06 | - |
+| 53 | — | 06 | - | 06 | - | 06 | - | 06 | - |
+| 54 | 01 | 08 | - | 08 | - | - | - | - | - |
+| 54 | 02 | - | - | 08 | - | - | - | - | - |
+| 54 | 03 | 08 | - | 08 | - | - | - | - | - |
+| 54 | 04 | - | - | 08 | - | - | - | - | - |
+| 54 | 05 | - | - | - | - | - | - | M | - |
+| 54 | 06 | 29 | - | 29 | - | - | - | - | - |
+| 54 | 08 | 33 | - | - | - | - | - | - | - |
+| 54 | 09 | 35 | - | 35 | - | 35 | - | 35 | - |
+| 54 | 10 | 42 | - | - | - | - | - | - | - |
+| 54 | 32 | - | - | - | 14 | - | - | - | - |
+| 54 | 33 | - | - | - | 14 | - | - | - | - |
+| 54 | 34 | - | - | - | 14 | - | - | - | - |
+| 54 | 35 | - | 12 | - | 12 | - | - | - | - |
+| 54 | 55 | - | 12 | - | - | - | - | - | - |
+| 55 | 01 | - | - | - | - | 15 | - | - | - |
+| 55 | 02 | - | - | - | - | 16 | - | - | - |
+| 55 | 07 | 09 | - | 09 | - | - | - | 09 | - |
+| 56 | — | - | 12 | - | 12 | - | - | - | 12 |
+| 57 | 02 | - | 12 | - | 12 | - | - | - | - |
+| 60 | 01 | 10 | - | 10 | - | 10 | - | - | - |
+| 60 | 02 | 10 | - | 10 | - | 10 | - | - | - |
+| 60 | 03 | 18 | - | 18 | - | - | - | - | - |
+| 60 | 04 | 08 | - | 08 | - | - | - | - | - |
+| 60 | 26 | 39 | - | - | - | - | - | - | - |
+| 60 | 33 | 33 | - | - | - | - | - | - | - |
+| 61 | 01 | M | - | M | - | M | - | M | - |
+| 61 | 08 | 08 | - | 08 | - | - | - | - | - |
+| 61 | 09 | - | - | - | - | - | - | 19 | - |
+| 61 | 10 | 22 | - | 22 | - | - | - | M | - |
+| 61 | 13 | 23 | - | 23 | - | - | - | 23 | - |
+| 61 | 14 | M | - | M | - | M | - | M | - |
+| 61 | 19 | M | M | M | M | M | M | 19 | M |
+| 61 | 21 | M | - | M | - | - | - | - | - |
+| 61 | 22 | - | - | - | - | - | - | 19 | - |
+| 61 | 36 | 38 | - | 38 | - | - | - | - | - |
+| 61 | 39 | 34 | - | 34 | - | - | - | 34 | - |
+| 61 | 40 | 38 | - | 38 | - | - | - | - | - |
+| 61 | 41 | 01 | - | 01 | - | - | - | 01 | - |
+| 61 | 42 | 38 | - | 38 | - | - | - | - | - |
+| 61 | 44 | 01 | - | 01 | - | - | - | 01 | - |
+| 61 | 45 | 01 | - | 01 | - | - | - | 01 | - |
+| 62 | 05 | 17 | - | 17 | - | - | - | 17 | - |
+| 62 | 07 | - | 12 | - | 12 | - | - | - | 12 |
+| 62 | 08 | 17 | - | 17 | - | - | - | 17 | - |
+| 62 | 10 | - | 12 | - | 12 | - | - | - | 12 |
+| 62 | 11 | - | 12 | - | 12 | - | - | - | 12 |
+| 62 | 29 | 17 | - | 17 | - | - | - | 17 | - |
+| 63 | 05 | - | - | - | 14 | - | - | - | - |
+| 63 | 06 | - | M | - | M | - | M | - | M |
+| 63 | 07 | - | 12 | - | 12 | - | 12 | - | 12 |
+| 63 | 08 | - | 12 | - | 12 | - | 12 | - | 12 |
+| 63 | 22 | - | 12 | - | 12 | - | 12 | - | 12 |
+| 63 | 28 | - | 12 | - | - | - | - | - | 12 |
+| 63 | 29 | - | 14 | - | 14 | - | 14 | - | 14 |
+| 63 | 31 | - | 14 | - | 14 | - | - | - | 14 |
+| 63 | 32 | - | 12 | - | - | - | - | - | - |
+| 63 | 33 | - | 12 | - | - | - | - | - | - |
+| 63 | 37 | - | 12 | - | 12 | - | - | - | - |
+| 63 | 38 | - | 12 | - | 12 | - | - | - | 12 |
+
+> **Linhas ausentes em todos os fluxos de autorização** (presentes na referência, declaradas como `-` em todas as 8 colunas — mantidas no dado declarativo para fidelidade): BIT 13; 54/40–47; 57/01; 61/04, 61/05, 61/06, 61/15, 61/17, 61/18, 61/20, 61/29–35, 61/37, 61/38, 61/43; 63/01, 63/09, 63/10, 63/34, 63/36.
+
+**API code-first do dialeto (Java 21 — pacote `com.bifrost.b8583.dialect.cielo`):**
+
+```java
+public final class CieloDialect {
+    public static Packager packager();          // Packager imutável "cielo-tef-4.1"
+    public static final String NAME = "cielo-tef-4.1";
+}
+
+public enum CieloFlow {                          // fluxos priorizados da spec 4.1-09d
+    CREDITO_01, CREDITO_05,
+    DEBITO_03, DEBITO_04, DEBITO_15, DEBITO_18, DEBITO_32,
+    MOEDEIRO_19, CANCELAMENTO_06;
+    public Set<BitRef> mandatoryBits(Direction direction);       // "M" da matriz acima
+    public Set<BitRef> conditionalBits(Direction direction);     // condicionais com nota
+}
+public enum Direction { SEND, RECV }
+public record BitRef(int bit, OptionalInt subfield) {}           // ex.: 61/09 → BitRef(61, 9)
+
+public final class FlowValidator {               // matriz como dado, não código
+    public ValidationReport validate(IsoMessage msg, CieloFlow flow,
+                                     Direction direction, ValidationMode mode);
+    // STRICT: BIT mandatório ausente → MissingMandatoryBitException(flow, bitRef)
+    // LENIENT: retorna report com warnings e não lança
+}
+
+public final class CieloSubfieldParser implements SubElementParser-like {
+    // Nível 2 TLLV: [TamSub 2 BCD][Id 1 BCD][payload] repetido até consumir o BIT
+    public Map<Integer, byte[]> parse(byte[] bitPayload);        // subId → payload
+    public byte[] pack(SequencedMap<Integer, byte[]> subFields); // calcula TamSub automaticamente
+}
+```
+
+**Exemplo de uso — venda crédito (fluxo 01) e resposta:**
+
+```java
+Packager cielo = CieloDialect.packager();                       // startup, único por processo
+String mti = GenericMti.X200.resolve(cielo.mtiVersion());       // "1200"
+
+IsoMessage venda = new IsoMessage(mti);
+venda.setField(3, "003000");  venda.setField(4, "000000015050");
+venda.setField(11, "123456"); /* ... demais BITs M do fluxo 01 SEND ... */
+new FlowValidator().validate(venda, CieloFlow.CREDITO_01, Direction.SEND,
+                             ValidationMode.STRICT);            // matriz satisfeita
+byte[] wire = cielo.packer().pack(venda);
+
+IsoMessage resp = cielo.unpacker().unpack(hostBytes);           // RECV
+String rc = resp.getField(39);                                  // "000" = aprovada (3 ASC)
+String display = resp.getSubFields(63).get("06");               // mensagem do Host
+boolean confirmar = "S".equals(resp.getSubFields(62).get("10")); // exige 1204
+```
 
 ## 8. Modelo de Dados
 
@@ -139,12 +318,14 @@ N/A — biblioteca sem persistência. Golden files são recursos de teste versio
 
 Herdar [`v2/02-padroes-globais.md`](../../v2/02-padroes-globais.md). Deltas:
 
-| Requisito | Alvo |
-| :-- | :-- |
-| Pack/unpack mensagem Cielo completa (2 níveis) | P99 < 5ms (mesmo budget da SPEC-010, incluindo subcampos) |
-| Thread-safety | Packager `cielo-tef-4.1` imutável, único por processo |
-| Cobertura | > 95%, incluindo todos os sub-parsers de nível 2 |
-| Conformidade | 100% dos golden files por fluxo priorizado (crédito, débito, cancelamento) |
+| Requisito | Alvo | Verificação |
+| :-- | :-- | :-- |
+| Pack/unpack mensagem Cielo completa (2 níveis) | **P50 < 1ms; P99 < 5ms** (mesmo budget da SPEC-010, incluindo decomposição de subcampos TLLV) | JMH com o golden file de crédito SEND completo |
+| Throughput | **≥ 20.000 msg/s por core** (mensagem Cielo completa, nível 2 incluído) | JMH throughput mode |
+| Thread-safety | Packager `cielo-tef-4.1` imutável, único por processo; 100 threads concorrentes sem falha | Teste de concorrência |
+| Cobertura | **> 95% de linha, > 90% de branch**, incluindo todos os sub-parsers de nível 2 | JaCoCo gate no CI |
+| Conformidade | **100% dos golden files** verdes (inventário mínimo de 24 vetores) por fluxo priorizado | Harness de conformidade no CI |
+| Memória | **≤ 1,5MB** de footprint do packager Cielo (registry + subfield registries dos BITs 47–63) | Teste de footprint |
 
 ## 10. Segurança
 
@@ -222,21 +403,56 @@ Cenário: Dump mascarado de mensagem Cielo
   Quando gerar o ISO Dump
   Então trilhas e PIN block devem aparecer mascarados
   E os subcampos de nível 2 devem aparecer decompostos com seus identificadores
+
+Cenário: Mensagem truncada no meio de um subcampo TLLV
+  Dado um BIT 61 cujo prefixo do subcampo 09 declara 17 bytes
+  E a mensagem termina após 10 bytes do payload
+  Quando o parser de nível 2 processar
+  Então deve lançar UnexpectedEndOfMessageException
+  E o contexto deve citar "Bit 61/09", a posição do cursor e os bytes faltantes
+
+Cenário: Soma dos subcampos excede o tamanho do BIT
+  Dado um BIT 62 cujo prefixo LLLVAR declara 20 bytes
+  E os prefixos internos dos subcampos somam 25 bytes
+  Quando o parser de nível 2 processar
+  Então deve lançar InvalidLengthPrefixException
+  E informar o tamanho declarado do BIT versus o consumo dos subcampos
+
+Cenário: Encoding de prefixo errado detectado
+  Dado uma mensagem onde o prefixo do BIT 61 chega em ASCII ("045")
+  E o dialeto Cielo espera 2 bytes BCD
+  Quando o unpack processar em modo STRICT
+  Então deve lançar InvalidLengthPrefixException ou InvalidFieldValueException
+  E o contexto deve citar o BIT 61 e o encoding esperado (BCD)
+
+Cenário: Definição divergente do ISO base coberta (DE-39 com 2 posições)
+  Dado uma mensagem de resposta com DE-39 de apenas 2 posições ("00")
+  Quando o unpack Cielo processar em modo STRICT
+  Então o parsing deve falhar com exceção tipada citando o DE-39
+  E a mensagem deve indicar o tamanho esperado de 3 posições ASC
+
+Cenário: Performance com mensagem Cielo completa
+  Dado o benchmark JMH com o golden file de crédito SEND completo
+  Quando executar pack e unpack (incluindo nível 2) em um único core
+  Então o P99 deve ser inferior a 5ms e o P50 inferior a 1ms
+  E o throughput deve ser de no mínimo 20.000 mensagens/segundo por core
 ```
 
 ## 13. Plano de Entrega
 
-**Fatias sugeridas:**
+**Fatias nomeadas (tamanho: P ≈ ≤2 dias, M ≈ 3–5 dias, G ≈ 1–2 semanas):**
 
-1. Definições de nível 1: todos os BITs simples e prefixos BCD (23–56), com divergências de tipo/tamanho.
-2. `SubfieldParser` TLLV Cielo (nível 2) + registry de subcampos dos BITs 47, 53, 54, 55, 57.
-3. Registry de subcampos dos BITs 60, 61, 62, 63 (maior volume da spec).
-4. Matriz de obrigatoriedade por fluxo (dados declarativos + validação STRICT/LENIENT).
-5. Golden files: crédito (01/05) e débito (03/04/15/18/32), SEND e RECV.
-6. Golden files: cancelamento (06) e moedeiro (19); suíte de roundtrip e integração do dump.
+| Fatia | Conteúdo | Tam. | DoR (verificável) | DoD (verificável) |
+| :-- | :-- | :-- | :-- | :-- |
+| **S1** | Definições de nível 1: BITs simples e prefixos BCD (23–56), com todas as divergências de tipo/tamanho da tabela da seção 6 | M | SPEC-011 S1–S3 mergeadas; [`cielo-mapa-bits.md`](../referencias/dialeto-cielo/cielo-mapa-bits.md) revisado | Cada linha da tabela de divergências coberta por ≥ 1 teste; prefixos BCD 1/2 bytes verdes |
+| **S2** | `CieloSubfieldParser` TLLV (nível 2) + registry de subcampos dos BITs 47, 53, 54, 55, 57 | G | S1 mergeada; estrutura TLLV validada contra a spec 4.1-09d | Parse/pack simétricos por subcampo; BIT 54 com código `99` de término; erros citam `bit/sub` |
+| **S3** | Registry de subcampos dos BITs 60, 61, 62, 63 (maior volume da spec) | G | S2 mergeada | Todos os subcampos das tabelas da seção 7 registrados e testados (inclusive 62/07 ARPC/scripts e 62/10) |
+| **S4** | Matriz de obrigatoriedade por fluxo (dado declarativo da seção 7) + `FlowValidator` STRICT/LENIENT | M | S1 mergeada; matriz da seção 7 conferida contra [`cielo-matriz-mensagens.md`](../referencias/dialeto-cielo/cielo-matriz-mensagens.md) | Diff automatizado matriz-código × referência sem divergência; cenários STRICT/LENIENT verdes |
+| **S5** | Golden files: crédito (01/05) e débito (03/04/15/18/32), SEND e RECV, + harness de conformidade | M | S3 mergeada; formato `.golden` da seção 6 aprovado; massa sintética aprovada pela segurança | ≥ 18 vetores de crédito/débito verdes (pack, unpack, roundtrip); CI com verificação Luhn ativa |
+| **S6** | Golden files: cancelamento (06) e moedeiro (19); suíte de roundtrip completa e integração do dump mascarado | M | S4 e S5 mergeadas | Inventário mínimo de 24 vetores completo e verde; dump decompõe nível 2 mascarado; JMH da seção 9 no CI |
 
-- **DoR:** SPEC-011 entregue; referências [`cielo-mapa-bits.md`](../referencias/dialeto-cielo/cielo-mapa-bits.md) e [`cielo-matriz-mensagens.md`](../referencias/dialeto-cielo/cielo-matriz-mensagens.md) revisadas; fluxos priorizados confirmados com o time do Huginn; massa de teste sintética aprovada pela segurança.
-- **DoD:** golden files 100% verdes nos fluxos priorizados; matriz validada automaticamente; tabela de divergências (seção 6) coberta por pelo menos um teste cada; dump mascarado auditado; cobertura > 95%; documentação do dialeto publicada para o time do conector Cielo.
+- **DoR da spec (atendido):** SPEC-011 especificada (`ready`) como base; referências [`cielo-mapa-bits.md`](../referencias/dialeto-cielo/cielo-mapa-bits.md) e [`cielo-matriz-mensagens.md`](../referencias/dialeto-cielo/cielo-matriz-mensagens.md) revisadas e transcritas nesta spec (matriz completa na seção 7); fluxos priorizados definidos (crédito, débito, cancelamento; moedeiro em S6) — pendente apenas o aceite da massa sintética pela segurança, exigido no DoR da fatia S5.
+- **DoD da spec:** golden files 100% verdes nos fluxos priorizados (24+ vetores); matriz validada automaticamente contra a referência; tabela de divergências (seção 6) coberta por pelo menos um teste cada; dump mascarado auditado; cobertura > 95% linha / > 90% branch; documentação do dialeto publicada para o time do conector Cielo.
 
 ## 14. Referências
 

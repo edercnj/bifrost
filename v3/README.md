@@ -34,6 +34,8 @@ v3/
 
 ## 3. Catálogo de specs
 
+> **Status atual (2026-08-20):** todas as 23 specs foram refinadas e estão em `status: ready` (DoR atendido, prontas para implementação), com exceção da [SPEC-043](fase-4-gateway-valor/SPEC-043-modulo-liquidacao-conciliacao.md), que permanece `status: future` por decisão de escopo (aguarda priorização de negócio).
+
 ### Fase 0 — Fundação e Plataforma de Engenharia
 
 | ID | Spec | Serviços | Depende de | Valor |
@@ -136,3 +138,5 @@ O diretório `v1/` permanece no repositório como acervo histórico; sua remoç�
 ## 6. Ciclo de vida de uma spec
 
 `proposed` → `ready` (refinada, DoR atendido) → `in-progress` → `done`. Specs marcadas `future` (ex.: SPEC-043) aguardam priorização de negócio antes de entrar no fluxo. Toda mudança de status é feita via PR alterando o frontmatter.
+
+O refinamento `proposed` → `ready` de todas as specs foi concluído em 2026-08-20 e incluiu: contratos REST com exemplos JSON completos e códigos de status; eventos Kafka com tópico canônico, chave de partição, payload e semântica de entrega; DDL PostgreSQL com PK/FK/índices/particionamento; máquinas de estado completas (Mermaid + tabelas de transição); matrizes de bits ISO 8583 exaustivas por fluxo; runbooks operacionais com RTO; critérios de aceite Gherkin cobrindo erros e resiliência; planos de entrega em fatias (S1..Sn) com tamanho P/M/G e DoR/DoD verificáveis; e unificação de todos os nomes de tópicos ao glossário canônico (`bifrost.masterdata.changes`, `bifrost.security.{certs,crl,artifacts}`, `bifrost.infra.{stamps,cells}`, `bifrost.payments.transactions`, `bifrost.reconciliation`).

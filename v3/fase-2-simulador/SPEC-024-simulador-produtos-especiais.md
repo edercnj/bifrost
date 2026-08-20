@@ -4,7 +4,7 @@ title: "Simulador — Produtos Especiais (Transporte, Voucher, Sub-Adquirência)
 phase: 2
 services: [simulador]
 depends_on: [SPEC-021]
-status: proposed
+status: ready
 sources:
   - v1/Bifrost/docs/stories/BIF-001/STORY-005.md
   - v1/Bifrost/docs/stories/BIF-001/STORY-006.md
@@ -75,15 +75,46 @@ flowchart TD
 Decisões de design:
 
 - **Transporte:** perfil transporte no MID ativa a allowlist — MCC fora de `4111/4789` responde `57` antes da Regra dos Centavos; MCC válido segue a regra normal.
-- **Recovery parcial (`,81`):** o simulador responde `00` com DE 4 **menor** que o solicitado (padrão: 50% arredondado para `,00`), simulando liquidação parcial da dívida; solicitado e aprovado são persistidos separadamente.
-- **DE 54 (STORY-007):** bloco fixo de 20 caracteres `AA TT CCC S NNNNNNNNNNNN` — Account Type `60`, Amount Type `02` (saldo atual), moeda `986`, sinal `C`, valor n12. Ex.: `6002986C000000005000` (R$ 50,00). Presente somente quando DE 39 = `00`.
-- **Tag 92 (STORY-010):** DE 48 em TLV; Tag 92 contém sub-TLV `01` (documento), `02` (soft descriptor), `03` (MCC do lojista real). Ex.: `921C010E12345678000199 0206LOJA01 03045411` (espaços ilustrativos). Ausência da Tag 92 em MID sub-adquirente → `30` (Format Error); parser tolera múltiplas tags em qualquer ordem (Tag 92 + tag de parcelamento) sem sobrescrita.
+- **Recovery parcial (`,81`) — fórmula exata:** `aprovado_centavos = max(100, floor(solicitado_centavos / 2 / 100) * 100)` — metade do solicitado, truncada para múltiplo inteiro de R$ 1,00 (centavos `,00`), com piso de R$ 1,00. Exemplos: `100,81` ⇒ `50,00`; `33,81` ⇒ `16,00`; `2,81` ⇒ `1,00`; `1,81` ⇒ `1,00` (piso). Resposta `00` com DE 4 = aprovado; solicitado e aprovado persistidos separadamente.
+- **DE 54 (STORY-007):** bloco fixo de 20 caracteres `AA TT CCC S NNNNNNNNNNNN` — Account Type `60`, Amount Type `02` (saldo atual), moeda `986`, sinal `C`, valor n12. **Saldo simulado determinístico:** valor fixo do parâmetro `simulator.voucher.balance-cents` (default `5000` ⇒ `6002986C000000005000`, R$ 50,00). Presente somente quando DE 39 = `00`.
+- **Tag 92 (STORY-010):** DE 48 em TLV (gramática formal na §7.1); Tag 92 contém sub-TLV `01` (documento), `02` (soft descriptor), `03` (MCC do lojista real). Ausência da Tag 92 em MID sub-adquirente → `30` (Format Error); parser tolera múltiplas tags em qualquer ordem (Tag 92 + tag de parcelamento) sem sobrescrita.
+- **Detecção de modo do DE 48:** MIDs marcados como **sub-adquirente** no cadastro (SPEC-023) usam DE 48 em modo **TLV**; os demais usam o modo **posicional `IITT`** da SPEC-021. No modo TLV, o parcelamento viaja na tag `01` com length `04` e value `IITT` (mesma gramática posicional).
 - **PAT:** voucher alimentação exige MCC efetivo `5411`; refeição exige `5812`. Em sub-adquirência o MCC avaliado é o da **Tag 92** (lojista final); incompatibilidade → `57`.
+- **Ordem de avaliação (fixa):** 1) allowlist de transporte (`57`); 2) obrigatoriedade/parse da Tag 92 (`30`); 3) validação PAT (`57`); 4) série `,8x` / Regra dos Centavos.
 
 ## 7. Contratos
 
 - **REST / Kafka:** N/A.
-- **ISO 8583** — deltas sobre a matriz base da SPEC-021 ([Annex C](../referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md)):
+
+### 7.1 Gramática TLV do DE 48 (modo sub-adquirente)
+
+Codificação ASCII, sequência de blocos `T T L L V...V`:
+
+- **Tag:** 2 caracteres.
+- **Length:** 2 caracteres em **hexadecimal maiúsculo** (`00`–`FF`), tamanho do value em caracteres.
+- **Value:** exatamente `length` caracteres; para a Tag `92`, o value é uma sequência de sub-TLVs com a mesma gramática.
+
+Tags reconhecidas: `92` (sub-adquirência) e `01` (parcelamento, value `IITT` da SPEC-021); tags desconhecidas são preservadas e ecoadas sem interpretação. Ordem das tags é livre; tag repetida é erro.
+
+**Exemplo canônico decomposto** (payload contíguo, sem separadores — Tag 92 seguida da tag de parcelamento):
+
+DE 48 = `9224010E123456780001990206LOJA010304541101041202`
+
+| Fragmento | Interpretação |
+| :-- | :-- |
+| `92` `24` | Tag 92, length `0x24` = 36 chars de value |
+| `01` `0E` `12345678000199` | Sub-tag 01, length `0x0E` = 14 — CNPJ do lojista |
+| `02` `06` `LOJA01` | Sub-tag 02, length 6 — soft descriptor |
+| `03` `04` `5411` | Sub-tag 03, length 4 — MCC real do lojista |
+| `01` `04` `1202` | Tag 01 (parcelamento), length 4 — 12 parcelas, tipo `02` (emissor) |
+
+> Nota: o exemplo legado da STORY-010 (`921C...`) declarava length `0x1C` = 28 para um value de 36 chars; o contrato vigente é o desta tabela (`0x24`).
+
+**Erros do parser TLV (todos ⇒ DE 39 `30`):** length não-hexadecimal; value truncado (stream termina antes de `length` chars); tag repetida; Tag 92 sem os três sub-TLVs `01`/`02`/`03`; MID sub-adquirente sem Tag 92.
+
+### 7.2 Matrizes de bits por produto
+
+- **ISO 8583** — deltas sobre a matriz base da SPEC-021 ([Annex C](../referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md)); os DEs base 2, 7, 11, 12, 13, 37, 38, 41, 42 e 49 herdam presença e regra de echo/geração da matriz da [SPEC-021](SPEC-021-simulador-vendas-1200.md):
 
 | Bit | Nome | Formato | Transporte | Recovery | Voucher | Sub-adq. | Resp (1210) | Origem / Regra |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -104,6 +135,8 @@ Decisões de design:
 | PAT — voucher alimentação | MCC `5411` (mercado) |
 | PAT — voucher refeição | MCC `5812` (restaurante) |
 | Sub-TLVs da Tag 92 | `01` documento (CPF/CNPJ), `02` soft descriptor, `03` MCC do lojista |
+| Fórmula do recovery parcial | `max(100, floor(solicitado_centavos / 2 / 100) * 100)` centavos |
+| Saldo do DE 54 | `simulator.voucher.balance-cents` (default `5000` = R$ 50,00) |
 
 ## 8. Modelo de Dados
 
@@ -111,7 +144,8 @@ Evolução de `transactions` (SPEC-021), PostgreSQL 16:
 
 ```sql
 ALTER TABLE transactions
-    ADD COLUMN special_product   TEXT,           -- TRANSIT | RECOVERY | VOUCHER_FOOD | VOUCHER_MEAL | NULL
+    ADD COLUMN special_product   TEXT
+        CHECK (special_product IN ('TRANSIT','RECOVERY','VOUCHER_FOOD','VOUCHER_MEAL')), -- NULL = produto padrão
     ADD COLUMN requested_amount  NUMERIC(12,2),  -- valor solicitado (recovery parcial)
     ADD COLUMN approved_amount   NUMERIC(12,2),  -- valor aprovado devolvido no DE 4
     ADD COLUMN sub_merchant_doc  VARCHAR(14),    -- Tag 92 / 01
@@ -128,8 +162,9 @@ CREATE INDEX idx_tx_sub_merchant ON transactions (sub_merchant_doc, created_at)
 
 Herda [`v2/02-padroes-globais.md`](../../v2/02-padroes-globais.md); deltas:
 
-- **Latência:** transporte é o caso mais sensível — validação MCC + resposta em < 500ms p99 (validadores de trânsito operam em janelas curtas); demais produtos mantêm < 1s p99.
-- **Determinismo:** cálculo do valor parcial de recovery é fixo e documentado (50% arredondado), para asserções exatas na certificação.
+- **Latência:** transporte é o caso mais sensível — validação MCC + resposta em < 500ms p99 (validadores de trânsito operam em janelas curtas); demais produtos mantêm < 1s p99; parse TLV do DE 48 em < 1ms por mensagem.
+- **Throughput:** 500 TPS sustentados (herdado da SPEC-021), sem degradação com estratégias especiais ativas.
+- **Determinismo:** valor parcial de recovery pela fórmula fixa da §6 e saldo do DE 54 fixo por configuração — asserções exatas na certificação.
 - **Parser TLV:** robusto a tags desconhecidas (ignora e ecoa), sem falha por ordem de tags.
 
 ## 10. Segurança
@@ -219,18 +254,61 @@ Cenário: Voucher alimentação em mercado (sucesso PAT)
   E o MCC efetivo é "5411"
   Quando processada e aprovada
   Então deve retornar Saldo (DE 54)
+
+Cenário: Transporte válido com MCC 4789
+  Dado uma transação 1200 com MCC (DE 18) "4789" e valor terminando em ".00"
+  Quando processada
+  Então deve retornar Response Code "00"
+
+Cenário: Transporte com saldo insuficiente
+  Dado uma transação 1200 com MCC "4111" e valor terminando em ".51"
+  Quando processada
+  Então deve rejeitar com Response Code "51" (a allowlist passou; a Regra dos Centavos decide)
+
+Cenário: Voucher refeição em restaurante (sucesso PAT)
+  Dado uma transação de voucher refeição
+  E a Tag 92 informa MCC "5812" (restaurante)
+  Quando processada e aprovada
+  Então deve retornar Response Code "00" com Saldo (DE 54)
+
+Cenário: Account Type não-voucher não ativa a lógica de voucher
+  Dado uma transação 1200 com Account Type "10" (Savings) no DE 3
+  Quando processada e aprovada
+  Então a resposta NÃO deve conter o DE 54
+
+Cenário: DE 48 TLV malformado
+  Dado uma transação de MID sub-adquirente cujo DE 48 tem length "ZZ" (não hexadecimal)
+  Quando processada
+  Então deve rejeitar com Response Code "30" (Format Error)
+
+Cenário: Ordem das tags é livre
+  Dado um 1200 de crédito cujo DE 48 contém a tag de parcelamento ANTES da Tag 92
+  Quando processada
+  Então o resultado deve ser idêntico ao da ordem inversa
+  E ambas as tags devem ser ecoadas na resposta
 ```
 
 ## 13. Plano de Entrega
 
-- Fatias sugeridas (espelham as stories de origem):
-  1. Transporte: allowlist de MCC + rejeição `57` (STORY-005).
-  2. Recovery: série `,8x` + partial approval com modificação do DE 4 (STORY-006).
-  3. Voucher: `VoucherStrategy` + builder do DE 54 (STORY-007).
-  4. Sub-adquirência débito: parser TLV Tag 92 + obrigatoriedade (STORY-010).
-  5. Sub-adquirência crédito multi-tag (STORY-011) e voucher com validação PAT (STORY-012).
-- **DoR:** SPEC-021 entregue; perfis de MID (transporte/voucher/sub-adquirente) disponíveis no cadastro (SPEC-023) ou via seed; matrizes MCC×produto e percentual de recovery parcial aprovados.
-- **DoD:** cobertura > 90%; integração cobrindo todas as matrizes (MCC transporte, série `,8x`, PAT, multi-tag); parser TLV testado com tags em ordens diversas; 100% das requests/responses persistidas; diagramas atualizados.
+Fatias nomeadas (espelham as stories de origem; tamanhos: P = pequena, M = média, G = grande):
+
+| Fatia | Escopo | Origem | Tamanho |
+| :-- | :-- | :-- | :-- |
+| S1 — Transporte | Allowlist de MCC (`4111`/`4789`) + rejeição `57` + classificação `TRANSIT` | STORY-005 | P |
+| S2 — Recovery | Série `,8x` + partial approval (fórmula da §6, Modify do DE 4) + persistência solicitado/aprovado | STORY-006 | M |
+| S3 — Voucher | `VoucherStrategy` (Account Type `60`) + builder do DE 54 (20 chars, saldo configurável) | STORY-007 | P |
+| S4 — Sub-adquirência débito | Parser TLV (§7.1) + obrigatoriedade da Tag 92 (`30`) + persistência das colunas Tag 92 | STORY-010 | M |
+| S5 — Multi-tag e PAT | Coexistência Tag 92 + tag `01` (STORY-011) + validação cruzada MCC×voucher (`57`) (STORY-012) | STORY-011/012 | M |
+
+- **DoR (verificável antes de iniciar S1):**
+  - [ ] SPEC-021 entregue (pipeline 1200/1210 + Regra dos Centavos operacionais).
+  - [ ] Perfis de MID (transporte/voucher/sub-adquirente) disponíveis via cadastro (SPEC-023) ou seeds `2800000008`/`2800000009`.
+  - [ ] Matrizes MCC×produto (§7), fórmula do recovery parcial e saldo default do DE 54 (§6) aprovados.
+- **DoD (verificável ao concluir S5):**
+  - [ ] Cobertura > 90% (relatório da CI).
+  - [ ] Integração cobrindo todas as matrizes: MCC transporte (2 válidos + 1 inválido), série `,8x` completa, PAT (4 combinações voucher×MCC), multi-tag.
+  - [ ] Parser TLV testado com tags em ordens diversas, tag desconhecida e payloads malformados (`30`).
+  - [ ] 100% das requests/responses persistidas; diagramas atualizados.
 
 ## 14. Referências
 

@@ -4,7 +4,7 @@ title: "Vanir — Cargas de Dados Mestre EMV/BIN/MCC"
 phase: 3
 services: [vanir, huginn, muninn]
 depends_on: [SPEC-031]
-status: proposed
+status: ready
 sources:
   - v1/Vanir/infra/db/seeds/001_emv_tags_seed.sql
   - v1/Vanir/infra/db/seeds/002_mcc_codes_seed.sql
@@ -33,7 +33,7 @@ Migrar os seis seeds de dados mestre do Vanir v1 (EMV Tags, MCC, Bandeiras, BIN 
 ## 3. Escopo
 
 - Migrations (Flyway) criando o schema v2 das 6 tabelas: `emv_tags`, `mcc_codes`, `card_brands`, `card_bins`, `emv_aids`, `emv_capks`.
-- Conversão dos seeds v1 (`v1/Vanir/infra/db/seeds/`) para o novo schema, com normalização de nomes de campos para o contrato do [v2](../../v2/services/vanir.md) (ex.: `key_index`→`capk_index`, TACs contact/contactless separados, limites contactless).
+- Conversão dos seeds v1 (`v1/Vanir/infra/db/seeds/`) para o novo schema, com normalização de nomes de campos para o contrato do [v2](../../v2/services/vanir.md) (mapa de-para completo no §8.1).
 - Pipeline de carga e versionamento: toda escrita gera nova versão do catálogo (`table_versions` com hash por tabela) e evento `MasterDataChanged`.
 - Controle de ciclo de vida de CAPK: `expiration_date`, job diário de expiração, bloqueio de distribuição de chaves expiradas.
 - APIs de distribuição: `GET /api/v1/tables/{version|aids|capks|bins|mcc}` (init do Muninn); warm-up e invalidação do cache Dragonfly L2 consumido pelo Huginn.
@@ -53,7 +53,7 @@ Migrar os seis seeds de dados mestre do Vanir v1 (EMV Tags, MCC, Bandeiras, BIN 
 | :-- | :-- | :-- |
 | Spec | SPEC-031 | Serviço Vanir operacional (API, PG Global, eventos Kafka, auditoria). |
 | Serviço/Infra v2 | PostgreSQL Global | Persistência das tabelas de dados mestre. |
-| Serviço/Infra v2 | Kafka Global | Evento `MasterDataChanged` (invalidação de caches). |
+| Serviço/Infra v2 | Kafka Global | Evento `MasterDataChanged` em `bifrost.masterdata.changes` (invalidação de caches). |
 | Serviço/Infra v2 | Dragonfly (por Stamp) | Cache L2 consumido pelo [Huginn](../../v2/services/huginn.md). |
 
 ## 6. Arquitetura e Design
@@ -65,7 +65,7 @@ graph LR
     OP["Operador / Pipeline<br/>(API autenticada)"] -->|"POST/PUT /tables/*"| VAN["Vanir (Stamp-MGMT)"]
     SEED["Seeds v3 (migrations)"] --> PG[("PostgreSQL Global<br/>emv_tags · mcc · brands<br/>bins · aids · capks<br/>table_versions")]
     VAN --> PG
-    VAN -->|"MasterDataChanged"| K["Kafka Global"]
+    VAN -->|"MasterDataChanged"| K["Kafka Global<br/>bifrost.masterdata.changes"]
     K --> HUG["Huginn (Cell)"]
     HUG -->|"reload + SET"| DF[("Dragonfly L2<br/>bins:{version}")]
     MUN["Muninn (terminal)"] -->|"GET /tables/version<br/>GET /tables/aids|capks|bins"| VAN
@@ -73,13 +73,13 @@ graph LR
 
 **Decisões de design:**
 
-1. **Versionamento por hash + época:** tabela `table_versions` guarda, por tabela lógica, `version` (monotônica), `content_hash` (SHA-256 do conteúdo canônico) e `published_at`. O Muninn compara hashes via `GET /api/v1/tables/version` e só baixa o que mudou (contrato já previsto no [v2](../../v2/services/vanir.md)).
-2. **Escrita transacional:** alterações de dados mestre + bump de versão + registro de auditoria ocorrem na mesma transação PG; o evento `MasterDataChanged` (com `table`, `version`, `content_hash`) é publicado em seguida (Kafka publish + fallback).
+1. **Versionamento por hash + época:** tabela `table_versions` guarda, por tabela lógica, `version` (monotônica), `content_hash` (SHA-256 do conteúdo canônico: linhas ordenadas por PK, serialização JSON estável) e `published_at`. O Muninn compara hashes via `GET /api/v1/tables/version` e só baixa o que mudou (contrato já previsto no [v2](../../v2/services/vanir.md)).
+2. **Escrita transacional:** alterações de dados mestre + bump de versão + registro em `vanir_audit_log` ocorrem na mesma transação PG; o evento `MasterDataChanged` (com `table`, `version`, `content_hash`) é publicado em seguida (Kafka publish + fallback, [SPEC-031](SPEC-031-vanir-onboarding-merchants.md)).
 3. **Cache L2 do Huginn:** chaves `bins:{version}` no Dragonfly; ao consumir `MasterDataChanged(table=card_bins)`, o Huginn carrega a nova versão do Vanir, popula o L2 e troca o ponteiro `bins:current` — invalidação atômica, sem janela de cache vazio.
-4. **Expiração de CAPK:** job diário marca `status=EXPIRED` quando `expiration_date < NOW()`; CAPKs expiradas saem da resposta de `/tables/capks` (mas permanecem no histórico). Alerta antecipado em 90/30 dias.
-5. **Sem MinIO/CDN:** distribuição é REST direto do Vanir (volumes baixos: 20–30 CAPKs, 6–12 AIDs, milhares de BIN ranges), com ETag/`If-None-Match` para economizar banda de terminal.
+4. **Expiração de CAPK:** job diário (02:00 UTC) marca `status=EXPIRED` quando `expiration_date < NOW()`; CAPKs expiradas saem da resposta de `/tables/capks` (mas permanecem no histórico). Alerta antecipado em 90/30/7 dias.
+5. **Sem CDN/armazenamento de objetos para tabelas:** distribuição é REST direto do Vanir (volumes baixos: 20–30 CAPKs, 6–12 AIDs, milhares de BIN ranges), com ETag/`If-None-Match` para economizar banda de terminal.
 
-### Fluxo de atualização operacional (ex.: nova BIN range)
+### 6.1 Fluxo de atualização operacional (ex.: nova BIN range)
 
 ```mermaid
 sequenceDiagram
@@ -102,35 +102,206 @@ sequenceDiagram
     HUG->>DF: SET bins:{v+1} ... / SET bins:current = v+1
 ```
 
-**Rotação de CAPK:** a nova chave entra com **novo índice** (`capk_index`) e convive com a anterior (overlap — cartões indicam o índice via tag 8F); a antiga expira por `expiration_date` ou é revogada manualmente. Nunca há substituição in-place de módulo/expoente de um índice publicado.
+### 6.2 Ciclo de vida da CAPK
+
+**Rotação:** a nova chave entra com **novo índice** (`capk_index`) e convive com a anterior (overlap — cartões indicam o índice via tag 8F); a antiga expira por `expiration_date` ou é revogada manualmente. Nunca há substituição in-place de módulo/expoente de um índice publicado (imutabilidade — `409` na API).
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: POST /tables/capks (nova chave, novo índice)
+    ACTIVE --> EXPIRED: Job diário (expiration_date < NOW)
+    ACTIVE --> REVOKED: DELETE /tables/capks/{rid}/{index} (comprometimento/erro)
+    EXPIRED --> [*]: Permanece no histórico (trilha de certificação)
+    REVOKED --> [*]: Permanece no histórico (trilha de certificação)
+```
+
+| De | Para | Gatilho | Efeito |
+| :-- | :-- | :-- | :-- |
+| — | ACTIVE | `POST /tables/capks` (validações: checksum SHA-1 confere, índice inédito para o RID) | Entra em `/tables/capks`; versão `capks` +1; `MasterDataChanged` |
+| ACTIVE | EXPIRED | Job diário de expiração | Sai de `/tables/capks`; versão +1; `MasterDataChanged`; alerta se era a única do RID |
+| ACTIVE | REVOKED | `DELETE` com role `masterdata:admin` | Sai de `/tables/capks`; versão +1; `MasterDataChanged`; audit com motivo |
 
 ## 7. Contratos
 
-- **REST (OpenAPI 3.0):**
+### 7.1 REST (OpenAPI 3.0)
 
-| Endpoint | Método | Descrição |
+Prefixo `/api/v1`. Leitura: mTLS de serviço/dispositivo. Escrita: OIDC role `masterdata:editor` (DELETE de CAPK: `masterdata:admin`). Erros em Problem Details (RFC 7807).
+
+#### GET `/api/v1/tables/version`
+
+Códigos: `200`.
+
+```json
+// Response 200
+{
+  "tags":   { "version": 3,  "content_hash": "9c2f8e...64hex", "published_at": "2026-08-01T10:00:00Z" },
+  "mcc":    { "version": 2,  "content_hash": "1ab2cd...64hex", "published_at": "2026-07-15T09:00:00Z" },
+  "brands": { "version": 1,  "content_hash": "77aa88...64hex", "published_at": "2026-06-01T08:00:00Z" },
+  "bins":   { "version": 41, "content_hash": "f0e1d2...64hex", "published_at": "2026-08-20T14:02:11Z" },
+  "aids":   { "version": 5,  "content_hash": "3c4d5e...64hex", "published_at": "2026-08-10T11:00:00Z" },
+  "capks":  { "version": 8,  "content_hash": "b6a7c8...64hex", "published_at": "2026-08-18T02:00:05Z" }
+}
+```
+
+#### GET `/api/v1/tables/aids`
+
+Códigos: `200` (headers `ETag: "aids-v5"`, `X-Content-Hash`) · `304` (If-None-Match).
+
+```json
+// Response 200 (excerto)
+{
+  "version": 5,
+  "content_hash": "3c4d5e...64hex",
+  "items": [
+    {
+      "aid": "A0000000031010", "application_label": "Visa Credit", "application_version_number": "008C",
+      "tac_default": "DC4000A800", "tac_denial": "0010000000", "tac_online": "DC4004F800",
+      "cless_tac_default": "DC4000A800", "cless_tac_denial": "0010000000", "cless_tac_online": "DC4004F800",
+      "terminal_floor_limit": 5000, "threshold_value": 20000,
+      "target_percentage": 0, "max_target_percentage": 20,
+      "contactless_floor_limit": 10000, "contactless_cvm_limit": 20000, "contactless_transaction_limit": 50000,
+      "partial_aid_selection": true, "ddol": "9F3704", "tdol": "9F6304",
+      "allow_online_pin": true, "allow_offline_pin": true, "allow_contactless": true
+    }
+  ]
+}
+```
+
+#### GET `/api/v1/tables/capks`
+
+Somente CAPKs `ACTIVE` (não expiradas/revogadas). Códigos: `200` · `304`.
+
+```json
+// Response 200 (excerto)
+{
+  "version": 8,
+  "content_hash": "b6a7c8...64hex",
+  "items": [
+    { "rid": "A000000003", "capk_index": "52", "modulus": "C94383D680...hex", "exponent": "03", "sha1_checksum": "d83135b54acc9c336592285153291585973e4453", "expiration_date": "2030-12-31", "hash_algorithm": "SHA1", "pk_algorithm": "RSA" }
+  ]
+}
+```
+
+#### GET `/api/v1/tables/bins`
+
+Códigos: `200` · `304`. Payload completo < 2MB (milhares de ranges).
+
+```json
+// Response 200 (excerto)
+{
+  "version": 41,
+  "content_hash": "f0e1d2...64hex",
+  "items": [
+    { "bin_range_start": "40000000", "bin_range_end": "40099999", "brand": "Visa", "product_type": "CREDIT", "issuer_id": null, "issuer_name": "Bradesco", "emv_supported": true, "contactless_supported": true, "international": false, "country_code": "BRA" }
+  ]
+}
+```
+
+#### GET `/api/v1/tables/mcc`
+
+Códigos: `200` · `304`.
+
+```json
+// Response 200 (excerto)
+{ "version": 2, "content_hash": "1ab2cd...64hex", "items": [ { "mcc_code": "5462", "description": "Bakeries", "category_type": "Retail" } ] }
+```
+
+#### POST `/api/v1/tables/bins` — inclusão de BIN range
+
+Códigos: `201` · `404 BRAND_NOT_FOUND` · `422 BIN_RANGE_OVERLAP` / `BIN_RANGE_INVALID` · `403` sem role.
+
+```json
+// Request
+{ "bin_range_start": "40620000", "bin_range_end": "40629999", "brand": "Visa", "product_type": "CREDIT", "issuer_name": "Banco Novo", "emv_supported": true, "contactless_supported": true, "international": false, "country_code": "BRA" }
+```
+
+```json
+// Response 201
+{ "id": 4302, "table": "bins", "version": 42, "content_hash": "aa12bb...64hex" }
+```
+
+```json
+// Response 422 (Problem Details)
+{ "type": "https://bifrost.io/problems/bin-range-overlap", "title": "BIN range sobreposta", "status": 422, "code": "BIN_RANGE_OVERLAP", "detail": "Range 40050000-40060000 conflita com 40000000-40099999 (Visa/CREDIT).", "conflicting_range": { "bin_range_start": "40000000", "bin_range_end": "40099999" }, "trace_id": "00-1122...-01" }
+```
+
+#### POST `/api/v1/tables/capks` — nova CAPK
+
+Códigos: `201` · `409 CAPK_INDEX_IMMUTABLE` (tentativa de alterar modulus/exponent de índice publicado) · `422 CAPK_CHECKSUM_MISMATCH` · `403`.
+
+#### PUT `/api/v1/tables/{aids|mcc}` — atualização versionada
+
+Códigos: `200` (nova versão) · `422` validação · `403`. AIDs: atualização de parâmetros (TACs, limites) é permitida — o AID em si é PK imutável.
+
+#### DELETE `/api/v1/tables/capks/{rid}/{index}` — revogação manual
+
+Role `masterdata:admin`. Códigos: `200` (marca `REVOKED`, versiona) · `404` · `410` já revogada/expirada (idempotência informativa).
+
+```json
+// Request
+{ "reason": "KEY_COMPROMISE" }
+// Response 200
+{ "rid": "A000000003", "capk_index": "52", "status": "REVOKED", "table": "capks", "version": 9 }
+```
+
+### 7.2 Eventos Kafka (AsyncAPI)
+
+| Tópico | Chave de partição | Evento |
 | :-- | :-- | :-- |
-| `/api/v1/tables/version` | GET | `{aids: {version, hash}, capks: {...}, bins: {...}, mcc: {...}}`. |
-| `/api/v1/tables/aids` | GET | Lista de AIDs (campos do contrato v2: `aid`, `application_label`, TACs, floor limits, limites contactless...). ETag por versão. |
-| `/api/v1/tables/capks` | GET | CAPKs ativas (não expiradas): `rid`, `capk_index`, `modulus`, `exponent`, `sha1_checksum`, `expiration_date`. |
-| `/api/v1/tables/bins` | GET | BIN ranges: `bin_range_start/end`, `brand`, `product_type`, `issuer_id/name`, capacidades, `country_code`. |
-| `/api/v1/tables/mcc` | GET | Códigos MCC + categoria (consulta operacional/validação de onboarding). |
-| `/api/v1/tables/{aids|capks|bins|mcc}` | POST/PUT | Gestão (roles `masterdata:editor`); toda escrita versiona + audita. |
-| `/api/v1/tables/capks/{rid}/{index}` | DELETE | Revogação manual de CAPK (marca `REVOKED`, versiona). |
+| `bifrost.masterdata.changes` | `table_name` (ordem por tabela lógica) | `MasterDataChanged` |
 
-- **Eventos Kafka (AsyncAPI):**
+**Semântica: at-least-once** (publish pós-commit + `kafka_fallback`); consumidores deduplicam por `event_id` e, adicionalmente, ignoram versões ≤ à corrente (`version` monotônica torna o consumo naturalmente idempotente).
 
-| Tópico | Chave | Evento | Payload |
-| :-- | :-- | :-- | :-- |
-| `bifrost.masterdata.changes` | `table_name` | `MasterDataChanged` | `{table, version, content_hash, changed_keys[], published_at}` |
+```json
+// bifrost.masterdata.changes — MasterDataChanged (chave: "card_bins")
+{
+  "event_id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "event_type": "MasterDataChanged",
+  "timestamp": "2026-08-20T14:02:11Z",
+  "trace_id": "00-1122aabb3344-cc55-01",
+  "data": {
+    "table": "card_bins",
+    "version": 42,
+    "content_hash": "aa12bb...64hex",
+    "changed_keys": ["40620000-40629999"],
+    "published_at": "2026-08-20T14:02:11Z"
+  }
+}
+```
 
-  Consumidores: Huginn (invalidação L2 de BINs), Reporting DB, Portal ([SPEC-034](SPEC-034-bff-portal-operacional.md)).
+Consumidores: Huginn (invalidação L2 de BINs), Reporting DB, Portal ([SPEC-034](SPEC-034-bff-portal-operacional.md)). O Muninn **não** consome Kafka — detecta mudanças por polling de `/tables/version`.
 
-- **ISO 8583:** os dados desta spec alimentam a montagem/validação de DEs no gateway (ex.: DE 2 → BIN lookup; DE 18 → MCC; DE 55 → tags EMV do dicionário `emv_tags`). Referência: [`v3/referencias/iso8583/`](../referencias/iso8583/).
+### 7.3 ISO 8583
+
+Os dados desta spec alimentam a montagem/validação de DEs no gateway (ex.: DE 2 → BIN lookup; DE 18 → MCC; DE 55 → tags EMV do dicionário `emv_tags`). Referência: [`v3/referencias/iso8583/`](../referencias/iso8583/).
 
 ## 8. Modelo de Dados
 
-PostgreSQL 16, schema `vanir` (migrations Flyway `V3xx__`). Estrutura derivada dos seeds v1 com normalização para o contrato v2:
+### 8.1 Mapa de-para seeds v1 → schema v2
+
+| Tabela | Campo v1 (seed) | Campo v2 | Transformação |
+| :-- | :-- | :-- | :-- |
+| `emv_tags` | todos | idênticos | Cópia direta (remover linhas duplicadas do seed — `9F26`/`9F10` aparecem 2×; PK deduplica) |
+| `mcc_codes` | todos | idênticos | Cópia direta |
+| `card_brands` | `logo_url` | — (removido) | Descartado; adicionado `active BOOLEAN DEFAULT TRUE` |
+| `card_bins` | `type` | `product_type` | Rename; domínio ampliado (`MULTIPLE`) |
+| `card_bins` | `issuer_code` | `issuer_name` | Rename (v1 guardava o nome); `issuer_id` novo (nullable) |
+| `card_bins` | ranges de 6 dígitos | ranges de 8 dígitos | Padding: start + `"00"`, end + `"99"` (ex.: `400000`→`40000000`, `400999`→`40099999`) |
+| `card_bins` | — | `emv_supported`, `contactless_supported`, `international` | Novos; default `TRUE/TRUE/FALSE` na migração |
+| `emv_aids` | `label` | `application_label` | Rename |
+| `emv_aids` | `floor_limit` | `terminal_floor_limit` | Rename |
+| `emv_aids` | `cless_floor_limit`, `cless_cvm_limit`, `cless_transaction_limit` | `contactless_floor_limit`, `contactless_cvm_limit`, `contactless_transaction_limit` | Rename (TACs contactless mantêm prefixo `cless_tac_*`) |
+| `emv_aids` | — | `target_percentage`, `partial_aid_selection` | Novos; default `0` / `TRUE` |
+| `emv_capks` | `key_index` | `capk_index` | Rename |
+| `emv_capks` | `checksum` | `sha1_checksum` | Rename |
+| `emv_capks` | `expiry_date` | `expiration_date` | Rename |
+| `emv_capks` | `hash_algorithm INT (1)` | `hash_algorithm VARCHAR ('SHA1')` | Decodificação de enum |
+| `emv_capks` | `public_key_algorithm INT (1)` | `pk_algorithm VARCHAR ('RSA')` | Decodificação de enum |
+| `emv_capks` | — | `status` | Novo (`ACTIVE` na carga; ciclo §6.2) |
+
+### 8.2 DDL
+
+PostgreSQL 16, schema `vanir` (migrations Flyway `V032x__`; seeds convertidos como `R__seed_masterdata_*.sql` idempotentes):
 
 ```sql
 CREATE TABLE emv_tags (            -- seed 001 (dicionário EMV Books 3/4, ISO 7816-4)
@@ -151,7 +322,7 @@ CREATE TABLE card_brands (         -- seed 003
     active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-CREATE TABLE card_bins (           -- seed 004
+CREATE TABLE card_bins (           -- seed 004 (ranges normalizados para 8 dígitos)
     id BIGSERIAL PRIMARY KEY,
     bin_range_start VARCHAR(8) NOT NULL, bin_range_end VARCHAR(8) NOT NULL,
     brand_id UUID NOT NULL REFERENCES card_brands(brand_id),
@@ -161,9 +332,13 @@ CREATE TABLE card_bins (           -- seed 004
     contactless_supported BOOLEAN NOT NULL DEFAULT TRUE,
     international BOOLEAN NOT NULL DEFAULT FALSE, country_code VARCHAR(3),
     CONSTRAINT uq_bin_range UNIQUE (bin_range_start, bin_range_end),
-    CONSTRAINT ck_bin_range CHECK (bin_range_end >= bin_range_start)
+    CONSTRAINT ck_bin_range CHECK (bin_range_end >= bin_range_start),
+    CONSTRAINT ck_bin_digits CHECK (bin_range_start ~ '^[0-9]{8}$' AND bin_range_end ~ '^[0-9]{8}$')
 );
 CREATE INDEX idx_card_bins_lookup ON card_bins (bin_range_start, bin_range_end);
+-- Anti-overlap declarativo (além da validação de aplicação):
+-- ALTER TABLE card_bins ADD CONSTRAINT excl_bin_overlap EXCLUDE USING gist
+--   (int8range(bin_range_start::bigint, bin_range_end::bigint, '[]') WITH &&);  -- requer btree_gist
 
 CREATE TABLE emv_aids (            -- seed 005 (perfil "High Trust")
     aid VARCHAR(32) PRIMARY KEY, application_label VARCHAR(16) NOT NULL,
@@ -171,7 +346,7 @@ CREATE TABLE emv_aids (            -- seed 005 (perfil "High Trust")
     tac_default VARCHAR(10) NOT NULL, tac_denial VARCHAR(10) NOT NULL, tac_online VARCHAR(10) NOT NULL,
     cless_tac_default VARCHAR(10), cless_tac_denial VARCHAR(10), cless_tac_online VARCHAR(10),
     terminal_floor_limit BIGINT NOT NULL, threshold_value BIGINT,
-    target_percentage SMALLINT, max_target_percentage SMALLINT,
+    target_percentage SMALLINT NOT NULL DEFAULT 0, max_target_percentage SMALLINT,
     contactless_floor_limit BIGINT, contactless_cvm_limit BIGINT, contactless_transaction_limit BIGINT,
     partial_aid_selection BOOLEAN NOT NULL DEFAULT TRUE,
     ddol VARCHAR(64), tdol VARCHAR(64),
@@ -187,14 +362,17 @@ CREATE TABLE emv_capks (           -- seed 006 (somente chaves de TESTE em Git)
     hash_algorithm VARCHAR(6) NOT NULL DEFAULT 'SHA1',
     pk_algorithm VARCHAR(6) NOT NULL DEFAULT 'RSA',
     status VARCHAR(10) NOT NULL DEFAULT 'ACTIVE',  -- ACTIVE | EXPIRED | REVOKED
-    PRIMARY KEY (rid, capk_index)
+    PRIMARY KEY (rid, capk_index),
+    CONSTRAINT ck_capk_status CHECK (status IN ('ACTIVE','EXPIRED','REVOKED'))
 );
+CREATE INDEX idx_capks_active ON emv_capks (expiration_date) WHERE status = 'ACTIVE';
 
 CREATE TABLE table_versions (
-    table_name VARCHAR(20) PRIMARY KEY,           -- aids | capks | bins | mcc | tags | brands
+    table_name VARCHAR(20) PRIMARY KEY,           -- tags | mcc | brands | bins | aids | capks
     version BIGINT NOT NULL, content_hash VARCHAR(64) NOT NULL,
     published_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Carga inicial: uma linha por tabela com version = 1 e hash calculado pós-seed.
 ```
 
 **Retenção:** dados mestre não são apagados — alterações são versionadas e auditadas em `vanir_audit_log` ([SPEC-031](SPEC-031-vanir-onboarding-merchants.md)); CAPKs expiradas/revogadas permanecem para trilha de certificação.
@@ -206,21 +384,23 @@ Herdar [`v2/02-padroes-globais.md`](../../v2/02-padroes-globais.md). Deltas:
 | SLI | SLO |
 | :-- | :-- |
 | Latência `GET /tables/*` (P95) | < 100ms (payload completo de BINs < 2MB) |
+| Latência `GET /tables/version` (P95) | < 30ms |
 | Carga completa de tabelas no terminal (P95) | < 10s |
 | Propagação de mudança até L2 do Huginn (P99) | < 30s |
 | Disponibilidade das APIs de tabelas | 99.9% / 30 dias (leitura degrada para cache local do terminal) |
+| Taxa de 304 em terminais atualizados | > 95% das chamadas de verificação |
 
 ## 10. Segurança
 
-- **Escrita** somente com mTLS de serviço ou OIDC com role `masterdata:editor` (segregada de `merchant:*`); DELETE de CAPK exige role `masterdata:admin`. Toda escrita auditada (actor, diff, trace_id).
-- **CAPKs de produção** carregadas exclusivamente via API a partir de fonte segura (cerimônia operacional), nunca via seed em Git — o repositório contém apenas chaves de teste dos guias das bandeiras (regra herdada do seed v1).
-- **Integridade na distribuição:** respostas com `content_hash`; terminal valida o hash após download (mitiga corrupção/MITM residual sob mTLS). Ameaças conforme SPEC-004.
+- **Escrita** somente com mTLS de serviço ou OIDC com role `masterdata:editor` (segregada de `merchant:*`); DELETE de CAPK exige role `masterdata:admin`. Toda escrita auditada (actor, diff, trace_id) em `vanir_audit_log`.
+- **CAPKs de produção** carregadas exclusivamente via API a partir de fonte segura (cerimônia operacional com dois operadores), nunca via seed em Git — o repositório contém apenas chaves de teste dos guias das bandeiras (regra herdada do seed v1).
+- **Integridade na distribuição:** respostas com `content_hash` (SHA-256); terminal valida o hash após download e valida `sha1_checksum` de cada CAPK (mitiga corrupção/MITM residual sob mTLS). Ameaças conforme SPEC-004.
 - Sem dados pessoais nestas tabelas — LGPD N/A (apenas dados técnicos públicos das bandeiras).
 
 ## 11. Observabilidade
 
 - **Métricas:** `vanir_tables_version{table}` (gauge), `vanir_tables_requests_total{table,status}`, `vanir_tables_payload_bytes{table}`, `vanir_capk_days_to_expiry` (gauge, mínimo entre ativas), `vanir_masterdata_changes_total{table}`, `huginn_bins_cache_version` (para detectar drift Vanir↔L2).
-- **Alertas:** CAPK ativa expirando em < 30 dias (P2) e < 7 dias (P1); drift entre `vanir_tables_version{bins}` e `huginn_bins_cache_version` por > 5 min (P2); falha de carga de terminal > 1% (P2).
+- **Alertas:** CAPK ativa expirando em < 30 dias (P2) e < 7 dias (P1); drift entre `vanir_tables_version{bins}` e `huginn_bins_cache_version` por > 5 min (P2); falha de carga de terminal > 1% (P2); RID sem nenhuma CAPK ativa (P1 — quebra ODA da bandeira).
 - **Dashboard:** versão corrente por tabela, idade da última publicação, mapa de adoção de versão pelos terminais (via métricas do Muninn).
 
 ## 12. Critérios de Aceite
@@ -230,13 +410,14 @@ Cenário: Migração dos seeds v1 para o schema v2
   Dado as migrations Flyway aplicadas em um banco vazio
   Quando os seeds convertidos são executados
   Então emv_tags, mcc_codes, card_brands, card_bins, emv_aids e emv_capks contêm os dados do v1
+    com os renames do mapa de-para (capk_index, sha1_checksum, product_type, ranges de 8 dígitos)
   E table_versions registra versão 1 e content_hash para cada tabela
 
 Cenário: Inicialização de terminal (Muninn)
   Dado um terminal sem tabelas locais
   Quando o SDK chama GET /api/v1/tables/version e baixa aids, capks e bins
   Então cada resposta traz ETag e content_hash consistentes com table_versions
-  E o terminal conclui a carga em menos de 10 segundos
+  E o terminal valida o content_hash localmente e conclui a carga em menos de 10 segundos
 
 Cenário: Terminal atualizado não rebaixa tabelas
   Dado um terminal com as versões correntes das tabelas
@@ -246,13 +427,13 @@ Cenário: Terminal atualizado não rebaixa tabelas
 Cenário: Nova BIN range propaga ao cache do Huginn
   Dado o Huginn com bins:current apontando para a versão N no Dragonfly L2
   Quando o operador cadastra uma nova BIN range via POST /api/v1/tables/bins
-  Então a versão de card_bins vira N+1 e MasterDataChanged é publicado
+  Então a versão de card_bins vira N+1 e MasterDataChanged é publicado com chave "card_bins"
   E o Huginn materializa bins:{N+1} e troca bins:current em menos de 30 segundos
 
 Cenário: Rejeição de BIN range sobreposta
-  Dado uma BIN range existente 400000–400999 para Visa
-  Quando o operador tenta cadastrar a range 400500–400600
-  Então a resposta é 422 com Problem Details indicando overlap
+  Dado uma BIN range existente 40000000–40099999 para Visa
+  Quando o operador tenta cadastrar a range 40050000–40060000
+  Então a resposta é 422 BIN_RANGE_OVERLAP com a range conflitante no corpo
   E nenhuma versão nova é publicada
 
 Cenário: CAPK expirada sai da distribuição
@@ -266,19 +447,33 @@ Cenário: Rotação de CAPK com overlap de índices
   Dado a CAPK ativa (rid A000000003, index 52)
   Quando o operador cadastra nova CAPK (rid A000000003, index 53)
   Então ambas aparecem em GET /api/v1/tables/capks até a expiração da antiga
-  E é rejeitada com 409 qualquer tentativa de alterar modulus/exponent do index 52
+  E é rejeitada com 409 CAPK_INDEX_IMMUTABLE qualquer tentativa de alterar modulus/exponent do index 52
+
+Cenário: Kafka indisponível não bloqueia a escrita de dados mestre
+  Dado que o Kafka Global está indisponível
+  Quando o operador cadastra uma nova BIN range com sucesso (201)
+  Então o MasterDataChanged é gravado em kafka_fallback
+  E o drainer o publica quando o Kafka retorna; o Huginn, ao consumi-lo, ignora versões que já aplicou
+
+Cenário: Evento duplicado não causa reload duplo no Huginn
+  Dado o Huginn já em bins:current = N+1
+  Quando o mesmo MasterDataChanged (version N+1) é entregue novamente
+  Então o Huginn descarta o evento (versão não é maior que a corrente)
+  E nenhuma chamada extra a GET /tables/bins é feita
 ```
 
 ## 13. Plano de Entrega
 
-1. **Fatia 1 — Schema + seeds:** migrations das 6 tabelas + `table_versions`; conversão dos seeds v1; validação de integridade (FKs brand↔bin, checksums de CAPK).
-2. **Fatia 2 — APIs de leitura:** `GET /tables/*` com ETag/hash; integração de referência com o fluxo de init do Muninn.
-3. **Fatia 3 — APIs de escrita + versionamento:** POST/PUT com validações (overlap de BIN, imutabilidade de CAPK publicada), auditoria, `MasterDataChanged`.
-4. **Fatia 4 — Cache L2 + expiração:** consumer no Huginn (reload + swap de ponteiro), job de expiração de CAPK, alertas.
-5. **Fatia 5 — Processo operacional:** runbook de rotação de CAPK e inclusão de BIN, permissões RBAC, dashboard.
+| Fatia | Tamanho | Conteúdo | DoR | DoD |
+| :-- | :-- | :-- | :-- | :-- |
+| **S1 — Schema + seeds** | M | Migrations das 6 tabelas + `table_versions`; conversão dos seeds v1 (mapa §8.1); validação de integridade (FKs brand↔bin, checksums de CAPK, dedupe de tags) | SPEC-031 S1 entregue (Vanir com Flyway/PG) | Contagens e checksums v1↔v2 verificados por teste automatizado; `table_versions` populada (v1 por tabela) |
+| **S2 — APIs de leitura** | M | `GET /tables/*` com ETag/`content_hash`; integração de referência com o fluxo de init do Muninn | S1 concluída | Todos os GETs com 200/304 testados; carga de terminal simulada < 10s; payload BINs < 2MB confirmado |
+| **S3 — APIs de escrita + versionamento** | G | POST/PUT/DELETE com validações (overlap de BIN, imutabilidade de CAPK, checksum), auditoria, `MasterDataChanged` + fallback | S2 concluída; tópico `bifrost.masterdata.changes` disponível | Cenários 201/409/422 automatizados; escrita+versão+audit em TX única verificada; evento com envelope validado |
+| **S4 — Cache L2 + expiração** | M | Consumer no Huginn (reload + swap de ponteiro `bins:current`), job de expiração de CAPK, alertas de expiração/drift | S3 em staging; Dragonfly disponível no Stamp de referência | Propagação < 30s medida; cenário de expiração automatizado; deduplicação por versão testada |
+| **S5 — Processo operacional** | P | Runbook de rotação de CAPK e inclusão de BIN, permissões RBAC (`masterdata:editor/admin`), dashboard | S3/S4 concluídas; roles criadas no IdP | Runbook revisado por operações; dashboard publicado; dry-run de rotação de CAPK executado em staging |
 
-- **DoR:** SPEC-031 entregue (Vanir com API/auditoria/Kafka); Dragonfly disponível no Stamp de referência.
-- **DoD:** cenários Gherkin automatizados; seeds v1 100% migrados com verificação de contagem/checksum; runbook operacional revisado; dashboard publicado.
+- **DoR global:** SPEC-031 entregue (Vanir com API/auditoria/Kafka); Dragonfly disponível no Stamp de referência.
+- **DoD global:** cenários Gherkin automatizados; seeds v1 100% migrados com verificação de contagem/checksum; runbook operacional revisado; dashboard publicado.
 
 ## 14. Referências
 
