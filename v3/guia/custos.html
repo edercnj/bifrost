@@ -1,0 +1,68 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>12. Cost Model · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · custos</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/operations/cost-model.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>12. Cost Model</h1><details class="toc"><summary>Nesta página · 3 seções</summary><a href="#h0">12.1 Composição de Custo por Stamp Regional</a><a href="#h1">12.2 Regras de Right-Sizing</a><a href="#h2">12.3 Métrica-Chave</a></details><h2 id="h0">12.1 Composição de Custo por Stamp Regional</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Recursos Típicos</th>
+<th align="left">Custo Estimado Mensal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">K8s Cluster (3 nodes mínimo)</td>
+<td align="left">3x 4vCPU, 16GB</td>
+<td align="left">~$450</td>
+</tr>
+<tr>
+<td align="left">PostgreSQL (por Cell, via CloudNativePG)</td>
+<td align="left">Primary + replica por Cell. Sizing na modelagem.</td>
+<td align="left">Variável por Cell</td>
+</tr>
+<tr>
+<td align="left">Dragonfly (1 instância por Stamp)</td>
+<td align="left">2vCPU, 16GB RAM</td>
+<td align="left">~$120</td>
+</tr>
+<tr>
+<td align="left">Networking</td>
+<td align="left">~2TB/mês tráfego</td>
+<td align="left">~$200</td>
+</tr>
+<tr>
+<td align="left"><strong>Total por Stamp</strong></td>
+<td align="left"></td>
+<td align="left"><strong>~$1.420/mês</strong></td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>Nota: Kafka Global roda no Stamp-MGMT (custo alocado ao Control Plane, não a cada Stamp Regional). Stamps regionais não possuem broker de mensageria local — publicam diretamente no Kafka Global.</p>
+</blockquote>
+<h3>Notas (Cache L2-only)</h3><ul>
+<li><strong>Remoção de Cache L1 por pod</strong>: o custo de cache deixa de escalar linearmente com o número de pods (memória duplicada por pod) e passa a se concentrar no <strong>Dragonfly por Stamp</strong>.</li>
+<li><strong>Sizing do Dragonfly</strong>: com L2-only no hot path, qualquer aumento de working set (ctx + BINs + rules + idempotency + rate limit) pode exigir ajuste de <strong>RAM/CPU</strong> no Dragonfly.</li>
+<li><strong>Efeito no PostgreSQL</strong>: evictions/indisponibilidade do Dragonfly deslocam carga para o PG por Cell; capacity planning deve considerar esse cenário (picos e degradação).</li>
+</ul>
+<h2 id="h1">12.2 Regras de Right-Sizing</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Regra</th>
+<th align="left">Threshold</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Criar novo Stamp</td>
+<td align="left">Stamp &gt; 80% capacidade por 7 dias</td>
+<td align="left"><a href="sindri.html">Sindri</a> provisiona novo Stamp</td>
+</tr>
+<tr>
+<td align="left">NÃO criar Stamp</td>
+<td align="left">Capacidade resolvida via HPA</td>
+<td align="left"><a href="brokkr.html">Brokkr</a> escala Cells primeiro (mais barato)</td>
+</tr>
+<tr>
+<td align="left">Drenar Stamp</td>
+<td align="left">Stamp &lt; 20% utilização por 30 dias</td>
+<td align="left">Migrar tenants, drenar, destruir</td>
+</tr>
+</tbody></table></div>
+<h2 id="h2">12.3 Métrica-Chave</h2><pre><code>custo_por_transacao = custo_total_infra_mensal / total_transacoes_mensais
+Target: &lt; R$ 0,003 por transação (em escala de 100M+ TXN/mês)</code></pre><footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

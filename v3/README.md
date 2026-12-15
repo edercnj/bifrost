@@ -1,5 +1,13 @@
 # Bifrost v3 — Especificações de Implementação por Funcionalidade
 
+## Guia de leitura e planejamento
+
+Comece por [A história da filial 05](guia/capitulos/livro.md). O guia distingue a ordem em que se entende o produto da [ordem de construção dos sistemas](guia/capitulos/plano.md).
+
+- Para navegar localmente, abra [guia/index.html](guia/index.html) no navegador a partir do clone ou do repositório descompactado. A [edição contínua](guia/continuo.html) reúne os 20 capítulos principais.
+- No GitHub, consulte [jornadas de negócio](guia/forge/JORNADAS.md), [fluxos por domínio](guia/forge/FLUXOS.md), [requisitos](guia/capitulos/requisitos.md) e [missão proposta para o Forge](guia/forge/MISSAO.md).
+- Antes de implementar, confira as [regras esclarecidas](guia/capitulos/perguntas.md) e as [divergências encontradas](guia/capitulos/decisoes.md). O guia registra propostas e evidências. Os estados das especificações abaixo foram preservados.
+
 > **O que é o v3:** o v3 **não é uma terceira arquitetura**. É o **backlog implementável da arquitetura v2** ([SAD v6.0.0](../v2/README.md)): todo o conteúdo de valor que estava fora do v2 (acervo legado `v1/` e documentos da raiz do repositório) foi transformado em **specs de feature** — cada uma entregável, testável e ordenada pelas dependências entre os sistemas da plataforma.
 
 ## 1. Princípios

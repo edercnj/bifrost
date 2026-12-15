@@ -1,0 +1,147 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bifrost — Documento de Arquitetura de Solução (SAD) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · base-v2</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/README.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Bifrost — Documento de Arquitetura de Solução (SAD)</h1><details class="toc"><summary>Nesta página · 5 seções</summary><a href="#h0">Estrutura do Documento</a><a href="#h1">Serviços Core</a><a href="#h2">Topologia</a><a href="#h3">Navegação Rápida</a><a href="#h4">Histórico de Versões</a></details><p><strong>Versão:</strong> 6.0.0 | <strong>Status:</strong> Final</p>
+<p>O <strong>Bifrost</strong> é uma plataforma global de <em>Payments-as-Infrastructure</em> multi-tenant, desenhada sob uma <strong>Arquitetura Celular</strong>. Entrega infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado (Multi-Tenant Physical).</p>
+<hr>
+<h2 id="h0">Estrutura do Documento</h2><pre><code>v2/
+├── README.md                    ← você está aqui
+├── 01-visao-geral.md            # Pilares, Topologia, Conceitos
+├── 02-padroes-globais.md        # Padrões aplicados a todos os serviços
+├── services/
+│   ├── _TEMPLATE.md             # Template para novos serviços
+│   ├── huginn.md                # Gateway de Pagamentos
+│   ├── muninn.md                # Client SDK
+│   ├── vanir.md                 # Control Plane / Master Data
+│   ├── svalinn.md               # Segurança e PKI
+│   ├── heimdall.md              # Discovery Service
+│   ├── sindri.md                # Operador de Infraestrutura Global
+│   └── brokkr.md                # Operador de Cells Local
+├── tools/
+│   └── ferramentas.md           # CLI, BFF, Portal
+├── flows/
+│   └── fluxos-cross-service.md  # Autorização, Onboarding, Chaos
+├── operations/
+│   ├── cost-model.md            # Modelo de custos
+│   └── dashboards.md            # Dashboards obrigatórios
+└── adrs/
+    └── decisoes-arquiteturais.md # ADR-001 a ADR-029</code></pre><hr>
+<h2 id="h1">Serviços Core</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Serviço</th>
+<th align="left">Domínio</th>
+<th align="left">Runtime</th>
+<th align="left">Localização</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Transactional</td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Cell (Stamps Regionais)</td>
+<td align="left">Gateway de Pagamentos — authorize, confirm (X202), undo (X420), refund, reverse (X400). Usa b8583 para ISO8583 (versão por Dialect)</td>
+</tr>
+<tr>
+<td align="left"><a href="muninn.html">Muninn</a></td>
+<td align="left">Edge</td>
+<td align="left">Kotlin/Swift/C++/Node.js</td>
+<td align="left">Device (client-side)</td>
+<td align="left">Client SDK — CSLB, mTLS, failover</td>
+</tr>
+<tr>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Control Plane</td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Stamp-MGMT</td>
+<td align="left">Master Data, Placement, Topologia</td>
+</tr>
+<tr>
+<td align="left"><a href="svalinn.html">Svalinn</a></td>
+<td align="left">Control Plane</td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Stamp-MGMT</td>
+<td align="left">PKI, Certificados, mTLS</td>
+</tr>
+<tr>
+<td align="left"><a href="heimdall.html">Heimdall</a></td>
+<td align="left">Control Plane</td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Stamp-MGMT</td>
+<td align="left">Discovery — mapas de topologia assinados</td>
+</tr>
+<tr>
+<td align="left"><a href="sindri.html">Sindri</a></td>
+<td align="left">Infrastructure</td>
+<td align="left">Go 1.22</td>
+<td align="left">Stamp-MGMT</td>
+<td align="left">Operador Global — provisiona Stamps</td>
+</tr>
+<tr>
+<td align="left"><a href="brokkr.html">Brokkr</a></td>
+<td align="left">Infrastructure</td>
+<td align="left">Go 1.22</td>
+<td align="left">Stamp Regional</td>
+<td align="left">Operador Local — gerencia Cells</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h2">Topologia</h2><figure><a href="figuras/v2-1.svg" target="_blank" rel="noopener"><img src="figuras/v2-1.svg" alt="Topologia"></a><figcaption>Topologia · <a target="_blank" rel="noopener" href="figuras/v2-1.svg">Ampliar ↗</a></figcaption></figure><hr>
+<h2 id="h3">Navegação Rápida</h2><ul>
+<li><strong>Fundamentos:</strong> <a href="visao.html">Visão Geral</a> · <a href="padroes.html">Padrões Globais</a></li>
+<li><strong>Serviços:</strong> <a href="huginn.html">Huginn</a> · <a href="muninn.html">Muninn</a> · <a href="vanir.html">Vanir</a> · <a href="svalinn.html">Svalinn</a> · <a href="heimdall.html">Heimdall</a> · <a href="sindri.html">Sindri</a> · <a href="brokkr.html">Brokkr</a></li>
+<li><strong>Ferramentas:</strong> <a href="ferramentas.html">CLI, BFF, Portal</a></li>
+<li><strong>Fluxos:</strong> <a href="fluxos.html">Cross-Service</a></li>
+<li><strong>Operações:</strong> <a href="custos.html">Cost Model</a> · <a href="paineis.html">Dashboards</a></li>
+<li><strong>Decisões:</strong> <a href="adrs.html">ADRs</a></li>
+<li><strong>Novo Serviço?</strong> Use o <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/_TEMPLATE.md">Template</a></li>
+</ul>
+<hr>
+<h2 id="h4">Histórico de Versões</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Versão</th>
+<th>Data</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>6.0.0</td>
+<td>2026-02-19</td>
+<td><strong>Kafka Global.</strong> Substituição total do RabbitMQ por Apache Kafka (KRaft). Remoção do Outbox Pattern. Novo padrão Kafka Fallback (buffer local em PG quando Kafka indisponível). ADR-029.</td>
+</tr>
+<tr>
+<td>5.3.0</td>
+<td>2026-02-19</td>
+<td><strong>Cache L1+L2 explicitado (deprecated).</strong> Arquitetura em duas camadas (Caffeine L1 + Dragonfly L2). Foi posteriormente substituída por L2-only para eliminar custo linear por pod.</td>
+</tr>
+<tr>
+<td>5.2.0</td>
+<td>2026-02-19</td>
+<td><strong>Simplificação Gateway.</strong> Remoção de settlement/Forseti, Event Sourcing/CQRS, Projector/CDC. Modelo de dados simplificado para gateway transacional.</td>
+</tr>
+<tr>
+<td>5.1.0</td>
+<td>2026-02-19</td>
+<td><strong>PostgreSQL por Cell.</strong> Substituição do YugabyteDB por PostgreSQL (CloudNativePG). Centralização de dados via Outbox Pattern + RabbitMQ. Novo ADR-028.</td>
+</tr>
+<tr>
+<td>5.0.0</td>
+<td>2026-02-19</td>
+<td><strong>Reestruturação por Serviço.</strong> Documento reorganizado para ser consumido por agentes de IA. Cada serviço é self-contained.</td>
+</tr>
+<tr>
+<td>4.1.0</td>
+<td>2026-02-19</td>
+<td>Remoção do Hash Chain (SHA-256). Auditoria via log append-only nativo.</td>
+</tr>
+<tr>
+<td>4.0.0</td>
+<td>2026-02-19</td>
+<td>Simplificação Arquitetural. Remoção de Yggdrasil, Bifrost Chain, MinIO, gRPC. Absorção de Mimir no Huginn.</td>
+</tr>
+<tr>
+<td>3.0.0</td>
+<td>2026-01-09</td>
+<td>Bifrost Chain Architecture com Consenso PoA.</td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

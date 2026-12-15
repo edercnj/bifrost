@@ -1,0 +1,470 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Golden Templates e Padrões de Engenharia · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-002</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-0-fundacao/SPEC-002-golden-templates-engenharia.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Operações propostas · <a href="forge.html#OP01">OP01</a> · <a href="forge.html#OP02">OP02</a></div><h1>SPEC-002 — Golden Templates e Padrões de Engenharia</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Consolidar os golden templates de engenharia do Bifrost, atualizados do legado v1 para a arquitetura v2: template <strong>Go 1.22+</strong> para os Operators (Sindri, Brokkr), template <strong>Java 21/Quarkus 3.x</strong> (novo — o legado só cobria Go) para os serviços core (Huginn, Vanir, Svalinn, Heimdall), contratos <strong>OpenAPI 3.0 + AsyncAPI/Kafka</strong> (reescrevendo o template RabbitMQ para Kafka), templates <strong>K8s/Helm, Terraform e OTel</strong> harmonizados com <code>v2/02-padroes-globais.md</code>, e a <strong>common lib</strong> (shared kernel) inspirada no <code>bifrost-core</code>. gRPC foi <strong>excluído</strong> (removido no SAD v4.0.0/v6.0.0).</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> sem templates canônicos, cada serviço novo diverge em estrutura, contratos, telemetria e segurança; o legado referencia tecnologias removidas (gRPC, RabbitMQ, YugabyteDB, MinIO) e induz agentes de IA a gerar código incompatível com a v2.</li>
+<li><strong>Beneficiários:</strong> desenvolvedores (scaffolding pronto), revisores (padrão único de review), SRE (serviços homogêneos para operar), agentes de IA (fonte de verdade para geração de código).</li>
+<li><strong>Métrica de sucesso:</strong> um serviço-esqueleto gerado a partir dos templates passa o pipeline de CI completo (build, testes, lint, imagem, chart) sem intervenção manual.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ol>
+<li><p><strong>Golden Template Go 1.22+</strong> (Sindri/Brokkr) — herdado de <code>golden-template-go.md</code> com remoção de gRPC:</p>
+<ul>
+<li>Arquitetura fixa DDD + Hexagonal (Ports &amp; Adapters) + CQRS: <code>internal/domain</code> (sem imports externos), <code>internal/app/{command,query}</code>, <code>internal/adapter/{http,db,messaging,cache,k8s}</code>, <code>internal/platform/{config,logging,metrics,tracing}</code>;</li>
+<li><code>pgx v5 + sqlc</code> para PostgreSQL; controller-runtime para Operators; config por ENV; Dockerfile multi-stage distroless non-root; probes <code>/health/live</code> e <code>/health/ready</code>;</li>
+<li>Política de testes: unitário obrigatório em <code>domain</code> e <code>app</code> (≥ 90%), integração com testcontainers-go nos adapters, cobertura global ≥ 80%;</li>
+<li>Estrutura de diretórios gerada pelo scaffold (evolução do legado, diretórios <code>grpc/</code> e <code>api/proto/</code> <strong>eliminados</strong>):</li>
+</ul>
+<pre><code>bifrost-&lt;service&gt;/
+├── cmd/{api,worker}/main.go        # wiring only
+├── internal/
+│   ├── domain/&lt;aggregate&gt;/         # model.go, events.go, repository.go, service.go
+│   ├── app/{command,query}/
+│   ├── adapter/{http,db/sqlc,messaging,cache,k8s}/
+│   └── platform/{config,logging,metrics,tracing}/
+├── api/{openapi,asyncapi}/&lt;service&gt;.yaml
+├── db/migrations/                  # golang-migrate
+├── build/Dockerfile                # multi-stage distroless non-root
+├── infra/helm/bifrost-&lt;service&gt;/   # chart do §3.5
+├── .github/workflows/ci.yml        # pipeline de referência (§3.10)
+├── go.mod / go.sum
+└── Makefile                        # build, lint, test, coverage, image</code></pre></li>
+<li><p><strong>Golden Template Java 21 / Quarkus 3.17.x</strong> (Huginn/Vanir/Svalinn/Heimdall) — <strong>novo</strong>, equivalente estrutural ao template Go:</p>
+<ul>
+<li>Pacotes <code>domain</code> / <code>application</code> (commands/queries) / <code>adapter</code> (REST via JAX-RS + SmallRye OpenAPI, persistence via Panache/JDBC, messaging via SmallRye Reactive Messaging Kafka, cache Dragonfly) / <code>platform</code>;</li>
+<li><code>quarkus-logging-json</code>, Micrometer + OTel, health via SmallRye Health;</li>
+<li>Testes: JUnit 5 + Mockito + AssertJ, <code>@QuarkusTest</code> + Testcontainers (PostgreSQL, Kafka, Dragonfly), Pact para contratos REST — mesmos alvos de cobertura da estratégia de testes v2 §2.9 (domínio ≥ 80%, global ≥ 80%, todos os adapters com teste de integração);</li>
+<li>Estrutura de diretórios gerada pelo scaffold (paridade 1:1 com o Go):</li>
+</ul>
+<pre><code>bifrost-&lt;service&gt;/
+├── src/main/java/io/bifrost/&lt;service&gt;/
+│   ├── domain/&lt;aggregate&gt;/         # entidades, eventos, interfaces de repositório
+│   ├── application/{command,query}/
+│   ├── adapter/{rest,persistence,messaging,cache}/
+│   └── platform/{config,logging,metrics,tracing}/
+├── src/main/resources/{application.yaml,db/migration/}   # Flyway
+├── src/test/java/                  # unit + @QuarkusTest/Testcontainers + pact/
+├── api/{openapi,asyncapi}/&lt;service&gt;.yaml
+├── src/main/docker/Dockerfile.jvm  # UBI-minimal non-root
+├── infra/helm/bifrost-&lt;service&gt;/
+├── .github/workflows/ci.yml
+└── pom.xml                         # BOM Quarkus 3.17.x pinado</code></pre></li>
+<li><p><strong>Contratos de API (REST + eventos)</strong> — evolução de <code>golden-template-api-contracts.md</code>:</p>
+<ul>
+<li>REST: path <code>/api/v1/&lt;recurso&gt;</code>, envelope <code>{data, error, meta}</code>, paginação <code>limit + cursor</code>, header <code>Idempotency-Key</code> obrigatório em criações sensíveis, arquivos em <code>api/openapi/&lt;service&gt;.yaml</code>;</li>
+<li>Eventos: contratos <strong>AsyncAPI</strong> em <code>api/asyncapi/&lt;service&gt;.yaml</code>; tópicos <strong>exclusivamente do catálogo canônico</strong> (§3.4 — nomes <code>bifrost.&lt;contexto&gt;.&lt;agregado&gt;</code>, ex.: <code>bifrost.payments.transactions</code>); o nome do evento vai no campo <code>event_type</code> do envelope (PascalCase, ex.: <code>TransactionAuthorized</code>, <code>MerchantCreated</code>), nunca no nome do tópico; campo <code>version</code> obrigatório, consumidores tolerantes a campos extras;</li>
+<li><strong>gRPC excluído</strong>: a seção gRPC do template legado é descartada; comunicação síncrona é exclusivamente REST/JSON (ADRs v2).</li>
+</ul>
+</li>
+<li><p><strong>Golden Template Mensageria Kafka</strong> — reescrita do <code>golden-template-messaging-rabbitmq.md</code> (regras boas preservadas, transporte trocado):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Conceito legado (RabbitMQ)</th>
+<th align="left">Padrão v2 (Kafka 3.7 KRaft)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Exchange <code>bifrost.&lt;bc&gt;.&lt;service&gt;.exchange</code></td>
+<td align="left">Tópico do <strong>catálogo canônico</strong> <code>bifrost.&lt;contexto&gt;.&lt;agregado&gt;</code> (lista fechada abaixo)</td>
+</tr>
+<tr>
+<td align="left">Queue por propósito</td>
+<td align="left">Consumer group <code>bifrost.&lt;bc&gt;.&lt;service&gt;.&lt;propósito&gt;</code></td>
+</tr>
+<tr>
+<td align="left"><code>&lt;queue&gt;.dlq</code></td>
+<td align="left">Dead-letter topic <code>&lt;tópico&gt;.dlt</code></td>
+</tr>
+<tr>
+<td align="left">Fila de retry com TTL</td>
+<td align="left">Tópicos de retry escalonados <code>&lt;tópico&gt;.retry.5s</code>, <code>.retry.1m</code>, <code>.retry.10m</code> (backoff sem bloquear a partição)</td>
+</tr>
+<tr>
+<td align="left">Headers <code>x-retry-count</code>, <code>x-first-failure-timestamp</code></td>
+<td align="left">Mantidos como headers Kafka</td>
+</tr>
+<tr>
+<td align="left">Headers de correlação</td>
+<td align="left">Mantidos: <code>x-correlation-id</code>, <code>x-causation-id</code>, <code>x-tenant-id</code>, <code>x-stamp-id</code>, <code>traceparent</code> (nunca inventar nomes alternativos)</td>
+</tr>
+<tr>
+<td align="left">Criação de filas em runtime proibida</td>
+<td align="left">Tópicos declarados apenas via Terraform/Helm; código valida existência e falha claro</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Catálogo canônico de tópicos</strong> (lista fechada; criar tópico fora dela exige atualizar este catálogo por PR):</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Eventos (<code>event_type</code>)</th>
+<th align="left">Chave de partição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left"><code>MasterDataChanged</code>, <code>MerchantCreated</code>, <code>HomeAssigned</code></td>
+<td align="left"><code>merchant_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.certs</code></td>
+<td align="left"><code>CertificateIssued</code>, <code>CertificateRevoked</code></td>
+<td align="left"><code>device_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.crl</code></td>
+<td align="left"><code>CRLPublished</code>, <code>EmergencyCertRevoked</code></td>
+<td align="left"><code>ca_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.artifacts</code></td>
+<td align="left"><code>ArtifactSigned</code>, <code>ArtifactRevoked</code></td>
+<td align="left"><code>artifact_type</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.stamps</code></td>
+<td align="left"><code>StampReady</code></td>
+<td align="left"><code>stamp_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.cells</code></td>
+<td align="left"><code>CellUp</code></td>
+<td align="left"><code>cell_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.payments.transactions</code></td>
+<td align="left"><code>TransactionAuthorized</code>, <code>TransactionConfirmed</code>, <code>TransactionReversed</code>... (stream transacional → Reporting)</td>
+<td align="left"><code>merchant_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.reconciliation</code></td>
+<td align="left"><code>ReconciliationBatchClosed</code>, <code>ReconciliationDivergenceFound</code></td>
+<td align="left"><code>merchant_id</code></td>
+</tr>
+</tbody></table></div>
+<p>Variantes como <code>bifrost.topology.*</code>, <code>bifrost.recon.*</code> ou <code>bifrost.payments.transaction.authorized</code> são <strong>proibidas</strong> (verificado no gate do §3.10). Sufixos operacionais permitidos por tópico: <code>.dlt</code>, <code>.retry.5s</code>, <code>.retry.1m</code>, <code>.retry.10m</code>.</p>
+<ul>
+<li><strong>Chave de partição:</strong> obrigatória, fixada por tópico na tabela acima e declarada no AsyncAPI — garante ordenação por agregado;</li>
+<li><strong>Envelope de mensagem</strong> (herdado e versionado; <code>event_type</code> em PascalCase):</li>
+</ul>
+<pre><code>{
+  &quot;event_id&quot;: &quot;uuid&quot;,
+  &quot;event_type&quot;: &quot;TransactionAuthorized&quot;,
+  &quot;version&quot;: 1,
+  &quot;occurred_at&quot;: &quot;2026-01-01T12:34:56Z&quot;,
+  &quot;data&quot;: { &quot;payment_id&quot;: &quot;pay_123&quot;, &quot;merchant_id&quot;: &quot;mer_0001&quot;, &quot;amount&quot;: 1000, &quot;currency&quot;: &quot;BRL&quot; },
+  &quot;metadata&quot;: {
+    &quot;tenant_id&quot;: &quot;tenant-1&quot;,
+    &quot;stamp_id&quot;: &quot;br-south-1&quot;,
+    &quot;correlation_id&quot;: &quot;corr-123&quot;,
+    &quot;causation_id&quot;: &quot;evt-999&quot;
+  }
+}</code></pre><ul>
+<li>Consumers: idempotentes (dedup por <code>event_id</code>), commit manual após processamento, worker pool sem bloquear o poll loop, logs sem dados sensíveis sempre com <code>correlation_id</code>/<code>event_id</code>/<code>trace_id</code>.</li>
+</ul>
+</li>
+<li><p><strong>Golden Template K8s/Helm</strong> — herdado de <code>golden-template-k8s.md</code>: chart em <code>infra/helm/bifrost-&lt;service&gt;/</code>, labels <code>bifrost.io/{bounded-context,service,stamp,tenant-mode}</code>, Pod Security Standard <code>restricted</code> (non-root UID 1000, <code>readOnlyRootFilesystem</code>, seccomp <code>RuntimeDefault</code>, capabilities drop ALL), NetworkPolicy default-deny, HPA + PDB, External Secrets, ServiceMonitor; porta gRPC removida do <code>values.yaml</code>. Estrutura do chart:</p>
+<pre><code>infra/helm/bifrost-&lt;service&gt;/
+├── Chart.yaml                      # version/appVersion SemVer
+├── values.yaml                     # image, resources, HPA, probes (sem porta gRPC)
+├── values-{dev,staging,prod}.yaml
+└── templates/
+    ├── deployment.yaml             # securityContext restricted
+    ├── service.yaml
+    ├── ingress.yaml
+    ├── hpa.yaml / pdb.yaml
+    ├── networkpolicy.yaml          # default-deny + allows explícitos
+    ├── externalsecret.yaml
+    └── servicemonitor.yaml</code></pre></li>
+<li><p><strong>Golden Template Terraform</strong> — herdado de <code>golden-template-terraform.md</code> com módulos de dados atualizados: <code>modules/yugabyte</code> → <code>modules/postgres-cnpg</code> (CRDs CloudNativePG), <code>modules/rabbitmq</code> → <code>modules/kafka</code> (Strimzi/StatefulSet KRaft + tópicos declarativos), <code>modules/object-storage</code> (MinIO) <strong>removido</strong>; demais regras preservadas (backend remoto com locking, ambientes por diretório e não por workspace, variáveis padrão <code>environment/bounded_context/service_name/stamp/owner/cost_center/data_classification</code>, <code>common_tags</code>). Detalhamento da estrutura IaC na <strong>SPEC-003</strong>.</p>
+</li>
+<li><p><strong>Golden Template Observabilidade OTel</strong> — herdado de <code>golden-template-observability-otel.md</code>, harmonizado com v2 §2.4: <code>service.name = bifrost-&lt;bc&gt;-&lt;service&gt;</code>, métricas <code>bifrost_&lt;bc&gt;_&lt;service&gt;_&lt;métrica&gt;</code> com método RED, atributos obrigatórios (<code>bifrost.stamp</code>, <code>bifrost.tenant_id</code>, etc.), propagação W3C <code>traceparent</code> do Muninn até conectores ISO 8583, export OTLP → Collector → Prometheus/Thanos + Tempo/Jaeger + Loki; atributos <code>rpc.*</code> (gRPC) removidos.</p>
+</li>
+<li><p><strong>Common libs (shared kernel)</strong> — <code>bifrost-common</code> em Go e Java, inspirada no legado <code>bifrost-core</code> (sem Protobuf/interceptors gRPC):</p>
+<ul>
+<li>Envelope REST e fábrica de erros (catálogo <code>code/message/details</code>, mapeado de RFC 7807);</li>
+<li>Idempotência com Dragonfly: hash <code>(client_id, idempotency_key)</code> → <code>SETNX lock &quot;PROCESSING&quot; EX 30s</code>; em duplicata durante processamento retorna <code>409 Conflict</code>; resultado cacheado com TTL 24h;</li>
+<li>Utilitários criptográficos ECDSA NIST P-256, assinatura ASN.1 DER, SHA-256 (usados por Heimdall, Svalinn, Muninn);</li>
+<li>Config padrão por ENV: <code>LOG_LEVEL</code>, <code>BIFROST_REGION</code>, <code>BIFROST_ENV</code>, <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, <code>VAULT_ADDR</code>;</li>
+<li>Filtros/middlewares HTTP: correlação, logging, métricas (chain Context → Log → Metrics → Auth → Trace).
+8b. <strong>Common lib — layout dos repositórios</strong> <code>bifrost-common-go</code> e <code>bifrost-common-java</code>: módulos <code>envelope/</code> (REST + eventos), <code>errors/</code> (catálogo), <code>idempotency/</code> (Dragonfly), <code>crypto/</code> (ECDSA P-256, ASN.1 DER, SHA-256), <code>config/</code>, <code>middleware/</code> (chain Context → Log → Metrics → Auth → Trace); versionamento SemVer com tag Git e publicação em registry interno.</li>
+</ul>
+</li>
+<li><p><strong>Scaffold CLI</strong> (<code>bifrost new service --lang go|java --name &lt;nome&gt;</code>) que gera o serviço-esqueleto a partir dos templates, com pipeline CI incluso; flags: <code>--lang</code> (obrigatória), <code>--name</code> (obrigatória, kebab-case), <code>--bounded-context</code>, <code>--with-consumer</code> (adapter Kafka consumer). Saída: repositório completo que passa o CI sem edição manual.</p>
+</li>
+<li><p><strong>Checklist de conformidade verificável em CI</strong> (gate bloqueante do pipeline de referência, incluído em todo serviço gerado):</p>
+</li>
+</ol>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Verificação</th>
+<th align="left">Ferramenta</th>
+<th align="left">Bloqueante</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">C1</td>
+<td align="left"><code>domain</code> sem imports de framework/adapter; <code>app</code> só depende de <code>domain</code>; sem dependência cíclica</td>
+<td align="left"><code>go-arch-lint</code> (Go) / ArchUnit (Java)</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C2</td>
+<td align="left">Cobertura: <code>domain</code>+<code>app</code> ≥ 90% (Go) / domínio ≥ 80% (Java); global ≥ 80%</td>
+<td align="left"><code>go test -cover</code> / JaCoCo</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C3</td>
+<td align="left">Contrato OpenAPI presente, válido e lintado (envelope <code>{data,error,meta}</code>, paginação <code>limit+cursor</code>)</td>
+<td align="left">Spectral (ruleset Bifrost)</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C4</td>
+<td align="left">Contrato AsyncAPI presente; tópicos ∈ catálogo canônico §3.4; chave de partição declarada</td>
+<td align="left">AsyncAPI CLI + script <code>check-topics</code></td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C5</td>
+<td align="left">Denylist de stack removida: sem dependências/importes/strings de gRPC, Protobuf transporte, RabbitMQ, YugabyteDB, MinIO</td>
+<td align="left">script <code>check-forbidden-stack</code> (grep de manifests + <code>go.mod</code>/<code>pom.xml</code>)</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C6</td>
+<td align="left">Dockerfile multi-stage, non-root, distroless/UBI-minimal; imagem ≤ 250 MB (Java) / ≤ 30 MB (Go)</td>
+<td align="left">hadolint + inspeção de imagem</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C7</td>
+<td align="left">Imagem sem CVE crítico/alto</td>
+<td align="left">Trivy</td>
+<td align="left">Sim (crítico) / warning (alto)</td>
+</tr>
+<tr>
+<td align="left">C8</td>
+<td align="left">Chart Helm instala com PSS <code>restricted</code> e NetworkPolicy default-deny</td>
+<td align="left"><code>helm lint</code> + <code>kubeconform</code> + Gatekeeper dry-run</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C9</td>
+<td align="left">Logs JSON com <code>trace_id</code>/<code>correlation_id</code>; denylist de campos sensíveis (PAN, CVV, tokens)</td>
+<td align="left">lint de logging da common lib (SAST — regra da SPEC-004)</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">C10</td>
+<td align="left">Headers Kafka obrigatórios (<code>x-correlation-id</code>, <code>x-causation-id</code>, <code>x-tenant-id</code>, <code>x-stamp-id</code>, <code>traceparent</code>) presentes na produção de eventos</td>
+<td align="left">teste de integração do template</td>
+<td align="left">Sim</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Estrutura completa de IaC multi-cloud, camadas e bootstrapping → <strong>SPEC-003</strong>.</li>
+<li>Checklist de segurança como gate de CI/PR → <strong>SPEC-004</strong>.</li>
+<li>Templates de dialeto ISO 8583 e SDK Muninn → Fases 1 e 4.</li>
+<li>Migração de código legado existente para os novos templates (só serviços novos nesta fase).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Stack declarada no SAD v6.0.0 (Java 21, Quarkus 3.17.x, Go 1.22, Kafka 3.7, PostgreSQL 16, Dragonfly)</td>
+<td align="left">Versões fixadas nos templates</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-001 (recomendada, não bloqueante)</td>
+<td align="left">Ambiente local para validar o serviço-esqueleto</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>Estrutura hexagonal comum às duas linguagens:</p>
+<figure><a href="figuras/SPEC-002-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-002-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-002-1.svg">Ampliar ↗</a></figcaption></figure><p>Regras fundamentais (válidas para Go e Java):</p>
+<ol>
+<li><code>domain</code> não importa framework, DB, HTTP nem Kafka; <code>app</code> depende só de <code>domain</code>; adapters implementam os ports.</li>
+<li>CQRS obrigatório — commands e queries em pacotes separados.</li>
+<li>Todo I/O externo com <code>context.Context</code> (Go) / timeouts declarados (Java).</li>
+<li>Proibido dependência cíclica; proibido logar PAN, CVV, chaves ou tokens.</li>
+<li>Runtime por serviço segue v2 §2.1: Java 21/Quarkus para serviços core; Go 1.22 <strong>apenas</strong> para Operators K8s.</li>
+</ol>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><p><strong>REST:</strong> todos os serviços expõem <code>api/openapi/&lt;service&gt;.yaml</code> (OpenAPI 3.0) com envelope <code>{data, error, meta}</code>, paginação <code>limit+cursor</code> e <code>Idempotency-Key</code>. Formato normativo do envelope:</p>
+<p>Sucesso (<code>200</code>/<code>201</code>):</p>
+<pre><code>{
+  &quot;data&quot;: { &quot;payment_id&quot;: &quot;pay_123&quot;, &quot;status&quot;: &quot;authorized&quot; },
+  &quot;error&quot;: null,
+  &quot;meta&quot;: { &quot;correlation_id&quot;: &quot;corr-123&quot;, &quot;next_cursor&quot;: null }
+}</code></pre><p>Erro (<code>4xx</code>/<code>5xx</code>, mapeado de RFC 7807 pelo catálogo da common lib):</p>
+<pre><code>{
+  &quot;data&quot;: null,
+  &quot;error&quot;: {
+    &quot;code&quot;: &quot;VALIDATION_ERROR&quot;,
+    &quot;message&quot;: &quot;amount must be a positive integer&quot;,
+    &quot;details&quot;: [{ &quot;field&quot;: &quot;amount&quot;, &quot;reason&quot;: &quot;negative_value&quot; }]
+  },
+  &quot;meta&quot;: { &quot;correlation_id&quot;: &quot;corr-123&quot; }
+}</code></pre><p>Catálogo mínimo de códigos HTTP do template: <code>200</code> consulta, <code>201</code> criação, <code>400 VALIDATION_ERROR</code>, <code>401 UNAUTHENTICATED</code>, <code>403 FORBIDDEN</code>, <code>404 NOT_FOUND</code>, <code>409 IDEMPOTENCY_CONFLICT</code>, <code>422 BUSINESS_RULE_VIOLATION</code>, <code>429 RATE_LIMITED</code>, <code>500 INTERNAL_ERROR</code>, <code>503 DEPENDENCY_UNAVAILABLE</code>.</p>
+</li>
+<li><p><strong>Eventos Kafka:</strong> todos os produtores/consumidores declaram <code>api/asyncapi/&lt;service&gt;.yaml</code> (AsyncAPI 2.x): tópico do catálogo canônico, chave de partição, headers obrigatórios e schema do envelope (§3.4). Trecho de referência:</p>
+<pre><code>channels:
+  bifrost.payments.transactions:
+    publish:
+      bindings:
+        kafka: { key: { type: string, description: &quot;merchant_id&quot; } }
+      message:
+        name: TransactionAuthorized
+        payload:
+          $ref: &quot;#/components/schemas/BifrostEnvelope&quot;   # event_id, event_type, version, occurred_at, data, metadata</code></pre></li>
+<li><p><strong>ISO 8583:</strong> N/A nesta spec — contratos ISO ficam na Fase 1 (<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a>).</p>
+</li>
+</ul>
+<h2 id="h7">8. Modelo de Dados</h2><p>N/A como feature (templates não possuem dados próprios — justificativa: esta spec entrega padrões, não um serviço com estado). O template de persistência padroniza e o scaffold gera a migration de referência <code>V001__baseline.sql</code> (Flyway no Java, golang-migrate no Go) em <code>db/migrations/</code>, que materializa o modelo append-only de v2 §2.2:</p>
+<pre><code>CREATE TABLE &lt;aggregate&gt;_events (
+    id              UUID PRIMARY KEY,
+    idempotency_key TEXT UNIQUE NOT NULL,
+    event_type      TEXT NOT NULL,
+    payload         JSONB NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_&lt;aggregate&gt;_events_created_at ON &lt;aggregate&gt;_events (created_at);
+REVOKE UPDATE, DELETE ON &lt;aggregate&gt;_events FROM app_rw;  -- imutabilidade via RBAC</code></pre><p>Regras fixas: PK <code>UUID</code>; <code>idempotency_key UNIQUE</code>; <code>created_at TIMESTAMPTZ</code>; proibição de UPDATE/DELETE via RBAC; todo índice novo justificado no PR da migration.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li>Scaffold gera serviço que sobe em &lt; 10s (JVM) / &lt; 1s (Go) no ambiente da SPEC-001.</li>
+<li>Imagens: distroless/UBI-minimal, non-root, &lt; 250 MB (Java JVM) / &lt; 30 MB (Go).</li>
+<li>Pipeline CI do esqueleto completo em &lt; 10 min.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Dockerfiles non-root + <code>readOnlyRootFilesystem</code>; scan Trivy/Snyk no CI do template.</li>
+<li>Segredos exclusivamente via External Secrets/Vault — nunca em <code>values.yaml</code>, ENV commitada ou código.</li>
+<li>Common lib impõe sanitização de logs (denylist de campos sensíveis) e headers de correlação.</li>
+<li>mTLS de workload (SPIFFE/SPIRE + cert-manager) pré-configurado nos charts; ameaças e gates detalhados na <strong>SPEC-004</strong>.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Todo serviço gerado nasce com: métricas RED em <code>/metrics</code> (<code>/q/metrics</code> no Quarkus) + ServiceMonitor; logs JSON com <code>trace_id</code>, <code>merchant_id</code>, <code>device_id</code>, <code>stamp_id</code>; traces OTLP com propagação <code>traceparent</code>; dashboards mínimos (latência p50/p95/p99, taxa de erro, consumer lag) provisionados pelo chart.</li>
+<li>Alertas mínimos incluídos no template (PrometheusRule provisionada pelo chart): taxa de 5xx &gt; 1% por 5 min; p95 acima do SLO declarado do serviço por 10 min; mensagens em <code>.dlt</code> &gt; 0 por 5 min; consumer lag &gt; 5 s por 5 min (SLO v2 §2.8); pod em CrashLoopBackOff &gt; 3 restarts em 10 min.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Serviço-esqueleto Go passa o CI
+  Dado o scaffold &quot;bifrost new service --lang go --name forge-worker&quot;
+  Quando o pipeline de CI é executado no serviço gerado
+  Então build, lint, testes unitários e de integração passam sem alteração manual
+  E a imagem distroless non-root é gerada e o chart Helm instala no cluster da SPEC-001
+
+Cenário: Serviço-esqueleto Java/Quarkus passa o CI
+  Dado o scaffold &quot;bifrost new service --lang java --name sample-core&quot;
+  Quando o pipeline de CI é executado no serviço gerado
+  Então os testes @QuarkusTest com Testcontainers (PostgreSQL, Kafka, Dragonfly) passam
+  E o endpoint /api/v1 responde com envelope {data, error, meta} e OpenAPI publicado
+
+Cenário: Mensageria Kafka conforme o template
+  Dado o serviço-esqueleto publicando um evento de domínio
+  Quando o evento TransactionAuthorized é produzido no tópico &quot;bifrost.payments.transactions&quot;
+  Então a mensagem contém o envelope com event_id, event_type, version, occurred_at, data e metadata
+  E os headers x-correlation-id, x-causation-id, x-tenant-id, x-stamp-id e traceparent estão presentes
+  E a chave de partição é o merchant_id declarado no AsyncAPI
+
+Cenário: Retry e DLT sem bloqueio de partição
+  Dado um consumer do esqueleto que falha ao processar uma mensagem
+  Quando as tentativas nos tópicos de retry escalonados se esgotam
+  Então a mensagem é publicada no tópico &quot;.dlt&quot; com x-retry-count preenchido
+  E o consumo das demais mensagens da partição original não é bloqueado
+
+Cenário: Idempotência via common lib
+  Dado duas requisições POST idênticas com o mesmo Idempotency-Key
+  Quando a segunda chega enquanto a primeira ainda está em processamento
+  Então a segunda recebe 409 Conflict
+  E após a conclusão, repetições retornam a mesma resposta armazenada por 24 horas
+
+Cenário: gRPC ausente do stack-alvo
+  Dado qualquer serviço gerado pelos templates
+  Quando o código e os contratos são inspecionados no CI (verificação C5)
+  Então não existe dependência, porta ou contrato gRPC/Protobuf de transporte
+
+Cenário: Violação de arquitetura bloqueia o CI
+  Dado um serviço gerado em que um arquivo de domain importa o driver pgx (ou JPA)
+  Quando o pipeline executa a verificação C1 (lint de arquitetura)
+  Então o pipeline falha apontando o arquivo e a dependência ilegal
+  E o merge permanece bloqueado até a correção
+
+Cenário: Tópico fora do catálogo canônico é rejeitado
+  Dado um AsyncAPI declarando o tópico &quot;bifrost.payments.transaction.authorized&quot;
+  Quando o pipeline executa a verificação C4 (check-topics)
+  Então o pipeline falha listando o tópico inválido e o nome canônico esperado (bifrost.payments.transactions)
+
+Cenário: Cobertura abaixo do alvo falha o CI
+  Dado um serviço gerado cuja cobertura de domain cai para 85% (alvo Go: 90%)
+  Quando o pipeline executa a verificação C2
+  Então o pipeline falha reportando a cobertura medida e o alvo exigido</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left">Template Go (porte do legado, remoção de gRPC, adapter Kafka, árvore §3.1)</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">ADRs v2 de remoção de gRPC/RabbitMQ confirmados Final</td>
+<td align="left">Esqueleto Go compila, testes passam, imagem ≤ 30 MB non-root</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left">Template Java/Quarkus 3.17.x (novo) com paridade estrutural (árvore §3.2)</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">S1 mesclada (paridade validável)</td>
+<td align="left">Esqueleto Java com <code>@QuarkusTest</code> + Testcontainers verde; imagem ≤ 250 MB</td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left">Golden template Kafka (catálogo canônico, retry/DLT, envelope) + contratos OpenAPI/AsyncAPI + ruleset Spectral/<code>check-topics</code></td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Catálogo de tópicos §3.4 aprovado pelo time de plataforma</td>
+<td align="left">Cenários &quot;Mensageria&quot;, &quot;Retry e DLT&quot; e &quot;Tópico fora do catálogo&quot; do §12 verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left">Common lib <code>bifrost-common</code> (Go e Java): envelope, erros, idempotência, crypto, config, middlewares</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">S1 e S2 mescladas (interfaces estáveis)</td>
+<td align="left">Cenário &quot;Idempotência&quot; do §12 verde; libs publicadas com SemVer no registry interno</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left">Templates K8s/Helm e OTel harmonizados + verificações C6–C10 no pipeline de referência</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">S1–S2 mescladas; policies da SPEC-004 disponíveis em draft</td>
+<td align="left"><code>helm lint</code>/kubeconform/Gatekeeper dry-run verdes; alertas do §11 provisionados</td>
+</tr>
+<tr>
+<td align="left"><strong>S6</strong></td>
+<td align="left">Scaffold CLI <code>bifrost new service</code> + pipeline CI de referência completo (C1–C10)</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">S1–S5 mescladas</td>
+<td align="left">Cenários &quot;Serviço-esqueleto Go/Java passam o CI&quot;, &quot;Violação de arquitetura&quot; e &quot;Cobertura abaixo do alvo&quot; do §12 verdes sem intervenção manual</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> versões da stack congeladas (Java 21, Quarkus 3.17.x, Go 1.22, Kafka 3.7, PostgreSQL 16, Dragonfly 1.21.1); ADRs v2 (remoção de gRPC/RabbitMQ) confirmados como Final.</li>
+<li><strong>DoD global:</strong> todos os cenários do §12 verdes no CI; SPEC-001 executa o fluxo mockado usando o serviço-esqueleto; documentação dos templates publicada em <code>v3/fase-0-fundacao/</code> e referenciada pelo scaffold.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-go.md"><code>v1/.templates/golden-template-go.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-api-contracts.md"><code>v1/.templates/golden-template-api-contracts.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-messaging-rabbitmq.md"><code>v1/.templates/golden-template-messaging-rabbitmq.md</code></a> (reescrito para Kafka), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-k8s.md"><code>v1/.templates/golden-template-k8s.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-terraform.md"><code>v1/.templates/golden-template-terraform.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-iac.md"><code>v1/.templates/golden-template-iac.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.templates/golden-template-observability-otel.md"><code>v1/.templates/golden-template-observability-otel.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/components/bifrost-core.md"><code>v1/Bifrost/docs/components/bifrost-core.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.patterns/components.md"><code>v1/.patterns/components.md</code></a></li>
+<li>Documentos v2 relacionados: <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>, <a href="base-v2.html"><code>v2/README.md</code></a>, <a href="adrs.html"><code>v2/adrs/decisoes-arquiteturais.md</code></a></li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

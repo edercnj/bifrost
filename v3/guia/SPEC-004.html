@@ -1,0 +1,613 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Baseline de Segurança da Plataforma (Threat Model Consolidado) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-004</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-0-fundacao/SPEC-004-baseline-seguranca-plataforma.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Operações propostas · <a href="forge.html#OP01">OP01</a> · <a href="forge.html#OP02">OP02</a> · <a href="forge.html#OP15">OP15</a></div><h1>SPEC-004 — Baseline de Segurança da Plataforma (Threat Model Consolidado)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Re-baselinear o threat model legado do Bifrost (STRIDE + MITRE ATT&amp;CK + risk register + checklist de hardening) para a topologia v2: <strong>remover</strong> as superfícies de ataque de componentes extintos (Yggdrasil Sidecar, Mimir, Forseti, RabbitMQ, YugabyteDB, MinIO), <strong>adicionar</strong> as novas superfícies (Kafka Global, Dragonfly L2 compartilhado por Stamp, buffer SiP/<code>kafka_fallback</code> em PostgreSQL) e transformar o security checklist em <strong>gate de CI/PR</strong>. Os GAPs do <code>svalinn-gap-analysis</code> entram no risk register consolidado com dono e spec associada.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> o threat model legado (2025-11-25) descreve um sistema que não existe mais — metade das mitigações protege componentes removidos, enquanto as superfícies novas (Kafka Global como via única de centralização de dados, cache L2 compartilhado entre Cells) não têm análise formal. Sem baseline, cada spec das Fases 1–4 decide segurança ad-hoc.</li>
+<li><strong>Beneficiários:</strong> segurança/compliance (PCI-DSS, LGPD, ISO 27001), SRE, desenvolvedores (gate objetivo em PR), adquirentes e merchants (redução de risco de fraude).</li>
+<li><strong>Métrica de sucesso:</strong> 100% dos riscos P0/P1 do registro consolidado com dono nomeado e spec associada; gate de segurança ativo em todos os pipelines de CI.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ol>
+<li><strong>Threat model v2 (STRIDE)</strong> re-baselineado por serviço da topologia v2 (Muninn, Heimdall, Svalinn, Vanir, Sindri, Brokkr, Huginn) + infraestrutura (K8s, PostgreSQL/CloudNativePG, Kafka, Dragonfly).</li>
+<li><strong>Matriz MITRE ATT&amp;CK consolidada</strong> por serviço v2 (re-mapeamento da matriz legada — ver §6).</li>
+<li><strong>Risk register consolidado</strong> com riscos R-xx legados re-mapeados e novos riscos da topologia v2 (ver §6).</li>
+<li><strong>Security checklist como gate de CI/PR</strong> (ver §6.4).</li>
+<li><strong>GAPs do <code>svalinn-gap-analysis</code></strong> rastreados como riscos no registro (GAP-01…GAP-15).</li>
+<li><strong>Attack trees</strong> atualizadas: &quot;Fraudulent Payment Authorization&quot; (sem ramo do Sidecar; novo ramo via cache L2/Kafka) e &quot;Break PKI Chain&quot; (mantida).</li>
+</ol>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Implementação das mitigações de cada serviço — cada spec das Fases 1–4 referencia esta baseline na sua seção 10 e implementa os controles do seu escopo.</li>
+<li>Execução dos GAPs P0/P1 do Svalinn (OCSP/CRL Push, Multi-Key Trust Store, TLS com adquirentes) → specs da Fase 3 (Control Plane) e Fase 4 (Gateway); aqui apenas o rastreamento como risco.</li>
+<li>Pentest e certificação PCI-DSS formal (pós-Fase 4).</li>
+<li>Segurança do ambiente local (tratada na SPEC-001 §10).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Topologia SAD v6.0.0 congelada</td>
+<td align="left">Superfícies de ataque estáveis para o baseline</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-002 (não bloqueante)</td>
+<td align="left">O gate de CI acopla no pipeline de referência dos templates</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-003 (não bloqueante)</td>
+<td align="left">Controles de IaC (OPA, RBAC, state) aplicados pela fundação</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><h3>6.1 Delta de superfícies de ataque (legado → v2)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Superfície legada</th>
+<th align="left">Situação v2</th>
+<th align="left">Destino das ameaças</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Yggdrasil Sidecar (RCE, manipulação de SiP, escape de pod)</td>
+<td align="left">Removido</td>
+<td align="left">SiP re-mapeado para buffer <code>kafka_fallback</code> no PG Cell (R-10); acesso a dados agora é direto Huginn → PG com RBAC append-only</td>
+</tr>
+<tr>
+<td align="left">Mimir (protocolos)</td>
+<td align="left">Absorvido pelo Huginn</td>
+<td align="left">Ameaças ISO 8583 (injeção de payload) permanecem no Huginn</td>
+</tr>
+<tr>
+<td align="left">Forseti (settlement)</td>
+<td align="left">Removido</td>
+<td align="left">N/A — sem settlement na plataforma</td>
+</tr>
+<tr>
+<td align="left">RabbitMQ</td>
+<td align="left">Substituído por Kafka</td>
+<td align="left">Ameaças de mensageria re-mapeadas para Kafka Global (R-08)</td>
+</tr>
+<tr>
+<td align="left">YugabyteDB</td>
+<td align="left">Substituído por PostgreSQL 16/CNPG</td>
+<td align="left">R-05 re-mapeado (corrupção/ransomware em PG por Cell + Reporting)</td>
+</tr>
+<tr>
+<td align="left">MinIO / CDN de mapas</td>
+<td align="left">Removido</td>
+<td align="left">Mapas de topologia servidos pela API assinada do Heimdall; poisoning de CDN vira poisoning de resposta/discovery (R-03 mantido)</td>
+</tr>
+<tr>
+<td align="left">— (novo)</td>
+<td align="left">Kafka Global</td>
+<td align="left">Via única de centralização de dados: poisoning, consumer-lag DoS, ACLs</td>
+</tr>
+<tr>
+<td align="left">— (novo)</td>
+<td align="left">Dragonfly L2 por Stamp</td>
+<td align="left">Cache compartilhado entre Cells: poisoning e vazamento cross-cell (GAP-09)</td>
+</tr>
+<tr>
+<td align="left">— (novo)</td>
+<td align="left">Buffer SiP (<code>kafka_fallback</code>)</td>
+<td align="left">Janela de indisponibilidade do Kafka: tampering/perda (GAP-04)</td>
+</tr>
+</tbody></table></div>
+<h3>6.2 Risk register consolidado (v2)</h3><p>Riscos legados R-01…R-07 re-avaliados + novos R-08…R-11; GAPs P0/P1 do Svalinn incorporados:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Risco</th>
+<th align="left">Serviço v2</th>
+<th align="left">Prob.</th>
+<th align="left">Impacto</th>
+<th align="left">Prioridade</th>
+<th align="left">Controles existentes</th>
+<th align="left">Mitigações requeridas</th>
+<th align="left">Dono</th>
+<th align="left">Spec associada</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">R-01</td>
+<td align="left">Comprometimento da CA intermediária (PKI)</td>
+<td align="left">Svalinn</td>
+<td align="left">Baixa</td>
+<td align="left">Crítico</td>
+<td align="left"><strong>P0</strong></td>
+<td align="left">Root offline, Vault</td>
+<td align="left">Cloud KMS auto-unseal (GAP-07), rotação de intermediates, DR do Vault (GAP-12)</td>
+<td align="left">Security Eng.</td>
+<td align="left">Fase 3 (Svalinn)</td>
+</tr>
+<tr>
+<td align="left">R-02</td>
+<td align="left">Tampering/clonagem do SDK</td>
+<td align="left">Muninn</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">Secure Enclave, mTLS</td>
+<td align="left">Pinning + Multi-Key Trust Store (GAP-01), anti-debug, cert TTL &lt; 48h</td>
+<td align="left">Mobile/SDK</td>
+<td align="left">Fase 4 (Muninn)</td>
+</tr>
+<tr>
+<td align="left">R-03</td>
+<td align="left">Envenenamento de topologia / MITM no discovery</td>
+<td align="left">Heimdall</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P0</strong></td>
+<td align="left">Assinatura ECDSA dos mapas</td>
+<td align="left">Validação dupla (kid + hash + assinatura) no SDK, rotação mensal da signing key, revogação emergencial via Kafka (GAP-02, GAP-10)</td>
+<td align="left">Platform</td>
+<td align="left">Fase 3 (Heimdall)</td>
+</tr>
+<tr>
+<td align="left">R-04</td>
+<td align="left"><del>RCE no Yggdrasil Sidecar</del> → comprometimento de pod transacional (Huginn)</td>
+<td align="left">Huginn</td>
+<td align="left">Baixa</td>
+<td align="left">Crítico</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">Non-root, RBAC, PSS restricted</td>
+<td align="left">Seccomp/AppArmor, NetworkPolicy default-deny, RBAC append-only no PG</td>
+<td align="left">App Sec</td>
+<td align="left">Fase 1 (Huginn core)</td>
+</tr>
+<tr>
+<td align="left">R-05</td>
+<td align="left">Corrupção/ransomware no banco (era YugabyteDB)</td>
+<td align="left">PostgreSQL/CNPG</td>
+<td align="left">Baixa</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">Réplicas síncronas, backup contínuo CNPG</td>
+<td align="left">Imutabilidade via RBAC (sem UPDATE/DELETE), restore drill periódico, criptografia de PV</td>
+<td align="left">SRE</td>
+<td align="left">SPEC-003</td>
+</tr>
+<tr>
+<td align="left">R-06</td>
+<td align="left">CRD Injection nos Operators</td>
+<td align="left">Sindri, Brokkr</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">GitOps, RBAC</td>
+<td align="left">OPA/Gatekeeper com validação de CRDs, restrição por tenant, multi-party approval para Stamps</td>
+<td align="left">Platform</td>
+<td align="left">SPEC-003 / Fase 3</td>
+</tr>
+<tr>
+<td align="left">R-07</td>
+<td align="left">DDoS no gateway de pagamentos</td>
+<td align="left">Huginn</td>
+<td align="left">Alta</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P0</strong></td>
+<td align="left">CSLB no Muninn</td>
+<td align="left">WAF/Shield, rate limit por <code>merchant_id</code>, circuit breaker no SDK</td>
+<td align="left">SRE</td>
+<td align="left">Fase 4 (Huginn)</td>
+</tr>
+<tr>
+<td align="left">R-08</td>
+<td align="left">Poisoning/abuso do Kafka Global (mensagens forjadas no Reporting, DoS por lag)</td>
+<td align="left">Kafka Global</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P0</strong></td>
+<td align="left">mTLS interno</td>
+<td align="left">ACLs por serviço/tópico, autenticação mTLS de brokers e clients, alerta de lag &gt; 5s, validação de assinatura de envelope</td>
+<td align="left">Platform</td>
+<td align="left">SPEC-003 / Fase 1</td>
+</tr>
+<tr>
+<td align="left">R-09</td>
+<td align="left">Poisoning/vazamento cross-cell no cache L2 (GAP-09)</td>
+<td align="left">Dragonfly</td>
+<td align="left">Média</td>
+<td align="left">Médio</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">Rede interna do Stamp</td>
+<td align="left">AUTH + TLS no Dragonfly, namespacing de chaves por Cell, invalidação por eventos Kafka, sem dados PCI no cache</td>
+<td align="left">App Sec</td>
+<td align="left">Fase 1</td>
+</tr>
+<tr>
+<td align="left">R-10</td>
+<td align="left">Tampering/perda no buffer SiP <code>kafka_fallback</code> (GAP-04)</td>
+<td align="left">Huginn / PG Cell</td>
+<td align="left">Baixa</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">PVC do PG, RBAC</td>
+<td align="left">Criptografia AES-256-GCM via Vault Transit, monitoração de drenagem, alerta <code>sip_data_loss = 0</code></td>
+<td align="left">App Sec</td>
+<td align="left">Fase 1</td>
+</tr>
+<tr>
+<td align="left">R-11</td>
+<td align="left">Comunicação Huginn → adquirente sem TLS (GAP-03)</td>
+<td align="left">Huginn / conectores</td>
+<td align="left">Média</td>
+<td align="left">Crítico</td>
+<td align="left"><strong>P0</strong></td>
+<td align="left">— (a auditar)</td>
+<td align="left">TLS/mTLS nos conectores ISO 8583, ADR de migração, IDS de tráfego ISO</td>
+<td align="left">App Sec</td>
+<td align="left">Fase 1 / Fase 4</td>
+</tr>
+<tr>
+<td align="left">R-12</td>
+<td align="left">Routing rule maliciosa assinada sem approval — falta separation of duties (GAP-05)</td>
+<td align="left">Svalinn / Huginn</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">GitOps, branch protection</td>
+<td align="left">Approval 2-of-N no pipeline de rules, policy engine (OPA/Rego) pré-assinatura, audit trail com <code>author_id</code>/<code>approvers</code></td>
+<td align="left">Security Eng.</td>
+<td align="left">Fase 3 (Svalinn)</td>
+</tr>
+<tr>
+<td align="left">R-13</td>
+<td align="left">Injeção do header <code>X-Merchant-ID</code> — cert binding só na camada de aplicação (GAP-06)</td>
+<td align="left">Ingress / Huginn</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">Validação cert × payload no Huginn</td>
+<td align="left">Strip de headers internos no Ingress, assinatura HMAC do header, pentest específico de bypass</td>
+<td align="left">App Sec</td>
+<td align="left">Fase 4 (Huginn)</td>
+</tr>
+<tr>
+<td align="left">R-14</td>
+<td align="left">Keycloak como SPOF/complexidade no onboarding de devices (GAP-14)</td>
+<td align="left">Svalinn / Vanir</td>
+<td align="left">Média</td>
+<td align="left">Alto</td>
+<td align="left"><strong>P1</strong></td>
+<td align="left">HA do Keycloak</td>
+<td align="left">ActivationCode assinado Ed25519 pelo Vanir, validação local no Svalinn, Keycloak restrito a humanos/admin</td>
+<td align="left">Platform</td>
+<td align="left">Fase 3 (Svalinn/Vanir)</td>
+</tr>
+<tr>
+<td align="left">R-15</td>
+<td align="left">Defasagem criptográfica pós-quântica — &quot;harvest now, decrypt later&quot; (GAP-08)</td>
+<td align="left">Svalinn</td>
+<td align="left">Baixa</td>
+<td align="left">Médio</td>
+<td align="left"><strong>P2</strong></td>
+<td align="left"><code>alg</code>/<code>kid</code> versionados nos artefatos</td>
+<td align="left">Crypto agility framework, assinaturas híbridas (ES256 + ML-DSA-65), roadmap 2026–2030 em ADR</td>
+<td align="left">Security Eng.</td>
+<td align="left">Fase 3 (Svalinn, roadmap)</td>
+</tr>
+<tr>
+<td align="left">R-16</td>
+<td align="left">Abuso/exaustão da API do Svalinn sem rate limiting (GAP-11)</td>
+<td align="left">Svalinn</td>
+<td align="left">Média</td>
+<td align="left">Médio</td>
+<td align="left"><strong>P2</strong></td>
+<td align="left">mTLS interno</td>
+<td align="left">Rate limit por SPIFFE ID (onboarding 100 req/s, signing 10 req/s por caller), circuit breaker no Vault, métrica de rejeições</td>
+<td align="left">App Sec</td>
+<td align="left">Fase 3 (Svalinn)</td>
+</tr>
+<tr>
+<td align="left">R-17</td>
+<td align="left">Falta de observabilidade do fluxo de confiança end-to-end — MTTR alto em incidentes de PKI (GAP-13)</td>
+<td align="left">Transversal</td>
+<td align="left">Média</td>
+<td align="left">Médio</td>
+<td align="left"><strong>P2</strong></td>
+<td align="left">Métricas por serviço isoladas</td>
+<td align="left">Trust Chain Dashboard, trace W3C do onboarding à 1ª transação, probe sintético a cada 5 min em staging</td>
+<td align="left">SRE</td>
+<td align="left">Fase 3 + §11 desta spec</td>
+</tr>
+<tr>
+<td align="left">R-18</td>
+<td align="left">Payload signing sem formato canônico — replay/adulteração de campos (GAP-15)</td>
+<td align="left">Huginn / Muninn</td>
+<td align="left">Média</td>
+<td align="left">Médio</td>
+<td align="left"><strong>P2</strong></td>
+<td align="left">Assinatura SHA-256 pelo SDK</td>
+<td align="left">Canonicalização RFC 8785, <code>nonce</code> + <code>timestamp</code> (janela 60 s, dedup no Dragonfly TTL 120 s), erro <code>403 PAYLOAD_SIGNATURE_INVALID</code></td>
+<td align="left">App Sec</td>
+<td align="left">Fase 1 / Fase 4</td>
+</tr>
+</tbody></table></div>
+<p>Cobertura dos 15 GAPs: GAP-01→R-02, GAP-02/10→R-03, GAP-03→R-11, GAP-04→R-10, GAP-05→R-12, GAP-06→R-13, GAP-07/12→R-01, GAP-08→R-15, GAP-09→R-09, GAP-11→R-16, GAP-13→R-17, GAP-14→R-14, GAP-15→R-18 — nenhum GAP fica fora do registro.</p>
+<h3>6.3 Matriz MITRE ATT&amp;CK consolidada (por serviço v2)</h3><p>Re-mapeamento da matriz legada; linhas de Yggdrasil/YugabyteDB redistribuídas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Serviço v2</th>
+<th align="left">Técnicas MITRE relevantes (legado re-mapeado)</th>
+<th align="left">Novos vetores v2</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Muninn</td>
+<td align="left">T1204 (app modificado), T1601, T1003 (roubo de leaf cert), T1548 (root/jailbreak), T1056, T1573</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Huginn</td>
+<td align="left">T1078, T1059 (injeção ISO 8583), T1505.003, T1548, T1070, T1213, T1489 (overload)</td>
+<td align="left">T1565 (manipulação de <code>payment_events</code>/<code>kafka_fallback</code> — ex-Sidecar)</td>
+</tr>
+<tr>
+<td align="left">Heimdall</td>
+<td align="left">T1218 (manifesto assinado falso), T1552 (vazamento de signing key), T1565.002 (MITM topologia)</td>
+<td align="left">T1190 (API de discovery exposta — sem CDN)</td>
+</tr>
+<tr>
+<td align="left">Svalinn</td>
+<td align="left">T1552.004 (CA), T1556 (certificados falsos), T1565, T1041 (exfiltração de shares)</td>
+<td align="left">T1078.004 (abuso de Cloud KMS seal)</td>
+</tr>
+<tr>
+<td align="left">Vanir</td>
+<td align="left">T1213 (master data), T1078</td>
+<td align="left">T1565.001 (adulteração de placement/topologia)</td>
+</tr>
+<tr>
+<td align="left">Sindri</td>
+<td align="left">T1528 (credenciais cloud), T1609, T1098 (escalada IAM), T1578</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Brokkr</td>
+<td align="left">T1068, T1525/T1036 (CRDs maliciosos), T1496 (Cells para mineração)</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">PostgreSQL/CNPG</td>
+<td align="left">T1505.001, T1078, T1485, T1486 (ex-YugabyteDB)</td>
+<td align="left">T1490 (corromper backup contínuo)</td>
+</tr>
+<tr>
+<td align="left">Kafka Global</td>
+<td align="left">— (novo)</td>
+<td align="left">T1565 (injeção de eventos), T1498 (DoS por flood/lag), T1552 (credenciais SASL/certs)</td>
+</tr>
+<tr>
+<td align="left">Dragonfly L2</td>
+<td align="left">— (novo)</td>
+<td align="left">T1565 (cache poisoning), T1005 (coleta de hot data cross-cell)</td>
+</tr>
+<tr>
+<td align="left">Infra K8s</td>
+<td align="left">T1190, T1556 (admission control malicioso), T1562, T1498</td>
+<td align="left">—</td>
+</tr>
+</tbody></table></div>
+<h3>6.4 Security checklist como gate de CI/PR</h3><p>Evolução do <code>Bifrost_Security_Checklist.md</code>: itens viram verificações automatizadas (bloqueantes) ou itens de review obrigatório no template de PR:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Grupo</th>
+<th align="left">Verificação</th>
+<th align="left">Ferramenta / automação</th>
+<th align="left">Critério objetivo de falha</th>
+<th align="left">Bloqueante</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Zero Trust</td>
+<td align="left">mTLS end-to-end; leaf certs TTL &lt; 48 h; pinning no Muninn</td>
+<td align="left">Teste de contrato + policy check (Gatekeeper)</td>
+<td align="left">Qualquer endpoint interno aceitando TLS simples; cert emitido com TTL ≥ 48 h</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">PKI/Svalinn</td>
+<td align="left">Root CA offline; rotação de intermediates; auditoria WORM</td>
+<td align="left">Item de review no template de PR + auditoria trimestral</td>
+<td align="left">Checklist do PR sem os itens marcados; auditoria &gt; 90 dias</td>
+<td align="left">Sim (review)</td>
+</tr>
+<tr>
+<td align="left">Huginn</td>
+<td align="left">Sanitização/harden de schemas REST e ISO 8583; bulkhead de conectores; rate limit por merchant</td>
+<td align="left">Testes de contrato + OWASP ZAP baseline scan no CI</td>
+<td align="left">Alerta ZAP de risco High; schema sem validação de tipo/tamanho</td>
+<td align="left">Sim (High)</td>
+</tr>
+<tr>
+<td align="left">Dados</td>
+<td align="left">RBAC append-only no PG; sem PAN/CVV/segredos em logs (DLP lint); criptografia do buffer SiP</td>
+<td align="left">SAST (Semgrep ruleset Bifrost) + lint de logging da common lib</td>
+<td align="left">Qualquer match da denylist (<code>pan</code>, <code>cvv</code>, <code>secret</code>, <code>token</code> em log); migration com GRANT UPDATE/DELETE em tabela append-only</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">Kafka</td>
+<td align="left">ACLs por serviço; tópicos só via IaC e ∈ catálogo canônico da SPEC-002; envelope com correlação</td>
+<td align="left">Policy check no <code>terraform plan</code> + teste de integração + <code>check-topics</code></td>
+<td align="left">Tópico criado fora do módulo IaC ou fora do catálogo (ex.: <code>bifrost.topology.*</code>); mensagem sem headers obrigatórios</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">Infra</td>
+<td align="left">PSS <code>restricted</code>; NetworkPolicy default-deny; OPA ativo; imagens sem CVE crítico</td>
+<td align="left">Trivy + Gatekeeper (deny)</td>
+<td align="left">CVE crítico na imagem; pod fora de <code>restricted</code>; namespace sem default-deny</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left">IaC</td>
+<td align="left">Sem segredos em <code>.tf</code>; <code>sensitive = true</code>; multi-party approval em prod</td>
+<td align="left">tfsec + tflint + branch protection (2 aprovadores em prod)</td>
+<td align="left">Qualquer finding tfsec HIGH/CRITICAL; secret literal detectado; PR de prod com &lt; 2 aprovações</td>
+<td align="left">Sim</td>
+</tr>
+</tbody></table></div>
+<p>Um PR só é mesclável com o gate verde ou com <strong>exceção formal</strong> registrada no registro de riscos, contendo obrigatoriamente: risco associado (R-xx), justificativa, dono nomeado, prazo de expiração ≤ 30 dias e aprovação do Security Eng. Exceção expirada volta a bloquear o merge automaticamente. Indisponibilidade de uma ferramenta do gate é <strong>fail-closed</strong> (o check falha, não é pulado).</p>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><p><strong>REST:</strong> N/A — a baseline não expõe API (justificativa: é documento normativo + gate de CI). Exige que toda spec futura declare autenticação/autorização por endpoint no seu OpenAPI.</p>
+</li>
+<li><p><strong>Eventos Kafka:</strong> exige envelope com <code>metadata</code> de correlação (SPEC-002) para trilha de auditoria. Os contratos dos tópicos de segurança são definidos <strong>normativamente aqui</strong> e implementados na Fase 3 (Svalinn):</p>
+<ul>
+<li><p><code>bifrost.security.certs</code> — eventos <code>CertificateIssued</code>/<code>CertificateRevoked</code>; chave de partição <code>device_id</code>; 6 partições, retenção 30 dias. Exemplo (<code>CertificateRevoked</code>):</p>
+<pre><code>{
+  &quot;event_id&quot;: &quot;1b7c…&quot;, &quot;event_type&quot;: &quot;CertificateRevoked&quot;, &quot;version&quot;: 1,
+  &quot;occurred_at&quot;: &quot;2026-08-20T12:00:00Z&quot;,
+  &quot;data&quot;: { &quot;device_id&quot;: &quot;dev_0001&quot;, &quot;cert_serial&quot;: &quot;4F:AB:…&quot;, &quot;reason&quot;: &quot;key_compromise&quot; },
+  &quot;metadata&quot;: { &quot;tenant_id&quot;: &quot;tenant-1&quot;, &quot;stamp_id&quot;: &quot;br-south-1&quot;, &quot;correlation_id&quot;: &quot;corr-9&quot;, &quot;causation_id&quot;: null }
+}</code></pre></li>
+<li><p><code>bifrost.security.crl</code> — eventos <code>CRLPublished</code> (base 24 h + deltas 5 min) e <code>EmergencyCertRevoked</code> (revogação emergencial P0, GAP-02); chave <code>ca_id</code>; 1 partição (ordem total por CA), <code>cleanup.policy=compact</code>. Exemplo (<code>EmergencyCertRevoked</code>):</p>
+<pre><code>{
+  &quot;event_id&quot;: &quot;9d2e…&quot;, &quot;event_type&quot;: &quot;EmergencyCertRevoked&quot;, &quot;version&quot;: 1,
+  &quot;occurred_at&quot;: &quot;2026-08-20T12:00:03Z&quot;,
+  &quot;data&quot;: { &quot;ca_id&quot;: &quot;svalinn-int-2026a&quot;, &quot;cert_serial&quot;: &quot;4F:AB:…&quot;, &quot;fraud&quot;: true },
+  &quot;metadata&quot;: { &quot;tenant_id&quot;: &quot;tenant-1&quot;, &quot;stamp_id&quot;: &quot;global&quot;, &quot;correlation_id&quot;: &quot;corr-9&quot;, &quot;causation_id&quot;: &quot;1b7c…&quot; }
+}</code></pre></li>
+<li><p><code>bifrost.security.artifacts</code> — eventos <code>ArtifactSigned</code>/<code>ArtifactRevoked</code> (ARL, GAP-10); chave <code>artifact_type</code>; 3 partições, <code>cleanup.policy=compact</code>; payload <code>data</code> com <code>artifact_type</code>, <code>artifact_version</code>, <code>kid</code>, <code>supersedes[]</code>.</p>
+</li>
+</ul>
+<p>Nomes alternativos (ex.: <code>bifrost.security.revocation.pushed</code>) são proibidos pelo catálogo canônico da SPEC-002.</p>
+</li>
+<li><p><strong>ISO 8583:</strong> superfícies de injeção em payloads ISO tratadas nas specs da Fase 1 com referência a <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a>.</p>
+</li>
+</ul>
+<h2 id="h7">8. Modelo de Dados</h2><p>N/A como schema PostgreSQL próprio — justificativa: nesta fase o registro de riscos vive como documento versionado no repositório (auditável por Git), sem banco dedicado. Formato normativo do registro (<code>v3/fase-0-fundacao/risk-register.yaml</code>, um item por risco):</p>
+<pre><code>- id: R-08                    # obrigatório, único
+  titulo: &quot;Poisoning/abuso do Kafka Global&quot;
+  servico: kafka-global       # componente v2
+  probabilidade: media        # baixa | media | alta
+  impacto: alto               # medio | alto | critico
+  prioridade: P0              # P0 | P1 | P2
+  dono: platform              # obrigatório para P0/P1
+  spec_associada: SPEC-003    # ou fase (ex.: fase-3)
+  gaps: [GAP-02]              # rastreio opcional
+  status: aberto              # aberto | mitigando | aceito | fechado
+  excecoes: []                # {pr, justificativa, dono, expira_em}</code></pre><p>Requisitos sobre dados de terceiros: logs de auditoria em armazenamento WORM (recomendação legada mantida), eventos de pagamento imutáveis (append-only).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li>Gate de segurança adiciona no máximo 5 min (p95) ao pipeline de CI; taxa de falso positivo do lint de logs &lt; 5% das falhas do gate (medida mensalmente sobre as exceções aprovadas).</li>
+<li>100% dos riscos P0/P1 com dono nomeado e spec associada; idade máxima de risco P0 aberto sem plano de mitigação: 30 dias.</li>
+<li>Exceções formais expiram em ≤ 30 dias; nenhuma exceção ativa sem dono.</li>
+<li>Revisão do threat model a cada mudança de topologia (novo serviço, novo ADR) e no mínimo a cada 90 dias; alerta automático se a última revisão exceder 90 dias.</li>
+<li><code>signature_integrity ≥ 99.99%</code> e <code>sip_data_loss = 0</code> (SLOs v2 §2.8) adotados como indicadores de eficácia da baseline.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><p>Esta spec <strong>é</strong> a referência de segurança da Fase 0. Princípios herdados do legado e mantidos: Zero Trust real (mTLS universal — dispositivos via Svalinn, workloads via SPIFFE/SPIRE, humanos via Keycloak apenas em APIs administrativas), PAN/CVV nunca visíveis a backends (<code>pan_token</code> E2EE opaco, fora de PCI-scope), minimização de dados, least privilege e execução non-root em todos os componentes.</p>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Alertas de segurança obrigatórios: falha de validação de assinatura de mapa (&gt; 0), tentativa de UPDATE/DELETE em <code>payment_events</code>, mensagens em DLT de tópicos de segurança, drift de Gatekeeper, expiração de certificado &lt; 7 dias, drenagem de <code>kafka_fallback</code> estagnada.</li>
+<li>Dashboard de postura: cobertura do gate por repositório, riscos abertos por prioridade, idade dos P0/P1 (GAP-13 — observabilidade do fluxo de confiança end-to-end rastreado como risco P2).</li>
+<li>Auditoria: webhooks de auditoria do K8s + logs assinados das ações do Svalinn centralizados.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Riscos P0/P1 com dono e spec associada
+  Dado o risk register consolidado da topologia v2
+  Quando o registro é publicado
+  Então todo risco P0 e P1 possui dono nomeado, mitigação requerida e spec associada
+  E nenhum risco referencia Yggdrasil, Mimir, Forseti, RabbitMQ, YugabyteDB ou MinIO como componente ativo
+
+Cenário: GAPs do Svalinn rastreados como riscos
+  Dado o documento v2/svalinn-gap-analysis.md com GAP-01 a GAP-15
+  Quando o risk register é gerado
+  Então cada GAP aparece como risco com a prioridade original (P0/P1/P2) preservada
+  E os GAPs P0 (GAP-01, GAP-02, GAP-03) estão associados a specs das Fases 1 ou 3
+
+Cenário: Gate de segurança bloqueia PR não conforme
+  Dado um PR que introduz um log contendo um campo de dados sensíveis (ex.: pan)
+  Quando o pipeline de CI executa o gate de segurança
+  Então o gate falha com apontamento do arquivo e da regra violada
+  E o merge permanece bloqueado até correção ou exceção formal com dono e prazo
+
+Cenário: Novas superfícies v2 cobertas pelo threat model
+  Dado o threat model re-baselineado
+  Quando as seções por serviço são revisadas
+  Então Kafka Global, Dragonfly L2 e o buffer kafka_fallback possuem análise STRIDE e técnicas MITRE mapeadas
+  E cada um possui pelo menos um risco correspondente no registro (R-08, R-09, R-10)
+
+Cenário: Imagem com CVE crítico é rejeitada
+  Dado um PR que atualiza a imagem base de um serviço para uma versão com CVE crítico conhecido
+  Quando o scan Trivy roda no CI
+  Então o pipeline falha e reporta o CVE
+  E a política de admissão (Gatekeeper) impede o deploy da imagem no cluster
+
+Cenário: Exceção formal expirada volta a bloquear o merge
+  Dado um repositório com exceção formal aprovada há 31 dias (prazo máximo: 30)
+  Quando um novo PR é aberto e o gate executa
+  Então o gate falha indicando a exceção expirada, o risco associado e o dono
+  E o merge permanece bloqueado até renovação da exceção ou correção definitiva
+
+Cenário: Ferramenta do gate indisponível é fail-closed
+  Dado o serviço do scanner (ex.: Trivy DB) indisponível durante o CI
+  Quando o gate de segurança executa
+  Então o check correspondente falha com erro de indisponibilidade (não é pulado)
+  E o merge permanece bloqueado até o scanner voltar e o check passar
+
+Cenário: Revisão trimestral atrasada gera alerta
+  Dado o threat model com última revisão registrada há 91 dias
+  Quando o job diário de postura executa
+  Então um alerta é aberto para o dono da baseline (Security Eng.)
+  E o dashboard de postura exibe a revisão como vencida</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left">Threat model v2: STRIDE por serviço + attack trees atualizadas (sem Yggdrasil/Mimir/Forseti)</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Topologia SAD v6.0.0 Final congelada</td>
+<td align="left">Cenário &quot;Novas superfícies v2 cobertas&quot; do §12 verde; nenhum componente extinto citado como ativo</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left">Risk register v2 (<code>risk-register.yaml</code>): R-01…R-18 completos + matriz MITRE consolidada</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">S1 mesclada; donos por área confirmados (Security Eng., App Sec, Platform, SRE, Mobile/SDK)</td>
+<td align="left">Cenários &quot;Riscos P0/P1 com dono&quot; e &quot;GAPs rastreados&quot; do §12 verdes; mapeamento dos 15 GAPs sem lacuna</td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left">Checklist → gate de CI (Semgrep, lint de logs, Trivy, tfsec, <code>check-topics</code>) integrado ao pipeline de referência da SPEC-002</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">SPEC-002 S6 disponível (pipeline de referência)</td>
+<td align="left">Cenários &quot;Gate bloqueia PR&quot;, &quot;Imagem com CVE&quot; e &quot;Fail-closed&quot; do §12 verdes; gate ≤ 5 min p95 medido</td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left">Policies OPA/Gatekeeper mínimas (PSS restricted, deny de imagens vulneráveis, fronteira IaC da SPEC-003)</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">SPEC-003 S1 disponível (cluster dev)</td>
+<td align="left">Policies em modo <code>deny</code> no cluster dev; cenário &quot;Fronteira respeitada&quot; da SPEC-003 §12 verde</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left">Processo vivo: template de exceção (campos do §6.4), job de expiração, cadência trimestral, dashboard de postura</td>
+<td align="left"><strong>P</strong></td>
+<td align="left">S2 e S3 mescladas</td>
+<td align="left">Cenários &quot;Exceção expirada&quot; e &quot;Revisão trimestral atrasada&quot; do §12 verdes; dashboard publicado</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> topologia v2 congelada (SAD v6.0.0 Final); <code>svalinn-gap-analysis</code> aceito como insumo; donos por área nomeados (tabela §6.2).</li>
+<li><strong>DoD global:</strong> todos os cenários do §12 verdes; registro publicado e referenciado pelas seções 10 de SPEC-001/002/003; gate ativo no pipeline de referência; primeira revisão trimestral agendada com data.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/security/Bifrost_Threat_Model.md"><code>v1/Bifrost/docs/security/Bifrost_Threat_Model.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/security/Bifrost_MITRE_Matrix.md"><code>v1/Bifrost/docs/security/Bifrost_MITRE_Matrix.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/security/Bifrost_Risk_Register.md"><code>v1/Bifrost/docs/security/Bifrost_Risk_Register.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/security/Bifrost_Threat_Matrix.md"><code>v1/Bifrost/docs/security/Bifrost_Threat_Matrix.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/security/Bifrost_Security_Checklist.md"><code>v1/Bifrost/docs/security/Bifrost_Security_Checklist.md</code></a></li>
+<li>Documentos v2 relacionados: <a href="svalinn-gap-analysis.html"><code>v2/svalinn-gap-analysis.md</code></a>, <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>, <a href="svalinn.html"><code>v2/services/svalinn.md</code></a>, <a href="heimdall.html"><code>v2/services/heimdall.md</code></a></li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

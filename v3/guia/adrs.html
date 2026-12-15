@@ -1,0 +1,140 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>14. Registros de Decisão Arquitetural (ADRs) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · adrs</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/adrs/decisoes-arquiteturais.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>14. Registros de Decisão Arquitetural (ADRs)</h1><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Título</th>
+<th align="left">Escopo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">ADR-BIFROST-001</td>
+<td align="left">PostgreSQL por Cell como banco padrão (CloudNativePG Operator)</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-002</td>
+<td align="left">Log transacional append-only com PostgreSQL (auditoria PCI-DSS)</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-003</td>
+<td align="left">Everything on Kubernetes (Stamps + Stamp-MGMT)</td>
+<td align="left">Infra</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-004</td>
+<td align="left">Topologia Física em Stamps</td>
+<td align="left">Infra</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-005</td>
+<td align="left">Inteligência na Borda (CSLB + <a href="heimdall.html">Heimdall</a> + <a href="muninn.html">Muninn</a>)</td>
+<td align="left">Edge</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-006</td>
+<td align="left">Matriz de Autenticação Zero-Trust</td>
+<td align="left">Segurança</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-007</td>
+<td align="left">(Superseded) Cache em duas camadas: Caffeine L1 in-process + Dragonfly L2 por Stamp</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-008</td>
+<td align="left">Dragonfly como Cache L2 por Stamp (1 instância compartilhada entre Cells, somente cache LRU)</td>
+<td align="left">Desempenho</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-009</td>
+<td align="left">Uso de LocalStack em Dev/CI para mocks de provedores</td>
+<td align="left">DevOps</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-010</td>
+<td align="left">Arquitetura Locality-Aware com Geo-Partitioning por Home Region</td>
+<td align="left">Arquitetura</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-011</td>
+<td align="left">Arquitetura Celular com Survival Units</td>
+<td align="left">Resiliência</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-012</td>
+<td align="left">Modelo append-only para log transacional (sem UPDATE/DELETE)</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-013</td>
+<td align="left">Modelo de Consistência Híbrido (CP para Eventos, AP para Master Data)</td>
+<td align="left">Consistência</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-014</td>
+<td align="left">Topologia de Dados Multi-Stamp: Hot Data Local, Master Data Replicado</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-016</td>
+<td align="left">Stack de Observabilidade com OpenTelemetry e Prometheus</td>
+<td align="left">Observabilidade</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-017-v2</td>
+<td align="left">Java 21/Quarkus como runtime padrão (Go apenas para Operators K8s)</td>
+<td align="left">Stack</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-018-v2</td>
+<td align="left">Kafka Global (KRaft) como backbone de mensageria assíncrona. Substitui RabbitMQ</td>
+<td align="left">Mensageria</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-019</td>
+<td align="left">Mecanismo de Stand-in Processing (SiP) com buffer no <a href="huginn.html">Huginn</a></td>
+<td align="left">Resiliência</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-021</td>
+<td align="left">Estratégia de Provisionamento de Identidade e Segredos (Global vs Local)</td>
+<td align="left">Segurança</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-022</td>
+<td align="left">REST/JSON com OpenAPI 3.0 para todos os contratos</td>
+<td align="left">Interfaces</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-024</td>
+<td align="left">Remoção do Yggdrasil: redistribuição para <a href="huginn.html">Huginn</a>, <a href="vanir.html">Vanir</a> e PostgreSQL</td>
+<td align="left">Arquitetura</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-025</td>
+<td align="left">Remoção do MinIO: APIs REST, PostgreSQL e cloud-native object storage</td>
+<td align="left">Storage</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-026</td>
+<td align="left">Absorção de Mimir como módulo interno do <a href="huginn.html">Huginn</a> (huginn-protocol-module)</td>
+<td align="left">Arquitetura</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-027-v2</td>
+<td align="left"><a href="vanir.html">Vanir</a>: migração de GraphQL para REST. Publicação de eventos via Kafka Global</td>
+<td align="left">Interfaces</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-028-v2</td>
+<td align="left">PostgreSQL por Cell substituindo YugabyteDB. Centralização via Kafka Global + kafka_fallback</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-029</td>
+<td align="left">Kafka Global substitui RabbitMQ. Kafka Fallback pattern (buffer local em PG) para resiliência</td>
+<td align="left">Mensageria</td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

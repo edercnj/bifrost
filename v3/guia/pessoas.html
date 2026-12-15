@@ -1,0 +1,77 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pessoas e canais · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a aria-current="page" href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　02　PESSOAS E CANAIS</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 02　/　 BIFROST V3</div><h1>Quem precisa confiar na venda</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">No balcão e na retaguarda</a><a href="#h1">Quem mantém o serviço</a><a href="#h2">Três formas de integrar a mesma venda</a><a href="#h3">O fio que une as telas</a></details><p>O Bifrost atende quem cobra, quem integra o caixa e quem toma decisões durante um incidente. A mesma referência da compra deve contar uma história coerente para todos. As pessoas abaixo são exemplos para orientar o desenho.</p>
+<h2 id="h0">No balcão e na retaguarda</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Pessoa</th>
+<th>Momento e necessidade</th>
+<th>O que vê e pode fazer</th>
+<th>Prova de que funcionou</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lia, operadora de caixa</td>
+<td>O comprador espera. O terminal perdeu a resposta.</td>
+<td>Distinguir autorizada, concluída, recusada e em conferência. Consultar a mesma venda.</td>
+<td>Uma segunda consulta não inicia outra cobrança.</td>
+</tr>
+<tr>
+<td>Raul, comprador</td>
+<td>Recebeu uma notificação sem comprovante.</td>
+<td>Receber referência e orientação da loja, sem precisar interpretar mensagens bancárias.</td>
+<td>Loja e suporte encontram a mesma operação e o desfecho.</td>
+</tr>
+<tr>
+<td>Eva, gerente da Aurora</td>
+<td>Precisa devolver parte de uma venda depois da mudança de ambiente.</td>
+<td>Localizar a compra da própria loja e solicitar devolução dentro do saldo.</td>
+<td>A soma das devoluções não ultrapassa o valor confirmado.</td>
+</tr>
+<tr>
+<td>Caio, integrador do caixa</td>
+<td>A conexão cai entre envio e resposta.</td>
+<td>Guardar a referência antes de enviar, recuperar o estado no reinício e sinalizar conclusão.</td>
+<td>Desligar e religar o terminal não cria outra intenção de compra.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h1">Quem mantém o serviço</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Pessoa</th>
+<th>Decisão sob sua responsabilidade</th>
+<th>Limite de atuação e evidência</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bia, implantação</td>
+<td>Validar cadastro, lojas, equipamentos e produtos contratados.</td>
+<td>Ativa somente após validação, vínculo e destino utilizável. Guarda o recibo de cada etapa.</td>
+</tr>
+<tr>
+<td>Nilo, operações</td>
+<td>Conter um cliente ruidoso ou retirar uma região de serviço.</td>
+<td>Vê destino, espaço disponível, clientes afetados, motivo, aprovações e retorno. Não edita pagamentos.</td>
+</tr>
+<tr>
+<td>Iara, risco</td>
+<td>Restringir um dispositivo ou uma loja.</td>
+<td>Registra alcance, duração, condição de revisão e liberação. A reserva também respeita a restrição.</td>
+</tr>
+<tr>
+<td>Teo, suporte financeiro</td>
+<td>Resolver uma aprovação tardia ou dois relatos incompatíveis.</td>
+<td>Compara referências do caixa, gateway e adquirente. Escala casos inconclusivos sem presumir estorno.</td>
+</tr>
+<tr>
+<td>Ana, engenharia de plataforma</td>
+<td>Reproduzir a venda e isolar uma falha.</td>
+<td>Usa dados sintéticos e mede o efeito sobre uma loja de controle. Entrega evidência repetível.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h2">Três formas de integrar a mesma venda</h2><ul>
+<li><strong>POS.</strong> O sistema roda na própria maquininha. Ele apresenta ou imprime o comprovante recebido.</li>
+<li><strong>PDV com TEF.</strong> O programa do caixa conduz o pagamento. O pinpad lê o cartão. Ele não decide se a compra foi concluída.</li>
+<li><strong>Comércio eletrônico.</strong> A aplicação da loja se integra sem leitor físico. Ela recupera a venda pelo mesmo identificador e apresenta o comprovante digital.</li>
+</ul>
+<h2 id="h3">O fio que une as telas</h2><figure><a href="figuras/pessoas-1.svg" target="_blank" rel="noopener"><img src="figuras/pessoas-1.svg" alt="O fio que une as telas"></a><figcaption>O fio que une as telas · <a target="_blank" rel="noopener" href="figuras/pessoas-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Proposta de experiência.</strong> A tela de suporte separa pedido recebido, envio ao parceiro, resposta, conclusão e eventual devolução. Exibe o horário da última atualização e o ambiente de origem. Dados atrasados aparecem como atrasados. O identificador de atendimento é opaco e restrito à loja.</p>
+<p>A interface de consulta pós-falha é uma lacuna da base. O <a href="SPEC-034.html">Portal operacional</a> cobre acompanhamento e administração. A recuperação pelo sistema integrado precisa do <a href="venda.html">contrato de consulta</a>.</p>
+<footer><a href="livro.html">← A história da filial 05</a><a href="perguntas.html">Regras e perguntas →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

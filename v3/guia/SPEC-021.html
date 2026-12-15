@@ -1,0 +1,481 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Simulador — Vendas Financeiras 1200 (Débito, Crédito, Parcelado) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-021</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-2-simulador/SPEC-021-simulador-vendas-1200.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-020.html">SPEC-020</a><br>Operações propostas · <a href="forge.html#OP04">OP04</a> · <a href="forge.html#OP05">OP05</a></div><h1>SPEC-021 — Simulador — Vendas Financeiras 1200 (Débito, Crédito, Parcelado)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Habilitar o <code>bifrost-simulator</code> a atuar como autorizador de <strong>Financial Transaction (MTI 1200 → 1210)</strong> para os produtos débito à vista, crédito à vista e crédito parcelado (lojista e emissor). A decisão de autorização é determinística, dirigida pela <strong>Regra dos Centavos</strong> (RULE-001 do épico BIF-001), com validação estrutural rigorosa da mensagem, geração de RRN/Auth Code e persistência idempotente de todas as transações em PostgreSQL 16.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> certificar o fluxo <code>authorize</code> do Huginn (credit, debit, parcelado) exige respostas previsíveis por cenário — aprovação, saldo insuficiente, erro genérico — impossíveis de forçar em adquirentes reais.</li>
+<li><strong>Beneficiários:</strong> QA/certificação do Huginn, desenvolvedores do b8583 (validação de pack/unpack por produto), times de POS/gateway.</li>
+<li><strong>Métrica de sucesso:</strong> suíte de certificação do Huginn executa a matriz completa de centavos e produtos contra o simulador com resultados 100% determinísticos e reproduzíveis.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>Handler <code>1200 → 1210</code> com validação estrutural rigorosa (campos mandatórios, formatos e tamanhos conforme ISO 8583:1993, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md">Annex C</a>).</li>
+<li><strong>Regra dos Centavos (RULE-001)</strong> como decisor do DE 39.</li>
+<li>Produtos: débito à vista (Processing Code <code>00xxxx</code>), crédito à vista (<code>003000</code> ou DE 48 <code>0100</code>), parcelado lojista e parcelado emissor via DE 48.</li>
+<li>Parsing e <strong>echo</strong> do DE 48 (dados de parcelamento) na resposta.</li>
+<li>Geração de RRN (DE 37) sempre, e Auth Code (DE 38) somente quando aprovado.</li>
+<li>Persistência da transação (além do log bruto da SPEC-020) com <strong>idempotência</strong> por chave natural.</li>
+<li>Rejeição de Processing Code incompatível com venda (ex.: <code>30xxxx</code> Balance Inquiry → DE 39 <code>12</code>).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Regra de timeout por TID/MID (RULE-002) — o hook existe no pipeline, mas o cadastro de flags e sua precedência são entregues na <a href="SPEC-023.html">SPEC-023</a>.</li>
+<li>Cancelamento (<code>1420</code>) e pré-autorização/captura (<code>1100</code>) — <a href="SPEC-022.html">SPEC-022</a>.</li>
+<li>Transporte, voucher e sub-adquirência — <a href="SPEC-024.html">SPEC-024</a>.</li>
+<li>Validação criptográfica (ARQC/PIN block) — o simulador não valida criptografia EMV.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-020</td>
+<td align="left">Servidor socket, framing, dispatcher por MTI e persistência de logs.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL 16</td>
+<td align="left">Tabela <code>transactions</code> com constraint de idempotência.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Huginn (consumidor)</td>
+<td align="left">Fluxos <code>authorize</code> debit/credit do Huginn são o cliente certificado.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>Pipeline de processamento do <code>1200</code>:</p>
+<figure><a href="figuras/SPEC-021-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-021-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-021-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Regra dos Centavos (RULE-001, extraída de BIF-001/STORY-002)</strong> — algoritmo: <code>centavos = valor do DE 4 (n 12, em centavos) mod 100</code>; a decisão é <strong>exclusivamente</strong> por esse resultado. Tabela exaustiva (finais específicos têm precedência; qualquer final não listado aprova):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Final (centavos)</th>
+<th align="left">DE 39</th>
+<th align="left">Cenário de negócio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>,05</code></td>
+<td align="left"><code>05</code> (Do Not Honor)</td>
+<td align="left">Erro genérico</td>
+</tr>
+<tr>
+<td align="left"><code>,12</code></td>
+<td align="left"><code>12</code> (Invalid Transaction)</td>
+<td align="left">Transação inválida</td>
+</tr>
+<tr>
+<td align="left"><code>,51</code></td>
+<td align="left"><code>51</code> (Insufficient Funds)</td>
+<td align="left">Saldo insuficiente</td>
+</tr>
+<tr>
+<td align="left"><code>,91</code></td>
+<td align="left"><code>91</code> (Issuer Inoperative)</td>
+<td align="left">Emissor indisponível</td>
+</tr>
+<tr>
+<td align="left"><code>,96</code></td>
+<td align="left"><code>96</code> (System Malfunction)</td>
+<td align="left">Erro de sistema</td>
+</tr>
+<tr>
+<td align="left"><code>,80</code> / <code>,81</code> / <code>,85</code></td>
+<td align="left">reservados</td>
+<td align="left">Série recovery — semântica na <a href="SPEC-024.html">SPEC-024</a>; enquanto a SPEC-024 não estiver ativa, caem no default <code>00</code></td>
+</tr>
+<tr>
+<td align="left"><strong>Qualquer outro final</strong> (<code>,00</code>–<code>,04</code>, <code>,06</code>–<code>,11</code>, <code>,13</code>–<code>,50</code>, <code>,52</code>–<code>,79</code>, <code>,82</code>–<code>,84</code>, <code>,86</code>–<code>,90</code>, <code>,92</code>–<code>,95</code>, <code>,97</code>–<code>,99</code>)</td>
+<td align="left"><code>00</code> (Approved)</td>
+<td align="left">Transação aprovada</td>
+</tr>
+</tbody></table></div>
+<p>Ordem de precedência: finais específicos (<code>05/12/51/91/96</code>) &gt; série <code>,8x</code> (quando SPEC-024 ativa) &gt; default <code>00</code>. Exemplos: <code>100,00</code> → <code>00</code>; <code>50,51</code> → <code>51</code>; <code>10,05</code> → <code>05</code>; <code>77,77</code> → <code>00</code>.</p>
+<p><strong>Geração de DE 37 / DE 38 (formatos exatos):</strong></p>
+<ul>
+<li><strong>RRN (DE 37, an 12):</strong> <code>MMDDhh</code> (extraído do DE 7 da request) + STAN (6 dígitos do DE 11). Ex.: DE 7 = <code>0820143005</code>, STAN <code>123456</code> ⇒ RRN <code>082014123456</code>. Determinístico — a retransmissão idempotente reproduz o mesmo RRN.</li>
+<li><strong>Auth Code (DE 38, an 6):</strong> 6 caracteres do alfabeto <code>[A-Z0-9]</code> gerados com <code>SecureRandom</code>; presente <strong>somente</strong> quando DE 39 = <code>00</code>; persistido para replay idempotente.</li>
+</ul>
+<p><strong>Parcelamento (DE 48, formato posicional simples da STORY-003):</strong> <code>IITT</code> — posições 1-2 = quantidade de parcelas (<code>01</code>..<code>99</code>), posições 3-4 = tipo (<code>00</code> = à vista/sem juros, <code>01</code> = parcelado lojista, <code>02</code> = parcelado emissor). O simulador valida a consistência e <strong>ecoa o DE 48 integralmente</strong> no <code>1210</code>, confirmando o parcelamento aceito. Validação exata:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Condição</th>
+<th align="left">Resultado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>II</code> numérico <code>01</code>..<code>99</code> e <code>TT</code> ∈ {<code>00</code>,<code>01</code>,<code>02</code>} e (<code>II=01</code> ⇔ <code>TT=00</code>)</td>
+<td align="left">Válido — deriva <code>product</code> e <code>installments</code></td>
+</tr>
+<tr>
+<td align="left"><code>II=01</code> com <code>TT</code> ∈ {<code>01</code>,<code>02</code>}, ou <code>II&gt;=02</code> com <code>TT=00</code></td>
+<td align="left">Inconsistente ⇒ DE 39 <code>30</code></td>
+</tr>
+<tr>
+<td align="left">Tamanho ≠ 4 ou caracteres não numéricos</td>
+<td align="left">Malformado ⇒ DE 39 <code>30</code></td>
+</tr>
+<tr>
+<td align="left">DE 48 ausente</td>
+<td align="left">Crédito à vista (equivale a <code>0100</code>); débito ignora DE 48</td>
+</tr>
+</tbody></table></div>
+<p><strong>Idempotência:</strong> retransmissão do mesmo <code>1200</code> (mesma chave <code>STAN + DE 7 + TID</code>) não cria segunda transação — o simulador reprocessa a resposta a partir do registro existente e devolve o mesmo DE 39/37/38. Implementação: <code>INSERT ... ON CONFLICT (idempotency_key, created_at) DO NOTHING</code>; em conflito (inclusive sob retransmissão <strong>concorrente</strong>, garantido pela constraint UNIQUE), o registro vencedor é relido e a resposta é remontada a partir dele.</p>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>REST:</strong> N/A.</li>
+<li><strong>Eventos Kafka:</strong> N/A.</li>
+<li><strong>ISO 8583</strong> — matriz de bits <code>1200 → 1210</code> por produto (<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md">Annex C</a>):</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Bit</th>
+<th align="left">Nome</th>
+<th align="left">Formato</th>
+<th align="left">Débito</th>
+<th align="left">Crédito à vista</th>
+<th align="left">Parcelado</th>
+<th align="left">Resp (1210)</th>
+<th align="left">Origem / Regra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">MTI</td>
+<td align="left">Message Type</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (<code>1210</code>)</td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left">PAN</td>
+<td align="left">n..19</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (mascarado na persistência)</td>
+</tr>
+<tr>
+<td align="left">3</td>
+<td align="left">Processing Code</td>
+<td align="left">n 6</td>
+<td align="left">M (<code>00xxxx</code>)</td>
+<td align="left">M (<code>003000</code>)</td>
+<td align="left">M (<code>003000</code>)</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (valida tipo de venda)</td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left">Amount</td>
+<td align="left">n 12</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (entrada da Regra dos Centavos)</td>
+</tr>
+<tr>
+<td align="left">7</td>
+<td align="left">Transmission Date/Time</td>
+<td align="left">n 10</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">11</td>
+<td align="left">STAN</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">12</td>
+<td align="left">Time, Local</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">13</td>
+<td align="left">Date, Local</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">22</td>
+<td align="left">POS Entry Mode</td>
+<td align="left">n 3</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">37</td>
+<td align="left">RRN</td>
+<td align="left">an 12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (data + STAN)</td>
+</tr>
+<tr>
+<td align="left">38</td>
+<td align="left">Auth Code</td>
+<td align="left">an 6</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">C</td>
+<td align="left"><strong>Generate</strong> se DE 39 = <code>00</code></td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">Response Code</td>
+<td align="left">an 2</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (Regra dos Centavos)</td>
+</tr>
+<tr>
+<td align="left">41</td>
+<td align="left">Terminal ID</td>
+<td align="left">ans 8</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (chave do hook RULE-002)</td>
+</tr>
+<tr>
+<td align="left">42</td>
+<td align="left">Merchant ID</td>
+<td align="left">ans 15</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">48</td>
+<td align="left">Additional Data — Private</td>
+<td align="left">ans...</td>
+<td align="left">-</td>
+<td align="left">C (<code>0100</code>)</td>
+<td align="left"><strong>M</strong> (<code>IITT</code>)</td>
+<td align="left">C</td>
+<td align="left"><strong>Echo</strong> integral</td>
+</tr>
+<tr>
+<td align="left">49</td>
+<td align="left">Currency Code</td>
+<td align="left">n 3</td>
+<td align="left">M (<code>986</code>)</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+</tbody></table></div>
+<p><strong>Erros estruturais e de negócio (DE 39 gerado antes da Regra dos Centavos):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Condição</th>
+<th align="left">DE 39</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Campo mandatório ausente (2, 3, 4, 7, 11, 12, 13, 22, 41, 42, 49)</td>
+<td align="left"><code>30</code> (Format Error)</td>
+</tr>
+<tr>
+<td align="left">Formato/tamanho inválido (ex.: DE 4 não numérico, DE 2 &gt; 19 dígitos)</td>
+<td align="left"><code>30</code></td>
+</tr>
+<tr>
+<td align="left">DE 48 presente mas malformado/inconsistente (tabela acima)</td>
+<td align="left"><code>30</code></td>
+</tr>
+<tr>
+<td align="left">Processing Code incompatível com venda (ex.: <code>30xxxx</code> Balance Inquiry)</td>
+<td align="left"><code>12</code> (Invalid Transaction)</td>
+</tr>
+</tbody></table></div>
+<p>Nas rejeições estruturais a resposta ecoa os DEs presentes e gera RRN; DE 38 nunca é gerado.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>Complementa <code>iso_messages</code> (SPEC-020) com a visão transacional:</p>
+<pre><code>CREATE TABLE transactions (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY,
+    idempotency_key  TEXT        NOT NULL, -- stan|de7|terminal_id
+    mti              CHAR(4)     NOT NULL,
+    processing_code  CHAR(6)     NOT NULL,
+    product          TEXT        NOT NULL CHECK (product IN ('DEBIT','CREDIT','INSTALLMENT_MERCHANT','INSTALLMENT_ISSUER')),
+    pan_masked       VARCHAR(19) NOT NULL,
+    amount           NUMERIC(12,2) NOT NULL,
+    installments     SMALLINT,
+    stan             CHAR(6)     NOT NULL,
+    rrn              CHAR(12)    NOT NULL,
+    auth_code        CHAR(6),
+    response_code    CHAR(2)     NOT NULL,
+    terminal_id      VARCHAR(8)  NOT NULL,
+    merchant_id      VARCHAR(15) NOT NULL,
+    status           TEXT        NOT NULL DEFAULT 'COMPLETED',
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (id, created_at),
+    UNIQUE (idempotency_key, created_at)
+) PARTITION BY RANGE (created_at);
+
+CREATE INDEX idx_transactions_stan_date ON transactions (stan, created_at);
+CREATE INDEX idx_transactions_idem ON transactions (idempotency_key);</code></pre><ul>
+<li>Particionamento diário, retenção 30 dias. <code>status</code> evolui na SPEC-022 (<code>REVERSED</code>, <code>PENDING</code>, <code>CAPTURED</code>).</li>
+</ul>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herda <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li><strong>Latência:</strong> &lt; 1s p99 e &lt; 100ms p50 por autorização (DoD do épico), exceto timeouts forçados (SPEC-023).</li>
+<li><strong>Determinismo:</strong> mesma entrada ⇒ mesma decisão de DE 39, sempre (requisito de certificação); RRN determinístico (DE 7 + STAN).</li>
+<li><strong>Throughput:</strong> 500 TPS sustentados com persistência síncrona, com no mínimo 100 conexões simultâneas (herdado da SPEC-020).</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>PAN nunca persistido em claro: <code>pan_masked</code> (BIN + 4 últimos) em <code>transactions</code> e em <code>parsed_fields</code> de <code>iso_messages</code> (higiene PCI-DSS mesmo com massa de teste).</li>
+<li>Componente restrito à rede de laboratório (herda SPEC-020); ameaças e segredos conforme SPEC-004.</li>
+<li>Auth Code gerado com <code>SecureRandom</code> para evitar previsibilidade indevida em suítes que validem unicidade.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>simulator_authorizations_total{product,response_code}</code>, <code>simulator_authorization_duration_seconds{product}</code>, <code>simulator_idempotent_replays_total</code>, <code>simulator_validation_errors_total{reason}</code>.</li>
+<li><strong>Traces:</strong> span filho do span de mensagem (SPEC-020) com atributos <code>iso.product</code>, <code>iso.installments</code>, <code>iso.response_code</code>.</li>
+<li><strong>Logs:</strong> decisão da Regra dos Centavos logada com valor e RC resultante (PAN mascarado).</li>
+<li><strong>Dashboard:</strong> &quot;Simulador — Autorizações&quot; com distribuição de RC por produto (valida que a suíte exercitou toda a matriz).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Débito aprovado com sucesso
+  Dado uma transação 1200 de débito com valor &quot;100.00&quot; (000000010000)
+  Quando processada pelo simulador
+  Então deve retornar MTI 1210 com Response Code (DE 39) &quot;00&quot;
+  E deve conter Auth Code (DE 38) preenchido
+  E o RRN (DE 37) deve ser gerado
+
+Cenário: Débito recusado por saldo insuficiente
+  Dado uma transação 1200 de valor &quot;50.51&quot; (000000005051)
+  Quando processada pelo simulador
+  Então deve retornar MTI 1210 com Response Code &quot;51&quot;
+  E o campo Auth Code (DE 38) NÃO deve estar presente
+
+Cenário: Crédito parcelado aprovado (12x)
+  Dado uma transação 1200 de crédito com valor terminando em &quot;.00&quot;
+  E o campo DE 48 contém &quot;1202&quot; (12 parcelas, parcelado emissor)
+  Quando processada
+  Então deve retornar Response Code &quot;00&quot;
+  E o campo DE 48 deve ser retornado idêntico na resposta
+
+Cenário: Crédito à vista aprovado
+  Dado uma transação 1200 de crédito
+  E o campo DE 48 está ausente ou contém &quot;0100&quot; (1 parcela)
+  Quando processada
+  Então deve retornar Response Code &quot;00&quot;
+
+Cenário: Erro de formato no Processing Code
+  Dado uma transação 1200 com Processing Code &quot;300000&quot; (Balance Inquiry)
+  Quando processada pelo handler de venda
+  Então deve rejeitar com Response Code &quot;12&quot; (Invalid Transaction)
+
+Cenário: Retransmissão idempotente
+  Dado uma transação 1200 já autorizada com STAN &quot;123456&quot;
+  Quando a mesma mensagem é retransmitida com STAN, DE 7 e TID idênticos
+  Então o simulador deve responder com o mesmo DE 39, RRN e Auth Code originais
+  E não deve criar uma segunda transação no banco
+
+Cenário: Matriz completa de centavos
+  Dado transações 1200 com finais &quot;,05&quot;, &quot;,12&quot;, &quot;,51&quot;, &quot;,91&quot; e &quot;,96&quot;
+  Quando processadas
+  Então os Response Codes devem ser &quot;05&quot;, &quot;12&quot;, &quot;51&quot;, &quot;91&quot; e &quot;96&quot; respectivamente
+  E qualquer outro final não mapeado (ex.: &quot;,07&quot;, &quot;,33&quot;, &quot;,77&quot;, &quot;,99&quot;) deve retornar &quot;00&quot;
+
+Cenário: Campo mandatório ausente
+  Dado uma transação 1200 sem o DE 22 (POS Entry Mode)
+  Quando processada
+  Então deve rejeitar com Response Code &quot;30&quot; (Format Error)
+  E a resposta NÃO deve conter Auth Code (DE 38)
+  E a request e a response devem estar persistidas em iso_messages
+
+Cenário: DE 48 de parcelamento malformado
+  Dado uma transação 1200 de crédito com DE 48 = &quot;AB99&quot;
+  Quando processada
+  Então deve rejeitar com Response Code &quot;30&quot;
+
+Cenário: Retransmissão idempotente concorrente
+  Dado duas cópias idênticas de um 1200 (mesmos STAN, DE 7 e TID)
+  Quando são processadas simultaneamente em conexões diferentes
+  Então exatamente uma transação deve existir no banco
+  E ambas as respostas devem conter o mesmo DE 39, RRN e Auth Code</code></pre><h2 id="h12">13. Plano de Entrega</h2><p>Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Escopo</th>
+<th align="left">Tamanho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">S1 — Débito com Regra dos Centavos</td>
+<td align="left">Validação estrutural (tabela de erros <code>30</code>/<code>12</code>) + handler <code>1200</code> débito + tabela exaustiva de centavos</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">S2 — Geração e persistência</td>
+<td align="left">RRN determinístico + Auth Code (<code>SecureRandom</code>) + tabela <code>transactions</code> + idempotência <code>ON CONFLICT</code></td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">S3 — Crédito à vista</td>
+<td align="left">Detecção por DE 3/DE 48, parsing/echo do DE 48, validação <code>IITT</code></td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S4 — Parcelado lojista/emissor</td>
+<td align="left">Derivação de <code>product</code>/<code>installments</code> + matriz de testes por produto</td>
+<td align="left">P</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável antes de iniciar S1):</strong><ul>
+<li><input disabled="" type="checkbox"> SPEC-020 entregue (socket + dispatcher + <code>iso_messages</code> funcionais no compose).</li>
+<li><input disabled="" type="checkbox"> Tabela exaustiva de centavos (§6) e tabela de erros estruturais (§7) aprovadas pelo time do Huginn.</li>
+<li><input disabled="" type="checkbox"> Formato do DE 48 (<code>IITT</code>) e formatos de RRN/Auth Code acordados com o time do Huginn.</li>
+</ul>
+</li>
+<li><strong>DoD (verificável ao concluir S4):</strong><ul>
+<li><input disabled="" type="checkbox"> Cobertura &gt; 90% (relatório da CI).</li>
+<li><input disabled="" type="checkbox"> Testes de integração cobrindo toda a matriz de centavos (5 finais específicos + 3 não mapeados) e os três produtos.</li>
+<li><input disabled="" type="checkbox"> Idempotência validada sob retransmissão concorrente (teste com 2 threads: 1 registro, respostas idênticas).</li>
+<li><input disabled="" type="checkbox"> 100% das requests/responses persistidas (asserção por contagem em <code>iso_messages</code>).</li>
+</ul>
+</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas: <code>v1/Bifrost/docs/stories/BIF-001/BIF-001.md</code> (RULE-001), <code>STORY-002.md</code>, <code>STORY-003.md</code>.</li>
+<li>Norma: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>../referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_D_Code_Listings.md"><code>Annex D — Code Listings</code></a>.</li>
+<li>Documentos v2: <a href="huginn.html"><code>../../v2/services/huginn.md</code></a>, <a href="padroes.html"><code>../../v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

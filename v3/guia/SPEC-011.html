@@ -1,0 +1,646 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>b8583 — Dialetos Configuráveis, MTI Multi-Versão e Utilitários · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-011</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-1-nucleo-iso8583/SPEC-011-b8583-dialetos-configuracao.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-010.html">SPEC-010</a><br>Operações propostas · <a href="forge.html#OP03">OP03</a></div><h1>SPEC-011 — b8583 — Dialetos Configuráveis, MTI Multi-Versão e Utilitários</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Estender o engine core da b8583 (SPEC-010) com a camada de <strong>dialetos configuráveis</strong>: carregamento de definições de layout via JSON, XML ou código (RULE-002), suporte simultâneo às três versões de MTI (1987 <code>0xxx</code>, 1993 <code>1xxx</code>, 2021 <code>xxx</code>) com o mapeamento X-notation do v2, dicionário de Data Elements alinhado ao Annex C da ISO 8583:2021 e utilitários de debug (ISO Dump / Hex Dump) com mascaramento PCI-DSS. Com esta entrega, o Huginn passa a configurar a versão ISO e o layout de campos <strong>por adquirente</strong>, sem recompilar a lib.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> cada adquirente (Cielo, Rede, Stone...) fala uma variante própria de ISO 8583 — versões de MTI diferentes, tamanhos e formatos de campo distintos. Hardcodar um único layout obrigaria um fork da engine por adquirente e inviabilizaria o roteamento multi-adquirente do Huginn.</li>
+<li><strong>Beneficiários:</strong> desenvolvedores de conectores (novo dialeto = novo arquivo de configuração, não novo código); operação/SRE (dumps mascarados aceleram troubleshooting sem expor PAN); segurança (mascaramento nativo elimina vazamento acidental em logs).</li>
+<li><strong>Métrica de sucesso:</strong> um novo dialeto simples é declarado apenas em JSON/XML e passa nos testes de conformidade; a mesma transação lógica serializa corretamente como <code>0200</code>, <code>1200</code> e <code>200</code> apenas trocando a configuração de versão; nenhum PAN íntegro aparece em qualquer saída de dump.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Carregamento de definições de dialeto</strong> por três estratégias (RULE-02 / STORY-003 §3.4):<ul>
+<li><em>Code-first:</em> API fluente <code>RegistryBuilder</code> (já existente na SPEC-010), com herança (<code>extend(base)</code>) e override por campo.</li>
+<li><em>JSON Config:</em> schema próprio da b8583 (bit, name, format, maxLength, lengthType, encoding, subparser).</li>
+<li><em>XML Config:</em> formato compatível com o ecossistema jPOS/GenericPackager, para migração de definições existentes de mercado.</li>
+</ul>
+</li>
+<li><strong>Packagers imutáveis e compartilháveis:</strong> o resultado do carregamento é um <code>Packager</code> imutável (thread-safe), cacheável em mapa <code>dialeto → Packager</code> por processo; recarga gera nova instância (nunca mutação in-place).</li>
+<li><strong>Validação no carregamento:</strong> bit duplicado (<code>DuplicateFieldException</code>), formato desconhecido, <code>maxLength</code> incompatível com <code>lengthType</code> — falha rápida na inicialização, nunca em runtime transacional.</li>
+<li><strong>Suporte às três versões de MTI</strong> com a convenção X-notation do v2 (Huginn §2.1): a versão é atributo do dialeto; a API de negócio usa MTI genérico (<code>X200</code>) e o dialeto resolve o MTI concreto no pack/unpack.</li>
+<li><strong>Dicionário de DEs baseado no Annex C:</strong> o registry base ISO é revisado contra a <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md">tabela C.1</a> (data elements e sub-elements em ordem de bit), citada como referência normativa — sem reprodução integral na lib.</li>
+<li><strong>Dialeto base &quot;ISO 8583:1993 puro&quot;</strong> empacotado como referência de conformidade e ponto de partida de herança para dialetos de adquirentes.</li>
+<li><strong>ISO Dump / Hex Dump para debug</strong> (STORY-007 do épico BIF-000): representação legível campo-a-campo (bit, nome, tipo, valor) e dump hexadecimal com offset, ambos com <strong>mascaramento obrigatório</strong> de dados sensíveis.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Dialeto Cielo completo (subcampos proprietários, matriz por fluxo, golden files) → <strong>SPEC-012</strong>.</li>
+<li>Distribuição/versionamento remoto de configurações de dialeto (a lib apenas carrega de classpath/arquivo/string; a gestão de artefatos é do consumidor).</li>
+<li>Assinatura de configurações (padrão Svalinn aplica-se a routing rules do Huginn, não ao layout ISO embarcado).</li>
+<li>Novos tipos primitivos ou parsers de campo composto — fornecidos pela SPEC-010.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-010</td>
+<td align="left">Engine core (registry, packer, unpacker, tipos, exceptions) é a base estendida</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="huginn.html">Huginn</a> §2.1/§3.7</td>
+<td align="left">Contrato de versão ISO configurável por adquirente via Dialects</td>
+</tr>
+<tr>
+<td align="left">Norma</td>
+<td align="left"><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md">Annex C — ISO 8583:2021</a></td>
+<td align="left">Fonte normativa do dicionário de DEs</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><figure><a href="figuras/SPEC-011-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-011-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-011-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Decisões de design:</strong></p>
+<ol>
+<li><strong>Herança de dialetos:</strong> <code>ISO8583 Base → Visa / Mastercard / Cielo / Rede</code> — um dialeto declara apenas os overrides; campos não sobrescritos vêm do base (STORY-003 §3.4).</li>
+<li><strong>Versão de MTI como atributo do dialeto:</strong> cada dialeto declara <code>mtiVersion: ISO_1987 | ISO_1993 | ISO_2021</code>. O <code>MessageTypeIndicator</code> (SPEC-010) ganha conversão entre versões preservando classe/função/origem — <code>X200</code> no dialeto 1987 emite <code>0200</code>, no 1993 emite <code>1200</code>, no 2021 emite <code>200</code> (3 dígitos, sem dígito de versão).</li>
+<li><strong>Imutabilidade:</strong> <code>DialectLoader</code> produz packagers imutáveis; consumidores mantêm um mapa <code>acquirer → Packager</code> compartilhado entre threads (alinhado ao pool por adquirente do Huginn).</li>
+<li><strong>Dump como visitor:</strong> <code>IsoDump</code> percorre a <code>IsoMessage</code> consultando o registry; a política de mascaramento é aplicada <strong>antes</strong> de qualquer formatação de saída — não existe API de dump sem mascaramento.</li>
+</ol>
+<p><strong>Tabela de MTIs por versão ISO (X-notation, herdada do Huginn §2.1):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">MTI Genérico</th>
+<th align="left">ISO 1987 (0xxx)</th>
+<th align="left">ISO 1993 (1xxx)</th>
+<th align="left">ISO 2021 (xxx)</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">X200</td>
+<td align="left">0200</td>
+<td align="left">1200</td>
+<td align="left">200</td>
+<td align="left">Financial Transaction Request</td>
+</tr>
+<tr>
+<td align="left">X210</td>
+<td align="left">0210</td>
+<td align="left">1210</td>
+<td align="left">210</td>
+<td align="left">Financial Transaction Response</td>
+</tr>
+<tr>
+<td align="left">X202</td>
+<td align="left">0202</td>
+<td align="left">1202</td>
+<td align="left">202</td>
+<td align="left">Financial Transaction Advice (confirmação)</td>
+</tr>
+<tr>
+<td align="left">X220</td>
+<td align="left">0220</td>
+<td align="left">1220</td>
+<td align="left">220</td>
+<td align="left">Financial Transaction Advice (acquirer)</td>
+</tr>
+<tr>
+<td align="left">X400</td>
+<td align="left">0400</td>
+<td align="left">1400</td>
+<td align="left">400</td>
+<td align="left">Reversal Request</td>
+</tr>
+<tr>
+<td align="left">X410</td>
+<td align="left">0410</td>
+<td align="left">1410</td>
+<td align="left">410</td>
+<td align="left">Reversal Response</td>
+</tr>
+<tr>
+<td align="left">X420</td>
+<td align="left">0420</td>
+<td align="left">1420</td>
+<td align="left">420</td>
+<td align="left">Reversal Advice</td>
+</tr>
+<tr>
+<td align="left">X430</td>
+<td align="left">0430</td>
+<td align="left">1430</td>
+<td align="left">430</td>
+<td align="left">Reversal Advice Response</td>
+</tr>
+<tr>
+<td align="left">X800</td>
+<td align="left">0800</td>
+<td align="left">1800</td>
+<td align="left">800</td>
+<td align="left">Network Management Request (echo test)</td>
+</tr>
+<tr>
+<td align="left">X810</td>
+<td align="left">0810</td>
+<td align="left">1810</td>
+<td align="left">810</td>
+<td align="left">Network Management Response</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>REST:</strong> N/A — biblioteca embarcada.</li>
+<li><strong>Eventos Kafka:</strong> N/A.</li>
+<li><strong>ISO 8583:</strong> MTIs conforme tabela X-notation acima; dicionário de DEs conforme <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>Annex C</code></a> (referência do registry base — inclusive campos compostos com sub-elements, ex.: DE-3 com transaction type + account types, DE-4 com currency + minor unit + value na representação 2021).</li>
+</ul>
+<p><strong>Schema JSON de dialeto (contrato de configuração) — exemplo completo com um campo de cada tipo:</strong></p>
+<pre><code>{
+  &quot;dialect&quot;: &quot;acme-adquirente&quot;,
+  &quot;extends&quot;: &quot;iso1993-base&quot;,
+  &quot;mtiVersion&quot;: &quot;ISO_1993&quot;,
+  &quot;mtiEncoding&quot;: &quot;ASCII&quot;,
+  &quot;bitmapEncoding&quot;: &quot;ASCII_HEX&quot;,
+  &quot;lengthPrefixEncoding&quot;: &quot;ASCII&quot;,
+  &quot;maskProfile&quot;: &quot;PCI_DEFAULT&quot;,
+  &quot;fields&quot;: [
+    { &quot;bit&quot;: 3,  &quot;name&quot;: &quot;Processing Code&quot;, &quot;format&quot;: &quot;n&quot;, &quot;maxLength&quot;: 6,
+      &quot;lengthType&quot;: &quot;FIXED&quot;, &quot;encoding&quot;: &quot;ASCII&quot;,
+      &quot;description&quot;: &quot;Código de processamento&quot; },
+
+    { &quot;bit&quot;: 2,  &quot;name&quot;: &quot;PAN&quot;, &quot;format&quot;: &quot;n&quot;, &quot;maxLength&quot;: 19,
+      &quot;lengthType&quot;: &quot;LLVAR&quot;, &quot;encoding&quot;: &quot;ASCII&quot; },
+
+    { &quot;bit&quot;: 43, &quot;name&quot;: &quot;Card Acceptor Name/Location&quot;, &quot;format&quot;: &quot;ans&quot;, &quot;maxLength&quot;: 40,
+      &quot;lengthType&quot;: &quot;FIXED&quot;, &quot;encoding&quot;: &quot;ASCII&quot;,
+      &quot;subParser&quot;: { &quot;type&quot;: &quot;POSITIONAL&quot;, &quot;subFields&quot;: [
+        { &quot;id&quot;: &quot;43.1&quot;, &quot;name&quot;: &quot;Merchant Name&quot;,      &quot;format&quot;: &quot;ans&quot;, &quot;length&quot;: 25 },
+        { &quot;id&quot;: &quot;43.2&quot;, &quot;name&quot;: &quot;City&quot;,               &quot;format&quot;: &quot;ans&quot;, &quot;length&quot;: 13 },
+        { &quot;id&quot;: &quot;43.3&quot;, &quot;name&quot;: &quot;State/Country Code&quot;, &quot;format&quot;: &quot;ans&quot;, &quot;length&quot;: 2 } ] } },
+
+    { &quot;bit&quot;: 48, &quot;name&quot;: &quot;Additional Data (Private)&quot;, &quot;format&quot;: &quot;ans&quot;, &quot;maxLength&quot;: 999,
+      &quot;lengthType&quot;: &quot;LLLVAR&quot;, &quot;encoding&quot;: &quot;ASCII&quot;,
+      &quot;subParser&quot;: { &quot;type&quot;: &quot;TLV&quot;, &quot;tagLength&quot;: 2, &quot;lengthDigits&quot;: 3, &quot;tags&quot;: [
+        { &quot;tag&quot;: &quot;01&quot;, &quot;name&quot;: &quot;Installment Data&quot;,       &quot;format&quot;: &quot;n&quot;,   &quot;maxLength&quot;: 2 },
+        { &quot;tag&quot;: &quot;03&quot;, &quot;name&quot;: &quot;Terminal Serial Number&quot;, &quot;format&quot;: &quot;ans&quot;, &quot;maxLength&quot;: 20 } ] } },
+
+    { &quot;bit&quot;: 55, &quot;name&quot;: &quot;ICC Data (EMV)&quot;, &quot;format&quot;: &quot;b&quot;, &quot;maxLength&quot;: 999,
+      &quot;lengthType&quot;: &quot;LLLVAR&quot;, &quot;encoding&quot;: &quot;BINARY&quot;,
+      &quot;subParser&quot;: { &quot;type&quot;: &quot;BER_TLV&quot; } }
+  ]
+}</code></pre><p><strong>Atributos do schema (validados no carregamento — fail-fast):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Atributo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrig.</th>
+<th align="left">Default</th>
+<th align="left">Validação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>dialect</code></td>
+<td align="left">string</td>
+<td align="left">Sim</td>
+<td align="left">—</td>
+<td align="left">Não vazio; único no cache do consumidor</td>
+</tr>
+<tr>
+<td align="left"><code>extends</code></td>
+<td align="left">string | null</td>
+<td align="left">Não</td>
+<td align="left"><code>null</code></td>
+<td align="left">Dialeto base deve estar registrado antes do carregamento</td>
+</tr>
+<tr>
+<td align="left"><code>mtiVersion</code></td>
+<td align="left">enum</td>
+<td align="left">Sim</td>
+<td align="left">—</td>
+<td align="left"><code>ISO_1987</code> | <code>ISO_1993</code> | <code>ISO_2021</code></td>
+</tr>
+<tr>
+<td align="left"><code>mtiEncoding</code></td>
+<td align="left">enum</td>
+<td align="left">Não</td>
+<td align="left"><code>ASCII</code></td>
+<td align="left"><code>ASCII</code> | <code>BCD</code></td>
+</tr>
+<tr>
+<td align="left"><code>bitmapEncoding</code></td>
+<td align="left">enum</td>
+<td align="left">Não</td>
+<td align="left"><code>ASCII_HEX</code></td>
+<td align="left"><code>ASCII_HEX</code> (16/32 chars) | <code>BINARY</code> (8/16 bytes)</td>
+</tr>
+<tr>
+<td align="left"><code>lengthPrefixEncoding</code></td>
+<td align="left">enum</td>
+<td align="left">Não</td>
+<td align="left"><code>ASCII</code></td>
+<td align="left"><code>ASCII</code> | <code>BCD</code>; sobrescrevível por campo (<code>prefixEncoding</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>maskProfile</code></td>
+<td align="left">string</td>
+<td align="left">Não</td>
+<td align="left"><code>PCI_DEFAULT</code></td>
+<td align="left">Perfil nomeado existente</td>
+</tr>
+<tr>
+<td align="left"><code>fields[].bit</code></td>
+<td align="left">int</td>
+<td align="left">Sim</td>
+<td align="left">—</td>
+<td align="left">2–128; duplicado → <code>DuplicateFieldException</code></td>
+</tr>
+<tr>
+<td align="left"><code>fields[].format</code></td>
+<td align="left">enum</td>
+<td align="left">Sim</td>
+<td align="left">—</td>
+<td align="left"><code>a</code>,<code>n</code>,<code>s</code>,<code>an</code>,<code>as</code>,<code>ns</code>,<code>ans</code>,<code>b</code>,<code>z</code>,<code>x+n</code> (SPEC-010)</td>
+</tr>
+<tr>
+<td align="left"><code>fields[].maxLength</code></td>
+<td align="left">int</td>
+<td align="left">Sim</td>
+<td align="left">—</td>
+<td align="left">1–9999 e ≤ <code>lengthType.maxValue()</code></td>
+</tr>
+<tr>
+<td align="left"><code>fields[].lengthType</code></td>
+<td align="left">enum</td>
+<td align="left">Sim</td>
+<td align="left">—</td>
+<td align="left"><code>FIXED</code>,<code>LVAR</code>,<code>LLVAR</code>,<code>LLLVAR</code>,<code>LLLLVAR</code></td>
+</tr>
+<tr>
+<td align="left"><code>fields[].encoding</code></td>
+<td align="left">enum</td>
+<td align="left">Não</td>
+<td align="left"><code>ASCII</code></td>
+<td align="left"><code>ASCII</code>,<code>EBCDIC</code>,<code>BCD</code>,<code>BINARY</code></td>
+</tr>
+<tr>
+<td align="left"><code>fields[].subParser.type</code></td>
+<td align="left">enum</td>
+<td align="left">Não</td>
+<td align="left">—</td>
+<td align="left"><code>POSITIONAL</code>,<code>TLV</code>,<code>BER_TLV</code>,<code>BITMAPPED</code> (estruturas conforme SPEC-010)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Formato XML equivalente (compatibilidade jPOS/GenericPackager):</strong></p>
+<pre><code>&lt;!-- Mesmo dialeto declarado em XML; atributos de dialeto via &lt;isopackager&gt; --&gt;
+&lt;isopackager dialect=&quot;acme-adquirente&quot; extends=&quot;iso1993-base&quot; mtiVersion=&quot;ISO_1993&quot;&gt;
+  &lt;isofield id=&quot;2&quot;  length=&quot;19&quot;  name=&quot;PAN&quot;                         class=&quot;IFA_LLNUM&quot;/&gt;
+  &lt;isofield id=&quot;3&quot;  length=&quot;6&quot;   name=&quot;Processing Code&quot;             class=&quot;IFA_NUMERIC&quot;/&gt;
+  &lt;isofield id=&quot;43&quot; length=&quot;40&quot;  name=&quot;Card Acceptor Name/Location&quot; class=&quot;IF_CHAR&quot;/&gt;
+  &lt;isofield id=&quot;48&quot; length=&quot;999&quot; name=&quot;Additional Data (Private)&quot;   class=&quot;IFA_LLLCHAR&quot;/&gt;
+  &lt;isofield id=&quot;55&quot; length=&quot;999&quot; name=&quot;ICC Data (EMV)&quot;              class=&quot;IFB_LLLBINARY&quot;/&gt;
+&lt;/isopackager&gt;</code></pre><p>Mapeamento de classes jPOS → definição b8583 (classe desconhecida → <code>DialectConfigurationException</code> com nome da classe e bit):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Classe jPOS</th>
+<th align="left">format</th>
+<th align="left">lengthType</th>
+<th align="left">encoding</th>
+<th align="left">Prefixo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>IFA_NUMERIC</code></td>
+<td align="left">n</td>
+<td align="left">FIXED</td>
+<td align="left">ASCII</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left"><code>IFB_NUMERIC</code></td>
+<td align="left">n</td>
+<td align="left">FIXED</td>
+<td align="left">BCD</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left"><code>IF_CHAR</code></td>
+<td align="left">ans</td>
+<td align="left">FIXED</td>
+<td align="left">ASCII</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left"><code>IFA_LLNUM</code></td>
+<td align="left">n</td>
+<td align="left">LLVAR</td>
+<td align="left">ASCII</td>
+<td align="left">ASCII</td>
+</tr>
+<tr>
+<td align="left"><code>IFB_LLNUM</code></td>
+<td align="left">n</td>
+<td align="left">LLVAR</td>
+<td align="left">BCD</td>
+<td align="left">BCD</td>
+</tr>
+<tr>
+<td align="left"><code>IFA_LLLCHAR</code></td>
+<td align="left">ans</td>
+<td align="left">LLLVAR</td>
+<td align="left">ASCII</td>
+<td align="left">ASCII</td>
+</tr>
+<tr>
+<td align="left"><code>IFA_LLLLCHAR</code></td>
+<td align="left">ans</td>
+<td align="left">LLLLVAR</td>
+<td align="left">ASCII</td>
+<td align="left">ASCII</td>
+</tr>
+<tr>
+<td align="left"><code>IFA_BINARY</code></td>
+<td align="left">b</td>
+<td align="left">FIXED</td>
+<td align="left">BINARY</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left"><code>IFB_LLLBINARY</code></td>
+<td align="left">b</td>
+<td align="left">LLLVAR</td>
+<td align="left">BINARY</td>
+<td align="left">BCD</td>
+</tr>
+<tr>
+<td align="left"><code>IFB_LLHEX</code></td>
+<td align="left">b</td>
+<td align="left">LLVAR</td>
+<td align="left">BINARY</td>
+<td align="left">BCD</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>O XML jPOS não expressa sub-parsers (POSITIONAL/TLV/BER_TLV); ao migrar um dialeto que precise de nível 2, declarar os subcampos via JSON ou code-first sobre o resultado do XML.</p>
+</blockquote>
+<p><strong>API pública adicionada (Java 21 — pacote <code>com.bifrost.b8583.dialect</code>):</strong></p>
+<pre><code>public final class DialectLoader {
+    public static Packager fromJson(InputStream cfg);        // DialectConfigurationException
+    public static Packager fromJson(String cfg);
+    public static Packager fromXml(InputStream cfg);         // compat jPOS/GenericPackager
+    public static Packager fromClasspath(String resource);   // resolve .json/.xml pela extensão
+    public static Packager baseIso1993();                    // dialeto de referência empacotado
+    public static DialectDefinition parseJson(InputStream cfg); // definição sem compilar (tooling)
+}
+
+public record DialectDefinition(String dialect, Optional&lt;String&gt; extendsDialect,
+        MtiVersion mtiVersion, Encoding mtiEncoding, BitmapEncoding bitmapEncoding,
+        Encoding lengthPrefixEncoding, String maskProfile,
+        List&lt;FieldDefinition&gt; fields) {}
+
+public enum GenericMti {                                     // X-notation (Huginn §2.1)
+    X100, X110, X200, X210, X202, X220, X400, X410, X420, X430, X800, X810;
+    public String resolve(MtiVersion version);               // X200 → &quot;0200&quot; | &quot;1200&quot; | &quot;200&quot;
+    public static GenericMti fromConcrete(String mti);       // &quot;0400&quot; → X400
+}
+// Packager (SPEC-010) ganha o accessor: MtiVersion mtiVersion();
+
+public final class MaskProfile {                             // política PCI declarável
+    public static final MaskProfile PCI_DEFAULT;             // PAN 6+4; 35/45/52 full; 55 tags-only
+    public static Builder builder();
+    // Builder: .maskPan(int bit)       — 6 primeiros + 4 últimos visíveis
+    //          .maskFull(int bit)      — &quot;***MASKED***&quot;
+    //          .maskTagsOnly(int bit)  — TLV: tags e comprimentos, sem valores
+    //          .build()
+}
+
+public final class IsoDump {                                 // sempre mascarado — sem bypass
+    public static String dump(IsoMessage msg, Packager packager);
+}
+public final class HexDump {
+    public static String dump(byte[] raw, Packager packager, MaskProfile profile);
+}</code></pre><p><strong>Exemplo de uso — carregar dialeto, resolver MTI genérico e dump mascarado:</strong></p>
+<pre><code>// Startup do conector (uma vez por adquirente) — mapa acquirer → Packager imutável
+Packager acme = DialectLoader.fromClasspath(&quot;dialects/acme-adquirente.json&quot;);
+
+// Pack de authorize com MTI genérico: a versão vem do dialeto, não do chamador
+String mti = GenericMti.X200.resolve(acme.mtiVersion());     // &quot;1200&quot; (ISO_1993)
+byte[] wire = acme.packer().pack(mti, fields);
+
+// Unpack da resposta e troubleshooting seguro (TRACE sob demanda)
+IsoMessage resp = acme.unpacker().unpack(responseBytes);
+log.trace(&quot;ISO dump:\n{}&quot;, IsoDump.dump(resp, acme));        // DE-2 → &quot;411111******1111&quot;</code></pre><h2 id="h7">8. Modelo de Dados</h2><p>N/A — configurações de dialeto são artefatos estáticos (classpath/arquivo); não há persistência em banco.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Requisito</th>
+<th align="left">Alvo</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Carga de dialeto (JSON/XML)</td>
+<td align="left"><strong>&lt; 100ms por dialeto</strong>, apenas na inicialização (fora do hot path); validação completa em uma passada O(n campos)</td>
+<td align="left">Teste de startup no CI</td>
+</tr>
+<tr>
+<td align="left">Pack/unpack com dialeto configurado</td>
+<td align="left">Mantém <strong>P50 &lt; 0,5ms / P99 &lt; 5ms</strong> da SPEC-010 (resolução de dialeto é lookup O(1) no mapa <code>acquirer → Packager</code>)</td>
+<td align="left">JMH comparando dialeto base × dialeto carregado de JSON</td>
+</tr>
+<tr>
+<td align="left">Thread-safety</td>
+<td align="left">Packagers carregados são imutáveis; troca de configuração = nova instância (nunca mutação in-place)</td>
+<td align="left">Teste de concorrência (100 threads)</td>
+</tr>
+<tr>
+<td align="left">Cobertura de testes</td>
+<td align="left"><strong>&gt; 95% de linha, &gt; 90% de branch</strong> (padrão da lib)</td>
+<td align="left">JaCoCo gate no CI</td>
+</tr>
+<tr>
+<td align="left">Memória</td>
+<td align="left"><strong>≤ 1MB por packager carregado</strong> (mesmo alvo da SPEC-010, incluindo definições de sub-parsers)</td>
+<td align="left">Teste de footprint</td>
+</tr>
+<tr>
+<td align="left">Dump</td>
+<td align="left">Nunca no hot path transacional; <strong>&lt; 1ms por mensagem</strong> quando invocado (debug/nível TRACE do consumidor)</td>
+<td align="left">Benchmark dedicado fora do gate de latência</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>Mascaramento PCI-DSS obrigatório nos dumps:</strong> DE-2 (PAN) exibido como <code>411111******1111</code> (6 primeiros + 4 últimos); DE-35/DE-45 (Track 2/Track 1) e DE-52 (PIN block) exibidos como <code>***MASKED***</code>; DE-55 exibe apenas tags e comprimentos, nunca valores de tags sensíveis. A política é declarável por dialeto (<code>MaskProfile</code>), com o perfil default cobrindo PAN/track/PIN — não existe caminho de API que produza dump sem máscara.</li>
+<li><strong>Fail-fast de configuração:</strong> dialeto malformado impede a inicialização do consumidor (nunca degrada silenciosamente para o dialeto base).</li>
+<li><strong>Superfície de parsing de configuração:</strong> JSON/XML de dialeto vem do classpath do consumidor (artefato versionado), não de entrada externa em runtime; ainda assim o loader valida limites (bit 2–128, maxLength ≤ 9999) — mitigação alinhada à SPEC-004.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Hook de inicialização reporta ao consumidor: dialetos carregados, versão de MTI e hash da configuração — o Huginn loga isso no startup do conector por adquirente.</li>
+<li>Contador (via hooks da SPEC-010) de erros de pack/unpack <strong>por dialeto</strong>, permitindo ao Huginn expor <code>huginn_iso_errors_total{acquirer, dialect}</code>.</li>
+<li>Dump mascarado é a ferramenta oficial de troubleshooting de mensagens em produção (logs TRACE sob demanda).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Construção de dialeto via Builder com herança
+  Dado um RegistryBuilder com base ISO 8583
+  Quando eu sobrescrever o campo 48 para LLLLVAR
+  E construir o dialeto
+  Então o dialeto deve ter o campo 48 como LLLLVAR
+  E os demais campos devem permanecer inalterados
+
+Cenário: Carregamento de dialeto via JSON
+  Dado um arquivo JSON com a definição dos campos 2, 3 e 55
+  Quando o DialectLoader carregar a configuração
+  Então o packager resultante deve conter as definições declaradas
+  E os campos não declarados devem vir do dialeto base estendido
+
+Cenário: Carregamento de dialeto via XML compatível jPOS
+  Dado um arquivo XML no formato GenericPackager
+  Quando o DialectLoader carregar a configuração
+  Então o packager resultante deve ser equivalente ao dialeto declarado
+  E deve serializar as mesmas mensagens do dialeto JSON correspondente
+
+Cenário: Validação de conflito de definição
+  Dado uma configuração de dialeto que define o mesmo bit duas vezes
+  Quando o DialectLoader carregar a configuração
+  Então deve lançar DuplicateFieldException
+  E a mensagem deve informar o bit conflitante
+
+Cenário: Falha rápida em configuração malformada
+  Dado um JSON de dialeto com lengthType &quot;LLVAR&quot; e maxLength 500
+  Quando o DialectLoader carregar a configuração
+  Então deve lançar DialectConfigurationException na inicialização
+  E nenhum packager parcial deve ficar disponível
+
+Cenário: Packager imutável compartilhado entre threads
+  Dado um dialeto carregado uma única vez
+  Quando 100 threads usarem o mesmo packager para pack e unpack
+  Então nenhuma condição de corrida deve ocorrer
+  E o resultado deve ser idêntico ao processamento sequencial
+
+Cenário: Resolução de MTI genérico por versão do dialeto
+  Dado a operação authorize com MTI genérico X200
+  Quando serializada com dialeto ISO 1987
+  Então o MTI emitido deve ser &quot;0200&quot;
+  Quando serializada com dialeto ISO 1993
+  Então o MTI emitido deve ser &quot;1200&quot;
+  Quando serializada com dialeto ISO 2021
+  Então o MTI emitido deve ser &quot;200&quot;
+
+Cenário: Matching de resposta preservado entre versões
+  Dado o MTI &quot;0400&quot; recebido em dialeto ISO 1987
+  Quando chamar toResponse()
+  Então o MTI resultante deve ser &quot;0410&quot;
+  E o MTI genérico correspondente deve ser X410
+
+Cenário: Conformidade do dialeto base ISO 8583:1993 puro
+  Dado o dialeto base fornecido pela biblioteca
+  Quando serializar a mensagem 1200 de referência da SPEC-010
+  Então o resultado byte a byte deve ser idêntico ao vetor esperado
+  E o unpack do resultado deve reproduzir os campos originais
+
+Cenário: ISO Dump com mascaramento de PAN
+  Dado uma IsoMessage com DE-2 = &quot;4111111111111111&quot;
+  Quando gerar o ISO Dump
+  Então a saída deve conter &quot;411111******1111&quot;
+  E não deve conter o PAN íntegro em nenhuma linha
+
+Cenário: Hex Dump com mascaramento de trilha
+  Dado uma mensagem bruta contendo DE-35 (Track 2)
+  Quando gerar o Hex Dump com o perfil de máscara default
+  Então os bytes correspondentes ao conteúdo da trilha devem aparecer mascarados
+  E os offsets e demais campos devem permanecer legíveis
+
+Cenário: Dump nunca expõe PIN block
+  Dado uma IsoMessage com DE-52 preenchido
+  Quando gerar qualquer formato de dump
+  Então o valor do DE-52 deve aparecer como &quot;***MASKED***&quot;
+
+Cenário: Encoding desconhecido na configuração
+  Dado um JSON de dialeto com encoding &quot;UTF8&quot; no campo 48
+  Quando o DialectLoader carregar a configuração
+  Então deve lançar DialectConfigurationException na inicialização
+  E a mensagem deve citar o bit 48 e os encodings válidos
+
+Cenário: Classe jPOS não mapeada no XML
+  Dado um XML GenericPackager com classe &quot;IFEP_LLCHAR&quot; (não suportada)
+  Quando o DialectLoader carregar a configuração
+  Então deve lançar DialectConfigurationException
+  E a mensagem deve citar a classe desconhecida e o bit correspondente
+
+Cenário: Mensagem truncada com dialeto configurado
+  Dado um dialeto carregado de JSON
+  E uma mensagem truncada no meio de um campo LLVAR
+  Quando o unpack processar
+  Então deve propagar UnexpectedEndOfMessageException da SPEC-010
+  E o contexto deve incluir o nome do dialeto, o bit e a posição do cursor
+
+Cenário: Bitmap inconsistente independe da versão do dialeto
+  Dado a mesma mensagem com Bit 1 ativo e bitmap secundário ausente
+  Quando processada por dialetos ISO 1987, 1993 e 2021
+  Então os três devem lançar InvalidBitmapException com o mesmo contexto
+
+Cenário: Performance de carga e de serialização multi-dialeto
+  Dado os dialetos base 1993, um dialeto JSON e um dialeto XML carregados
+  Quando medir a carga de cada um e executar o benchmark de pack/unpack
+  Então cada carga deve completar em menos de 100ms
+  E o P99 de pack/unpack por dialeto deve permanecer inferior a 5ms</code></pre><h2 id="h12">13. Plano de Entrega</h2><p><strong>Fatias nomeadas (tamanho: P ≈ ≤2 dias, M ≈ 3–5 dias, G ≈ 1–2 semanas):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tam.</th>
+<th align="left">DoR (verificável)</th>
+<th align="left">DoD (verificável)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left"><code>DialectLoader.fromJson</code> + validação fail-fast (reusando <code>RegistryBuilder</code> da SPEC-010)</td>
+<td align="left">M</td>
+<td align="left">SPEC-010 S4 mergeada; schema JSON da seção 7 revisado</td>
+<td align="left">Cenários de carga JSON e de configuração malformada verdes; erros citam bit/atributo</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left">Herança de dialetos (<code>extends</code>) + empacotamento do dialeto base &quot;ISO 8583:1993 puro&quot;</td>
+<td align="left">M</td>
+<td align="left">S1 mergeada; vetores 1200/1804 da SPEC-010 disponíveis</td>
+<td align="left">Dialeto base passa na conformidade byte a byte; override herda campos não declarados</td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left">Multi-versão de MTI: <code>GenericMti</code> (X-notation), <code>resolve</code>/<code>fromConcrete</code>, conversão 1987/1993/2021</td>
+<td align="left">M</td>
+<td align="left">S2 mergeada; tabela X-notation validada contra Huginn §2.1</td>
+<td align="left">Mesma transação serializa como <code>0200</code>/<code>1200</code>/<code>200</code> só por configuração; matching preservado nas 3 versões</td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left"><code>DialectLoader.fromXml</code> (compat jPOS/GenericPackager) com tabela de mapeamento de classes</td>
+<td align="left">M</td>
+<td align="left">S1 mergeada; tabela de classes jPOS da seção 7 revisada</td>
+<td align="left">XML e JSON equivalentes produzem packagers que serializam idêntico; classe desconhecida falha com contexto</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left">Revisão do registry base contra o Annex C (ISO 8583:2021)</td>
+<td align="left">P</td>
+<td align="left">S2 mergeada; <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md">Annex C</a> acessível</td>
+<td align="left">Divergências do registry base documentadas e corrigidas; testes de consulta atualizados</td>
+</tr>
+<tr>
+<td align="left"><strong>S6</strong></td>
+<td align="left"><code>IsoDump</code>/<code>HexDump</code> + <code>MaskProfile</code> com política PCI default</td>
+<td align="left">M</td>
+<td align="left">S2 mergeada; política de mascaramento da seção 10 aprovada pela segurança</td>
+<td align="left">Cenários de mascaramento (PAN 6+4, trilhas, PIN block, EMV tags-only) verdes; nenhum caminho de API sem máscara</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR da spec (atendido):</strong> SPEC-010 especificada (<code>ready</code>) como base; schema JSON de dialeto definido na seção 7 (com tabela de validação); dialetos-alvo priorizados (base 1993 nesta spec, Cielo na SPEC-012); política de mascaramento especificada na seção 10 — pendente apenas o aceite formal da segurança, exigido no DoR da fatia S6.</li>
+<li><strong>DoD da spec:</strong> dialeto base 1993 passa na suíte de conformidade (vetores byte a byte); a mesma transação serializa nas três versões de MTI apenas por configuração; dumps auditados sem dado sensível; cobertura &gt; 95% linha / &gt; 90% branch; documentação &quot;como criar um dialeto&quot; publicada no README da lib.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><p><strong>Fontes legadas transformadas:</strong></p>
+<ul>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/BIF-000.md"><code>v1/Bifrost/docs/stories/BIF-000/BIF-000.md</code></a> — RULE-002 (definição flexível), índice STORY-006/007</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-006.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-006.md</code></a> — unpacker/parser e requisitos de configuração por packager/dialeto</li>
+</ul>
+<p><strong>Documentos v2 relacionados:</strong></p>
+<ul>
+<li><a href="huginn.html"><code>v2/services/huginn.md</code></a> — §2.1 (X-notation e tabela de MTIs por versão), §3.7 (Dialects por adquirente)</li>
+</ul>
+<p><strong>Referências normativas:</strong></p>
+<ul>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md</code></a> — dicionário normativo de DEs (citado, não copiado)</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

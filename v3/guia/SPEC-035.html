@@ -1,0 +1,488 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Evacuação de Stamp (ReHome / Disaster Recovery) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-035</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-3-control-plane/SPEC-035-evacuacao-stamp-rehome.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-033.html">SPEC-033</a><br>Operações propostas · <a href="forge.html#OP14">OP14</a></div><h1>SPEC-035 — Evacuação de Stamp (ReHome / Disaster Recovery)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Especificar o mecanismo de emergência para retirar todo o tráfego de um Stamp que falhou ou precisa de manutenção crítica, usando a estratégia <strong>Soft Rehome</strong>: bandeira de indisponibilidade + redirecionamento dinâmico, sem reescrever o <code>home_stamp</code> dos merchants no master data. Cobre o fluxo manual (SRE) e o automático (Sindri Watchdog), o papel de cada serviço, o runbook com RTO, o teste de chaos e a reversão (re-ocupação) com garantia de consistência do master data.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> a perda de um Stamp regional sem procedimento de evacuação significa indisponibilidade total para todos os merchants cuja Home Cell vive nele. Reescrever o registro mestre de milhares de merchants durante um incidente é lento e arriscado — o v1 já concluiu isso ao escolher o Soft Rehome.</li>
+<li><strong>Beneficiários:</strong> merchants (transações continuam via Spare), SREs (procedimento ensaiado, um comando), negócio (RTO minutos em vez de horas), compliance (DR demonstrável).</li>
+<li><strong>Métrica de sucesso:</strong> RTO de evacuação ≤ 10 min (comando → &gt;99% do tráfego nos Spares); zero corrupção de master data; failback sem janela adicional de indisponibilidade.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Fluxo manual:</strong> comando <code>bifrost-cli stamp evacuate &lt;id&gt; --reason &lt;r&gt;</code> (via API do Sindri), com two-person rule.</li>
+<li><strong>Fluxo automático:</strong> Sindri Watchdog consumindo métricas do Thanos Global (heartbeat do Brokkr, taxa de erro, latência), máquina de estados HEALTHY → SUSPECT → EVACUATING e guardrails anti-cascata.</li>
+<li><strong>Papel de cada serviço:</strong> Sindri comanda e propaga; Heimdall retira o Stamp dos mapas e promove Spare Cells; Vanir marca o Stamp <code>UNAVAILABLE</code> na tabela de saúde e redireciona placements; Muninn detecta o novo mapa (ou falha de conexão) e migra para a Spare Cell com header <code>x-failover-origin</code>.</li>
+<li><strong>Bandeira de indisponibilidade:</strong> tabela <code>stamp_health</code> no PostgreSQL Global — decorator de leitura no Placement, sem UPDATE em <code>merchants.home_stamp</code>.</li>
+<li><strong>Runbook</strong> numerado com comandos, verificações e RTO por etapa (§6.5); <strong>teste de chaos</strong> (partição/queda do Stamp) alinhado ao §11.3 do <a href="fluxos.html">SAD</a>.</li>
+<li><strong>Reversão (re-ocupação):</strong> <code>bifrost-cli stamp restore &lt;id&gt;</code>, failback suave do Muninn e reconciliação de consistência do master data.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li><strong>Hard Rehome</strong> (migração definitiva de merchants com movimentação de dados entre Cells) — spec futura de re-homing permanente; aqui os dados quentes permanecem no Stamp original e as transações no Spare são novas (o modelo de dados do gateway é append-only por Cell).</li>
+<li>Provisionamento de Stamp substituto — reuso da <a href="SPEC-033.html">SPEC-033</a> (<code>POST /stamps/provision</code>).</li>
+<li>SiP (Stand-in Processing) intra-Cell e buffer local do Huginn — fluxo próprio do gateway (fase 4); evacuação atua no nível do Stamp inteiro.</li>
+<li>Failover client-side de rotina (Home → Spare por timeout pontual) — já especificado no <a href="muninn.html">Muninn v2</a>; esta spec trata da retirada <strong>coordenada</strong> do Stamp.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-033</td>
+<td align="left">Estados <code>Draining</code> do CRD Stamp, API do Sindri e eventos <code>bifrost.infra.stamps</code>.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Thanos/Prometheus Global</td>
+<td align="left">Sinais de saúde para o Watchdog.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="heimdall.html">Heimdall</a></td>
+<td align="left">Regeneração e assinatura de mapas de topologia (Svalinn ES256).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Tabela de saúde + decorator de Placement.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Kafka Global</td>
+<td align="left">Propagação dos eventos de evacuação (<code>bifrost.infra.stamps</code>).</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p><strong>Estratégia Soft Rehome (herdada do v1):</strong> a identidade lógica (<code>merchants.home_stamp</code>) não muda durante o incidente. A indisponibilidade é um <strong>estado sobreposto</strong> (<code>stamp_health</code>), consultado em todos os caminhos de leitura de topologia. Vantagens: reversão instantânea, zero risco de escrita em massa no master data, e o mapa entregue ao SDK já vem corrigido (o cliente não precisa saber da falha).</p>
+<h3>6.1 Fluxo manual (SRE)</h3><figure><a href="figuras/SPEC-035-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-035-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-035-1.svg">Ampliar ↗</a></figcaption></figure><h3>6.2 Fluxo automático (Sindri Watchdog)</h3><p>Sinais (Thanos Global, poll a cada 30s, herdados do v1): falha de heartbeat do Brokkr &gt; 3 min; <code>rate(5xx) &gt; 5%</code> por 5 min; <code>p99 &gt; 1s</code> por 10 min.</p>
+<figure><a href="figuras/SPEC-035-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-035-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-035-2.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De</th>
+<th align="left">Para</th>
+<th align="left">Gatilho</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">HEALTHY</td>
+<td align="left">SUSPECT</td>
+<td align="left">Qualquer sinal violado</td>
+<td align="left">Alerta <code>StampSuspect</code> (P2); inicia grace period 10 min</td>
+</tr>
+<tr>
+<td align="left">SUSPECT</td>
+<td align="left">HEALTHY</td>
+<td align="left">Sinais normalizados antes do grace period</td>
+<td align="left">Cancela; registra falso-positivo em métrica</td>
+</tr>
+<tr>
+<td align="left">SUSPECT</td>
+<td align="left">EVACUATING</td>
+<td align="left">Grace period expirado com sinais ainda violados</td>
+<td align="left">Avalia guardrails</td>
+</tr>
+<tr>
+<td align="left">EVACUATING</td>
+<td align="left">DRAINING</td>
+<td align="left">Guardrails OK</td>
+<td align="left"><code>TriggerEvacuation()</code> — mesmo caminho do fluxo manual, <code>mode=AUTO</code>; grava <code>signals</code> no <code>evacuation_log</code></td>
+</tr>
+<tr>
+<td align="left">EVACUATING</td>
+<td align="left">BLOCKED</td>
+<td align="left">Guardrail violado</td>
+<td align="left">Evento <code>EvacuationBlocked</code> + PagerDuty (P1); automação pausada</td>
+</tr>
+<tr>
+<td align="left">BLOCKED</td>
+<td align="left">HEALTHY</td>
+<td align="left"><code>bifrost-cli stamp watchdog-reset &lt;id&gt;</code> (humano)</td>
+<td align="left">Auditado em <code>evacuation_log</code> (action <code>RESET</code>)</td>
+</tr>
+<tr>
+<td align="left">DRAINING</td>
+<td align="left">RESTORED</td>
+<td align="left">Restore aceito (§6.4)</td>
+<td align="left">Publica <code>StampRestored</code></td>
+</tr>
+<tr>
+<td align="left">RESTORED</td>
+<td align="left">HEALTHY</td>
+<td align="left">15 min de sinais verdes pós-failback</td>
+<td align="left">Encerra incidente no painel de DR</td>
+</tr>
+</tbody></table></div>
+<p><strong>Guardrails anti-cascata (circuit breakers do Watchdog):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Guardrail</th>
+<th align="left">Regra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Max Evacuation Rate</td>
+<td align="left">No máximo 1 Stamp evacuado automaticamente por 60 min.</td>
+</tr>
+<tr>
+<td align="left">Min Global Capacity</td>
+<td align="left">Nunca evacuar automaticamente se capacidade global restante &lt; 50%.</td>
+</tr>
+<tr>
+<td align="left">Blackout</td>
+<td align="left">&gt; 3 Stamps em alerta simultâneo ⇒ pausar automação e acionar humano (PagerDuty) — provável falha sistêmica (ex.: provedor de métricas).</td>
+</tr>
+</tbody></table></div>
+<h3>6.3 Papel de cada serviço</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Serviço</th>
+<th align="left">Responsabilidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Sindri</strong></td>
+<td align="left">Fonte da verdade do estado desejado. Valida two-person rule (manual) ou guardrails (auto), transiciona o CR para <code>Draining</code>, publica <code>StampEvacuated</code>, aplica taint nos nodes (se o cluster ainda responde) para impedir novos pods.</td>
+</tr>
+<tr>
+<td align="left"><strong>Heimdall</strong></td>
+<td align="left">Corta o tráfego na borda: ao gerar mapas, se o <code>home_stamp</code> do merchant está evacuado, <strong>não</strong> o publica como primário — promove a Spare Cell. Mapas re-assinados (ES256/Svalinn) e cache Dragonfly invalidado.</td>
+</tr>
+<tr>
+<td align="left"><strong>Vanir</strong></td>
+<td align="left">Consistência: mantém <code>stamp_health</code>; o resolver de Placement cruza <code>home_stamp</code> com a saúde e devolve o fallback determinístico. Não altera <code>merchants.home_stamp</code>.</td>
+</tr>
+<tr>
+<td align="left"><strong>Muninn</strong></td>
+<td align="left">Reação no edge: detecta novo mapa (poll/TTL) ou falha de conexão, valida assinatura, migra para a Spare com <code>x-failover-origin</code>; no failback, espera transações pendentes e retorna suavemente.</td>
+</tr>
+</tbody></table></div>
+<h3>6.4 Reversão (re-ocupação) e consistência</h3><ol>
+<li><strong>Restore:</strong> SRE corrige o Stamp e executa <code>POST /api/v1/stamps/{id}/restore</code>. Sindri valida saúde real (probes + métricas por ≥ 15 min verdes) antes de aceitar (<code>412</code> caso contrário).</li>
+<li><strong>Propagação:</strong> Sindri publica <code>StampRestored</code>; Heimdall reinclui o Stamp como primário nos mapas; Vanir marca <code>stamp_health = HEALTHY</code>.</li>
+<li><strong>Failback suave:</strong> Muninn detecta a Home original no mapa e faz a troca após concluir transações pendentes no Spare (sem corte abrupto).</li>
+<li><strong>Reconciliação de master data:</strong> job do Vanir compara <code>stamp_health</code> × eventos emitidos × mapas publicados (versões do Heimdall) e alerta divergências; transações executadas nos Spares carregam <code>x-failover-origin</code>, permitindo ao Reporting DB atribuí-las ao merchant sem ambiguidade. Nenhum UPDATE retroativo em <code>merchants</code> é necessário — é a prova de consistência do Soft Rehome.</li>
+</ol>
+<h3>6.5 Runbook de evacuação (numerado, RTO alvo ≤ 10 min)</h3><p>Runbook oficial do plantão; versionado junto ao serviço e exercitado em game day trimestral. Tempos por etapa somam o RTO alvo; o cronômetro do RTO inicia no passo 3.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Ação / Comando</th>
+<th align="left">Verificação (critério de saída)</th>
+<th align="left">Tempo alvo</th>
+<th align="left">RTO acumulado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">1</td>
+<td align="left"><strong>Confirmar sinais</strong> no dashboard Bifrost Global (painel DR): <code>sindri_watchdog_state{stamp_id=&quot;X&quot;}</code>, taxa de 5xx, heartbeat Brokkr</td>
+<td align="left">≥ 2 sinais violados OU decisão de manutenção emergencial registrada no incidente</td>
+<td align="left">2 min</td>
+<td align="left">— (pré-comando)</td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left"><strong>Abrir incidente</strong> (severidade P1) e convocar segundo aprovador</td>
+<td align="left">Incidente com ID; 2 operadores on-line</td>
+<td align="left">1 min</td>
+<td align="left">— (pré-comando)</td>
+</tr>
+<tr>
+<td align="left">3</td>
+<td align="left"><strong>Disparar evacuação:</strong> <code>bifrost-cli stamp evacuate stamp-br-south-1 --reason &quot;DC outage&quot; --approver op-ana --approver op-bruno</code> (chama <code>POST /api/v1/stamps/{id}/evacuate</code>)</td>
+<td align="left">CLI retorna <code>202</code> com <code>evacuation_id</code>; <code>409/403</code> ⇒ seguir mensagem (guardrail/estado/aprovador repetido)</td>
+<td align="left">1 min</td>
+<td align="left">1 min</td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left"><strong>Verificar propagação do evento:</strong> <code>bifrost-cli stamp status stamp-br-south-1</code></td>
+<td align="left">CR <code>Stamp.phase = Draining</code>; <code>StampEvacuated</code> visível no tópico (<code>kafka-console-consumer</code> ou painel); <code>stamp_registry.phase=&#39;DRAINING&#39;</code></td>
+<td align="left">1 min</td>
+<td align="left">2 min</td>
+</tr>
+<tr>
+<td align="left">5</td>
+<td align="left"><strong>Verificar corte na borda (Heimdall):</strong> painel <code>heimdall_map_regen_duration_ms</code> + <code>bifrost-cli topology map &lt;merchant-amostra&gt;</code></td>
+<td align="left">Mapas de amostra retornam Spare como primária, assinatura ES256 válida, <code>map_version</code> incrementada — em &lt; 60s do passo 3</td>
+<td align="left">1 min</td>
+<td align="left">3 min</td>
+</tr>
+<tr>
+<td align="left">6</td>
+<td align="left"><strong>Verificar master data (Vanir):</strong> <code>SELECT status FROM stamp_health WHERE stamp_id=&#39;stamp-br-south-1&#39;</code> (read-only) ou <code>bifrost-cli stamp health</code></td>
+<td align="left"><code>status = UNAVAILABLE</code>; <code>vanir_placement_fallback_total{stamp_id}</code> crescendo</td>
+<td align="left">1 min</td>
+<td align="left">4 min</td>
+</tr>
+<tr>
+<td align="left">7</td>
+<td align="left"><strong>Acompanhar migração do tráfego:</strong> painel DR — TPS por Stamp e <code>muninn_failover_active_devices</code></td>
+<td align="left">&gt; 99% do TPS original do Stamp evacuado presente nos Spares; tráfego residual &lt; 1%</td>
+<td align="left">5 min</td>
+<td align="left">9 min</td>
+</tr>
+<tr>
+<td align="left">8</td>
+<td align="left"><strong>Registrar RTO e congelar evidências:</strong> conferir <code>sindri_evacuation_rto_seconds</code> e <code>evacuation_log</code> (approvals, signals, rto_seconds)</td>
+<td align="left">Registro completo no <code>evacuation_log</code>; RTO ≤ 10 min anotado no incidente</td>
+<td align="left">1 min</td>
+<td align="left">10 min</td>
+</tr>
+<tr>
+<td align="left">9</td>
+<td align="left"><strong>Estabilização:</strong> manter Stamp em <code>Draining</code>; planejar correção. NÃO destruir o Stamp (dados quentes permanecem nas Cells originais)</td>
+<td align="left">Plano de correção com owner; alerta de tráfego residual (&gt; 1% após 15 min) silencioso</td>
+<td align="left">—</td>
+<td align="left">pós-RTO</td>
+</tr>
+<tr>
+<td align="left">10</td>
+<td align="left"><strong>Failback (quando corrigido):</strong> validar 15 min de sinais verdes → <code>bifrost-cli stamp restore stamp-br-south-1 --approver op-ana --approver op-caio</code> → verificar <code>StampRestored</code>, mapas com Home original, <code>stamp_health=HEALTHY</code>, retorno suave do SDK e job de reconciliação sem divergências</td>
+<td align="left">Restore <code>202</code>; <code>412</code> se saúde insuficiente; painel DR sem devices em failover após TTL dos mapas</td>
+<td align="left">15 min obs. + 5 min exec.</td>
+<td align="left">— (fora do RTO de evacuação)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Abort:</strong> se qualquer verificação dos passos 4–6 falhar por &gt; 5 min, escalar para o líder de incidente; o estado <code>Draining</code> é seguro de manter (não destrói nada) — nunca reverter à força sem diagnóstico.</p>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (Sindri, OpenAPI 3.0)</h3><p>Erros em Problem Details (RFC 7807). Autorização: OIDC de operador via CLI + two-person rule; disparo automático somente pela identidade de workload do Watchdog.</p>
+<h4>POST <code>/api/v1/stamps/{id}/evacuate</code></h4><p>Códigos: <code>202</code> iniciada · <code>403 APPROVALS_REQUIRED</code> (aprovadores ausentes/repetidos) · <code>404</code> · <code>409 INVALID_PHASE</code> (não está Ready/Capped) / <code>GUARDRAIL_VIOLATION</code> (modo auto) · <code>422</code> reason ausente.</p>
+<pre><code>// Request
+{ &quot;reason&quot;: &quot;DC outage — power failure&quot;, &quot;approvals&quot;: [&quot;op-ana&quot;, &quot;op-bruno&quot;] }</code></pre><pre><code>// Response 202
+{ &quot;evacuation_id&quot;: &quot;ev-20260820-0001&quot;, &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;phase&quot;: &quot;Draining&quot;, &quot;mode&quot;: &quot;MANUAL&quot;, &quot;started_at&quot;: &quot;2026-08-20T16:00:05Z&quot;, &quot;affected_cells&quot;: 17, &quot;affected_merchants&quot;: 4210 }</code></pre><pre><code>// Response 409 (Problem Details)
+{ &quot;type&quot;: &quot;https://bifrost.io/problems/guardrail-violation&quot;, &quot;title&quot;: &quot;Evacuação bloqueada por guardrail&quot;, &quot;status&quot;: 409, &quot;code&quot;: &quot;GUARDRAIL_VIOLATION&quot;, &quot;detail&quot;: &quot;Min Global Capacity: capacidade restante 43% &lt; 50%.&quot;, &quot;guardrail&quot;: &quot;MIN_GLOBAL_CAPACITY&quot;, &quot;trace_id&quot;: &quot;00-eeff0011aabb-cc22-01&quot; }</code></pre><h4>POST <code>/api/v1/stamps/{id}/restore</code></h4><p>Códigos: <code>202</code> aceito · <code>404</code> · <code>409 NOT_DRAINING</code> · <code>412 HEALTH_CHECK_FAILED</code> (sinais verdes &lt; 15 min) · <code>403</code> two-person rule.</p>
+<pre><code>// Request
+{ &quot;approvals&quot;: [&quot;op-ana&quot;, &quot;op-caio&quot;] }
+// Response 202
+{ &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;phase&quot;: &quot;Ready&quot;, &quot;restored_at&quot;: &quot;2026-08-21T09:00:00Z&quot;, &quot;verified_green_minutes&quot;: 22 }</code></pre><h4>GET <code>/api/v1/stamps/{id}/health</code></h4><p>Códigos: <code>200</code> · <code>404</code>.</p>
+<pre><code>// Response 200
+{
+  &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;,
+  &quot;watchdog_state&quot;: &quot;SUSPECT&quot;,
+  &quot;signals&quot;: [
+    { &quot;name&quot;: &quot;brokkr_heartbeat&quot;, &quot;status&quot;: &quot;VIOLATED&quot;, &quot;detail&quot;: &quot;last heartbeat 4m12s ago (limit 3m)&quot; },
+    { &quot;name&quot;: &quot;error_rate_5xx&quot;, &quot;status&quot;: &quot;VIOLATED&quot;, &quot;detail&quot;: &quot;8.2% over 5m (limit 5%)&quot; },
+    { &quot;name&quot;: &quot;latency_p99&quot;, &quot;status&quot;: &quot;OK&quot;, &quot;detail&quot;: &quot;410ms (limit 1s)&quot; }
+  ],
+  &quot;grace_period_expires_at&quot;: &quot;2026-08-20T16:08:00Z&quot;,
+  &quot;guardrails&quot;: { &quot;max_evacuation_rate&quot;: &quot;OK&quot;, &quot;min_global_capacity&quot;: &quot;OK (68%)&quot;, &quot;blackout&quot;: &quot;OK (1 stamp em alerta)&quot; }
+}</code></pre><h3>7.2 Eventos Kafka (AsyncAPI)</h3><p>Tópico <strong><code>bifrost.infra.stamps</code></strong>, chave de partição <strong><code>stamp_id</code></strong> (ordem por Stamp: Evacuated → Restored). <strong>Semântica: at-least-once</strong> (publish + <code>kafka_fallback</code> do Sindri); consumidores (Heimdall/Vanir) deduplicam por <code>event_id</code> — o UPSERT de <code>stamp_health</code> e a regeneração de mapas são idempotentes por natureza.</p>
+<pre><code>// bifrost.infra.stamps — StampEvacuated (chave: &quot;stamp-br-south-1&quot;)
+{
+  &quot;event_id&quot;: &quot;d4e5f6a7-b8c9-4012-93de-f45601234abc&quot;,
+  &quot;event_type&quot;: &quot;StampEvacuated&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T16:00:05Z&quot;,
+  &quot;trace_id&quot;: &quot;00-eeff0011aabb-cc22-01&quot;,
+  &quot;data&quot;: { &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;reason&quot;: &quot;DC outage — power failure&quot;, &quot;mode&quot;: &quot;MANUAL&quot;, &quot;triggered_by&quot;: [&quot;op-ana&quot;, &quot;op-bruno&quot;], &quot;evacuation_id&quot;: &quot;ev-20260820-0001&quot; }
+}</code></pre><pre><code>// bifrost.infra.stamps — StampRestored (chave: &quot;stamp-br-south-1&quot;)
+{
+  &quot;event_id&quot;: &quot;e5f6a7b8-c9d0-4123-a4ef-56789abcdef0&quot;,
+  &quot;event_type&quot;: &quot;StampRestored&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-21T09:00:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-1122ccdd3344-ee55-01&quot;,
+  &quot;data&quot;: { &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;verified_by&quot;: [&quot;op-ana&quot;, &quot;op-caio&quot;], &quot;verified_green_minutes&quot;: 22, &quot;evacuation_id&quot;: &quot;ev-20260820-0001&quot; }
+}</code></pre><pre><code>// bifrost.infra.stamps — EvacuationBlocked (chave: &quot;stamp-br-south-1&quot;) — auditoria do Watchdog
+{
+  &quot;event_id&quot;: &quot;f6a7b8c9-d0e1-4234-b5f0-6789abcdef01&quot;,
+  &quot;event_type&quot;: &quot;EvacuationBlocked&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T16:10:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-3344eeff5566-aa77-01&quot;,
+  &quot;data&quot;: { &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;guardrail&quot;: &quot;BLACKOUT&quot;, &quot;detail&quot;: &quot;4 stamps em alerta simultâneo&quot;, &quot;signals_snapshot&quot;: { &quot;error_rate_5xx&quot;: 8.2, &quot;stamps_in_alert&quot;: 4 } }
+}</code></pre><p>Consumidores: Heimdall, Vanir, Portal (<a href="SPEC-034.html">SPEC-034</a>), Reporting. Header HTTP <code>x-failover-origin: {stamp_id}</code> nas transações redirecionadas (contrato já existente no <a href="muninn.html">Muninn v2</a>).</p>
+<h3>7.3 ISO 8583</h3><p>N/A no fluxo de evacuação em si; as transações redirecionadas seguem os fluxos normais do gateway.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>PostgreSQL Global (Stamp-MGMT), migrations Flyway <code>V035x__</code>:</p>
+<pre><code>CREATE TABLE stamp_health (
+    stamp_id     VARCHAR(36) PRIMARY KEY REFERENCES stamp_registry(stamp_id),
+    status       VARCHAR(14) NOT NULL DEFAULT 'HEALTHY',  -- HEALTHY | SUSPECT | UNAVAILABLE
+    reason       VARCHAR(120),
+    mode         VARCHAR(8),                              -- MANUAL | AUTO
+    changed_by   VARCHAR(64),
+    changed_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_stamp_health CHECK (status IN ('HEALTHY','SUSPECT','UNAVAILABLE'))
+);
+
+CREATE TABLE evacuation_log (                             -- trilha append-only de DR
+    id BIGSERIAL PRIMARY KEY,
+    evacuation_id VARCHAR(24) NOT NULL,                   -- ev-YYYYMMDD-NNNN (agrupa EVACUATE..RESTORE)
+    stamp_id     VARCHAR(36) NOT NULL,
+    action       VARCHAR(16) NOT NULL,                    -- EVACUATE | RESTORE | BLOCKED | RESET
+    reason       VARCHAR(120),
+    approvals    JSONB,                                   -- two-person rule (manual)
+    signals      JSONB,                                   -- métricas no disparo (auto)
+    rto_seconds  INTEGER,                                 -- medido: comando → 99% tráfego migrado
+    trace_id     VARCHAR(64),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_evac_action CHECK (action IN ('EVACUATE','RESTORE','BLOCKED','RESET'))
+);
+CREATE INDEX idx_evacuation_log_stamp ON evacuation_log (stamp_id, created_at DESC);
+CREATE INDEX idx_evacuation_log_evac ON evacuation_log (evacuation_id);</code></pre><p><strong>Invariante:</strong> nenhuma migration desta spec toca <code>merchants.home_stamp</code> (verificada por teste de arquitetura: nenhum UPDATE em <code>merchants</code> nos módulos de evacuação). Retenção do <code>evacuation_log</code>: 5 anos (evidência de DR para auditoria).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>RTO</strong> (comando → &gt;99% do tráfego nos Spares)</td>
+<td align="left">≤ 10 min (alvo interno: mapas republicados &lt; 60s; resto é TTL/poll do SDK, ≤ 5 min)</td>
+</tr>
+<tr>
+<td align="left">Detecção automática (falha real → EVACUATING)</td>
+<td align="left">≤ 15 min (grace period de 10 min incluso)</td>
+</tr>
+<tr>
+<td align="left">Propagação <code>stamp_health</code> no Placement</td>
+<td align="left">&lt; 5s após o evento</td>
+</tr>
+<tr>
+<td align="left"><strong>RPO de master data</strong></td>
+<td align="left">0 (nada é reescrito; estado sobreposto apenas)</td>
+</tr>
+<tr>
+<td align="left">Failback</td>
+<td align="left">Sem janela adicional de indisponibilidade percebida pelo SDK</td>
+</tr>
+<tr>
+<td align="left">Latência extra por transação redirecionada (Spare vs Home)</td>
+<td align="left">&lt; 50ms P95 (mesmo continente)</td>
+</tr>
+<tr>
+<td align="left">Falso-positivo do Watchdog (evacuação auto indevida)</td>
+<td align="left">0 por trimestre (guardrails + grace period)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>Two-person rule</strong> para evacuação manual e restore (aprovadores distintos registrados em <code>evacuation_log</code>; API rejeita <code>approvals</code> com operador repetido); via CLI com OIDC — o Portal apenas exibe (<a href="SPEC-034.html">SPEC-034</a>).</li>
+<li><strong>Autorização do disparo automático:</strong> somente o Watchdog do Sindri (identidade de workload mTLS) pode publicar <code>StampEvacuated</code> com <code>mode=AUTO</code>; Heimdall/Vanir rejeitam eventos de origem não autorizada (validação de principal do produtor).</li>
+<li><strong>Integridade dos mapas:</strong> mapas regenerados são novamente assinados pelo Svalinn (ES256, <code>kid</code>) — o SDK rejeita mapas sem assinatura válida, impedindo que um atacante &quot;evacue&quot; merchants para uma célula falsa (ameaça mapeada na SPEC-004).</li>
+<li><strong>Anti-DoS operacional:</strong> guardrails do §6.2 impedem que métricas envenenadas causem evacuação em massa.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>sindri_watchdog_state{stamp_id}</code>, <code>sindri_evacuations_total{mode,result}</code>, <code>sindri_evacuation_rto_seconds</code> (histograma), <code>sindri_evacuation_blocked_total{guardrail}</code>, <code>heimdall_map_regen_duration_ms</code>, <code>vanir_placement_fallback_total{stamp_id}</code>, <code>muninn_failover_active_devices</code> (via telemetria agregada do SDK).</li>
+<li><strong>Alertas:</strong> <code>StampSuspect</code> (P2), <code>StampEvacuated</code> (P1, sempre pagea), <code>EvacuationBlocked</code> (P1 — automação pausada, requer humano), tráfego residual no Stamp evacuado &gt; 1% após 15 min (P1), divergência mapa×stamp_health (P2).</li>
+<li><strong>Dashboard:</strong> painel de DR no <strong>Bifrost Global</strong> (<a href="paineis.html"><code>dashboards.md</code></a>): estado do Watchdog por Stamp, evacuações ativas, RTO medido, devices em failover.</li>
+<li><strong>Runbook:</strong> procedimento completo no §6.5; exercitado em game day trimestral com registro do RTO medido.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Evacuação manual dentro do RTO
+  Dado um Stamp &quot;br-south-1&quot; saudável servindo 100 merchants
+  Quando o SRE executa a evacuação com dois aprovadores distintos
+  Então o evento StampEvacuated é publicado em bifrost.infra.stamps e o CR transita para Draining
+  E o Heimdall republica mapas assinados com as Spare Cells como primárias em menos de 60s
+  E o Vanir passa a responder o Spare para consultas de placement dos merchants afetados
+  E mais de 99% do tráfego chega aos Spares em menos de 10 minutos
+
+Cenário: Two-person rule rejeita aprovador repetido
+  Dado uma chamada de evacuação com approvals [&quot;op-ana&quot;, &quot;op-ana&quot;]
+  Quando o Sindri valida a requisição
+  Então a resposta é 403 APPROVALS_REQUIRED
+  E nenhuma evacuação é iniciada
+
+Cenário: Master data preservado durante a evacuação (Soft Rehome)
+  Dado merchants com home_stamp &quot;br-south-1&quot; e o Stamp evacuado
+  Quando qualquer leitura de topologia ou placement é feita
+  Então a coluna merchants.home_stamp permanece &quot;br-south-1&quot; no banco
+  E as respostas retornam o Spare por efeito da tabela stamp_health
+
+Cenário: Evacuação automática com guardrails satisfeitos
+  Dado o Watchdog observando taxa de erro de 15% no Stamp por mais de 5 minutos
+  E capacidade global restante acima de 50% e nenhuma evacuação na última hora
+  Quando o grace period de 10 minutos expira sem recuperação
+  Então o Sindri dispara a evacuação com mode=AUTO
+  E o registro em evacuation_log contém os sinais métricos do disparo
+
+Cenário: Guardrail bloqueia evacuação em cascata
+  Dado 4 Stamps entrando em alerta simultaneamente
+  Quando o Watchdog avalia o disparo automático
+  Então nenhuma evacuação é executada
+  E o evento EvacuationBlocked {guardrail: BLACKOUT} é publicado
+  E o plantão é acionado via PagerDuty
+  E após intervenção humana o estado BLOCKED só sai via watchdog-reset auditado
+
+Cenário: Failover do dispositivo com rastreabilidade
+  Dado um terminal cuja Home Cell vive no Stamp evacuado
+  Quando o SDK obtém o novo mapa assinado (ou falha ao conectar na Home)
+  Então valida a assinatura ES256 e passa a transacionar na Spare Cell
+  E toda transação redirecionada carrega o header x-failover-origin com o Stamp de origem
+
+Cenário: Evento de evacuação duplicado é inócuo
+  Dado que o Heimdall e o Vanir já processaram o StampEvacuated &quot;ev-20260820-0001&quot;
+  Quando o mesmo evento (mesmo event_id) é reentregue pelo Kafka
+  Então o UPSERT de stamp_health e a regeneração de mapas não produzem mudança de estado
+  E nenhuma nova versão de mapa é publicada
+
+Cenário: Reversão (re-ocupação) com failback suave
+  Dado um Stamp evacuado já corrigido e com sinais verdes por 15 minutos
+  Quando o SRE executa o restore com dois aprovadores
+  Então StampRestored é publicado, os mapas voltam a apontar a Home original
+  E o SDK retorna à Home após concluir as transações pendentes no Spare
+  E o job de reconciliação do Vanir não encontra divergências de master data
+
+Cenário: Restore prematuro é recusado
+  Dado um Stamp em Draining com sinais verdes há apenas 5 minutos
+  Quando o SRE tenta o restore
+  Então a resposta é 412 HEALTH_CHECK_FAILED
+  E o Stamp permanece em Draining
+
+Cenário: Teste de chaos — partição do Stamp
+  Dado o cenário de chaos &quot;particionar Stamp do Stamp-MGMT&quot; executado em staging
+  Quando o Stamp fica inalcançável por mais que o grace period
+  Então a evacuação automática ocorre respeitando os guardrails
+  E nenhuma transação é perdida (idempotency_key previne duplicatas no retorno)
+  E o relatório do game day registra o RTO medido em sindri_evacuation_rto_seconds</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Tamanho</th>
+<th align="left">Conteúdo</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Bandeira e Placement</strong></td>
+<td align="left">M</td>
+<td align="left">Tabela <code>stamp_health</code>, decorator no resolver de Placement do Vanir, consumo de <code>StampEvacuated</code></td>
+<td align="left">SPEC-033 S4 (CRD Stamp + <code>bifrost.infra.stamps</code>); SPEC-031 S4 (Placement)</td>
+<td align="left">Placement retorna Spare com <code>stamp_health=UNAVAILABLE</code> em &lt; 5s do evento; invariante de <code>merchants.home_stamp</code> coberta por teste</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Corte na borda</strong></td>
+<td align="left">M</td>
+<td align="left">Promoção de Spare no gerador de mapas do Heimdall + re-assinatura ES256 + invalidação de cache Dragonfly</td>
+<td align="left">S1 concluída; assinatura de mapas do Heimdall operacional</td>
+<td align="left">Mapa de amostra regenerado e assinado &lt; 60s após evento (medido); SDK de teste valida e troca de destino</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Comando manual</strong></td>
+<td align="left">M</td>
+<td align="left">Endpoints evacuate/restore no Sindri, two-person rule, <code>evacuation_log</code>, integração <code>bifrost-cli</code></td>
+<td align="left">S1/S2 em staging; CLI com OIDC</td>
+<td align="left">202/403/409/412 testados; runbook §6.5 executável ponta a ponta em staging (dry-run)</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Watchdog</strong></td>
+<td align="left">G</td>
+<td align="left">Sinais do Thanos, máquina de estados §6.2, guardrails, disparo automático auditado, <code>EvacuationBlocked</code>, <code>watchdog-reset</code></td>
+<td align="left">S3 concluída; Thanos agregando métricas de ≥ 2 Stamps em staging</td>
+<td align="left">Cenários auto/guardrail/blocked automatizados com métricas sintéticas; snapshot de sinais gravado no log</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Failback + chaos</strong></td>
+<td align="left">G</td>
+<td align="left">Restore com verificação de saúde (15 min verdes), reconciliação do Vanir, game day de chaos com medição de RTO e runbook validado</td>
+<td align="left">S1–S4 completas; staging com ≥ 2 Stamps e Spare Cells</td>
+<td align="left">Game day executado com RTO ≤ 10 min documentado; failback sem janela percebida; relatório de DR arquivado</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-033 entregue (CRD Stamp com estado Draining, eventos <code>bifrost.infra.stamps</code>); ambiente de staging com ≥ 2 Stamps e Spare Cells configuradas; Thanos agregando métricas dos Stamps.</li>
+<li><strong>DoD global:</strong> cenários Gherkin automatizados onde couber + game day executado com RTO ≤ 10 min documentado; runbook revisado pelo plantão; alertas e painel de DR publicados; invariante de master data verificada por teste.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li><strong>Fontes v1:</strong> <code>v1/Bifrost/docs/flows/FLUXO-EVACUACAO-STAMP.md</code> (estratégia Soft Rehome, fluxos manual/automático, guardrails, failback — adaptado à stack v2: PostgreSQL Global como registro, publicação de mapas via API REST assinada do Heimdall com cache Dragonfly, eventos via Kafka Global).</li>
+<li><strong>Documentos v2:</strong> <a href="fluxos.html"><code>v2/flows/fluxos-cross-service.md</code></a> (§11.3 — cenários de chaos) · <a href="sindri.html"><code>v2/services/sindri.md</code></a> · <a href="heimdall.html"><code>v2/services/heimdall.md</code></a> · <a href="vanir.html"><code>v2/services/vanir.md</code></a> · <a href="muninn.html"><code>v2/services/muninn.md</code></a> · <a href="paineis.html"><code>v2/operations/dashboards.md</code></a> · <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

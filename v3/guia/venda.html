@@ -1,0 +1,137 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recuperar e desfazer · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a aria-current="page" href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　05　RECUPERAR E DESFAZER</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 05　/　 BIFROST V3</div><h1>Cobrar uma vez e devolver a prova</h1><details class="toc"><summary>Nesta página · 5 seções</summary><a href="#h0">Caminho da compra A17</a><a href="#h1">Se a resposta se perder</a><a href="#h2">Contrato de recuperação proposto</a><a href="#h3">O que gravar para sobreviver a uma interrupção</a><a href="#h4">Operações diferentes que costumam ser confundidas</a></details><p>Uma consulta que recupera a compra vale tanto quanto a autorização. Em qualquer canal, o sistema que iniciou a venda guarda uma referência antes de enviar. Se o processo fechar, usa essa referência para retomar o atendimento.</p>
+<h2 id="h0">Caminho da compra A17</h2><ol>
+<li>A integração Ponte cria A17 para R$ 100 na filial 05 da Aurora. O cliente integrado resolve o mapa válido e chega ao Huginn autorizado. Um exemplo de rota da base é <code>POST /api/v1/credit/authorize</code>.</li>
+<li>Huginn cruza a identidade autenticada com o vínculo, valida produto, limites, modo de entrada e configuração. Usa Dragonfly e, se necessário, PostgreSQL local. Para integrações sem equipamento, o vínculo da aplicação precisa de contrato próprio.</li>
+<li><strong>Proposta</strong> — reservar a chave de operação em armazenamento durável antes do primeiro envio. Duas instâncias em corrida precisam observar o mesmo dono. Guardar o resumo dos dados de negócio, a rota e a versão do dialeto.</li>
+<li>As regras assinadas primeiro eliminam operações inválidas. Entre as rotas permitidas, prioridade, custo e qualidade podem escolher a adquirente. O conector usa b8583 e o pool daquela rota. O simulador substitui a adquirente no laboratório.</li>
+<li>No fluxo de três mensagens da base, <code>X200</code> pede a venda e <code>X210</code> traz o resultado. Quando aprovada, registrar o evento e a pendência de conclusão juntos. O cliente recebe os dados da via e, ao finalizar, envia a <a href="confirmacao.html">segunda requisição de confirmação</a>. Huginn traduz essa requisição para a mensagem interna <code>X202</code> quando aplicável. Uma aprovação intermediária ainda pode exigir confirmação.</li>
+<li>Persistir a prova de efetivação e a via recuperável, devolver o resultado e distribuir eventos para acompanhamento. O consumidor de relatórios pode atrasar sem obrigar o comprador a pagar novamente.</li>
+</ol>
+<p><a id="incerta"></a></p>
+<h2 id="h1">Se a resposta se perder</h2><figure><a href="figuras/venda-1.svg" target="_blank" rel="noopener"><img src="figuras/venda-1.svg" alt="Se a resposta se perder"></a><figcaption>Se a resposta se perder · <a target="_blank" rel="noopener" href="figuras/venda-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Regra confirmada.</strong> O sistema tenta preservar a venda. O cliente integrado pede desfazimento como último recurso se não conseguir recuperar o resultado. Não há informação sobre a entrega do produto. A ausência de impressão, o tempo esgotado ou um retorno vazio da reserva não comprovam ausência da venda.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>O que se sabe</th>
+<th>Resposta para a integração</th>
+<th>Ação do sistema</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Autorizada, ainda aberta</td>
+<td>“Autorizada. Aguardando finalização.” e dados para emissão da via</td>
+<td>Retomar a etapa local e enviar confirmação se concluída.</td>
+</tr>
+<tr>
+<td>Venda efetivada com prova</td>
+<td>“Venda realizada” e a via da mesma compra</td>
+<td>Repetir a consulta devolve o mesmo conteúdo autorizado.</td>
+</tr>
+<tr>
+<td>Venda efetivada, via indisponível</td>
+<td>“Venda realizada. Recuperando comprovante.”</td>
+<td>Buscar ou reconstruir a via conforme o contrato. Não cobrar outra vez nem cancelar só pela falta de impressão.</td>
+</tr>
+<tr>
+<td>Fonte responsável comprova que não ocorreu e não existe envio aberto</td>
+<td>“Venda não existe”</td>
+<td>Liberar uma nova intenção se o cliente quiser comprar.</td>
+</tr>
+<tr>
+<td>Recusa ou desfazimento confirmado</td>
+<td>“Recusada” ou “Desfeita”</td>
+<td>Preservar o fato e seu motivo.</td>
+</tr>
+<tr>
+<td>Sem conclusão, inclusive origem inacessível</td>
+<td>“Em conferência” e referência</td>
+<td>Consultar com intervalos limitados. Se não recuperar a resposta, aceitar o pedido de último recurso da integração e verificar elegibilidade.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h2">Contrato de recuperação proposto</h2><p>Estes caminhos complementam o <a href="huginn.html">Huginn da base</a>. São rascunhos para teste de contrato. O escopo do consultante vem do vínculo autenticado. A busca não deve revelar uma venda de outro cliente.</p>
+<pre><code>GET /api/v1/sales/A17
+GET /api/v1/sales/A17/receipt
+POST /api/v1/sales/A17/recovery-requests</code></pre><pre><code>{
+  &quot;sale_id&quot;: &quot;A17&quot;,
+  &quot;outcome&quot;: &quot;EFFECTIVE&quot;,
+  &quot;amount_minor&quot;: 10000,
+  &quot;currency&quot;: &quot;BRL&quot;,
+  &quot;receipt&quot;: {&quot;id&quot;: &quot;via-17&quot;, &quot;available&quot;: true},
+  &quot;revision&quot;: 4
+}</code></pre><ul>
+<li><strong>Consulta.</strong> Responder <code>200</code> para desfecho conhecido, inclusive <code>NOT_EFFECTED</code> quando houver prova de inexistência. <code>202</code> e <code>Retry-After</code> indicam apuração em curso. Erro de acesso ou indisponibilidade técnica nunca significa inexistência financeira.</li>
+<li><strong>Comprovante.</strong> Disponibilizar a via permitida, valor, moeda, estabelecimento, horário, referências e autorização quando aplicável. Separar o conteúdo autorizado da forma de exibição em papel ou digital. Fixar prazo de guarda e regras por parceiro antes de usar dados reais.</li>
+<li><strong>Último recurso.</strong> A integração registra intenção explícita com motivo, chave própria e referência original. O gateway tenta resolver de novo, escolhe no máximo uma ação compatível com o estado e retorna o identificador de acompanhamento. Repetir o pedido não pode abrir uma segunda compensação. Se já houver comprovação da venda, responder com o resultado recuperado. Casos contraditórios seguem para conferência.</li>
+<li><strong>Após mudança de ambiente.</strong> Resolver a origem pela referência estável carregada pelo cliente ou por índice mínimo replicado. Exigir vínculo e verificar a autoria na origem. Consulta ao relatório é auxiliar. Se origem e adquirente não puderem confirmar o estado, preservar a pendência.</li>
+</ul>
+<h2 id="h3">O que gravar para sobreviver a uma interrupção</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Registro proposto</th>
+<th>Identidade e regra de escrita</th>
+<th>Falha que resolve</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>operation_claim</code></td>
+<td>Restrição única sobre vínculo estável, operação e chave. Resumo canônico de valor, moeda e pedido. Excluir destino e geração da identidade.</td>
+<td>Mesma chave e conteúdo devolvem estado existente. Outro conteúdo gera conflito.</td>
+</tr>
+<tr>
+<td><code>payment_events</code></td>
+<td>Um identificador por evento e sequência única por venda. Apenas acréscimos.</td>
+<td>Reconstruir o histórico de aprovação, confirmação e devolução.</td>
+</tr>
+<tr>
+<td><code>sale_state</code></td>
+<td>Uma linha por venda, versão condicional, origem, rota, referência externa e saldo devolvível.</td>
+<td>Serializar confirmação, desfazimento e devoluções parciais concorrentes.</td>
+</tr>
+<tr>
+<td><code>pending_actions</code></td>
+<td>Uma ação por comando lógico, prazo, estado, tentativas e motivo.</td>
+<td>Diferenciar espera pelo cliente de envio autorizado e de resultado incerto.</td>
+</tr>
+<tr>
+<td><code>receipt_ref</code></td>
+<td>Venda, versão da via, referência restrita, origem e validade.</td>
+<td>Recuperar o comprovante sem armazenar a mensagem bruta inteira.</td>
+</tr>
+<tr>
+<td><code>publication</code></td>
+<td>Evento e estado de entrega escritos junto do fato. Consumidor deduplica pelo evento.</td>
+<td>Reiniciar após gravar a venda e antes de notificar o relatório.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Janela crítica.</strong> Se o processo cair depois de transmitir e antes de registrar a resposta, a reserva local da chave não comprova o que a adquirente fez. Conservar a referência externa antes do envio e consultar pelo identificador aceito pelo parceiro. A ausência de consulta confiável é uma restrição de homologação daquele dialeto. <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Referência sobre intenção e repetição</a>.</p>
+<h2 id="h4">Operações diferentes que costumam ser confundidas</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Intenção</th>
+<th>Caminho da base</th>
+<th>Limite a preservar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Concluir</td>
+<td><code>X202</code> interna</td>
+<td>Exigir a segunda requisição do cliente após a etapa final do canal.</td>
+</tr>
+<tr>
+<td>Desfazer antes da confirmação</td>
+<td><code>/undo</code> · <code>X420/X430</code></td>
+<td>Cancelar o trabalho de confirmação de modo indivisível com a reserva da ação.</td>
+</tr>
+<tr>
+<td>Recuperar sem conhecer a resposta original</td>
+<td><code>/reverse</code> · <code>X400/X410</code> na reserva</td>
+<td>Último recurso após consulta frustrada e pedido da integração. Exige suporte do parceiro, correlação e arbitragem.</td>
+</tr>
+<tr>
+<td>Devolver depois da confirmação</td>
+<td><code>/refund</code> · <code>X200</code> com operação específica</td>
+<td>Comando próprio referenciando a compra. R$ 40 devolvidos de R$ 100 deixam no máximo R$ 60. Não iniciar por falha de comunicação.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Teste decisivo.</strong> Derrubar a resposta após o simulador efetivar uma compra, reiniciar o cliente, consultar por outro destino e comparar valor, referência e comprovante. Contar no simulador uma venda e zero desfazimentos. Repetir no POS, no PDV via TEF e na integração web. Em outro teste, perder também as consultas e repetir o pedido de desfazimento. Exigir uma única ação elegível e comprovação do desfecho.</p>
+<footer><a href="confirmacao.html">← Autorizar e confirmar</a><a href="arquitetura.html">Mapa da arquitetura →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

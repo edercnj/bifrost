@@ -1,0 +1,520 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Simulador — Cadastro de Estabelecimentos/Terminais e Regras de Comportamento · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-023</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-2-simulador/SPEC-023-simulador-cadastro-estabelecimentos.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-020.html">SPEC-020</a><br>Operações propostas · <a href="forge.html#OP04">OP04</a></div><h1>SPEC-023 — Simulador — Cadastro de Estabelecimentos/Terminais e Regras de Comportamento</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Entregar a API REST (OpenAPI 3.0) de cadastro de Estabelecimentos (MID) e Terminais (TID) do <code>bifrost-simulator</code>, com <strong>flags de comportamento</strong> (<code>TIMEOUT</code>, <code>DECLINE</code> etc.) que tornam o autorizador sintético programável por cenário. Inclui a implementação da <strong>Regra de Timeout (RULE-002)</strong> — sleep de ~35s com precedência TID &gt; MID — e seeds de massa de teste, permitindo cenários determinísticos para certificar o circuit breaker e o Stand-in Processing (SiP) do Huginn.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> para testar resiliência (timeout → desfazimento → circuit breaker aberto → SiP) é preciso que terminais/estabelecimentos específicos se comportem mal <strong>sob demanda</strong>, sem redeploy nem acesso direto ao banco do simulador.</li>
+<li><strong>Beneficiários:</strong> QA/certificação e SRE do Huginn (Resilience4j, bulkheads, SiP), desenvolvedores que precisam de massa de teste reproduzível.</li>
+<li><strong>Métrica de sucesso:</strong> um teste automatizado cadastra um TID com flag <code>TIMEOUT</code> via API, dispara uma venda e observa o Huginn estourar timeout (~30s), enviar 1420 e abrir o circuito — tudo sem intervenção manual.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>API REST/JSON documentada em OpenAPI 3.0: CRUD de Merchants (<code>/v1/merchants</code>) e Terminals (<code>/v1/merchants/{merchantId}/terminals</code>).</li>
+<li>Validações: unicidade de <code>merchantId</code> (max 15 chars) e de <code>terminalId</code> por merchant; CPF/CNPJ com dígito verificador (mod 11); MCC numérico de 4 dígitos.</li>
+<li>Flags de comportamento por MID e por TID: <code>TIMEOUT</code> (sleep configurável, default 35s), <code>DECLINE</code> (força DE 39 configurável), <code>CLOSE_CONNECTION</code> (encerra o socket sem responder).</li>
+<li><strong>Regra de Timeout (RULE-002)</strong> aplicada no pipeline transacional (hook criado na SPEC-021), <strong>antes de qualquer outra regra de negócio</strong>.</li>
+<li>Integração do pipeline ISO com o cadastro: validação de existência do MID (DE 42) e de vínculo TID→MID (DE 41).</li>
+<li>Endpoints de consulta (GET, paginação e filtro por flag) para inspeção de massa.</li>
+<li><strong>Seeds</strong> de massa de teste (merchants/terminais canônicos por cenário) aplicados via migration/import idempotente no startup e no docker-compose.</li>
+<li>Autenticação da API por API Key (ambiente interno de teste).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Console/UI de administração — futuro (fase de tooling), se necessário.</li>
+<li>Regras de comportamento por PAN/BIN — a decisão por valor já é coberta pela Regra dos Centavos (<a href="SPEC-021.html">SPEC-021</a>).</li>
+<li>Sincronização do cadastro do simulador com o Master Data produtivo (Vanir) — o simulador é isolado por design.</li>
+<li>Perfis de produto especiais (transporte/voucher/sub-adquirência) usam este cadastro, mas suas validações são da <a href="SPEC-024.html">SPEC-024</a>.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-020</td>
+<td align="left">Runtime do simulador, persistência e observabilidade base.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-021 (soft)</td>
+<td align="left">O hook RULE-002 do pipeline 1200 consome as flags deste cadastro.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL 16</td>
+<td align="left">Tabelas <code>merchants</code> e <code>terminals</code>.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Huginn (consumidor)</td>
+<td align="left">Circuit breaker e SiP do Huginn são os alvos da certificação.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>API Quarkus REST (SmallRye OpenAPI) no mesmo processo do simulador, porta HTTP separada da porta ISO/TCP. O pipeline transacional consulta o cadastro com cache in-memory curto (TTL 5s) para não penalizar a latência de autorização.</p>
+<h3>6.1 Regra de Timeout — RULE-002 (extraída de BIF-001, verbatim)</h3><blockquote>
+<p>Se um TID (terminal) ou MID (estabelecimento) estiver configurado com a flag <code>TIMEOUT</code>, o simulador deve forçar um <code>sleep</code> de <strong>35 segundos</strong> antes de responder (ou encerrar a conexão, configurável). A regra de timeout deve ser aplicada <strong>antes de qualquer outra regra de negócio</strong>. A <strong>flag do TID tem prioridade sobre a flag do MID</strong>.</p>
+</blockquote>
+<p>Cenários de aplicação (fonte de verdade do épico):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Flag no TID</th>
+<th align="left">Flag no MID</th>
+<th align="left">Aplica timeout?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Não</td>
+<td align="left">Sim</td>
+<td align="left"><strong>Não</strong> — a configuração do TID (sem flag) prevalece sobre o MID</td>
+</tr>
+<tr>
+<td align="left">Sim</td>
+<td align="left">Não</td>
+<td align="left"><strong>Sim</strong></td>
+</tr>
+<tr>
+<td align="left">Sim</td>
+<td align="left">Sim</td>
+<td align="left"><strong>Sim</strong></td>
+</tr>
+<tr>
+<td align="left">Não</td>
+<td align="left">Não</td>
+<td align="left">Não</td>
+</tr>
+</tbody></table></div>
+<p>Ou seja: a configuração do terminal <strong>sobrescreve</strong> a do estabelecimento (<code>forceTimeout</code> do terminal &quot;overrides merchant config&quot;, STORY-009); o MID só define o default quando o terminal não declara a própria configuração.</p>
+<figure><a href="figuras/SPEC-023-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-023-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-023-1.svg">Ampliar ↗</a></figcaption></figure><p>O sleep de ~35s é deliberadamente maior que o timeout típico do cliente (~30s no POS; configurável no pool do Huginn), forçando timeout no cliente e o consequente desfazimento (1420 — SPEC-022).</p>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>Eventos Kafka / ISO 8583:</strong> N/A nesta spec (o efeito das flags aparece nos fluxos ISO das SPEC-021/022).</li>
+<li><strong>REST (OpenAPI 3.0):</strong></li>
+</ul>
+<p>Regras gerais do contrato:</p>
+<ul>
+<li><strong>Autenticação:</strong> header <code>X-API-Key</code> obrigatório em todas as rotas; ausente/inválida ⇒ <code>401</code> (problem+json).</li>
+<li><strong>Paginação:</strong> query <code>page</code> (default <code>0</code>) e <code>size</code> (default <code>20</code>, máx <code>100</code>); resposta em envelope <code>{ &quot;content&quot;: [...], &quot;page&quot;: 0, &quot;size&quot;: 20, &quot;totalElements&quot;: 42 }</code>.</li>
+<li><strong>Erros:</strong> corpo <code>application/problem+json</code> (RFC 7807): <code>{ &quot;type&quot;: &quot;about:blank&quot;, &quot;title&quot;: &quot;...&quot;, &quot;status&quot;: 400, &quot;detail&quot;: &quot;...&quot;, &quot;errors&quot;: [{ &quot;field&quot;: &quot;document&quot;, &quot;message&quot;: &quot;invalid check digit&quot; }] }</code>.</li>
+<li><strong>Content-Type:</strong> <code>application/json; charset=utf-8</code> em requests e responses.</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Método/Rota</th>
+<th align="left">Descrição</th>
+<th align="left">Respostas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>POST /v1/merchants</code></td>
+<td align="left">Cria estabelecimento</td>
+<td align="left"><code>201</code> (recurso criado + <code>Location</code>), <code>400</code> (validação), <code>401</code>, <code>409</code> (duplicado)</td>
+</tr>
+<tr>
+<td align="left"><code>GET /v1/merchants/{merchantId}</code></td>
+<td align="left">Consulta</td>
+<td align="left"><code>200</code>, <code>401</code>, <code>404</code></td>
+</tr>
+<tr>
+<td align="left"><code>GET /v1/merchants?flag=TIMEOUT&amp;page=0&amp;size=20</code></td>
+<td align="left">Lista/filtra por flag de comportamento</td>
+<td align="left"><code>200</code> (envelope paginado), <code>401</code></td>
+</tr>
+<tr>
+<td align="left"><code>PUT /v1/merchants/{merchantId}</code></td>
+<td align="left">Atualiza dados/flags (substituição integral do recurso)</td>
+<td align="left"><code>200</code>, <code>400</code>, <code>401</code>, <code>404</code></td>
+</tr>
+<tr>
+<td align="left"><code>DELETE /v1/merchants/{merchantId}</code></td>
+<td align="left">Remove (soft delete: <code>active=false</code>)</td>
+<td align="left"><code>204</code>, <code>401</code>, <code>404</code></td>
+</tr>
+<tr>
+<td align="left"><code>POST /v1/merchants/{merchantId}/terminals</code></td>
+<td align="left">Cria terminal</td>
+<td align="left"><code>201</code>, <code>400</code>, <code>401</code>, <code>404</code> (merchant), <code>409</code> (TID duplicado no merchant)</td>
+</tr>
+<tr>
+<td align="left"><code>GET/PUT/DELETE /v1/merchants/{merchantId}/terminals/{terminalId}</code></td>
+<td align="left">CRUD terminal</td>
+<td align="left"><code>200</code>/<code>204</code>, <code>400</code>, <code>401</code>, <code>404</code></td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo — <code>POST /v1/merchants</code>:</strong></p>
+<pre><code>{
+  &quot;merchantId&quot;: &quot;2800000001&quot;,
+  &quot;document&quot;: &quot;12345678000199&quot;,
+  &quot;legalName&quot;: &quot;Simulated Store LTDA&quot;,
+  &quot;tradeName&quot;: &quot;SimStore&quot;,
+  &quot;mcc&quot;: &quot;5411&quot;,
+  &quot;address&quot;: { &quot;street&quot;: &quot;Rua Exemplo&quot;, &quot;number&quot;: &quot;100&quot;, &quot;city&quot;: &quot;Sao Paulo&quot;, &quot;state&quot;: &quot;SP&quot;, &quot;zip&quot;: &quot;01000-000&quot;, &quot;country&quot;: &quot;076&quot; },
+  &quot;configurations&quot;: { &quot;behavior&quot;: &quot;NONE&quot;, &quot;forceTimeout&quot;: false, &quot;allowedMccs&quot;: [&quot;*&quot;] }
+}</code></pre><p><strong>Exemplo — <code>POST /v1/merchants/{merchantId}/terminals</code>:</strong></p>
+<pre><code>{
+  &quot;terminalId&quot;: &quot;TERM0001&quot;,
+  &quot;model&quot;: &quot;SmartPOS&quot;,
+  &quot;serialNumber&quot;: &quot;SN123456&quot;,
+  &quot;configurations&quot;: {
+    &quot;behavior&quot;: &quot;TIMEOUT&quot;,
+    &quot;forceTimeout&quot;: true,
+    &quot;timeoutSeconds&quot;: 35,
+    &quot;timeoutMode&quot;: &quot;SLEEP&quot;
+  }
+}</code></pre><p><strong>Exemplos de resposta:</strong></p>
+<p><code>201 Created</code> (POST /v1/merchants) — echo do recurso + metadados, header <code>Location: /v1/merchants/2800000001</code>:</p>
+<pre><code>{
+  &quot;merchantId&quot;: &quot;2800000001&quot;,
+  &quot;document&quot;: &quot;12345678000199&quot;,
+  &quot;legalName&quot;: &quot;Simulated Store LTDA&quot;,
+  &quot;tradeName&quot;: &quot;SimStore&quot;,
+  &quot;mcc&quot;: &quot;5411&quot;,
+  &quot;address&quot;: { &quot;street&quot;: &quot;Rua Exemplo&quot;, &quot;number&quot;: &quot;100&quot;, &quot;city&quot;: &quot;Sao Paulo&quot;, &quot;state&quot;: &quot;SP&quot;, &quot;zip&quot;: &quot;01000-000&quot;, &quot;country&quot;: &quot;076&quot; },
+  &quot;configurations&quot;: { &quot;behavior&quot;: &quot;NONE&quot;, &quot;forceTimeout&quot;: false, &quot;allowedMccs&quot;: [&quot;*&quot;] },
+  &quot;active&quot;: true,
+  &quot;createdAt&quot;: &quot;2026-08-20T12:00:00Z&quot;,
+  &quot;updatedAt&quot;: &quot;2026-08-20T12:00:00Z&quot;
+}</code></pre><p><code>400 Bad Request</code> (CNPJ inválido, problem+json):</p>
+<pre><code>{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Validation failed&quot;,
+  &quot;status&quot;: 400,
+  &quot;detail&quot;: &quot;1 field(s) failed validation&quot;,
+  &quot;errors&quot;: [{ &quot;field&quot;: &quot;document&quot;, &quot;message&quot;: &quot;invalid check digit (mod 11)&quot; }]
+}</code></pre><p><code>409 Conflict</code> (duplicidade):</p>
+<pre><code>{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Conflict&quot;,
+  &quot;status&quot;: 409,
+  &quot;detail&quot;: &quot;Merchant ID already exists&quot;
+}</code></pre><h3>7.1 Flags de comportamento — enum exaustivo</h3><p>Campo <code>configurations.behavior</code> (aplicável a Merchant <strong>e</strong> Terminal):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left"><code>behavior</code></th>
+<th align="left">Semântica exata</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>NONE</code></td>
+<td align="left">Nenhum comportamento forçado; a transação segue o pipeline normal (validações + Regra dos Centavos). É o default quando <code>configurations</code> existe sem <code>behavior</code>.</td>
+</tr>
+<tr>
+<td align="left"><code>TIMEOUT</code></td>
+<td align="left"><strong>Sleep não-bloqueante de <code>timeoutSeconds</code> (default 35s) ANTES de qualquer outra regra de negócio</strong> (RULE-002). Ao fim do sleep: <code>timeoutMode=SLEEP</code> ⇒ processa o pipeline normalmente e responde (o DE 39 final reflete as demais regras); <code>timeoutMode=CLOSE</code> ⇒ encerra o socket sem responder.</td>
+</tr>
+<tr>
+<td align="left"><code>DECLINE</code></td>
+<td align="left">Responde imediatamente com DE 39 = <code>declineCode</code> (default <code>&quot;05&quot;</code>), <strong>sem</strong> avaliar a Regra dos Centavos; RRN gerado, DE 38 ausente.</td>
+</tr>
+<tr>
+<td align="left"><code>CLOSE_CONNECTION</code></td>
+<td align="left">Encerra o socket imediatamente ao rotear a transação, sem sleep e sem resposta (simula queda abrupta do autorizador).</td>
+</tr>
+</tbody></table></div>
+<p>Campos de <code>configurations</code> (todos opcionais; validados pela API):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo / Faixa</th>
+<th align="left">Default</th>
+<th align="left">Observação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>behavior</code></td>
+<td align="left">enum acima</td>
+<td align="left"><code>NONE</code></td>
+<td align="left">Um único comportamento por configuração</td>
+</tr>
+<tr>
+<td align="left"><code>timeoutSeconds</code></td>
+<td align="left">inteiro <code>1</code>..<code>120</code></td>
+<td align="left"><code>35</code></td>
+<td align="left">Só relevante com <code>behavior=TIMEOUT</code></td>
+</tr>
+<tr>
+<td align="left"><code>timeoutMode</code></td>
+<td align="left"><code>SLEEP</code> | <code>CLOSE</code></td>
+<td align="left"><code>SLEEP</code></td>
+<td align="left">Só relevante com <code>behavior=TIMEOUT</code></td>
+</tr>
+<tr>
+<td align="left"><code>declineCode</code></td>
+<td align="left"><code>an 2</code> (código DE 39 válido)</td>
+<td align="left"><code>&quot;05&quot;</code></td>
+<td align="left">Só relevante com <code>behavior=DECLINE</code></td>
+</tr>
+<tr>
+<td align="left"><code>forceTimeout</code></td>
+<td align="left">boolean</td>
+<td align="left"><code>false</code></td>
+<td align="left"><strong>Legado STORY-009:</strong> <code>true</code> equivale a <code>behavior=TIMEOUT</code>; aceito por compatibilidade de payload e normalizado na persistência</td>
+</tr>
+<tr>
+<td align="left"><code>allowedMccs</code></td>
+<td align="left">array de <code>n 4</code> ou <code>[&quot;*&quot;]</code></td>
+<td align="left"><code>[&quot;*&quot;]</code></td>
+<td align="left">Consumido pelos perfis da SPEC-024</td>
+</tr>
+</tbody></table></div>
+<h3>7.2 Precedência e ordem de avaliação no pipeline ISO</h3><p><strong>Precedência TID &gt; MID (RULE-002):</strong> se o terminal possui objeto <code>configurations</code> próprio (mesmo com <code>behavior=NONE</code>), a configuração do MID é <strong>integralmente ignorada</strong>; a do MID vale somente quando o terminal não declara <code>configurations</code>. A matriz de 4 combinações da §6.1 é o teste canônico.</p>
+<p>Ordem de avaliação (fixa, antes da Regra dos Centavos da SPEC-021):</p>
+<ol>
+<li>MID (DE 42) inexistente ou <code>active=false</code> ⇒ DE 39 = <code>03</code> (Invalid Merchant).</li>
+<li>TID (DE 41) inexistente, <code>active=false</code> ou vinculado a outro MID ⇒ DE 39 = <code>58</code> (Transaction Not Permitted to Terminal).</li>
+<li>Resolve configuração efetiva (TID &gt; MID).</li>
+<li><code>behavior=CLOSE_CONNECTION</code> ⇒ fecha socket. <code>behavior=TIMEOUT</code> ⇒ sleep e, conforme <code>timeoutMode</code>, fecha ou segue.</li>
+<li><code>behavior=DECLINE</code> ⇒ responde <code>declineCode</code>.</li>
+<li><code>behavior=NONE</code> ⇒ demais regras (Centavos, produtos especiais etc.).</li>
+</ol>
+<h2 id="h7">8. Modelo de Dados</h2><pre><code>CREATE TABLE merchants (
+    merchant_id   VARCHAR(15) PRIMARY KEY,
+    document      VARCHAR(14) NOT NULL,
+    legal_name    TEXT        NOT NULL,
+    trade_name    TEXT,
+    mcc           CHAR(4)     NOT NULL,
+    address       JSONB       NOT NULL,
+    configurations JSONB      NOT NULL DEFAULT '{}'::jsonb, -- behavior, forceTimeout, allowedMccs...
+    active        BOOLEAN     NOT NULL DEFAULT true,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE terminals (
+    terminal_id    VARCHAR(8)  NOT NULL,
+    merchant_id    VARCHAR(15) NOT NULL REFERENCES merchants (merchant_id),
+    model          TEXT,
+    serial_number  TEXT,
+    configurations JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    active         BOOLEAN     NOT NULL DEFAULT true,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (merchant_id, terminal_id)
+);
+
+CREATE INDEX idx_terminals_tid ON terminals (terminal_id);</code></pre><ul>
+<li>Sem particionamento (baixo volume); retenção indefinida (massa de teste).</li>
+<li>Validação do enum <code>behavior</code> na camada de API (JSONB não carrega CHECK); payload persistido já normalizado (<code>forceTimeout</code> → <code>behavior=TIMEOUT</code>).</li>
+<li><strong>Seeds canônicos</strong> (versionados junto às migrations Flyway, aplicação idempotente por chave natural):</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left"><code>merchantId</code></th>
+<th align="left"><code>terminalId</code></th>
+<th align="left">Configuração</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>2800000001</code></td>
+<td align="left"><code>TERM0001</code></td>
+<td align="left"><code>NONE</code> / <code>NONE</code></td>
+<td align="left">Caminho feliz</td>
+</tr>
+<tr>
+<td align="left"><code>2800000002</code></td>
+<td align="left"><code>TERMTOUT</code></td>
+<td align="left">MID <code>NONE</code>, TID <code>TIMEOUT</code> (SLEEP, 35s)</td>
+<td align="left">RULE-002 linha &quot;TID sim / MID não&quot;</td>
+</tr>
+<tr>
+<td align="left"><code>2800000003</code></td>
+<td align="left"><code>TERM0003</code></td>
+<td align="left">MID <code>TIMEOUT</code>, TID <strong>sem</strong> <code>configurations</code></td>
+<td align="left">Herança do MID (timeout aplica)</td>
+</tr>
+<tr>
+<td align="left"><code>2800000004</code></td>
+<td align="left"><code>TERMNORM</code></td>
+<td align="left">MID <code>TIMEOUT</code>, TID <code>NONE</code></td>
+<td align="left">Precedência TID &gt; MID (timeout <strong>não</strong> aplica)</td>
+</tr>
+<tr>
+<td align="left"><code>2800000005</code></td>
+<td align="left"><code>TERMCLOS</code></td>
+<td align="left">TID <code>TIMEOUT</code> com <code>timeoutMode=CLOSE</code></td>
+<td align="left">Queda após sleep</td>
+</tr>
+<tr>
+<td align="left"><code>2800000006</code></td>
+<td align="left"><code>TERMDECL</code></td>
+<td align="left">TID <code>DECLINE</code> (<code>declineCode=&quot;05&quot;</code>)</td>
+<td align="left">Recusa forçada</td>
+</tr>
+<tr>
+<td align="left"><code>2800000007</code></td>
+<td align="left"><code>TERMDROP</code></td>
+<td align="left">TID <code>CLOSE_CONNECTION</code></td>
+<td align="left">Queda abrupta sem sleep</td>
+</tr>
+<tr>
+<td align="left"><code>2800000008</code></td>
+<td align="left"><code>TERM0008</code></td>
+<td align="left">perfil transporte (<code>allowedMccs: [&quot;4111&quot;,&quot;4789&quot;]</code>)</td>
+<td align="left">SPEC-024</td>
+</tr>
+<tr>
+<td align="left"><code>2800000009</code></td>
+<td align="left"><code>TERM0009</code></td>
+<td align="left">perfil voucher / sub-adquirente</td>
+<td align="left">SPEC-024</td>
+</tr>
+</tbody></table></div>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herda <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li><strong>Latência da API:</strong> &lt; 200ms p99 nos CRUDs, a 50 req/s sustentados.</li>
+<li><strong>Impacto no hot path ISO:</strong> lookup de cadastro (com cache TTL 5s) adiciona &lt; 5ms p99 à autorização.</li>
+<li><strong>Precisão do timeout:</strong> sleep de <code>timeoutSeconds</code> com desvio &lt; 500ms (asserções de duração nos testes dependem disso).</li>
+<li><strong>Propagação de flags:</strong> alteração via API refletida no pipeline em no máximo 5s (TTL do cache).</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>API acessível apenas na rede de laboratório; autenticação por API Key (rotacionável via segredo padrão da plataforma — referenciar SPEC-004).</li>
+<li>CPF/CNPJ de massa de teste são sintéticos; ainda assim tratados como dado pessoal em logs (LGPD): logar apenas <code>merchantId</code>.</li>
+<li>Ameaça específica: abuso da flag <code>TIMEOUT</code> esgotando threads do simulador — mitigada tratando o sleep em scheduler não-bloqueante (event-loop livre) e limitando transações simultâneas em espera.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>simulator_registry_requests_total{route,status}</code>, <code>simulator_behavior_applied_total{behavior,source=&quot;TID|MID&quot;}</code>, <code>simulator_forced_timeouts_active</code> (gauge), <code>simulator_unknown_merchant_total</code>.</li>
+<li><strong>Traces:</strong> span de lookup do cadastro dentro do trace da transação, com atributos <code>sim.behavior</code> e <code>sim.behavior_source</code>.</li>
+<li><strong>Logs:</strong> aplicação de comportamento forçado sempre logada (TID, MID, behavior, duração) — evidência para os relatórios de certificação.</li>
+<li><strong>Dashboard:</strong> &quot;Simulador — Comportamentos&quot; cruzando flags ativas e timeouts aplicados; alerta se houver timeout forçado ativo fora de janela de teste de resiliência.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Cadastro de novo estabelecimento
+  Dado um payload de Merchant válido com ID inédito
+  Quando submeto ao endpoint POST /v1/merchants
+  Então deve persistir os dados e retornar HTTP 201 com o recurso criado
+
+Cenário: Tentativa de duplicidade de ID
+  Dado um Merchant já cadastrado com ID &quot;100&quot;
+  Quando tento cadastrar outro Merchant com ID &quot;100&quot;
+  Então deve rejeitar com HTTP 409 Conflict
+  E retornar mensagem &quot;Merchant ID already exists&quot;
+
+Cenário: Documento inválido
+  Dado um payload de Merchant com CNPJ de dígito verificador inválido
+  Quando submeto ao endpoint POST /v1/merchants
+  Então deve rejeitar com HTTP 400 e apontar o campo &quot;document&quot;
+
+Cenário: Cadastro de terminal com timeout
+  Dado um Merchant existente
+  Quando cadastro um Terminal com &quot;behavior&quot;: &quot;TIMEOUT&quot;
+  Então o terminal deve ser salvo com essa flag
+  E transações futuras para este terminal devem sofrer latência forçada
+
+Cenário: Timeout aplicado por flag no TID
+  Dado que o TID &quot;TERMTOUT&quot; está configurado com flag TIMEOUT
+  E o MID correspondente está sem flag
+  Quando envio uma transação 1200 com DE 41 = &quot;TERMTOUT&quot;
+  Então o simulador deve aguardar pelo menos 35 segundos antes de responder
+  E a resposta deve ser processada normalmente após o atraso
+
+Cenário: Precedência TID sobre MID (MID com flag, TID sem)
+  Dado que o MID &quot;MERCHTOUT&quot; está configurado com flag TIMEOUT
+  Mas o TID da transação NÃO possui a flag TIMEOUT
+  Quando envio uma transação 1200 para esse TID/MID
+  Então o simulador NÃO deve aplicar a regra de timeout
+  E deve responder em menos de 1 segundo
+
+Cenário: Timeout antes de qualquer outra regra
+  Dado um TID com flag TIMEOUT e uma transação com valor terminando em &quot;,51&quot;
+  Quando a transação é processada
+  Então o sleep de 35 segundos ocorre antes da avaliação da Regra dos Centavos
+  E a resposta final ainda reflete o DE 39 &quot;51&quot;
+
+Cenário: Transação de estabelecimento não cadastrado
+  Dado um DE 42 que não existe no cadastro
+  Quando envio uma transação 1200
+  Então o simulador deve recusar com código de estabelecimento inválido
+  E registrar o evento em métrica de merchant desconhecido
+
+Cenário: Seeds disponíveis após o startup
+  Dado o simulador iniciado via docker-compose
+  Quando consulto GET /v1/merchants
+  Então a massa canônica de teste (perfis feliz, TIMEOUT e DECLINE) deve existir
+  E reexecutar o startup não deve duplicar os seeds
+
+Cenário: DECLINE força o código configurado
+  Dado o TID &quot;TERMDECL&quot; configurado com behavior DECLINE e declineCode &quot;05&quot;
+  E uma transação 1200 com valor terminando em &quot;,00&quot; (aprovaria pela Regra dos Centavos)
+  Quando processada
+  Então a resposta deve ter DE 39 = &quot;05&quot;
+  E NÃO deve conter Auth Code (DE 38)
+
+Cenário: CLOSE_CONNECTION encerra o socket sem resposta
+  Dado o TID &quot;TERMDROP&quot; configurado com behavior CLOSE_CONNECTION
+  Quando envio uma transação 1200 para esse TID
+  Então a conexão TCP deve ser encerrada sem nenhum frame de resposta
+  E a request deve estar persistida em iso_messages
+
+Cenário: Timeout com modo CLOSE
+  Dado o TID &quot;TERMCLOS&quot; com behavior TIMEOUT e timeoutMode CLOSE
+  Quando envio uma transação 1200
+  Então o simulador deve aguardar timeoutSeconds e encerrar a conexão sem responder
+
+Cenário: TID pertencente a outro MID
+  Dado o TID &quot;TERM0001&quot; vinculado ao MID &quot;2800000001&quot;
+  Quando envio uma transação 1200 com DE 41 = &quot;TERM0001&quot; e DE 42 = &quot;2800000002&quot;
+  Então devo responder com DE 39 = &quot;58&quot; (Not Permitted to Terminal)
+
+Cenário: Propagação de alteração de flag em até 5 segundos
+  Dado um TID sem flag que acabou de receber behavior TIMEOUT via PUT
+  Quando envio uma transação para esse TID após 5 segundos
+  Então a regra de timeout deve ser aplicada (cache TTL expirado)
+
+Cenário: Criação concorrente duplicada
+  Dado dois POST /v1/merchants simultâneos com o mesmo merchantId inédito
+  Quando processados
+  Então exatamente um deve responder 201
+  E o outro deve responder 409</code></pre><h2 id="h12">13. Plano de Entrega</h2><p>Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Escopo</th>
+<th align="left">Tamanho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">S1 — CRUD Merchants</td>
+<td align="left">Rotas + validações (unicidade, CNPJ/CPF mod 11, MCC) + problem+json + paginação + <code>X-API-Key</code> + OpenAPI publicada</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">S2 — CRUD Terminals</td>
+<td align="left">Rotas aninhadas + normalização <code>forceTimeout</code> → <code>behavior</code> + herança/override de <code>configurations</code></td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S3 — Pipeline ISO + RULE-002</td>
+<td align="left">Lookup com cache TTL 5s, ordem de avaliação (§7.2: <code>03</code>, <code>58</code>), TIMEOUT <code>SLEEP</code>/<code>CLOSE</code> não-bloqueante, precedência TID &gt; MID</td>
+<td align="left">G</td>
+</tr>
+<tr>
+<td align="left">S4 — DECLINE/CLOSE + seeds</td>
+<td align="left">Comportamentos <code>DECLINE</code> e <code>CLOSE_CONNECTION</code> + seeds canônicos idempotentes + collection de exemplos (Bruno/Postman)</td>
+<td align="left">P</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável antes de iniciar S1):</strong><ul>
+<li><input disabled="" type="checkbox"> Contrato OpenAPI (rotas, códigos, problem+json da §7) revisado pelo time do Huginn.</li>
+<li><input disabled="" type="checkbox"> Matriz de precedência RULE-002 (4 combinações TID×MID, §6.1) e ordem de avaliação <code>03</code>/<code>58</code> (§7.2) aprovadas.</li>
+<li><input disabled="" type="checkbox"> Lista de seeds canônicos (§8) definida e congelada para a certificação.</li>
+</ul>
+</li>
+<li><strong>DoD (verificável ao concluir S4):</strong><ul>
+<li><input disabled="" type="checkbox"> Cobertura &gt; 90% (relatório da CI).</li>
+<li><input disabled="" type="checkbox"> Testes de integração da matriz de precedência (4 combinações TID×MID) verdes.</li>
+<li><input disabled="" type="checkbox"> Teste automatizado de duração: resposta com flag TIMEOUT chega após ≥ 35s (desvio &lt; 500ms).</li>
+<li><input disabled="" type="checkbox"> Swagger publicado no endpoint <code>/q/openapi</code>; seeds validados no compose (reexecução sem duplicar).</li>
+<li><input disabled="" type="checkbox"> 100% das mensagens ISO persistidas (inclusive nas transações com <code>CLOSE</code>).</li>
+</ul>
+</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas: <code>v1/Bifrost/docs/stories/BIF-001/BIF-001.md</code> (RULE-002), <code>v1/Bifrost/docs/stories/BIF-001/STORY-009.md</code>.</li>
+<li>Documentos v2: <a href="huginn.html"><code>../../v2/services/huginn.md</code></a> (circuit breaker por adquirente, SiP), <a href="padroes.html"><code>../../v2/02-padroes-globais.md</code></a>.</li>
+<li>Specs relacionadas: <a href="SPEC-020.html">SPEC-020</a>, <a href="SPEC-021.html">SPEC-021</a>, <a href="SPEC-022.html">SPEC-022</a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

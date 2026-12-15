@@ -1,0 +1,69 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cadastro e ativação · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a aria-current="page" href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　08　CADASTRO E ATIVAÇÃO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 08　/　 BIFROST V3</div><h1>Antes da primeira venda</h1><details class="toc"><summary>Nesta página · 3 seções</summary><a href="#h0">Do cadastro à primeira rota</a><a href="#h1">Mesmo gateway, entradas diferentes</a><a href="#h2">Contratos entre os componentes</a></details><p>A integradora Ponte contratou o Bifrost para a Rede Aurora. A filial 05 terá um caixa com leitor de cartão e a rede também vende pela internet. Ambas as integrações precisam de identidade, produtos habilitados e um destino que esteja pronto.</p>
+<h2 id="h0">Do cadastro à primeira rota</h2><figure><a href="figuras/entrada-1.svg" target="_blank" rel="noopener"><img src="figuras/entrada-1.svg" alt="Do cadastro à primeira rota"></a><figcaption>Do cadastro à primeira rota · <a target="_blank" rel="noopener" href="figuras/entrada-1.svg">Ampliar ↗</a></figcaption></figure><ol>
+<li><strong>Receber.</strong> Vanir expõe <code>POST /api/v1/merchants/onboarding/pj</code> e a variante <code>/pf</code>. Um <code>202</code> entrega <code>command_id</code>. Acompanhar validação cadastral e aprovação. Falha transitória do provedor permanece pendente, sem ativação implícita. <a href="SPEC-031.html">SPEC-031</a>.</li>
+<li><strong>Situar.</strong> Vincular integradora, estabelecimento, filial e canais autorizados. Consultar capacidade do Sindri. Se um retrato antigo sugerir disponibilidade, exigir confirmação da reserva antes de aceitar tráfego. Brokkr materializa o ambiente e anuncia prontidão. <a href="SPEC-033.html">SPEC-033</a>.</li>
+<li><strong>Identificar.</strong> No fluxo de dispositivo, a chave nasce no equipamento. Svalinn recebe pedido de certificado e código de ativação assinado por Vanir, reserva o código uma vez, valida o vínculo e emite a identidade. Exercitar reutilização, rotação e revogação. <a href="SPEC-030.html">SPEC-030</a>.</li>
+<li><strong>Configurar.</strong> Vanir versiona produtos, limites, regras, custos, bandeiras e dados de leitura. Eventos de alteração invalidam cópias locais. A versão nova só entra após validação completa. Falta de versão compatível impede a ativação do produto afetado. <a href="SPEC-032.html">SPEC-032</a>.</li>
+<li><strong>Descobrir.</strong> O cliente consulta <code>GET /api/v1/topology/merchants/{id}</code>, verifica assinatura, validade e vínculo, e escolhe o destino. A extensão por integradora e filial precisa integrar a chave do mapa e do cache. <a href="heimdall.html">Heimdall</a>.</li>
+</ol>
+<h2 id="h1">Mesmo gateway, entradas diferentes</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Canal</th>
+<th>Onde vive a integração</th>
+<th>Particularidade antes de cobrar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>POS</td>
+<td>Aplicação embarcada</td>
+<td>Inicializar tabelas, selecionar produto e apresentar via em tela ou papel.</td>
+</tr>
+<tr>
+<td>PDV com TEF</td>
+<td>Programa do caixa e sua integração de pagamentos</td>
+<td>Associar referência do pedido do PDV ao resultado. Pinpad faz a leitura. Reinício do leitor não cria nova compra.</td>
+</tr>
+<tr>
+<td>Loja virtual</td>
+<td>Servidor da loja ou intermediário autorizado</td>
+<td>Proposta de identidade de aplicação vinculada à loja e ao canal. Não exigir leitor, segredo no navegador ou evento de impressão.</td>
+</tr>
+</tbody></table></div>
+<p>Para cartão com chip ou aproximação, os identificadores das aplicações aceitas (AID), as chaves públicas (CAPK) e as faixas de cartões (BIN) têm versões. O cliente consulta alterações, valida o conjunto e troca a cópia local de uma vez. Se houver crédito e débito, o comprador escolhe e o gateway verifica compatibilidade. <a href="muninn.html">Detalhe de leitura e inicialização</a>.</p>
+<h2 id="h2">Contratos entre os componentes</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fato</th>
+<th>Quem declara → quem reage</th>
+<th>Se repetir, atrasar ou faltar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CellUp</code> em <code>bifrost.infra.cells</code></td>
+<td>Brokkr → Vanir e descoberta</td>
+<td>Conferir geração e prontidão real. Não mover uma loja só porque a Cell existe.</td>
+</tr>
+<tr>
+<td><code>HomeAssigned</code> em <code>bifrost.masterdata.changes</code></td>
+<td>Vanir → Heimdall</td>
+<td>Ignorar versões antigas e reconciliar lacunas com o cadastro.</td>
+</tr>
+<tr>
+<td><code>MasterDataChanged</code></td>
+<td>Vanir → Huginn e consumidores</td>
+<td>Validar versão e conteúdo, descartar duplicata e recarregar conjunto se faltar versão.</td>
+</tr>
+<tr>
+<td>Revogação e assinatura</td>
+<td>Svalinn → serviços e borda</td>
+<td>Atualizar listas e chaves. Medir defasagem nas reservas. Explicitar validade máxima offline.</td>
+</tr>
+<tr>
+<td><code>StampEvacuated</code> em <code>bifrost.infra.stamps</code></td>
+<td>Sindri → Vanir e Heimdall</td>
+<td>Recalcular sobreposição de saúde, invalidar mapa, preservar residência.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Condição de saída do piloto.</strong> Uma venda sintética pode começar quando o cadastro estiver aprovado, o vínculo reconhecido no destino e a configuração verificada. A loja não precisa esperar o Portal completo para provar a integração. Uma interface de teste pode representar o operador.</p>
+<footer><a href="infra.html">← Provisão automática</a><a href="seguranca.html">Identidade e criptografia →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

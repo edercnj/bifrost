@@ -1,0 +1,52 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Provisão automática · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a aria-current="page" href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　07　PROVISÃO AUTOMÁTICA</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 07　/　 BIFROST V3</div><h1>Como nasce um novo ambiente</h1><details class="toc"><summary>Nesta página · 3 seções</summary><a href="#h0">Da necessidade à disponibilidade</a><a href="#h1">Contrato entre os operadores</a><a href="#h2">Ensaio mínimo de independência</a></details><p>Criar um lojista não deve significar criar um cluster para ele. O cadastro aproveita capacidade pronta quando o contrato permite. A plataforma abre espaço novo em resposta à demanda, ao isolamento contratado ou à falta de uma reserva independente.</p>
+<h2 id="h0">Da necessidade à disponibilidade</h2><figure><a href="figuras/infra-1.svg" target="_blank" rel="noopener"><img src="figuras/infra-1.svg" alt="Da necessidade à disponibilidade"></a><figcaption>Da necessidade à disponibilidade · <a target="_blank" rel="noopener" href="figuras/infra-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Controle de repetição.</strong> O desenho representa uma reavaliação após escala. Na implementação, atingir o teto, esgotar o prazo ou deixar de melhorar encerra a tentativa local. O controlador deve reavaliar o gargalo e avançar para outra Cell ou declarar capacidade insuficiente. Nunca repetir indefinidamente uma expansão que não resolve o problema.</p>
+<h2 id="h1">Contrato entre os operadores</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Etapa</th>
+<th>Responsável e entrada</th>
+<th>Saída verificável</th>
+<th>Interrupção e retomada</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fundação</td>
+<td>Plataforma aplica o plano revisado da <a href="SPEC-003.html">SPEC-003</a></td>
+<td>Estado remoto, rede, permissões e dependências da gestão</td>
+<td>Trava de estado, nova comparação antes de retomar, sem dupla administração do mesmo recurso</td>
+</tr>
+<tr>
+<td>Expansão</td>
+<td>Sindri recebe necessidade de região, provedor e tamanho</td>
+<td>Recurso Stamp identificado, condições e identificador de trabalho</td>
+<td>Quando houver criação parcial, conciliar pelo identificador antes de pedir mais recursos</td>
+</tr>
+<tr>
+<td>Instalação</td>
+<td>Ambiente recém-criado recebe operadores, ingresso, cache, identidade e observabilidade</td>
+<td>Stamp pronto e capacidade anunciada</td>
+<td>Se faltar confiança ou conectividade, não anunciar</td>
+</tr>
+<tr>
+<td>Materialização</td>
+<td>Brokkr recebe modelo e orçamento de Cell</td>
+<td>Banco próprio, políticas de rede, quotas, serviço, sondas e telemetria</td>
+<td>Reexecutar sem duplicar recursos. Cell incompleta fica fora de circulação</td>
+</tr>
+<tr>
+<td>Ativação</td>
+<td>Vanir cruza capacidade, vínculos e restrições</td>
+<td>Atribuição versionada e mapa assinado</td>
+<td>Sem confirmação de versão e capacidade, não prometer o destino</td>
+</tr>
+<tr>
+<td>Retirada</td>
+<td>Operação aprova drenagem</td>
+<td>Sem novas atribuições, histórico recuperável e pendências tratadas</td>
+<td>Impedir remoção se ainda existir responsabilidade financeira</td>
+</tr>
+</tbody></table></div>
+<p>O <a href="SPEC-033.html">contrato de recursos da SPEC-033</a> define as máquinas de estado originais. Um Stamp pode atingir o teto e continuar processando a carga atual. Uma Cell pronta para servir não está automaticamente autorizada a receber qualquer cliente.</p>
+<h2 id="h2">Ensaio mínimo de independência</h2><p>Monte A para clientes saudáveis, Q para contenção e B para reserva. Documente região, rede, cluster, máquinas, banco, cache, canal da adquirente e serviços globais compartilhados. Mantenha quatro integrações ruidosas em Q, um controle em A e uma reserva pré-aquecida em B. Compare capacidade com cache frio. Provoque a perda de A sem promover Q como reserva. Depois simule indisponibilidade da gestão durante um corte. Registrar clientes atingidos, vendas pendentes e tempo de recuperação em cada caso.</p>
+<p><a href="trilhas.html#grupo1">Fluxos de infraestrutura</a> · <a href="operacao.html">Dimensionamento</a> · <a href="incidentes.html">Evacuação</a></p>
+<footer><a href="arquitetura.html">← Mapa da arquitetura</a><a href="entrada.html">Cadastro e ativação →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

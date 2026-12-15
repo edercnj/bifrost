@@ -1,0 +1,372 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BFF (bifrost-api) e Portal Operacional · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-034</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-3-control-plane/SPEC-034-bff-portal-operacional.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-031.html">SPEC-031</a>, <a href="SPEC-033.html">SPEC-033</a><br>Operações propostas · <a href="forge.html#OP13">OP13</a> · <a href="forge.html#OP14">OP14</a></div><h1>SPEC-034 — BFF (bifrost-api) e Portal Operacional</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Especificar o <code>bifrost-console-bff</code> (BFF REST/JSON que agrega Vanir, Sindri e Heimdall para o Portal e a CLI) e as telas mínimas do Portal Operacional (<code>bifrost-portal</code>): topologia da plataforma, saúde de Stamps/Cells e consulta de merchant. O BFF autentica operadores via Keycloak (OIDC) com RBAC por papel operacional e lê dados analíticos exclusivamente do Reporting DB — nunca acessa os bancos das Cells diretamente.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> hoje a operação da plataforma exigiria <code>kubectl</code>, SQL manual e chamadas diretas às APIs de cada serviço. O <a href="ferramentas.html">documento de ferramentas v2</a> lista <code>bifrost-console-bff</code> e <code>bifrost-portal</code>, mas sem contrato nem telas. O BFF v1 existia em GraphQL/gRPC — stack removida no v2.</li>
+<li><strong>Beneficiários:</strong> SREs (visão de topologia e saúde), suporte N1/N2 (consulta de merchant sem acesso a banco), segurança (operações sensíveis auditadas e segregadas por papel), gestão (visão agregada de capacidade).</li>
+<li><strong>Métrica de sucesso:</strong> 100% das consultas operacionais rotineiras atendidas pelo Portal sem acesso direto a banco/cluster; tempo de diagnóstico &quot;merchant não transaciona&quot; &lt; 5 min usando apenas o Portal.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>BFF <code>bifrost-console-bff</code></strong> (Java 21/Quarkus, stateless, Stamp-MGMT): agregação scatter-gather sobre as APIs REST de <a href="vanir.html">Vanir</a>, <a href="sindri.html">Sindri</a> e <a href="heimdall.html">Heimdall</a>; leitura analítica via Reporting DB (PostgreSQL Global).</li>
+<li><strong>Autenticação/Autorização:</strong> OIDC (Keycloak, realm <code>bifrost-ops</code>, MFA) + matriz de roles herdada do v1 (<code>bifrost:viewer</code> → <code>bifrost:superadmin</code>).</li>
+<li><strong>Endpoints REST/JSON</strong> para: status da plataforma, topologia (Stamps → Cells), saúde agregada, consulta/gestão de merchants, jobs de provisionamento.</li>
+<li><strong>Portal <code>bifrost-portal</code></strong> (React/Next.js) com 3 telas mínimas: Topologia, Saúde de Stamps/Cells, Consulta de Merchant.</li>
+<li>Tratamento de falha parcial (serviço downstream fora → resposta <code>DEGRADED</code> com detalhe por componente) e banner de dados desatualizados quando o Reporting DB está com lag (cenário de chaos 11.3 do <a href="fluxos.html">SAD</a>).</li>
+<li>Suporte à <code>bifrost-cli</code> reutilizando os mesmos endpoints REST (sem gRPC).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Ações de mutação de infraestrutura destrutivas pelo Portal (drain/destroy de Stamp) — expostas somente via CLI + two-person rule (<a href="SPEC-033.html">SPEC-033</a>); o Portal apenas exibe os jobs.</li>
+<li>Operações de PKI (revogação de certificados) no Portal — spec futura de console de segurança; o papel <code>bifrost:secops</code> já é reservado nesta matriz.</li>
+<li>Dashboards de métricas em tempo real (Grafana permanece a ferramenta — ver <a href="paineis.html"><code>dashboards.md</code></a>); o Portal linka para eles, não os reimplementa.</li>
+<li>Onboarding self-service de merchants pelo Portal (usa a API da <a href="SPEC-031.html">SPEC-031</a>; a tela de cadastro completo é evolução futura).</li>
+<li>Especificação do pipeline que popula o Reporting DB (consumo de <code>bifrost.payments.transactions</code>, <code>bifrost.masterdata.changes</code>, <code>bifrost.infra.stamps</code>, <code>bifrost.infra.cells</code>) — spec de dados da fase 4; aqui assumimos o schema de leitura (§8).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-031</td>
+<td align="left">APIs de merchant/onboarding do Vanir a agregar.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-033</td>
+<td align="left">APIs de Stamps/capacidade do Sindri e eventos de Cells.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Keycloak</td>
+<td align="left">OIDC para operadores (realm <code>bifrost-ops</code>, MFA).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Reporting DB (PostgreSQL Global)</td>
+<td align="left">Leituras analíticas e histórico de transações agregadas.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="heimdall.html">Heimdall</a></td>
+<td align="left">Visão de mapas de topologia publicados.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>Adaptação do <code>bifrost-api</code> v1: <strong>GraphQL → REST/JSON</strong> (padrão único do v2, OpenAPI 3.0) e <strong>gRPC → REST</strong> também para a CLI. Mantidos do v1: padrão BFF stateless, scatter-gather com tolerância a falha parcial, cache de requisição (Caffeine) contra N+1, RBAC por realm roles.</p>
+<figure><a href="figuras/SPEC-034-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-034-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-034-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Regra de ouro de acesso a dados:</strong> o BFF <strong>nunca</strong> conecta nos PostgreSQL das Cells. Dados transacionais/agregados chegam ao Reporting DB via eventos Kafka (pipeline fora desta spec); consultas de estado vivo vão às APIs de controle (Vanir/Sindri/Heimdall). Isso preserva o isolamento celular e evita que a operação vire vetor de acesso cross-tenant.</p>
+<h3>Agregação com falha parcial (herdada do v1)</h3><figure><a href="figuras/SPEC-034-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-034-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-034-2.svg">Ampliar ↗</a></figcaption></figure><h3>Telas mínimas do Portal</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tela</th>
+<th align="left">Conteúdo</th>
+<th align="left">Fonte</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Topologia</strong></td>
+<td align="left">Mapa Stamps → Cells (região, provider, phase, tenants por Cell), estado dos mapas publicados pelo Heimdall (versão, assinatura, idade).</td>
+<td align="left">Sindri + Vanir + Heimdall</td>
+</tr>
+<tr>
+<td align="left"><strong>Saúde de Stamps/Cells</strong></td>
+<td align="left">Semáforo por Stamp (green/yellow/red), Cells por phase, capacidade (% e tendência), jobs de provisionamento em andamento, banner &quot;dados desatualizados&quot; se lag do Reporting/Kafka &gt; 30s. Links profundos para os dashboards Grafana obrigatórios.</td>
+<td align="left">Sindri + Reporting DB</td>
+</tr>
+<tr>
+<td align="left"><strong>Consulta de Merchant</strong></td>
+<td align="left">Busca por documento/ID; status + máquina de estados, Home/Spare Stamp, devices e status de certificado (via evento, não via Svalinn direto), últimos eventos de domínio, volume transacional agregado (Reporting DB).</td>
+<td align="left">Vanir + Reporting DB</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (BFF, OpenAPI 3.0)</h3><p>Prefixo <code>/api/v1</code>; Bearer OIDC obrigatório; erros em Problem Details (RFC 7807) com <code>code</code>, <code>service</code>, <code>trace_id</code>. Códigos comuns: <code>401</code> token ausente/expirado · <code>403</code> role insuficiente · <code>429</code> rate limit (100 req/min/operador).</p>
+<p><strong>Matriz de roles</strong> (herdada do v1, hierárquica: cada papel inclui os anteriores): <code>bifrost:viewer</code> ⊂ <code>bifrost:operator</code> ⊂ <code>bifrost:admin</code> ⊂ <code>bifrost:superadmin</code> (infra via CLI); <code>bifrost:secops</code> reservado para PKI (spec futura).</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Role mínima</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/platform/status</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:viewer</code></td>
+<td align="left">Saúde agregada, stamps ativos, TPS global, componentes.</td>
+</tr>
+<tr>
+<td align="left"><code>/topology/stamps</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:viewer</code></td>
+<td align="left">Stamps + phase + capacidade + contagem de Cells.</td>
+</tr>
+<tr>
+<td align="left"><code>/topology/stamps/{id}/cells</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:viewer</code></td>
+<td align="left">Cells do Stamp (phase, tenant, versão, endpoints).</td>
+</tr>
+<tr>
+<td align="left"><code>/topology/maps/{merchant_id}</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:operator</code></td>
+<td align="left">Mapa publicado pelo Heimdall (versão, kid, expiração) para diagnóstico.</td>
+</tr>
+<tr>
+<td align="left"><code>/merchants?document=…</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:operator</code></td>
+<td align="left">Busca de merchant (dados mascarados conforme papel).</td>
+</tr>
+<tr>
+<td align="left"><code>/merchants/{id}</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:operator</code></td>
+<td align="left">Ficha completa: status, placement, devices, últimos eventos.</td>
+</tr>
+<tr>
+<td align="left"><code>/merchants/{id}/summary/transactions</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:operator</code></td>
+<td align="left">Agregados do Reporting DB (volume, aprovação, últimos N dias).</td>
+</tr>
+<tr>
+<td align="left"><code>/merchants</code></td>
+<td align="left">POST</td>
+<td align="left"><code>bifrost:admin</code></td>
+<td align="left">Proxy para onboarding do Vanir (<a href="SPEC-031.html">SPEC-031</a>) — repassa <code>202 {command_id}</code>.</td>
+</tr>
+<tr>
+<td align="left"><code>/merchants/{id}/suspend</code></td>
+<td align="left">POST</td>
+<td align="left"><code>bifrost:admin</code></td>
+<td align="left">Proxy para suspensão no Vanir (dispara Bulk Revocation via <code>MerchantSuspended</code>).</td>
+</tr>
+<tr>
+<td align="left"><code>/infra/jobs</code></td>
+<td align="left">GET</td>
+<td align="left"><code>bifrost:operator</code></td>
+<td align="left">Jobs de provisionamento do Sindri (somente leitura no Portal).</td>
+</tr>
+</tbody></table></div>
+<h4>GET <code>/api/v1/platform/status</code> — exemplo com falha parcial</h4><pre><code>// Response 200 (Heimdall fora do ar)
+{
+  &quot;status&quot;: &quot;DEGRADED&quot;,
+  &quot;as_of&quot;: &quot;2026-08-20T15:00:02Z&quot;,
+  &quot;summary&quot;: { &quot;active_stamps&quot;: 3, &quot;total_cells&quot;: 55, &quot;global_tps&quot;: 4200, &quot;active_merchants&quot;: 50210 },
+  &quot;components&quot;: [
+    { &quot;service&quot;: &quot;sindri&quot;,   &quot;status&quot;: &quot;HEALTHY&quot;,     &quot;latency_ms&quot;: 45 },
+    { &quot;service&quot;: &quot;vanir&quot;,    &quot;status&quot;: &quot;HEALTHY&quot;,     &quot;latency_ms&quot;: 62 },
+    { &quot;service&quot;: &quot;heimdall&quot;, &quot;status&quot;: &quot;UNREACHABLE&quot;, &quot;latency_ms&quot;: null, &quot;error&quot;: &quot;timeout after 2000ms&quot; }
+  ],
+  &quot;reporting&quot;: { &quot;staleness_seconds&quot;: 4, &quot;stale&quot;: false }
+}</code></pre><h4>GET <code>/api/v1/topology/stamps</code> e <code>/topology/stamps/{id}/cells</code></h4><pre><code>// Response 200 (/topology/stamps)
+{ &quot;items&quot;: [ { &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;region&quot;: &quot;br-south-1&quot;, &quot;provider&quot;: &quot;aws&quot;, &quot;phase&quot;: &quot;Ready&quot;, &quot;capacity_pct&quot;: 42, &quot;cells_count&quot;: 17 } ] }</code></pre><pre><code>// Response 200 (/topology/stamps/stamp-br-south-1/cells)
+{ &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;items&quot;: [ { &quot;cell_id&quot;: &quot;cell-m123-01&quot;, &quot;phase&quot;: &quot;Running&quot;, &quot;tenant&quot;: &quot;merchant-123&quot;, &quot;tier&quot;: &quot;gold&quot;, &quot;version&quot;: &quot;3.0.0&quot;, &quot;endpoints&quot;: { &quot;http&quot;: &quot;cell-m123-01.stamp-br-south-1.bifrost.internal&quot; } } ] }</code></pre><h4>GET <code>/api/v1/topology/maps/{merchant_id}</code></h4><p>Códigos: <code>200</code> · <code>404 MAP_NOT_FOUND</code>.</p>
+<pre><code>// Response 200
+{ &quot;merchant_id&quot;: &quot;8c9d0e1f-...&quot;, &quot;map_version&quot;: 128, &quot;home_cell&quot;: &quot;cell-m123-01&quot;, &quot;spare_cells&quot;: [&quot;cell-spare-04&quot;], &quot;ttl_seconds&quot;: 300, &quot;integrity&quot;: { &quot;alg&quot;: &quot;ES256&quot;, &quot;kid&quot;: &quot;svalinn-sign-2026a&quot;, &quot;issued_at&quot;: &quot;2026-08-20T14:58:00Z&quot;, &quot;expires_at&quot;: &quot;2026-08-20T15:58:00Z&quot; } }</code></pre><h4>GET <code>/api/v1/merchants?document=12345678000199</code></h4><p>Mascaramento por papel: <code>bifrost:operator</code> vê documento parcialmente mascarado; apenas <code>bifrost:admin</code>+ vê completo. Códigos: <code>200</code> (lista, possivelmente vazia) · <code>422</code> documento malformado.</p>
+<pre><code>// Response 200 (operator)
+{ &quot;items&quot;: [ { &quot;id&quot;: &quot;8c9d0e1f-...&quot;, &quot;document_masked&quot;: &quot;12.***.***/0001-99&quot;, &quot;trade_name&quot;: &quot;Padaria do João&quot;, &quot;status&quot;: &quot;ACTIVE&quot;, &quot;home_stamp&quot;: &quot;stamp-br-south-1&quot; } ] }</code></pre><h4>GET <code>/api/v1/merchants/{id}</code> — ficha completa</h4><pre><code>// Response 200
+{
+  &quot;id&quot;: &quot;8c9d0e1f-...&quot;,
+  &quot;document_masked&quot;: &quot;12.***.***/0001-99&quot;,
+  &quot;trade_name&quot;: &quot;Padaria do João&quot;,
+  &quot;status&quot;: &quot;ACTIVE&quot;,
+  &quot;mcc&quot;: &quot;5462&quot;,
+  &quot;placement&quot;: { &quot;home_stamp&quot;: &quot;stamp-br-south-1&quot;, &quot;spare_stamps&quot;: [&quot;stamp-br-southeast-1&quot;], &quot;effective_home&quot;: &quot;stamp-br-south-1&quot; },
+  &quot;devices&quot;: [ { &quot;id&quot;: &quot;d1e2f3a4-...&quot;, &quot;type&quot;: &quot;SMARTPOS&quot;, &quot;status&quot;: &quot;ACTIVE&quot;, &quot;cert_status&quot;: &quot;ISSUED&quot;, &quot;cert_expires_at&quot;: &quot;2026-11-18T10:30:00Z&quot; } ],
+  &quot;recent_events&quot;: [ { &quot;event_type&quot;: &quot;HomeAssigned&quot;, &quot;occurred_at&quot;: &quot;2026-08-20T12:04:31Z&quot; }, { &quot;event_type&quot;: &quot;MerchantCreated&quot;, &quot;occurred_at&quot;: &quot;2026-08-20T12:04:30Z&quot; } ]
+}</code></pre><h4>GET <code>/api/v1/merchants/{id}/summary/transactions?days=7</code></h4><pre><code>// Response 200
+{ &quot;merchant_id&quot;: &quot;8c9d0e1f-...&quot;, &quot;window_days&quot;: 7, &quot;tx_count&quot;: 1520, &quot;approved_pct&quot;: 96.4, &quot;total_amount&quot;: 18234500, &quot;last_tx_at&quot;: &quot;2026-08-20T14:49:11Z&quot;, &quot;updated_at&quot;: &quot;2026-08-20T14:59:58Z&quot;, &quot;stale&quot;: false }</code></pre><h4>POST <code>/api/v1/merchants/{id}/suspend</code></h4><p>Códigos: <code>202</code> aceito (repassa ao Vanir) · <code>404</code> · <code>409 INVALID_STATE</code> (não está ACTIVE) · <code>403</code>.</p>
+<pre><code>// Request
+{ &quot;reason&quot;: &quot;FRAUD_INVESTIGATION&quot; }
+// Response 202
+{ &quot;merchant_id&quot;: &quot;8c9d0e1f-...&quot;, &quot;requested_status&quot;: &quot;SUSPENDED&quot;, &quot;audit_id&quot;: 88213, &quot;trace_id&quot;: &quot;00-ffee1122ddcc-bb33-01&quot; }</code></pre><pre><code>// Response 403 (Problem Details)
+{ &quot;type&quot;: &quot;https://bifrost.io/problems/forbidden&quot;, &quot;title&quot;: &quot;Papel insuficiente&quot;, &quot;status&quot;: 403, &quot;code&quot;: &quot;ROLE_REQUIRED&quot;, &quot;detail&quot;: &quot;Operação exige bifrost:admin.&quot;, &quot;service&quot;: &quot;bff&quot;, &quot;trace_id&quot;: &quot;00-ffee1122ddcc-bb33-01&quot; }</code></pre><h4>GET <code>/api/v1/infra/jobs?state=RUNNING</code></h4><pre><code>// Response 200
+{ &quot;items&quot;: [ { &quot;job_id&quot;: &quot;9e8d7c6b-...&quot;, &quot;kind&quot;: &quot;STAMP_CREATE&quot;, &quot;state&quot;: &quot;RUNNING&quot;, &quot;stamp_id&quot;: &quot;stamp-br-northeast-1&quot;, &quot;created_at&quot;: &quot;2026-08-20T13:00:00Z&quot; } ] }</code></pre><h3>7.2 Eventos Kafka</h3><p>O BFF <strong>não publica</strong> eventos; consome dados derivados apenas via Reporting DB (populado pelo pipeline que assina <code>bifrost.payments.transactions</code>, <code>bifrost.masterdata.changes</code>, <code>bifrost.infra.stamps</code>, <code>bifrost.infra.cells</code> — fora desta spec). N/A como produtor.</p>
+<h3>7.3 ISO 8583</h3><p>N/A.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>O BFF é <strong>stateless</strong> (decisão herdada do v1 — ADR-BFF-004): nenhuma persistência própria. Consome do Reporting DB (schema <code>reporting</code>, acesso via role PostgreSQL read-only dedicada <code>bff_reader</code>) o seguinte <strong>contrato de leitura</strong> (tabelas materializadas pelo pipeline de reporting, fora desta spec):</p>
+<pre><code>CREATE TABLE reporting.merchant_summary (
+    merchant_id       UUID PRIMARY KEY,
+    status            VARCHAR(12) NOT NULL,
+    home_stamp        VARCHAR(36),
+    tx_count_7d       BIGINT NOT NULL DEFAULT 0,
+    approval_rate_7d  NUMERIC(5,2),
+    total_amount_7d   BIGINT NOT NULL DEFAULT 0,   -- centavos
+    last_tx_at        TIMESTAMPTZ,
+    updated_at        TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE reporting.cell_health (
+    cell_id           VARCHAR(64) PRIMARY KEY,
+    stamp_id          VARCHAR(36) NOT NULL,
+    phase             VARCHAR(16) NOT NULL,
+    tps_1m            NUMERIC(10,2),
+    error_rate_5m     NUMERIC(5,2),
+    updated_at        TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX idx_cell_health_stamp ON reporting.cell_health (stamp_id);
+
+CREATE TABLE reporting.event_feed (
+    event_id          UUID PRIMARY KEY,
+    event_type        VARCHAR(60) NOT NULL,
+    aggregate_id      VARCHAR(64) NOT NULL,        -- merchant_id | stamp_id | cell_id
+    payload_redacted  JSONB NOT NULL,              -- sem dados pessoais
+    occurred_at       TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX idx_event_feed_aggregate ON reporting.event_feed (aggregate_id, occurred_at DESC);</code></pre><p>Campo <code>updated_at</code> alimenta o banner de staleness (<code>MAX(NOW() - updated_at) &gt; 30s</code> ⇒ &quot;dados desatualizados&quot;). Cache de leitura no BFF: Caffeine, TTL 15s por chave de consulta, apenas para respostas agregadas (nunca para decisões de autorização).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Latência <code>GET /platform/status</code> (P95)</td>
+<td align="left">&lt; 800ms (inclui scatter em 3 serviços)</td>
+</tr>
+<tr>
+<td align="left">Latência consultas de merchant (P95)</td>
+<td align="left">&lt; 300ms</td>
+</tr>
+<tr>
+<td align="left">Disponibilidade do BFF</td>
+<td align="left">99.9% / 30 dias</td>
+</tr>
+<tr>
+<td align="left">Timeout por serviço downstream</td>
+<td align="left">2s (falha parcial nunca derruba a resposta)</td>
+</tr>
+<tr>
+<td align="left">Staleness máxima exibida sem banner</td>
+<td align="left">30s</td>
+</tr>
+<tr>
+<td align="left">First Contentful Paint do Portal (P75)</td>
+<td align="left">&lt; 2s (rede corporativa)</td>
+</tr>
+<tr>
+<td align="left">Vazão sustentada do BFF</td>
+<td align="left">≥ 100 req/s com 50 operadores simultâneos</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>OIDC obrigatório</strong> (Keycloak realm <code>bifrost-ops</code>, MFA, sessões de 8h) — Keycloak é usado <strong>apenas</strong> para humanos, coerente com a decisão GAP-14 do <a href="svalinn-gap-analysis.html">gap analysis</a>; serviços downstream são acessados com mTLS de workload (<a href="SPEC-030.html">SPEC-030</a>).</li>
+<li><strong>RBAC no BFF e no downstream:</strong> o BFF valida a role e propaga o contexto do operador (claims assinadas) — o Vanir revalida (defense in depth); nenhuma operação é autorizada só pela camada de UI.</li>
+<li><strong>Auditoria:</strong> toda mutação via BFF registra <code>actor</code> (sub/email), ação, alvo e <code>trace_id</code> no <code>vanir_audit_log</code>/jobs do Sindri.</li>
+<li><strong>LGPD:</strong> máscara de documentos e dados de sócios conforme papel (<code>bifrost:viewer</code> nunca vê documento completo); <code>event_feed</code> só expõe payloads redigidos; exportações desabilitadas por padrão.</li>
+<li><strong>Hardening web:</strong> CSP restritiva no Portal, cookies <code>HttpOnly/SameSite</code>, CSRF token nas mutações, rate limit por operador (100 req/min). Ameaças conforme SPEC-004.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>bff_request_duration_seconds{route,status}</code>, <code>bff_downstream_duration_seconds{service}</code>, <code>bff_downstream_failures_total{service}</code>, <code>bff_degraded_responses_total</code>, <code>bff_reporting_staleness_seconds</code>, <code>bff_authz_denials_total{role,route}</code>, <code>bff_cache_hit_ratio</code>.</li>
+<li><strong>Alertas:</strong> taxa de respostas <code>DEGRADED</code> &gt; 10% por 10 min (P2); staleness do Reporting &gt; 60s (P2 — casa com o cenário de chaos &quot;Kafka consumer lag &gt; 30s&quot;: alerta &lt; 1 min e banner no Portal); falha de autenticação em rajada (possível credencial vazada, P2).</li>
+<li><strong>Traces:</strong> OpenTelemetry com propagação de <code>traceparent</code> do Portal ao downstream; o <code>trace_id</code> aparece nos Problem Details para suporte.</li>
+<li><strong>Logs:</strong> JSON com <code>actor</code>, <code>route</code>, <code>status</code>, sem dados pessoais em claro.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Visão de topologia agregada
+  Dado um operador autenticado com a role bifrost:viewer
+  Quando ele acessa a tela de Topologia
+  Então vê todos os Stamps com região, provider, phase e capacidade
+  E consegue expandir um Stamp e ver suas Cells com phase e tenant
+
+Cenário: Falha parcial não derruba o Portal
+  Dado que o Heimdall está indisponível
+  Quando o operador consulta GET /api/v1/platform/status
+  Então a resposta é 200 com status DEGRADED
+  E o componente heimdall aparece como UNREACHABLE com o erro de timeout
+  E os dados de Sindri e Vanir são exibidos normalmente
+
+Cenário: Consulta de merchant para suporte
+  Dado um operador com a role bifrost:operator
+  Quando busca o merchant pelo CNPJ
+  Então vê status, Home Stamp, devices e o resumo transacional do Reporting DB
+  E o documento é exibido mascarado conforme sua role
+
+Cenário: RBAC bloqueia mutação sem papel adequado
+  Dado um operador com a role bifrost:viewer
+  Quando tenta POST /api/v1/merchants/{id}/suspend
+  Então a resposta é 403 com Problem Details (code ROLE_REQUIRED)
+  E o contador bff_authz_denials_total é incrementado
+  E nenhuma chamada é feita ao Vanir
+
+Cenário: Banner de dados desatualizados
+  Dado que o Reporting DB está com updated_at defasado em mais de 30 segundos
+  Quando o operador abre a tela de Saúde de Stamps/Cells
+  Então o Portal exibe o banner &quot;dados desatualizados&quot;
+  E a métrica bff_reporting_staleness_seconds reflete o atraso
+
+Cenário: BFF não acessa bancos das Cells
+  Dado a configuração de rede e credenciais do BFF
+  Quando as NetworkPolicies e roles de banco são auditadas
+  Então o BFF possui acesso somente ao Reporting DB (role bff_reader, read-only)
+  E nenhuma rota de rede existe do BFF para PostgreSQL de Cells
+
+Cenário: Keycloak indisponível degrada com segurança
+  Dado que o Keycloak está fora do ar
+  Quando um operador sem sessão válida tenta acessar o Portal
+  Então o BFF responde 401 (sem stack trace ou detalhes internos)
+  E sessões já emitidas continuam válidas até o exp do token (máx. 8h)
+
+Cenário: Cache não serve dados de autorização
+  Dado uma resposta agregada cacheada há 10 segundos (TTL 15s)
+  Quando o mesmo operador repete a consulta
+  Então a resposta vem do cache Caffeine
+  E a revalidação de role acontece em toda requisição, sem cache</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Tamanho</th>
+<th align="left">Conteúdo</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Esqueleto do BFF</strong></td>
+<td align="left">M</td>
+<td align="left">OIDC/Keycloak (code flow + PKCE, device flow p/ CLI), RBAC, <code>GET /platform/status</code> com scatter-gather e falha parcial</td>
+<td align="left">Realm <code>bifrost-ops</code> provisionado; APIs SPEC-031/033 estáveis em staging (ou mocks Pact)</td>
+<td align="left">200 DEGRADED com downstream mockado testado; 401/403 testados; OpenAPI publicada</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Topologia</strong></td>
+<td align="left">M</td>
+<td align="left">Endpoints de Stamps/Cells/mapas + tela de Topologia no Portal</td>
+<td align="left">S1 concluída</td>
+<td align="left">Tela renderiza 3 Stamps/55 Cells de staging; teste e2e (Playwright) verde</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Merchant</strong></td>
+<td align="left">M</td>
+<td align="left">Busca/ficha/resumo transacional (Reporting DB) + tela de Consulta de Merchant, máscara por papel</td>
+<td align="left">Schema <code>reporting</code> acordado e populado com fixtures</td>
+<td align="left">Máscara por role testada (viewer/operator/admin); P95 &lt; 300ms com 100k merchants de fixture</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Saúde e jobs</strong></td>
+<td align="left">M</td>
+<td align="left">Tela de Saúde com semáforos, staleness banner, listagem de jobs do Sindri; suporte da CLI aos mesmos endpoints</td>
+<td align="left">S2 concluída</td>
+<td align="left">Banner ativado por fixture de lag &gt; 30s; CLI autentica via device flow e lista stamps/jobs</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Mutações auditadas</strong></td>
+<td align="left">P</td>
+<td align="left">Proxies de onboarding/suspensão com auditoria e CSRF</td>
+<td align="left">S3 concluída; endpoints do Vanir de suspensão disponíveis</td>
+<td align="left">202 proxy + audit trail verificado no <code>vanir_audit_log</code>; CSRF testado; rate limit ativo</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-031 e SPEC-033 com APIs estáveis em staging; realm <code>bifrost-ops</code> provisionado no Keycloak; schema <code>reporting</code> acordado.</li>
+<li><strong>DoD global:</strong> cenários Gherkin automatizados (downstream mockado + testes e2e no Portal); revisão de segurança (RBAC, CSP, LGPD); OpenAPI do BFF publicada; telas validadas com SRE/suporte.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li><strong>Fontes v1:</strong> <code>v1/Bifrost/docs/components/bifrost-api.md</code> (BFF, matriz de roles, scatter-gather, tratamento de erro RFC 7807 — adaptado de GraphQL/gRPC para REST/JSON).</li>
+<li><strong>Documentos v2:</strong> <a href="ferramentas.html"><code>v2/tools/ferramentas.md</code></a> · <a href="paineis.html"><code>v2/operations/dashboards.md</code></a> · <a href="vanir.html"><code>v2/services/vanir.md</code></a> · <a href="sindri.html"><code>v2/services/sindri.md</code></a> · <a href="heimdall.html"><code>v2/services/heimdall.md</code></a> · <a href="fluxos.html"><code>v2/flows/fluxos-cross-service.md</code></a> (§11.3) · <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

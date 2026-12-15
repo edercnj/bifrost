@@ -1,0 +1,536 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Svalinn — Gap Analysis &amp; Plano de Melhoria · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · svalinn-gap-analysis</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/svalinn-gap-analysis.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Svalinn — Gap Analysis &amp; Plano de Melhoria</h1><hr>
+<h2 id="h0">1. Contexto</h2><p>Esta análise foi conduzida a partir da leitura integral de todos os serviços do Bifrost v2 (Svalinn, Heimdall, Huginn, Muninn, Vanir, Sindri, Brokkr), dos fluxos cross-service, das ADRs e dos padrões globais. O foco é identificar lacunas de segurança, resiliência, operação e consistência arquitetural — priorizando o papel do Svalinn como autoridade central de identidade e confiança da plataforma.</p>
+<p>Os gaps estão organizados por criticidade (P0 a P3), cada um com diagnóstico, impacto, e plano de correção detalhado.</p>
+<hr>
+<h2 id="h1">2. Gaps Identificados</h2><h3>GAP-01 — Rotação de Chave Pública no Muninn SDK (P0)</h3><p><strong>Diagnóstico:</strong> A chave pública do Svalinn é embarcada estaticamente no binário do SDK Muninn. O documento menciona <code>Certificate Pinning contra este arquivo ou seu hash</code> e atualização via Store. O campo <code>kid</code> (Key ID) existe no contrato de assinatura, mas o SDK não documenta suporte a múltiplas chaves públicas simultâneas.</p>
+<p><strong>Impacto:</strong> Se a chave privada de assinatura do Svalinn for comprometida (ou precisar de rotação planejada), todos os SDKs em campo continuarão confiando na chave antiga até receberem update via Play Store / App Store / TMS. Em um cenário de comprometimento, isso cria uma janela de vulnerabilidade proporcional à velocidade de adoção do update — que em dispositivos PoA (POS) com TMS pode ser de semanas.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Multi-Key Trust Store no SDK:</strong> Embarcar um Trust Store com N chaves públicas indexadas por <code>kid</code> (ex: <code>svalinn-sign-2026a</code>, <code>svalinn-sign-2026b</code>). O SDK valida a assinatura usando o <code>kid</code> indicado no artefato. Se o <code>kid</code> não existir no Trust Store local, o SDK tenta atualizar o Trust Store via endpoint seguro (Heimdall ou endpoint dedicado).</p>
+</li>
+<li><p><strong>Endpoint de Trust Anchor Discovery:</strong> Criar <code>GET /api/v1/trust-anchors</code> no Svalinn (ou via Heimdall CDN), que retorna a lista de chaves públicas ativas, assinadas pela Root CA. O SDK faz pull periódico (ex: a cada 24h) e atualiza o Trust Store local. O endpoint é servido via CDN com cache longa (1h) para não gerar carga.</p>
+</li>
+<li><p><strong>Overlap Period obrigatório:</strong> Toda rotação de chave de assinatura deve manter a chave antiga ativa por pelo menos 90 dias. O Svalinn assina com a nova chave, mas SDKs com Trust Store antigo ainda validam pela chave anterior. O <code>kid</code> permite coexistência.</p>
+</li>
+<li><p><strong>Revogação de Chave de Assinatura via CRL:</strong> Estender o conceito de CRL para incluir <code>kid</code> revogados. Se um <code>kid</code> aparece na CRL (que o SDK já consome via Heimdall CDN), ele é removido do Trust Store local.</p>
+</li>
+<li><p><strong>Atualizar Muninn.md:</strong> Documentar o fluxo de Trust Store Discovery, o comportamento de fallback (usa última chave conhecida se endpoint indisponível), e o ciclo de vida do <code>kid</code>.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-02 — Ausência de OCSP Stapling / CRL Push Ativo (P0)</h3><p><strong>Diagnóstico:</strong> A CRL é gerada periodicamente (SLO &lt; 1h de freshness) e publicada no Object Storage + Heimdall CDN. Os ingress controllers fazem pull periódico. Não há menção a OCSP (Online Certificate Status Protocol) nem a mecanismo push para invalidação imediata.</p>
+<p><strong>Impacto:</strong> Entre a revogação de um certificado e a próxima CRL pull pelo ingress controller, um dispositivo comprometido pode continuar transacionando. No pior caso, isso é 1h (SLO de freshness) + tempo de propagação CDN. Para um cenário de fraude ativa em dispositivo comprometido, 1h de janela é inaceitável em fintech.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>OCSP Responder embutido no Svalinn Core:</strong> Implementar <code>GET /api/v1/ocsp</code> (RFC 6960). O Vault já possui engine OCSP nativa. O Svalinn expõe como proxy, cacheando respostas por 5 min (balanceia entre freshness e carga).</p>
+</li>
+<li><p><strong>OCSP Stapling no Ingress Controller:</strong> Configurar os ingress controllers para fazer OCSP stapling — eles consultam o OCSP responder e anexam a resposta no TLS handshake. O SDK não precisa fazer chamadas adicionais; a resposta OCSP vem no handshake.</p>
+</li>
+<li><p><strong>CRL Delta (RFC 5280 §5.2.4):</strong> Em vez de gerar a CRL completa a cada ciclo, implementar CRL Deltas. A CRL base é publicada a cada 24h; CRL Deltas (apenas novos revogados desde a última base) são publicadas a cada 5 min. Ingress controllers aplicam deltas sobre a CRL base cacheada.</p>
+</li>
+<li><p><strong>Emergency Revocation Push via Kafka → Ingress:</strong> Para cenários P0 (ex: <code>MerchantSuspended</code> com flag <code>fraud=true</code>), o Svalinn publica um evento <code>EmergencyCertRevoked</code> no topic <code>bifrost.security.crl</code>. Ingress controllers (via sidecar) consomem esse evento e adicionam o serial à blocklist local imediatamente, sem esperar o ciclo de CRL.</p>
+</li>
+<li><p><strong>Métricas adicionais:</strong></p>
+<ul>
+<li><code>svalinn_ocsp_latency_ms</code> — P99 &lt; 50ms</li>
+<li><code>svalinn_crl_delta_age_seconds</code> — alert se &gt; 600s</li>
+<li><code>svalinn_emergency_revocation_propagation_ms</code> — tempo entre publish e enforcement no ingress</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h3>GAP-03 — Segurança da Comunicação Huginn → Adquirente (P0)</h3><p><strong>Diagnóstico:</strong> O documento do Huginn descreve a comunicação com adquirentes como <code>ISO 8583 / TCP</code>. Não há menção explícita a TLS wrapping, certificate pinning com o adquirente, ou mecanismo de autenticação mútua nessa conexão.</p>
+<p><strong>Impacto:</strong> Se a comunicação com o adquirente é plaintext TCP, um atacante posicionado na rede entre o Stamp e o adquirente pode fazer MITM, capturando dados de transação (incluindo PAN tokenizado e PIN block). Mesmo com PIN block criptografado (DUKPT), a exposição de metadados transacionais e a possibilidade de replay é um risco grave.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Documentar explicitamente no Huginn.md:</strong> Esclarecer se ISO 8583 opera sobre TLS (ISO 8583 over TLS é prática padrão em adquirentes modernos) ou se há VPN/tunnel dedicado. Se plaintext, criar ADR para migração.</p>
+</li>
+<li><p><strong>TLS obrigatório para novos adquirentes:</strong> Toda nova integração deve ser ISO 8583 over TLS 1.3. O <code>huginn-protocol-module</code> deve validar o certificado do adquirente (certificate pinning ou trust store dedicado).</p>
+</li>
+<li><p><strong>Certificate Pinning por Adquirente:</strong> No <code>routing_rules</code> ou em configuração do <code>huginn-protocol-module</code>, incluir o fingerprint (SHA-256 do certificado ou da chave pública) do adquirente esperado. Conexão rejeitada se o fingerprint não corresponder.</p>
+</li>
+<li><p><strong>Mutual TLS com Adquirentes (onde suportado):</strong> Para adquirentes que suportam mTLS, o Huginn apresenta certificado emitido pelo Svalinn com role <code>ACQUIRER_CLIENT</code>. Isso estende o modelo Zero Trust até a fronteira da rede.</p>
+</li>
+<li><p><strong>Monitoramento de integridade da conexão:</strong> Métrica <code>huginn_acquirer_tls_version</code> (gauge por adquirente) para detectar downgrade. Alerta se TLS &lt; 1.2.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-04 — Algoritmo de Criptografia do Buffer SiP (P1)</h3><p><strong>Diagnóstico:</strong> O Huginn documenta que o buffer de Stand-in Processing (SiP) é criptografado em PVC, mas não especifica o algoritmo, modo de operação, derivação de chave, ou política de rotação.</p>
+<p><strong>Impacto:</strong> Sem especificação, não é possível auditar a conformidade PCI-DSS do SiP. O buffer contém dados de transação (incluindo PAN tokenizado), e se a criptografia for fraca (ex: AES-CBC sem HMAC, ou chave estática), um atacante com acesso ao node/PVC pode extrair dados.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Especificar no Huginn.md:</strong></p>
+<ul>
+<li>Algoritmo: AES-256-GCM (AEAD — confidencialidade + integridade)</li>
+<li>Key Derivation: HKDF-SHA256 a partir de secret gerenciado pelo Vault</li>
+<li>IV: Aleatório por registro (nunca reutilizado)</li>
+<li>Key Rotation: A cada 24h ou a cada 10k registros (o que ocorrer primeiro)</li>
+</ul>
+</li>
+<li><p><strong>Key Management via Vault Transit Engine:</strong> O Huginn solicita chaves de criptografia do SiP via Vault Transit (envelope encryption). A chave mestra (KEK) fica no Vault; o Huginn recebe uma DEK (Data Encryption Key) efêmera. Rotação da KEK é automática via Vault policy.</p>
+</li>
+<li><p><strong>Secure Deletion:</strong> Quando o buffer é drenado, os blocos criptografados são sobrescritos (não apenas deletados) e o DEK é destruído. Documentar no Huginn.md.</p>
+</li>
+<li><p><strong>Teste de validação:</strong> Adicionar cenário de chaos engineering: <code>compromised-node-sip-extraction</code> — atacante com acesso ao PVC tenta extrair dados. Critério de sucesso: dados ilegíveis sem KEK.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-05 — Governance de Routing Rules: Separation of Duties (P1)</h3><p><strong>Diagnóstico:</strong> O fluxo de Routing Rules é: <code>Engineer push Rules JSON via CI/CD → Svalinn assina hash → publicado via Kafka → Huginn consome</code>. O Svalinn assina automaticamente qualquer regra que chega via pipeline. Não há evidência de approval workflow, peer review, ou separation of duties entre quem escreve a regra e quem a aprova.</p>
+<p><strong>Impacto:</strong> Um engenheiro com acesso ao pipeline pode criar uma routing rule maliciosa que desvia transações para um adquirente específico (ou modifica condições de roteamento), e o Svalinn assina sem questionar. A assinatura do Svalinn confere legitimidade criptográfica a uma regra potencialmente fraudulenta.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Approval Gate no CI/CD:</strong> O pipeline de rules deve exigir aprovação de pelo menos 2 revisores (quorum 2-of-N) antes de enviar para o Svalinn. Git-based approval (PR com required reviewers) é suficiente se o pipeline só publica a partir de branches protegidas.</p>
+</li>
+<li><p><strong>Svalinn Rule Policy Engine:</strong> Antes de assinar, o Svalinn valida a regra contra um conjunto de políticas (OPA/Rego ou lógica interna):</p>
+<ul>
+<li>Regra não pode rotear 100% do tráfego para um único adquirente (threshold configurável)</li>
+<li>Regra não pode alterar roteamento de merchants com flag <code>high_risk</code></li>
+<li>Diff da regra anterior: mudanças que excedem threshold (ex: &gt; 30% de merchants afetados) requerem flag <code>bulk_change=true</code> no request, senão rejeitado</li>
+</ul>
+</li>
+<li><p><strong>Audit Trail de Autoria:</strong> O request de assinatura deve incluir <code>author_id</code> (OIDC claim do CI/CD service account) e <code>approvers</code> (lista de IDs dos revisores). Esses campos são persistidos no <code>svalinn_audit_log</code> junto com o evento <code>RULE_SIGNED</code>.</p>
+</li>
+<li><p><strong>Rollback de Regras:</strong> Implementar <code>POST /api/v1/artifacts/sign</code> com <code>artifact_version</code> decremental para permitir rollback assinado. O Huginn aceita a versão mais recente (maior <code>artifact_version</code>), mas pode ser instruído a reverter via evento Kafka <code>RuleRollback</code>.</p>
+</li>
+<li><p><strong>Alertas:</strong> Regra assinada sem <code>approvers</code> → alerta P2. Regra com <code>bulk_change=true</code> → notificação ao canal de segurança.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-06 — Certificate Binding apenas na Application Layer (P1)</h3><p><strong>Diagnóstico:</strong> O fluxo transacional (Jornada 5.3) mostra que o Ingress Controller extrai o <code>MerchantID</code> do certificado e repassa via header <code>X-Merchant-ID</code>. O Huginn valida <code>cert merchant_id == payload merchant_id</code> (401 CERT_MISMATCH). Porém, essa validação é inteiramente na camada de aplicação.</p>
+<p><strong>Impacto:</strong> Se o Ingress Controller for comprometido ou mal configurado (ex: header <code>X-Merchant-ID</code> injetado externamente), o Huginn pode processar transações com merchant_id forjado. O Ingress é um componente de infraestrutura, não de aplicação — bugs de configuração são mais prováveis que bugs de código.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Defense in Depth no Ingress Controller:</strong> Configurar o Ingress para rejeitar requests que já contenham o header <code>X-Merchant-ID</code> no request original (strip de headers internos). O header só pode ser injetado pelo próprio Ingress após extração do certificado.</p>
+</li>
+<li><p><strong>Assinatura do Header pelo Ingress:</strong> O Ingress assina o header <code>X-Merchant-ID</code> com uma chave HMAC compartilhada com o Huginn (ou via mTLS interno). O Huginn valida a assinatura do header antes de usá-lo. Isso previne injeção por componentes intermediários.</p>
+</li>
+<li><p><strong>Validação Dupla no Huginn:</strong> Manter a validação existente (cert merchant_id == payload merchant_id) como segunda camada. Documentar como defense-in-depth.</p>
+</li>
+<li><p><strong>Teste de penetração específico:</strong> Cenário: atacante injeta header <code>X-Merchant-ID</code> arbitrário em request direto ao Huginn (bypassing Ingress). Critério de sucesso: request rejeitado.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-07 — Proteção de Chaves da CA Intermediária via Cloud KMS (P1)</h3><p><strong>Diagnóstico:</strong> O Vault utiliza Shamir&#39;s Secret Sharing (3/5) para unseal, e a Root CA é offline/air-gapped. As chaves privadas das CAs Intermediárias residem no Vault em modo software. Não há menção a proteção adicional da chave mestra (seal key) nem das chaves de CA via backend criptográfico externo.</p>
+<p><strong>Impacto:</strong> Dois riscos distintos. Primeiro, em modo software-only, as chaves da CA Intermediária existem em memória do Vault e no storage backend (encrypted, mas em disco) — um atacante com acesso ao node pode extrair a chave via memory dump. Segundo, o Shamir unseal é um risco operacional: se 3 de 5 operadores não estiverem disponíveis quando o Vault precisa de unseal (restart, upgrade, falha de node), a CA inteira fica offline e nenhum certificado pode ser emitido.</p>
+<p><strong>Análise de Alternativas:</strong></p>
+<p>O espectro de opções para proteger chaves de CA vai de HSM dedicado (máxima segurança, máximo custo) até Vault software-only (mínima proteção, mínimo custo). A análise a seguir considera o contexto multi-cloud do Bifrost.</p>
+<p><strong>Opção 1 — HSM Dedicado (CloudHSM, Luna, YubiHSM):</strong> A chave privada nunca sai do hardware. Mesmo com root access no node, o atacante não extrai a chave — apenas pode chamar a API de assinatura enquanto mantiver acesso. Custo: $1,100-2,200/mês (CloudHSM em HA) ou $20k-50k capex (Luna on-prem). Exige HSM em cada cloud provider e no site de DR. Inviável para desenvolvimento local. Melhor opção se regulatório exigir FIPS 140-2 Level 3 explicitamente para CA keys.</p>
+<p><strong>Opção 2 — Cloud KMS como Vault Seal (Recomendada):</strong> A chave mestra do Vault é protegida pelo KMS do cloud provider, que internamente usa HSM (FIPS 140-2 Level 3 em todos os major providers). O Vault faz auto-unseal via KMS — elimina a cerimônia Shamir no dia-a-dia. As chaves da CA existem no Vault storage, criptografadas pela master key protegida pelo KMS. Um atacante precisaria comprometer simultaneamente o Vault E o KMS para extrair as chaves. Custo: ~$1-5/mês. Funcionalidade equivalente ao HSM dedicado para o vetor de ataque mais provável (backup compromise), com custo 100x menor.</p>
+<p><strong>Opção 3 — Vault Transit Auto-Unseal (multi-cloud sem KMS):</strong> Uma instância Vault &quot;primária&quot; protege a master key da instância &quot;operacional&quot;. Útil para providers sem seal type nativo (ex: Blue Ocean). Sem dependência de cloud provider, mas adiciona um segundo cluster Vault para operar.</p>
+<p><strong>Opção 4 — SoftHSM (desenvolvimento e CI):</strong> Implementação software do PKCS#11. Zero proteção adicional, mas implementa a mesma API que HSM real. Garante que código e pipelines funcionem identicamente com HSM/KMS em produção.</p>
+<p><strong>Decisão: Cloud KMS como caminho principal.</strong> HSM dedicado apenas se exigido por auditor/regulatório. O Vault é a camada de abstração — o Svalinn Core não sabe qual seal type está por baixo.</p>
+<p><strong>Matriz Multi-Cloud:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Ambiente</th>
+<th align="left">Vault Seal Type</th>
+<th align="left">Provider</th>
+<th align="left">FIPS Level</th>
+<th align="left">Custo/mês</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Dev/CI</strong></td>
+<td align="left">shamir (dev mode)</td>
+<td align="left">SoftHSM (PKCS#11)</td>
+<td align="left">N/A</td>
+<td align="left">$0</td>
+</tr>
+<tr>
+<td align="left"><strong>Staging</strong></td>
+<td align="left">transit</td>
+<td align="left">Vault primário</td>
+<td align="left">N/A</td>
+<td align="left">~$50</td>
+</tr>
+<tr>
+<td align="left"><strong>Prod AWS</strong></td>
+<td align="left"><code>awskms</code></td>
+<td align="left">AWS KMS (CMK)</td>
+<td align="left">Level 3</td>
+<td align="left">~$1</td>
+</tr>
+<tr>
+<td align="left"><strong>Prod GCP</strong></td>
+<td align="left"><code>gcpckms</code></td>
+<td align="left">GCP Cloud KMS</td>
+<td align="left">Level 3</td>
+<td align="left">~$1</td>
+</tr>
+<tr>
+<td align="left"><strong>Prod Azure</strong></td>
+<td align="left"><code>azurekeyvault</code></td>
+<td align="left">Azure Key Vault (Premium)</td>
+<td align="left">Level 2*</td>
+<td align="left">~$5</td>
+</tr>
+<tr>
+<td align="left"><strong>Prod OCI</strong></td>
+<td align="left"><code>ocikms</code></td>
+<td align="left">OCI KMS (Virtual Private Vault)</td>
+<td align="left">Level 3</td>
+<td align="left">~$3</td>
+</tr>
+<tr>
+<td align="left"><strong>Prod Blue Ocean</strong></td>
+<td align="left"><code>transit</code> ou <code>pkcs11</code></td>
+<td align="left">Transit Vault ou PKCS#11 HSM</td>
+<td align="left">Variável</td>
+<td align="left">Variável</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>* Azure Key Vault Premium usa HSM-backed keys (Level 2). Para Level 3, Azure oferece Managed HSM (~$4,800/mês) — só justificável se regulatório exigir.</p>
+</blockquote>
+<p><strong>Análise de Vetores de Ataque:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Vetor de Ataque</th>
+<th align="left">Vault Software</th>
+<th align="left">Cloud KMS</th>
+<th align="left">HSM Dedicado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">RCE no container do Vault (memory dump)</td>
+<td align="left">Chave extraída permanentemente</td>
+<td align="left">Chave extraída enquanto Vault unsealed</td>
+<td align="left">Chave nunca extraída (só API calls)</td>
+</tr>
+<tr>
+<td align="left">Insider com acesso ao node</td>
+<td align="left">Idem acima</td>
+<td align="left">Idem acima</td>
+<td align="left">Idem HSM — chave protegida</td>
+</tr>
+<tr>
+<td align="left">Comprometimento de backup (snapshot)</td>
+<td align="left">Atacante precisa Shamir shares</td>
+<td align="left">Atacante precisa KMS access</td>
+<td align="left">Snapshot contém apenas key handles</td>
+</tr>
+<tr>
+<td align="left">Indisponibilidade operacional</td>
+<td align="left">Shamir ceremony (3/5 humanos, RTO ~15min)</td>
+<td align="left">Auto-unseal (RTO ~30s)</td>
+<td align="left">Auto-unseal via PKCS#11 (RTO ~30s)</td>
+</tr>
+<tr>
+<td align="left">Perda total do datacenter</td>
+<td align="left">Restore snapshot + Shamir</td>
+<td align="left">Restore snapshot + KMS cross-region</td>
+<td align="left">Restore snapshot + HSM no site DR</td>
+</tr>
+</tbody></table></div>
+<p>O vetor mais provável em produção é o comprometimento de backup e a indisponibilidade operacional. Cloud KMS resolve ambos a custo negligível. O vetor de RCE no container é mitigado por hardening (seccomp, no-ptrace, read-only rootfs, non-root) e é idêntico entre Cloud KMS e Vault software — apenas HSM dedicado protege contra esse vetor. A diferença prática é: com Cloud KMS, o atacante extrai a chave e pode assinar offline para sempre. Com HSM, o atacante só assina enquanto tem acesso. Para o Bifrost, isso é mitigado por CRL — se detectado, revoga-se a CA Intermediária e emite-se nova (cross-sign).</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Migração de Shamir para Cloud KMS Auto-Unseal (Prioridade Máxima):</strong> Esse é o ganho operacional imediato — elimina a cerimônia humana de unseal, reduz RTO de 15min para 30s, e protege backups com chave KMS.</p>
+<ul>
+<li>Criar KMS key no cloud provider do Stamp-MGMT</li>
+<li>Configurar Vault: <code>seal &quot;awskms&quot; { kms_key_id = &quot;...&quot; }</code> (ou equivalente por provider)</li>
+<li>Executar <code>vault operator unseal -migrate</code> para migrar de Shamir para KMS</li>
+<li>Manter Shamir shares como break-glass (se KMS indisponível, fallback manual)</li>
+</ul>
+</li>
+<li><p><strong>Módulo Crossplane para Seal Config:</strong> Encapsular a configuração do seal como módulo de infraestrutura que recebe <code>cloud_provider</code> como input e gera o seal config correto. O Sindri provisiona o Stamp-MGMT com o seal type adequado automaticamente.</p>
+<pre><code># Exemplo: crossplane composition
+spec:
+  cloud_provider: aws    # aws | gcp | azure | oci | blue_ocean
+  vault_seal:
+    type: auto           # auto = resolve para cloud KMS; manual = shamir
+    kms_key_alias: bifrost-vault-seal</code></pre></li>
+<li><p><strong>DR Cross-Cloud:</strong> Documentar o procedimento de disaster recovery quando DR está em cloud diferente do primário. O snapshot do Vault criptografado com KMS-A não pode ser restaurado diretamente com KMS-B. Procedimento:</p>
+<ul>
+<li>Restore snapshot em ambiente temporário com acesso a KMS-A (cross-account/cross-cloud IAM)</li>
+<li><code>vault operator seal -migrate</code> para KMS-B</li>
+<li>Validar integridade da CA (emitir cert de teste, verificar chain)</li>
+<li>Promover como novo primário</li>
+</ul>
+</li>
+<li><p><strong>Hardening do Node do Vault (defesa em profundidade):</strong> Independente do seal type, aplicar:</p>
+<ul>
+<li>Container: <code>securityContext.readOnlyRootFilesystem: true</code>, <code>allowPrivilegeEscalation: false</code></li>
+<li>Seccomp profile: block <code>ptrace</code>, <code>process_vm_readv</code> (previne memory dump)</li>
+<li>Pod Security Standard: <code>restricted</code></li>
+<li>Node dedicado: taint/toleration para isolar o Vault em nodes dedicados (sem co-tenancy)</li>
+<li>Audit: <code>audit.k8s.io</code> + Falco para detecção de comportamento anômalo no node</li>
+</ul>
+</li>
+<li><p><strong>SoftHSM para Desenvolvimento:</strong></p>
+<ul>
+<li>Incluir SoftHSM no docker-compose de dev do Svalinn</li>
+<li>Vault em dev mode configura <code>seal &quot;pkcs11&quot;</code> apontando para SoftHSM</li>
+<li>Dev gera CA de teste localmente com mesma API que produção</li>
+<li>CI pipeline usa SoftHSM para validar que o Svalinn Core funciona com PKCS#11</li>
+<li>Benefício: código é idêntico entre dev, staging e prod — só muda infra</li>
+</ul>
+</li>
+<li><p><strong>Escalação para HSM Dedicado (condicional):</strong> Se auditor PCI-DSS ou regulador Bacen exigir FIPS 140-2 Level 3 especificamente para as chaves da CA (não apenas para a master key), escalar para CloudHSM. A migração é transparente: Vault já fala PKCS#11 via SoftHSM em dev — trocar o provider para CloudHSM é configuração, não código. Criar ADR-SEC-010 nesse momento.</p>
+</li>
+<li><p><strong>Criar ADR-SEC-002:</strong> Registrar a decisão: Cloud KMS como seal type padrão, Shamir como break-glass, HSM dedicado como escalação condicional. Trade-offs documentados: custo ($1-5/mês vs $1,100+/mês), proteção contra vetor RCE (KMS não protege, HSM protege), operacionalidade (auto-unseal vs cerimônia humana), multi-cloud (tabela de seal types por provider).</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-08 — Agilidade Criptográfica e Pós-Quântico (P2)</h3><p><strong>Diagnóstico:</strong> O Svalinn usa ECDSA P-256 (devices), ECDSA P-384 (CA), Ed25519 (Validators), ES256 (artefatos). Não há menção a plano de migração para algoritmos pós-quânticos, nem a versionamento de algoritmos que permita transição gradual.</p>
+<p><strong>Impacto:</strong> O NIST finalizou os padrões pós-quânticos (CRYSTALS-Dilithium/ML-DSA, CRYSTALS-Kyber/ML-KEM) em 2024. Embora a ameaça quântica prática esteja a anos de distância, a estratégia &quot;harvest now, decrypt later&quot; já é realidade. Dados de transação capturados hoje podem ser descriptografados no futuro. Para uma plataforma com horizonte de 20 anos (TTL da Root CA), isso é relevante.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Crypto Agility Framework:</strong> Criar abstração no Svalinn Core que permita trocar algoritmos sem redeployar os consumidores. O campo <code>alg</code> nos artefatos já existe; estender para suportar: <code>ES256</code>, <code>Ed25519</code>, <code>ML-DSA-65</code> (Dilithium), <code>COMPOSITE-ES256-ML-DSA</code> (híbrido).</p>
+</li>
+<li><p><strong>Assinaturas Híbridas (Transição):</strong> Durante o período de transição, o Svalinn pode emitir assinaturas híbridas — dual signature com algoritmo clássico + pós-quântico. SDKs antigos validam a assinatura clássica; SDKs novos validam ambas. O <code>kid</code> indica qual par de chaves usar.</p>
+</li>
+<li><p><strong>Timeline:</strong></p>
+<ul>
+<li>2026-2027: Pesquisa e PoC com ML-DSA-65 no Vault (Vault 1.16+ já possui suporte experimental)</li>
+<li>2027-2028: Emissão de certificados híbridos para novos devices</li>
+<li>2028-2030: Migração gradual (deprecação de certificados pré-quânticos conforme expiram)</li>
+</ul>
+</li>
+<li><p><strong>Criar ADR-SEC-011:</strong> Documenta a estratégia de agilidade criptográfica e o roadmap pós-quântico.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-09 — Segurança do Dragonfly L2 Cache (P2)</h3><p><strong>Diagnóstico:</strong> Dragonfly é compartilhado entre todas as Cells de um Stamp. Armazena merchant context, idempotency keys, routing rules cacheadas, e BIN tables. Não há menção a encryption at rest, namespacing por Cell, ou autenticação na conexão Huginn → Dragonfly.</p>
+<p><strong>Impacto:</strong> Se um pod de uma Cell comprometida acessa o Dragonfly, pode ler dados de outras Cells (cross-tenant data leak). Adicionalmente, um atacante pode envenenar o cache de routing rules (cache poisoning), causando roteamento incorreto.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Namespacing por Cell:</strong> Todas as chaves no Dragonfly devem ser prefixadas com <code>cell_id</code>. O Huginn já usa <code>context:merchant_id:device_id</code> — estender para <code>cell-{id}:context:merchant_id:device_id</code>. Network Policies no K8s restringem acesso ao Dragonfly apenas a pods da Cell correspondente.</p>
+</li>
+<li><p><strong>Autenticação no Dragonfly:</strong> Habilitar <code>requirepass</code> no Dragonfly com secret injetado via Vault. Cada Cell recebe um password diferente (derivado de <code>cell_id</code> + secret base). O Dragonfly suporta ACLs por user — mapear um user por Cell.</p>
+</li>
+<li><p><strong>Encryption in Transit:</strong> mTLS entre Huginn e Dragonfly (Dragonfly suporta TLS). Certificados emitidos pelo Svalinn via SPIFFE/SPIRE (já existente para workload identity).</p>
+</li>
+<li><p><strong>Cache Integrity para Routing Rules:</strong> As routing rules cacheadas no L2 mantêm a assinatura ES256 original. O Huginn revalida a assinatura ao ler do cache (não apenas na primeira ingestão). Isso previne cache poisoning — se a assinatura não bater, a rule é descartada e re-fetched da fonte.</p>
+</li>
+<li><p><strong>Encryption at Rest:</strong> Se o Dragonfly persistir snapshots (RDB/AOF), habilitar criptografia do PVC (via StorageClass com encryption). Para dados in-memory, a proteção principal é isolation de namespace + network policy.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-10 — Revogação Emergencial de Artefatos Assinados (P2)</h3><p><strong>Diagnóstico:</strong> Mapas de topologia e routing rules têm <code>expires_at</code> mas não há mecanismo de revogação antecipada. Se uma routing rule maliciosa for assinada e publicada, ela permanece válida até o TTL expirar. A CRL cobre apenas certificados, não artefatos assinados.</p>
+<p><strong>Impacto:</strong> Uma regra de roteamento comprometida pode desviar transações por horas (dependendo do TTL configurado) sem possibilidade de invalidação imediata.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Artifact Revocation List (ARL):</strong> Análogo à CRL, mas para artefatos. O Svalinn publica uma ARL que lista <code>artifact_type + artifact_version + kid</code> revogados. O Huginn e o Muninn consultam a ARL antes de aplicar um artefato.</p>
+</li>
+<li><p><strong>Emergency Override via Kafka:</strong> Evento <code>ArtifactRevoked</code> no topic <code>bifrost.security.artifacts</code>. O Huginn consome e remove imediatamente a regra do cache compartilhado (Dragonfly L2). O Muninn consome (via Heimdall CDN ou push) e descarta o mapa de topologia revogado.</p>
+</li>
+<li><p><strong>Versão Forçada (Force Version):</strong> O Svalinn pode publicar um artefato com flag <code>supersedes=[version_list]</code>. O consumidor, ao receber o novo artefato, invalida todas as versões listadas. Isso funciona como revogação implícita.</p>
+</li>
+<li><p><strong>Endpoint de verificação:</strong> <code>GET /api/v1/artifacts/status?type=ROUTING_RULE&amp;version=X</code> — retorna <code>ACTIVE</code> ou <code>REVOKED</code>. O Huginn pode consultar periodicamente (polling) ou reagir a eventos Kafka (push).</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-11 — Ausência de Rate Limiting e Abuse Protection no Svalinn API (P2)</h3><p><strong>Diagnóstico:</strong> Os endpoints do Svalinn (<code>/sign</code>, <code>/revoke</code>, <code>/rotate</code>, <code>/artifacts/sign</code>) não mencionam rate limiting, throttling, ou proteção contra abuso. O Svalinn é singleton — um único ponto de escrita.</p>
+<p><strong>Impacto:</strong> Um serviço comprometido ou uma pipeline CI/CD descontrolada pode bombardear o Svalinn com requests de assinatura, causando degradação de performance (afetando onboarding e assinatura de artefatos para toda a plataforma) ou exaustão de recursos do Vault.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Rate Limiting por Role/Caller:</strong></p>
+<ul>
+<li>Onboarding (device cert): 100 req/s global (burst 200)</li>
+<li>Artifact signing: 10 req/s por caller (burst 20)</li>
+<li>Revocation: 50 req/s global (burst 500 para bulk)</li>
+<li>Admin endpoints: 10 req/s por user</li>
+</ul>
+</li>
+<li><p><strong>Implementação:</strong> Quarkus SmallRye Fault Tolerance (<code>@RateLimit</code>) ou API Gateway (se existir) com quotas por SPIFFE ID do caller (extraído do mTLS).</p>
+</li>
+<li><p><strong>Circuit Breaker no Vault:</strong> Se Vault responde com latência &gt; 2s, o Svalinn ativa circuit breaker e retorna 503 para novos requests de assinatura (evita cascata). Operações de revogação são prioritárias (fila separada).</p>
+</li>
+<li><p><strong>Métricas:</strong> <code>svalinn_rate_limit_rejections_total</code> (counter, labels: caller, endpoint). Alert se &gt; 10/min (indica possível abuso ou pipeline descontrolada).</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-12 — Disaster Recovery do Vault e Backup de Chaves (P1)</h3><p><strong>Diagnóstico:</strong> O Svalinn documenta failover do Vault (Raft consensus, unseal ceremony), mas não há menção explícita a backup strategy do Vault storage, recuperação de desastre completo (perda total do Stamp-MGMT), ou teste de DR.</p>
+<p><strong>Impacto:</strong> Perda total do Vault (ex: corrupção do Raft storage, desastre no datacenter) sem backup significa perda das chaves privadas das CAs Intermediárias. Isso invalida toda a hierarquia de confiança — nenhum novo certificado pode ser emitido, e certificados existentes se tornam órfãos (sem CA para gerar CRLs).</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Vault Snapshot Automatizado:</strong> <code>vault operator raft snapshot save</code> executado a cada 6h via CronJob no K8s. Snapshot armazenado em Object Storage (S3-compatible) com encryption at rest (KMS do cloud provider). Retenção: 30 snapshots (7.5 dias).</p>
+</li>
+<li><p><strong>Cross-Region Replication:</strong> Manter uma réplica read-only do Vault em outra região (Vault Performance Replication, Enterprise). Se o primário cai, promover a réplica. RPO &lt; 6h, RTO &lt; 1h.</p>
+</li>
+<li><p><strong>Key Escrow da CA Intermediária:</strong> Backup da chave privada da CA Intermediária (encrypted com chave derivada de Shamir shares) em cofre físico (safety deposit box). Procedimento documentado com quórum de 3 operadores para recuperação. Testado anualmente.</p>
+</li>
+<li><p><strong>DR Runbook:</strong> Documentar procedimento completo de disaster recovery:</p>
+<ul>
+<li>Cenário 1: Vault corrupted → restore from snapshot</li>
+<li>Cenário 2: Stamp-MGMT lost → rebuild + restore from snapshot + key escrow</li>
+<li>Cenário 3: CA Intermediária comprometida → revoke + new CA (cross-sign) + redistribute trust</li>
+</ul>
+</li>
+<li><p><strong>DR Drill:</strong> Teste de DR trimestral. Métrica: <code>svalinn_dr_drill_last_success_timestamp</code>. Alerta se &gt; 120 dias sem drill.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-13 — Observabilidade do Fluxo de Confiança End-to-End (P2)</h3><p><strong>Diagnóstico:</strong> Cada serviço tem suas métricas individuais, mas não há dashboard ou métrica que cubra o fluxo de confiança end-to-end: desde a emissão do certificado no Svalinn, passando pela assinatura do mapa no Heimdall, até a validação no Muninn e a verificação de regras no Huginn.</p>
+<p><strong>Impacto:</strong> Quando um dispositivo falha ao transacionar com erro de certificado, o troubleshooting requer correlação manual entre logs de 4+ serviços. Sem visibilidade end-to-end, o MTTR de incidentes de segurança é alto.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Trust Chain Dashboard:</strong> Dashboard Grafana dedicado que correlaciona:</p>
+<ul>
+<li>Certificados emitidos vs ativos vs revogados (Svalinn)</li>
+<li>Mapas assinados vs validados vs rejeitados (Heimdall → Muninn)</li>
+<li>Rules assinadas vs aplicadas vs rejeitadas (Svalinn → Huginn)</li>
+<li>CRL freshness por região (Svalinn Distributor → Heimdall CDN → Ingress)</li>
+<li>Validation failures por tipo (cert expired, cert revoked, signature invalid)</li>
+</ul>
+</li>
+<li><p><strong>Distributed Trace para Operações PKI:</strong> Garantir que o <code>trace_id</code> do W3C Trace Context propague desde o onboarding (Muninn → Svalinn → Vault) até a primeira transação (Muninn → Ingress → Huginn). Um único trace cobre: geração de chave → CSR → emissão → handshake mTLS → transação.</p>
+</li>
+<li><p><strong>Métrica Sintética:</strong> Probe sintético que executa o fluxo completo a cada 5 min em staging: ativa device → obtém certificado → consulta topologia → valida assinatura → executa transação → verifica mTLS. Qualquer falha gera alerta P2.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-14 — Eliminação do Keycloak do Fluxo de Onboarding (P1)</h3><p><strong>Diagnóstico:</strong> O onboarding de dispositivos depende do Keycloak para validação do ActivationCode. Isso introduz um componente stateful (sessões, tokens OIDC) exatamente no momento em que o Bifrost está bootstrapando uma identidade criptográfica que substitui sessões e tokens. O Keycloak adiciona complexidade operacional (HA, Infinispan, JDBC, upgrades) no path crítico de ativação, e sua indisponibilidade bloqueia completamente o onboarding de novos merchants/devices.</p>
+<p>O Vanir já é a source of truth de merchants e devices. O Svalinn já é a autoridade criptográfica. O Keycloak é um intermediário desnecessário neste fluxo.</p>
+<p><strong>Impacto:</strong> Simplificação arquitetural significativa — remove uma dependência síncrona do path de onboarding, elimina um componente do blast radius de falhas, e alinha o onboarding com a filosofia Zero Trust do Bifrost (identidade criptográfica, não tokens de sessão).</p>
+<p><strong>Decisão:</strong> Keycloak permanece <strong>apenas</strong> para autenticação de humanos (Portal, Backoffice, APIs admin via OIDC). Agrega valor real nesse contexto: SSO, MFA, federation com IdPs corporativos (SAML/LDAP/Okta), self-service password reset. Não faz sentido reimplementar isso.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>ActivationCode Assinado pelo Vanir (Caminho Principal):</strong> O Vanir gera o ActivationCode durante o cadastro do merchant e o assina criptograficamente com Ed25519 (chave de assinatura dedicada, gerenciada pelo Svalinn). O código contém: <code>merchant_id</code>, <code>device_type</code>, <code>expires_at</code>, <code>nonce</code>. Formato: <code>base64url(payload).base64url(signature)</code>. O código é entregue ao lojista via backoffice (canal já existente).</p>
+</li>
+<li><p><strong>Validação Local no Svalinn (sem Keycloak):</strong> Ao receber o CSR + ActivationCode, o Svalinn:</p>
+<ul>
+<li>Decodifica e verifica a assinatura Ed25519 usando a chave pública do Vanir (já conhecida via Trust Store interno)</li>
+<li>Verifica <code>expires_at</code> (rejeita se expirado — TTL sugerido: 72h)</li>
+<li>Faz <code>INSERT ... ON CONFLICT DO NOTHING</code> na <code>activation_codes_used</code> e aborta se não inserir (reserva atômica do nonce)</li>
+<li>Consulta Vanir para confirmar <code>merchant_id</code> status = ACTIVE (chamada REST, já existente no fluxo atual)</li>
+<li>Se tudo válido, assina o CSR normalmente via Vault e atualiza <code>cert_serial</code> da linha reservada</li>
+</ul>
+</li>
+<li><p><strong>Modelo de Dados — Tabela de Códigos Consumidos:</strong></p>
+<pre><code></code></pre></li>
+</ol>
+<p>CREATE TABLE activation_codes_used (
+nonce           VARCHAR(64) PRIMARY KEY,    -- Nonce do ActivationCode
+merchant_id     VARCHAR(36) NOT NULL,
+device_type     VARCHAR(30) NOT NULL,
+consumed_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+cert_serial     VARCHAR(128)               -- Serial do certificado emitido
+);
+-- Cleanup: DELETE WHERE consumed_at &lt; NOW() - INTERVAL &#39;90 days&#39;
+-- (código já expirou há muito tempo, nonce não será reutilizado)</p>
+<pre><code>
+4. **Atualizar Fluxo no Svalinn.md (Jornada 5.1):** O diagrama de sequência muda — Keycloak sai do fluxo. Novo fluxo:</code></pre><p>Lojista digita código → SDK envia CSR + ActivationCode → Svalinn verifica assinatura Ed25519
+→ Svalinn consulta Vanir (merchant status) → Svalinn assina CSR via Vault → Certificado emitido</p>
+<pre><code>
+5. **Migração Gradual:**
+- Fase 1: Implementar novo fluxo de validação no Svalinn (suporte dual: aceita Keycloak OU assinatura Ed25519)
+- Fase 2: Vanir passa a gerar ActivationCodes assinados para novos merchants
+- Fase 3: Deprecar validação via Keycloak no Svalinn (feature flag)
+- Fase 4: Remover dependência do Keycloak no path de onboarding
+
+6. **Keycloak permanece para:**
+- Portal administrativo (OIDC + MFA)
+- Backoffice de operações (SSO com IdP corporativo)
+- APIs admin (token introspection)
+- Esses fluxos não são path crítico transacional e se beneficiam dos recursos do Keycloak
+
+7. **Criar ADR-SEC-012:** Registrar a decisão de remover Keycloak do onboarding, motivação (simplificação, alinhamento Zero Trust, eliminação de SPOF), e o escopo restante do Keycloak (admin-only).
+
+---
+
+### GAP-15 — Ausência de Payload Signing Verification Detalhada no Huginn (P2)
+
+**Diagnóstico:** A Jornada 5.3 menciona que o SDK assina o payload (`SHA256 com PrivKey`) e o Huginn valida a assinatura. Porém, o documento do Huginn não detalha quais campos do payload são incluídos no cálculo do hash, como o Huginn obtém a chave pública do device para verificação, ou o que acontece se a verificação falhar.
+
+**Impacto:** Sem especificação clara, a implementação pode ter inconsistências (ex: campos opcionais incluídos/excluídos do hash entre SDK e Huginn, permitindo replay com campos modificados).
+
+**Plano de Correção:**
+
+1. **Canonical Payload Format:** Documentar no Huginn.md e no Muninn.md o formato canônico do payload para assinatura: quais campos, em qual ordem, serialização (JSON canonicalizado RFC 8785 ou binary protobuf). Nenhum campo opcional deve ser ignorado no cálculo.
+
+2. **Chave Pública via Certificado:** O Huginn extrai a chave pública do certificado mTLS apresentado pelo device (disponível no contexto TLS). Não é necessário buscar em outro lugar — a chave está no certificado que já foi validado pelo Ingress.
+
+3. **Resposta de Erro Específica:** Se a verificação de assinatura falhar, retornar `403 PAYLOAD_SIGNATURE_INVALID` (distinto de `401 CERT_MISMATCH`). Logar com detalhes: `expected_hash`, `received_hash`, `fields_signed`.
+
+4. **Replay Protection:** O payload deve incluir `nonce` (UUID) e `timestamp`. O Huginn rejeita payloads com timestamp &gt; 60s de diferença do server time, e verifica unicidade do nonce via Dragonfly L2 (TTL 120s). Documentar no contrato.
+
+---
+
+## 3. Tabela de Priorização
+
+| ID     | Gap                                          | Prioridade | Esforço   | Impacto Segurança |
+| :----- | :------------------------------------------- | :--------- | :-------- | :----------------- |
+| GAP-01 | Rotação de chave pública no SDK              | P0         | Alto      | Crítico            |
+| GAP-02 | OCSP / CRL Push / Emergency Revocation       | P0         | Alto      | Crítico            |
+| GAP-03 | TLS na comunicação Huginn → Adquirente       | P0         | Médio     | Crítico            |
+| GAP-04 | Criptografia do buffer SiP                   | P1         | Baixo     | Alto               |
+| GAP-05 | Governance de Routing Rules                  | P1         | Médio     | Alto               |
+| GAP-06 | Certificate Binding no Ingress               | P1         | Baixo     | Alto               |
+| GAP-07 | Cloud KMS Seal + Proteção de CA Keys         | P1         | Médio     | Alto               |
+| GAP-12 | Disaster Recovery do Vault                   | P1         | Médio     | Alto               |
+| GAP-08 | Agilidade criptográfica / pós-quântico       | P2         | Alto      | Médio (futuro)     |
+| GAP-09 | Segurança do Dragonfly L2                    | P2         | Médio     | Médio              |
+| GAP-10 | Revogação de artefatos assinados             | P2         | Médio     | Médio              |
+| GAP-11 | Rate Limiting no Svalinn API                 | P2         | Baixo     | Médio              |
+| GAP-13 | Observabilidade end-to-end                   | P2         | Médio     | Operacional        |
+| GAP-15 | Payload signing specification                | P2         | Baixo     | Médio              |
+| GAP-14 | Eliminação do Keycloak do onboarding         | P1         | Médio     | Alto (simplificação)|
+
+---
+
+## 4. Plano de Execução por Sprint
+
+### Sprint 1-2 (P0 — Foundational Security)
+
+**GAP-03:** Auditar e documentar estado atual da comunicação com adquirentes. Se plaintext, criar ADR e iniciar migração para TLS.
+
+**GAP-02 (parcial):** Implementar Emergency Revocation Push via Kafka (menor esforço, maior impacto imediato na janela de revogação).
+
+**GAP-04:** Especificar e implementar AES-256-GCM para SiP buffer com Vault Transit Engine.
+
+### Sprint 3-4 (P0 + P1 — Trust Infrastructure)
+
+**GAP-01:** Implementar Multi-Key Trust Store no SDK e endpoint de Trust Anchor Discovery.
+
+**GAP-02 (completo):** OCSP Responder + CRL Delta + OCSP Stapling no Ingress.
+
+**GAP-06:** Defense in depth no Ingress (header stripping + assinatura HMAC).
+
+### Sprint 5-6 (P1 — Governance, DR &amp; Onboarding)
+
+**GAP-05:** Approval gate no CI/CD + Svalinn Rule Policy Engine.
+
+**GAP-12:** Vault snapshot automation + DR runbook + primeiro DR drill.
+
+**GAP-14 (início):** Implementar validação de ActivationCode assinado no Svalinn (suporte dual). Vanir gera códigos assinados para novos merchants.
+
+**GAP-07 (início):** Migrar Vault de Shamir para Cloud KMS auto-unseal. Criar módulo Crossplane para seal config multi-cloud.
+
+### Sprint 7-8 (P1 + P2 — Hardening)
+
+**GAP-07 (conclusão):** Hardening do node do Vault + SoftHSM no pipeline de dev/CI + DR cross-cloud runbook. Criar ADR-SEC-002.
+
+**GAP-14 (conclusão):** Deprecar validação via Keycloak no onboarding (feature flag off). Criar ADR-SEC-012.
+
+**GAP-09:** Namespacing + autenticação no Dragonfly.
+
+**GAP-11:** Rate limiting no Svalinn API.
+
+### Sprint 9-10 (P2 — Completeness)
+
+**GAP-10:** Artifact Revocation List (ARL).
+
+**GAP-15:** Canonical payload format + replay protection.
+
+**GAP-13:** Trust Chain Dashboard + probe sintético.
+
+### Backlog (P2 — Roadmap)
+
+**GAP-08:** Agilidade criptográfica — PoC com ML-DSA-65.
+
+---
+
+## 5. Relação com o Objetivo &quot;Não Usar OAuth2&quot;
+
+O Svalinn já atinge esse objetivo no fluxo transacional — mTLS substitui tokens de sessão. Os gaps identificados não comprometem esse design, mas o fortalecem:
+
+- **GAP-01** garante que a confiança no mTLS (via chave pública embarcada) possa ser rotacionada sem depender de mecanismos de sessão.
+- **GAP-02** fecha a janela de revogação, que é o maior risco de uma arquitetura sem tokens (sem token = sem &quot;logout instantâneo&quot; — a CRL é o equivalente, e precisa ser rápida).
+- **GAP-06** protege o header `X-Merchant-ID` que é o substituto do &quot;claim de um JWT&quot; — precisa ter a mesma integridade.
+- **GAP-15** garante que o payload signing (substituto do token de integridade) seja especificado sem ambiguidade.
+
+Com o GAP-14, o Keycloak é eliminado do fluxo de onboarding — ActivationCodes passam a ser validados criptograficamente pelo Svalinn, sem intermediário de sessão. O Keycloak permanece exclusivamente para autenticação de humanos (Portal, Backoffice, APIs admin via OIDC), onde agrega valor real (SSO, MFA, federation). Nenhum fluxo de device — nem onboarding, nem transacional — depende de OIDC/OAuth2.</code></pre><footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

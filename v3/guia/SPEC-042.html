@@ -1,0 +1,482 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huginn — Produtos Transporte, Voucher e Sub-Adquirência · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-042</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-4-gateway-valor/SPEC-042-huginn-produtos-transporte-voucher-subadquirente.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-040.html">SPEC-040</a>, <a href="SPEC-024.html">SPEC-024</a><br>Operações propostas · <a href="forge.html#OP18">OP18</a></div><h1>SPEC-042 — Huginn — Produtos Transporte, Voucher e Sub-Adquirência</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Completar o suporte de primeira classe do Huginn às verticais <strong>transporte (MTT/KFT)</strong>, <strong>voucher (PAT)</strong> e <strong>sub-adquirência (facilitador)</strong>: modelagem de produto/vertical no Routing Rules Engine, Data Elements específicos por produto (agregação, deferred auth, recuperação de débito com aprovação parcial, saldo DE54, Tag 92/soft descriptor), cadastro de sub-adquirentes no Vanir com propagação ao contexto do merchant, e homologação e2e contra o simulador (SPEC-024).</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> as jornadas 5.3, 5.6, 5.7 e 5.8 do Huginn descrevem os payloads, mas faltam peças para operar as verticais de ponta a ponta: o routing engine não conhece <code>product_type</code>/vertical como dimensão de regra, a recuperação de débito com aprovação parcial (DE4 modificado) não é tratada, o saldo de voucher (DE54) não é devolvido ao SDK, e não existe cadastro de sub-merchants — os dados do facilitador chegam soltos no payload sem validação contra uma base.</li>
+<li><strong>Beneficiários:</strong> operadores de transporte (validadores com agregação e recuperação de dívida), merchants PAT (saldo no comprovante, conformidade MCC), facilitadores (sub-merchants cadastrados, soft descriptor correto na fatura — exigência BACEN Circular 3.886 e regras Visa/Mastercard).</li>
+<li><strong>Métrica de sucesso:</strong> matriz produto × cenário (casos PV-001..PV-016, seção 12) 100% verde contra o simulador no CI; zero transações de facilitador aceitas sem sub-merchant válido (<code>huginn_sub_merchant_rejected_total</code> cobre todas as tentativas); aprovação parcial de debt recovery refletida corretamente no valor persistido (<code>approved_amount</code>) e no response ao SDK.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Routing Rules Engine — dimensão de produto/vertical:</strong> novos <code>field</code> nas conditions: <code>transaction.product</code> (já derivado do endpoint), <code>transaction.vertical</code> (<code>TRANSIT</code>, <code>VOUCHER_FOOD</code>, <code>VOUCHER_MEAL</code>, <code>RETAIL</code>, derivada de <code>transit</code>/BIN/MCC), <code>merchant.mcc</code> e <code>sub_merchant.mcc</code>. Permite regras como &quot;voucher → adquirente da bandeira de benefício&quot; e validações como &quot;transit exige MCC 4111/4112/4789&quot;.</li>
+<li><strong>Transporte (STORY-005/006):</strong><ul>
+<li>validação de MCC de transporte (allowlist configurável no Vanir, default <code>{4111, 4112, 4789}</code>; recusa local <code>TRANSACTION_NOT_PERMITTED</code> espelhando DE39 <code>57</code>);</li>
+<li><strong>agregação</strong> (<code>AGGREGATED</code> + <code>aggregation_id</code>): correlação dos taps do período no <code>request_metadata</code> e ODA mandatória (Mastercard);</li>
+<li><strong>deferred authorization</strong> (TAP_IN amount=0) com flags no DE60 conforme dialeto;</li>
+<li><strong>recuperação de débito</strong> (<code>DEBT_RECOVERY</code> + <code>debt_recovery_original_id</code>): suporte a <strong>aprovação parcial</strong> — quando a adquirente responde DE39 <code>00</code> com DE4 menor que o solicitado, o Huginn persiste <code>approved_amount</code> e devolve ao SDK <code>status: PARTIALLY_APPROVED</code> com o valor efetivado (série <code>.80/.81/.85</code> do simulador — RULE-11).</li>
+</ul>
+</li>
+<li><strong>Voucher (STORY-007/012):</strong><ul>
+<li>repasse do <strong>saldo remanescente (DE54, Additional Amounts)</strong> no response (<code>voucher_balance</code>), parseado no formato de 20 caracteres <code>AA TT CCC S NNNNNNNNNNNN</code> (account type <code>60</code>, amount type <code>02</code>, ex.: <code>6002986C000000005000</code> = R$ 50,00 credor em BRL); DE54 presente <strong>apenas</strong> em aprovações;</li>
+<li>validação PAT para facilitadores: voucher alimentação ⇒ <code>sub_merchant.mcc</code> compatível com mercado (<code>5411</code>); voucher refeição ⇒ restaurante (<code>5812</code>) — matriz configurável no Vanir (default: <code>VOUCHER_FOOD → {5411, 5422, 5441, 5451, 5462, 5499}</code>, <code>VOUCHER_MEAL → {5811, 5812, 5813, 5814}</code>).</li>
+</ul>
+</li>
+<li><strong>Sub-adquirência (STORY-010/011/012):</strong><ul>
+<li><strong>cadastro de sub-merchants no Vanir</strong> (<code>/api/v1/merchants/{id}/sub-merchants</code>), vinculados ao merchant facilitador; dados da seção 4.3 do Huginn (tax_id, mcc, endereço, soft_descriptor); state machine Pending → Active → Suspended → Closed (padrão Vanir);</li>
+<li>propagação ao <strong>contexto do merchant</strong> no cache L2 via <code>MasterDataChanged</code> (tópico <code>bifrost.masterdata.changes</code>) — o Huginn valida <code>payment_facilitator.sub_merchant.id</code> contra o cadastro (<code>400 SUB_MERCHANT_NOT_FOUND</code> se ausente/inativo);</li>
+<li>montagem por dialeto: DE43 (soft descriptor + localização), DE48-SE26/SE33 (Mastercard), DE62/63 (Visa) e <strong>Tag 92 TLV em DE48</strong> para dialetos que a exigem (padrão do simulador/legado; subcampos <code>01</code>=tax_id, <code>02</code>=soft descriptor, <code>03</code>=MCC — ver exemplo §7.3 e <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md">matriz Cielo</a> para os subcampos 48/61/62/63 por fluxo);</li>
+<li>coexistência de tags no DE48 (sub-merchant + parcelamento) sem sobrescrita (STORY-011).</li>
+</ul>
+</li>
+<li><strong>Testes e2e contra o simulador (SPEC-024):</strong> matriz completa — transporte (MCC válido/inválido, recovery total/parcial/falha <code>.80/.81/.85</code>), voucher (saldo DE54 presente só em aprovação; matriz PAT), sub-adquirência (Tag 92 obrigatória para MID facilitador; recusa <code>30</code> sem Tag 92) — integrada ao pipeline da SPEC-040.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Liquidação/split de valores do facilitador para sub-merchants — pertence ao módulo de liquidação (SPEC-043, <code>future</code>).</li>
+<li>Pré-autorização nas verticais (combinação preauth × transit/voucher) — após SPEC-041, se demandado.</li>
+<li>Agregação <em>offline</em> de taps no validador (lógica do terminal/Muninn; aqui só a autorização do valor agregado).</li>
+<li>Certificação com adquirentes reais de benefício (Alelo, VR, etc.) — usa o dialeto/parâmetros da SPEC-044 quando priorizada.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-040</td>
+<td align="left">Pipeline de homologação e adquirente de teste registrado</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-024</td>
+<td align="left">Simulador com produtos transporte/voucher/sub-adquirência (STORY-005..007, 010..012)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Cadastro de sub-merchants, allowlist de MCC, matriz PAT; eventos <code>MasterDataChanged</code></td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="muninn.html">Muninn</a></td>
+<td align="left">Exposição de <code>voucher_balance</code> e <code>PARTIALLY_APPROVED</code> ao PDV/validador</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="svalinn.html">Svalinn</a></td>
+<td align="left">Assinatura das novas Routing Rules (dimensão vertical)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><figure><a href="figuras/SPEC-042-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-042-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-042-1.svg">Ampliar ↗</a></figcaption></figure><p>Decisões de design:</p>
+<ul>
+<li><strong>Vertical é derivada, nunca enviada:</strong> <code>TRANSIT</code> (campo <code>transit</code> presente), <code>VOUCHER_*</code> (endpoint voucher + tipo do BIN/matriz PAT), <code>RETAIL</code> (default). Mantém o princípio de campos derivados (§2.3 do Huginn).</li>
+<li><strong>Aprovação parcial é explícita no contrato:</strong> <code>status: PARTIALLY_APPROVED</code> só é emitido quando <code>transit.transaction_type = DEBT_RECOVERY</code> e DE4 do response &lt; DE4 do request; nos demais casos, divergência de DE4 é erro de protocolo (transação vai a <code>DECLINED</code> + alerta <code>huginn_protocol_error_total{type=&quot;de4_mismatch&quot;}</code>).</li>
+<li><strong><code>PARTIALLY_APPROVED</code> na state machine:</strong> estado <strong>não-terminal</strong>, comporta-se como <code>APPROVED</code> (segue para <code>CONFIRMED</code> via X202 do valor aprovado; elegível a undo). Nenhuma transição existente do §2.1 é alterada.</li>
+<li><strong>Validação de sub-merchant no hot path via cache L2:</strong> o cadastro inteiro do facilitador (sub-merchants ativos) entra no contexto do merchant (<code>txn:ctx:{merchant_id}:*</code>), sem consulta extra ao PG no caminho feliz; miss → PG local (réplica de contexto) → repopula L2.</li>
+<li><strong>Montagem de campos privados por dialeto na b8583:</strong> a decisão MC (DE48-SE26/SE33) vs Visa (DE62/63) vs Tag 92 (dialeto legado/simulador) fica no Dialect, não no domínio — o domínio entrega o objeto <code>payment_facilitator</code> canônico (§4.3 do Huginn).</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST</h3><p><strong>Deltas no response do authorize (todos os produtos):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Presença</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>status</code></td>
+<td align="left">ENUM</td>
+<td align="left">sempre</td>
+<td align="left">ganha o valor <code>PARTIALLY_APPROVED</code></td>
+</tr>
+<tr>
+<td align="left"><code>approved_amount</code></td>
+<td align="left">BIGINT</td>
+<td align="left">quando difere de <code>amount</code></td>
+<td align="left">valor efetivado (DE4 do response), centavos</td>
+</tr>
+<tr>
+<td align="left"><code>voucher_balance</code></td>
+<td align="left">OBJECT</td>
+<td align="left">apenas voucher aprovado</td>
+<td align="left"><code>{&quot;currency&quot;: &quot;BRL&quot;, &quot;amount_cents&quot;: 5000}</code> (parse do DE54)</td>
+</tr>
+</tbody></table></div>
+<p>Exemplo — response de debt recovery parcial (<code>POST /api/v1/debit/authorize</code>, request de 100,81):</p>
+<pre><code>{
+  &quot;status&quot;: &quot;PARTIALLY_APPROVED&quot;,
+  &quot;authorization_code&quot;: &quot;B7C1D2&quot;,
+  &quot;response_code&quot;: &quot;00&quot;,
+  &quot;response_message&quot;: &quot;Recuperação parcial&quot;,
+  &quot;amount&quot;: 10081,
+  &quot;approved_amount&quot;: 5000,
+  &quot;nsu_acquirer&quot;: &quot;000000123600&quot;,
+  &quot;idempotency_key&quot;: &quot;3d2f1a00-aaaa-4bbb-8ccc-000000000042&quot;,
+  &quot;trace_id&quot;: &quot;9c21a3e577b34da6a3ce929d0e0e4001&quot;,
+  &quot;brand&quot;: &quot;MASTERCARD&quot;,
+  &quot;product&quot;: &quot;debit&quot;,
+  &quot;input_mode&quot;: &quot;CONTACTLESS_EMV&quot;,
+  &quot;acquirer_id&quot;: &quot;SIMULADOR&quot;
+}</code></pre><p><strong>Novos códigos 400:</strong> <code>TRANSACTION_NOT_PERMITTED</code> (MCC fora da allowlist de transporte), <code>SUB_MERCHANT_NOT_FOUND</code> (sub-merchant ausente/inativo no cadastro), <code>VOUCHER_MCC_MISMATCH</code> (matriz PAT violada).</p>
+<p><strong>Vanir — CRUD de sub-merchants:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+<th align="left">Códigos</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/merchants/{id}/sub-merchants</code></td>
+<td align="left">POST</td>
+<td align="left">Cria sub-merchant (estado <code>Pending</code> → <code>Active</code> após validação de tax_id)</td>
+<td align="left">201, 400 (payload), 404 (merchant), 409 (duplicado por <code>tax_id</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/merchants/{id}/sub-merchants</code></td>
+<td align="left">GET</td>
+<td align="left">Lista com filtro <code>?status=&amp;mcc=&amp;page=</code></td>
+<td align="left">200</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/merchants/{id}/sub-merchants/{subId}</code></td>
+<td align="left">GET/PUT</td>
+<td align="left">Consulta/atualiza (PUT gera <code>MasterDataChanged</code>)</td>
+<td align="left">200, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/merchants/{id}/sub-merchants/{subId}/status</code></td>
+<td align="left">PUT</td>
+<td align="left">Transição de estado (<code>Active</code>/<code>Suspended</code>/<code>Closed</code>)</td>
+<td align="left">200, 400 <code>INVALID_STATE_TRANSITION</code>, 404</td>
+</tr>
+</tbody></table></div>
+<p>Exemplo — <code>POST /api/v1/merchants/MER-FAC-01/sub-merchants</code>:</p>
+<pre><code>{
+  &quot;sub_merchant_id&quot;: &quot;SUB-000000000001&quot;,
+  &quot;tax_id&quot;: &quot;12345678000199&quot;,
+  &quot;name&quot;: &quot;LOJA01&quot;,
+  &quot;mcc&quot;: &quot;5411&quot;,
+  &quot;address&quot;: &quot;Rua das Flores 100&quot;,
+  &quot;city&quot;: &quot;Sao Paulo&quot;,
+  &quot;state&quot;: &quot;SP&quot;,
+  &quot;postal_code&quot;: &quot;01001-000&quot;,
+  &quot;country_code&quot;: &quot;076&quot;,
+  &quot;phone&quot;: &quot;5511999990000&quot;,
+  &quot;soft_descriptor&quot;: &quot;LOJA01*PAG&quot;
+}</code></pre><p>Response 201: eco do payload + <code>&quot;status&quot;: &quot;Active&quot;</code>, <code>&quot;created_at&quot;</code>.</p>
+<h3>7.2 Eventos Kafka</h3><p>Sem tópico novo. Alterações de sub-merchant publicam <code>MasterDataChanged</code> em <strong><code>bifrost.masterdata.changes</code></strong> (key = <code>merchant_id</code> do facilitador), consumido pelo Huginn para invalidação pontual de <code>txn:ctx:{merchant_id}:*</code>:</p>
+<pre><code>{
+  &quot;event_type&quot;: &quot;MasterDataChanged&quot;,
+  &quot;entity_type&quot;: &quot;sub_merchant&quot;,
+  &quot;entity_id&quot;: &quot;SUB-000000000001&quot;,
+  &quot;merchant_id&quot;: &quot;MER-FAC-01&quot;,
+  &quot;change&quot;: &quot;UPDATED&quot;,
+  &quot;occurred_at&quot;: &quot;2026-08-20T15:00:00Z&quot;
+}</code></pre><p>Transações das verticais saem no outbox padrão em <strong><code>bifrost.payments.transactions</code></strong> (key = <code>idempotency_key</code>) com os campos novos <code>approved_amount</code> e <code>voucher_balance_cents</code>.</p>
+<h3>7.3 ISO 8583</h3><p>Ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md">matriz por produto do dialeto Cielo</a> (subcampos 48/54/60/61/62/63 por fluxo) e <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/">referências ISO</a>.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">DE</th>
+<th align="left">Uso nesta spec</th>
+<th align="left">Direção</th>
+<th align="left">Formato/Domínio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">3</td>
+<td align="left">Processing code por produto (<code>002000</code> débito/voucher; account type <code>60</code> p/ voucher no dialeto do simulador)</td>
+<td align="left">req/resp (eco)</td>
+<td align="left">n 6</td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left">Valor; <strong>aprovação parcial</strong> em DEBT_RECOVERY (response &lt; request)</td>
+<td align="left">req/resp</td>
+<td align="left">n 12</td>
+</tr>
+<tr>
+<td align="left">18</td>
+<td align="left">MCC (merchant ou sub-merchant) — validação transporte/PAT</td>
+<td align="left">req</td>
+<td align="left">n 4 (<code>4111</code>/<code>4112</code>/<code>4789</code> transit; <code>5411</code>/<code>5812</code> PAT)</td>
+</tr>
+<tr>
+<td align="left">22</td>
+<td align="left">POS Entry Mode (<code>071</code> contactless nos validadores)</td>
+<td align="left">req</td>
+<td align="left">n 3</td>
+</tr>
+<tr>
+<td align="left">43</td>
+<td align="left">Soft descriptor + nome/cidade/UF do sub-merchant (posicional 25+13+2+2)</td>
+<td align="left">req</td>
+<td align="left">ans 40</td>
+</tr>
+<tr>
+<td align="left">48</td>
+<td align="left"><strong>Tag 92 TLV</strong> (<code>01</code>=tax_id, <code>02</code>=soft descriptor, <code>03</code>=MCC) e SE26/SE33 (MC); coexistência com tag de parcelamento</td>
+<td align="left">req/resp (eco)</td>
+<td align="left">LLLVAR TLV</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">Additional Amounts — saldo voucher, bloco de 20 chars <code>AA TT CCC S N12</code> (<code>60</code> + <code>02</code> + <code>986</code> + <code>C</code> + saldo)</td>
+<td align="left">resp (só aprovação)</td>
+<td align="left">an..120</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">Flags transit (deferred auth, agregação) conforme dialeto</td>
+<td align="left">req</td>
+<td align="left">LLLVAR</td>
+</tr>
+<tr>
+<td align="left">62/63</td>
+<td align="left">Dados de facilitador no formato Visa / subcampos por fluxo (matriz Cielo)</td>
+<td align="left">req/resp (eco)</td>
+<td align="left">LLLVAR</td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo de Tag 92 (STORY-010):</strong> <code>921C010E123456780001990206LOJA0103045411</code> — Tag <code>92</code> len 28; subtag <code>01</code> len 14 (<code>12345678000199</code>), subtag <code>02</code> len 6 (<code>LOJA01</code>), subtag <code>03</code> len 4 (<code>5411</code>). O eco do DE48 no X210 é validado pela suíte. Ausência da Tag 92 para MID facilitador → DE39 <code>30</code> (format error) no simulador; o Huginn bloqueia antes (400 <code>FACILITATOR_DATA_REQUIRED</code>/<code>SUB_MERCHANT_NOT_FOUND</code>), portanto o <code>30</code> só aparece em teste de contorno direto ao socket.</p>
+<p><strong>Recuperação de débito (STORY-006, RULE-11 do simulador):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Centavos do request</th>
+<th align="left">DE39</th>
+<th align="left">DE4 response</th>
+<th align="left">Resultado no Huginn</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>.80</code></td>
+<td align="left"><code>00</code></td>
+<td align="left">= request</td>
+<td align="left"><code>APPROVED</code> (recuperação total)</td>
+</tr>
+<tr>
+<td align="left"><code>.81</code></td>
+<td align="left"><code>00</code></td>
+<td align="left">&lt; request</td>
+<td align="left"><code>PARTIALLY_APPROVED</code> + <code>approved_amount</code></td>
+</tr>
+<tr>
+<td align="left"><code>.85</code></td>
+<td align="left"><code>51</code></td>
+<td align="left">—</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="h7">8. Modelo de Dados</h2><p><strong>Vanir (PostgreSQL Global):</strong></p>
+<pre><code>-- V42__sub_merchants.sql
+CREATE TABLE sub_merchants (
+    sub_merchant_id         VARCHAR(15)  PRIMARY KEY,          -- DE48-SE33 / Tag 92 compatível
+    facilitator_merchant_id VARCHAR(36)  NOT NULL REFERENCES merchants (merchant_id),
+    tax_id                  VARCHAR(14)  NOT NULL,             -- CNPJ/CPF (BACEN 3.886)
+    name                    VARCHAR(22)  NOT NULL,
+    mcc                     VARCHAR(4)   NOT NULL,
+    address                 VARCHAR(48)  NOT NULL,
+    city                    VARCHAR(13)  NOT NULL,
+    state                   VARCHAR(2)   NOT NULL,
+    postal_code             VARCHAR(9)   NOT NULL,
+    country_code            VARCHAR(3)   NOT NULL DEFAULT '076',
+    phone                   VARCHAR(13),
+    soft_descriptor         VARCHAR(13)  NOT NULL,
+    status                  VARCHAR(10)  NOT NULL DEFAULT 'Pending'
+        CHECK (status IN ('Pending','Active','Suspended','Closed')),
+    created_at              TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    UNIQUE (facilitator_merchant_id, tax_id)
+);
+
+CREATE INDEX idx_sub_merchants_facilitator
+    ON sub_merchants (facilitator_merchant_id, status);
+
+-- Parametrização das verticais (allowlist transporte + matriz PAT)
+CREATE TABLE vertical_mcc_rules (
+    rule_id     BIGSERIAL PRIMARY KEY,
+    vertical    VARCHAR(15) NOT NULL
+        CHECK (vertical IN ('TRANSIT','VOUCHER_FOOD','VOUCHER_MEAL')),
+    mcc         VARCHAR(4)  NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (vertical, mcc)
+);</code></pre><p><strong>Huginn (<code>payment_events</code> — migration por Cell):</strong></p>
+<pre><code>-- V42__vertical_fields.sql
+ALTER TABLE payment_events
+    ADD COLUMN approved_amount        BIGINT,   -- NULL quando igual a amount
+    ADD COLUMN voucher_balance_cents  BIGINT;   -- NULL fora de voucher aprovado
+
+ALTER TABLE payment_events DROP CONSTRAINT payment_events_status_check;
+ALTER TABLE payment_events ADD CONSTRAINT payment_events_status_check CHECK (status IN
+    ('PENDING','APPROVED','CONFIRMED','DECLINED','TIMEOUT','UNDONE','REVERSED','REFUNDED',
+     'PENDING_PREAUTH','PRE_AUTHORIZED','PRE_AUTH_CANCELLED','CAPTURE_EXPIRED',
+     'PARTIALLY_APPROVED'));</code></pre><p><code>transit_type</code> e <code>sub_merchant_id</code> já existem (§3.6 do Huginn). Retenção/particionamento (pg_partman diário, 90 dias) inalterados. <code>sub_merchants</code> entra na trilha de auditoria de master data padrão do Vanir (append-only).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html">padrões globais</a>. Deltas:</p>
+<ul>
+<li>Transit mantém o tier agressivo (socket 5s / deadline 7s / SDK 10s) — as validações novas de vertical (allowlist MCC, matriz PAT, sub-merchant) adicionam <strong>&lt; 1ms p99</strong> ao authorize (tudo resolvido em cache L2; zero I/O extra no caminho feliz).</li>
+<li>Voucher e sub-adquirência seguem SLO padrão do authorize (p95 &lt; 150ms, 99,95%).</li>
+<li>Propagação de cadastro/alteração de sub-merchant até o hot path (Vanir → Kafka → invalidação L2): <strong>&lt; 10s p95</strong>.</li>
+<li>Parse do DE54 e montagem da Tag 92: cobertos por golden files na b8583 (byte a byte), sem custo adicional mensurável (&gt; 0,1ms) no pack/unpack.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Sub-merchant validado contra cadastro do Vanir impede facilitador de inventar lojista (mitiga lavagem de MCC — transaction laundering); <code>merchant_id</code> do facilitador continua vindo do certificado mTLS.</li>
+<li>Conformidade BACEN Circular 3.886 (tax_id do sub-merchant obrigatório) validada no cadastro (Vanir) e no hot path (Huginn).</li>
+<li>Dados de sub-merchant não são sensíveis PCI, mas entram na trilha de auditoria de master data (quem cadastrou/alterou, via padrão do Vanir).</li>
+<li>DE54/saldo nunca é logado com PAN correlacionável (mesma política de logs do §3.7); <code>voucher_balance</code> não é persistido associado a <code>pan_token</code> em claro em nenhum log.</li>
+<li>Ameaça específica: facilitador suspenso continuando a transacionar por cache stale — mitigada pela invalidação por evento + TTL de 3600s como teto (referenciar SPEC-004).</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Métricas existentes ampliadas: <code>huginn_transit_total{mode, txn_type}</code> ganha label <code>result</code>; <code>huginn_facilitator_total{facilitator_id}</code> ganha <code>sub_merchant_present</code>.</li>
+<li>Novas: <code>huginn_partial_approval_total{vertical}</code>, <code>huginn_partial_approval_delta_cents</code> (histograma solicitado−aprovado), <code>huginn_voucher_balance_returned_total</code>, <code>huginn_sub_merchant_rejected_total{reason=&quot;not_found|inactive|mcc_mismatch&quot;}</code>, <code>huginn_vertical_block_total{rule}</code>, <code>huginn_protocol_error_total{type=&quot;de4_mismatch&quot;}</code>.</li>
+<li>Dashboard por vertical: TPS, approval rate, parciais, recusas por MCC/PAT — por adquirente.</li>
+<li>Alerta: <code>huginn_protocol_error_total{type=&quot;de4_mismatch&quot;}</code> &gt; 0 → P2 (adquirente respondendo DE4 divergente fora de debt recovery).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Transporte com MCC válido aprovado (PV-001)
+  Dado um merchant de transporte com MCC &quot;4111&quot; e um tap AGGREGATED com aggregation_id
+  Quando envio o authorize de débito com valor &quot;10,00&quot;
+  Então a transação é aprovada com response_code &quot;00&quot;
+  E o request ISO contém DE18 &quot;4111&quot; e as flags de transit no DE60
+
+Cenário: Varejo bloqueado em validador de transporte (PV-002)
+  Dado uma regra VALIDATION de vertical TRANSIT ativa
+  Quando envio um authorize com MCC &quot;5411&quot; a partir de um terminal de transporte
+  Então recebo 400 TRANSACTION_NOT_PERMITTED sem envio à adquirente
+
+Cenário: Deferred authorization TAP_IN (PV-003)
+  Dado um tap TAP_IN com amount 0 e deferred_authorization true
+  Quando envio o authorize de débito contactless
+  Então o request ISO contém DE4 &quot;000000000000&quot; e a flag de diferimento no DE60
+  E a transação termina CONFIRMED após a X202
+
+Cenário: Recuperação de débito com aprovação parcial (PV-004)
+  Dado uma transação DEBT_RECOVERY de &quot;100,81&quot; contra o simulador
+  Quando a adquirente responde DE39 &quot;00&quot; com DE4 &quot;50,00&quot;
+  Então o Huginn responde status PARTIALLY_APPROVED com approved_amount &quot;50,00&quot;
+  E payment_events registra amount=10081 e approved_amount=5000
+  E a X202 confirma o valor aprovado (5000)
+
+Cenário: Recuperação total e falha de recuperação (PV-005)
+  Dado transações DEBT_RECOVERY de &quot;25,80&quot; e &quot;10,85&quot;
+  Quando processadas pelo simulador
+  Então a de &quot;25,80&quot; termina APPROVED com approved_amount ausente
+  E a de &quot;10,85&quot; termina DECLINED com response_code &quot;51&quot;
+
+Cenário: DE4 divergente fora de debt recovery é erro de protocolo (PV-006)
+  Dado um authorize comum cuja resposta traz DE4 menor que o request
+  Quando o Huginn valida a resposta
+  Então a transação termina DECLINED
+  E a métrica huginn_protocol_error_total{type=&quot;de4_mismatch&quot;} é incrementada
+
+Cenário: Voucher aprovado devolve saldo (PV-007)
+  Dado um authorize de voucher aprovado pelo simulador
+  Quando o X210 contém DE54 &quot;6002986C000000005000&quot;
+  Então o response ao SDK contém voucher_balance de 5000 centavos em BRL
+  E quando a transação é recusada o campo voucher_balance está ausente
+
+Cenário: Voucher refeição em MCC de mercado (PAT) (PV-008)
+  Dado um facilitador com sub-merchant de MCC &quot;5411&quot;
+  Quando envio um voucher refeição para esse sub-merchant
+  Então recebo 400 VOUCHER_MCC_MISMATCH sem envio à adquirente
+
+Cenário: Facilitador com sub-merchant não cadastrado (PV-009)
+  Dado um merchant facilitador ativo no Vanir
+  Quando envio um authorize com payment_facilitator.sub_merchant.id inexistente
+  Então recebo 400 SUB_MERCHANT_NOT_FOUND
+  E após cadastrar o sub-merchant no Vanir e o MasterDataChanged invalidar o cache
+  Então a mesma transação é aceita e o DE48 contém a Tag 92 com tax_id, nome e MCC
+
+Cenário: Sub-merchant suspenso é rejeitado (PV-010)
+  Dado um sub-merchant com status Suspended
+  Quando envio um authorize referenciando esse sub-merchant
+  Então recebo 400 SUB_MERCHANT_NOT_FOUND
+  E a métrica huginn_sub_merchant_rejected_total{reason=&quot;inactive&quot;} é incrementada
+
+Cenário: Coexistência de tags no DE48 (PV-011)
+  Dado um crédito parcelado de facilitador (12 parcelas)
+  Quando a mensagem é montada
+  Então o DE48 contém a Tag 92 e os dados de parcelamento sem sobrescrita
+  E o echo do DE48 no X210 é validado pela suíte
+
+Cenário: Timeout de adquirente no tier transit (PV-012)
+  Dado um TID de validador com flag TIMEOUT no simulador
+  Quando envio um authorize transit (socket 5s / deadline 7s)
+  Então recebo 504 TIMEOUT em no máximo 7 segundos
+  E a transação termina no estado TIMEOUT
+
+Cenário: Circuit breaker aberto bloqueia a vertical sem afetar as demais (PV-013)
+  Dado o circuit breaker da adquirente de voucher em OPEN (bulkhead isolado)
+  Quando envio um voucher e um débito retail roteados para adquirentes distintas
+  Então o voucher recebe 502 em menos de 100ms
+  E o débito retail é aprovado normalmente
+
+Cenário: SiP com verticais (PV-014)
+  Dado o Huginn em modo SiP
+  Quando envio um débito transit dentro do sip_max_amount e um DEBT_RECOVERY
+  Então o transit é aprovado em SiP e drenado sem duplicata após a recuperação
+  E o DEBT_RECOVERY é recusado em SiP (exige resposta online do emissor)
+
+Cenário: Regras de vertical resolvidas em cache (PV-015)
+  Dado o contexto do facilitador quente no cache L2
+  Quando envio 1000 authorizes de facilitador
+  Então nenhuma consulta adicional ao PostgreSQL é feita para validar sub-merchant
+  E o p99 do span huginn.validate não excede 1ms sobre o baseline
+
+Cenário: Propagação de cadastro em até 10 segundos (PV-016)
+  Dado um sub-merchant recém-criado no Vanir
+  Quando o evento MasterDataChanged é publicado em bifrost.masterdata.changes
+  Então em até 10 segundos um authorize referenciando o sub-merchant é aceito</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Vertical no routing</strong></td>
+<td align="left">Fields novos (<code>transaction.vertical</code>, <code>merchant.mcc</code>, <code>sub_merchant.mcc</code>) + derivação + allowlist MCC transporte (tabela <code>vertical_mcc_rules</code>) + PV-001/PV-002/PV-015</td>
+<td align="left">M</td>
+<td align="left">e2e STORY-005 verde; regra assinada pelo Svalinn avaliada em &lt; 1ms</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Transit avançado</strong></td>
+<td align="left">Deferred auth/agregação (DE60), debt recovery com aprovação parcial (<code>approved_amount</code>, <code>PARTIALLY_APPROVED</code>, migration <code>V42__vertical_fields.sql</code>) + PV-003..PV-006, PV-012</td>
+<td align="left">G</td>
+<td align="left">e2e STORY-006 verde (série .80/.81/.85) nas 2 variantes de dialeto</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Voucher/PAT</strong></td>
+<td align="left">Parsing/repasse do DE54, matriz PAT no Vanir + PV-007/PV-008</td>
+<td align="left">M</td>
+<td align="left">e2e STORY-007 verde; golden files DE54 na b8583</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Sub-adquirência</strong></td>
+<td align="left">CRUD <code>sub_merchants</code> no Vanir + propagação L2 + validação no hot path + montagem Tag 92/DE43/DE48/DE62-63 por dialeto + PV-009..PV-011, PV-016</td>
+<td align="left">G</td>
+<td align="left">e2e STORY-010/011/012 verdes (inclui coexistência de tags e matriz PAT de facilitador)</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Resiliência e fechamento</strong></td>
+<td align="left">PV-013/PV-014 (CB + SiP nas verticais), métricas/dashboard, OpenAPI atualizado</td>
+<td align="left">P</td>
+<td align="left">matriz produto × cenário 100% verde no CI; sem regressão nas suítes SPEC-040/041</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável):</strong> SPEC-024 com status <code>done</code> (simulador respondendo STORY-005..007/010..012 no dev env); SPEC-040 no CI como gate; allowlist de MCC de transporte e matriz PAT aprovadas pelo negócio e registradas em <code>vertical_mcc_rules</code>.</li>
+<li><strong>DoD (verificável):</strong> PV-001..PV-016 verdes no CI nas duas variantes de dialeto; contratos REST atualizados (OpenAPI do Huginn e do Vanir); docs Huginn/Vanir/Muninn atualizados (<code>PARTIALLY_APPROVED</code>, <code>voucher_balance</code>); zero regressão nas suítes SPEC-040/041.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/STORY-005.md"><code>STORY-005</code></a> (MTT/KFT, MCC 4111/4789, DE39 57), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/STORY-006.md"><code>STORY-006</code></a> (debt recovery, série .80/.81/.85, DE4 modificado), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/STORY-007.md"><code>STORY-007</code></a> (DE54 20 chars, account type 60, PAT), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/STORY-010.md"><code>STORY-010</code></a>/<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/STORY-011.md"><code>STORY-011</code></a>/<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/STORY-012.md"><code>STORY-012</code></a> (Tag 92 TLV, coexistência de tags, matriz MCC×voucher 5411/5812, recusa 30).</li>
+<li>Referências v3: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md"><code>v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md</code></a> (matrizes de bits por produto/fluxo), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a>.</li>
+<li>Documentos v2 relacionados: <a href="huginn.html"><code>v2/services/huginn.md</code></a> (jornadas 5.3, 5.6–5.8; contratos 4.3–4.5; routing §2.4; modelo §3.6), <a href="vanir.html"><code>v2/services/vanir.md</code></a>, <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

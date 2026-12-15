@@ -1,0 +1,37 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMV e leitura do cartão · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a aria-current="page" href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　14　EMV E LEITURA DO CARTÃO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 14　/　 BIFROST V3</div><h1>O que vem do cartão</h1><details class="toc"><summary>Nesta página · 3 seções</summary><a href="#h0">Do leitor à resposta</a><a href="#h1">Um exemplo de nove bytes</a><a href="#h2">O que precisa de versão</a></details><p>A aplicação que lê o cartão e o conector que fala com a adquirente têm tarefas diferentes. O Bifrost precisa saber quais dados recebeu, como preservá-los e onde encaixá-los na mensagem de cada parceiro.</p>
+<h2 id="h0">Do leitor à resposta</h2><figure><a href="figuras/emv-1.svg" target="_blank" rel="noopener"><img src="figuras/emv-1.svg" alt="Do leitor à resposta"></a><figcaption>Do leitor à resposta · <a target="_blank" rel="noopener" href="figuras/emv-1.svg">Ampliar ↗</a></figcaption></figure><p>O componente de leitura executa a interação com cartão ou dispositivo conforme sua especificação. O PDV acompanha a jornada. O gateway preserva os dados necessários e valida o que está no contrato. Não pressupor o mesmo encerramento para <a href="https://www.emvco.com/emv-technologies/emv-contact-chip/">chip com contato</a> e <a href="https://www.emvco.com/emv-technologies/emv-contactless-chip/">aproximação</a>. Uma compra web digitada não tem essa leitura.</p>
+<h2 id="h1">Um exemplo de nove bytes</h2><pre><code>9F 02   06   00 00 00 01 00 00
+└ tag   └ n  └ seis bytes de valor</code></pre><p>No exemplo didático da tag <code>9F02</code>, o identificador ocupa dois bytes. <code>06</code> dá o comprimento em bytes do valor. Interpretar os seis bytes como doze dígitos decimais compactados resulta em 10000 unidades menores. Com BRL e duas casas, são R$ 100,00. A moeda e o expoente não são determinados pela tag sozinha. O exemplo não representa uma transação completa. <a href="huginn.html">Campos usados pelo Huginn, seção 4.7</a>.</p>
+<p><strong>Leitura BER-TLV proposta.</strong> Ler o identificador completo, incluindo continuações quando indicadas. Interpretar o comprimento definido, curto ou longo, validar limites antes de avançar e consumir exatamente o número de bytes anunciado. Para valores construídos, respeitar a fronteira do contêiner e limitar profundidade. Preservar bytes, ordem e ocorrências conforme o contrato. Uma estrutura com campo repetido não deve virar silenciosamente um dicionário que guarda apenas o último valor.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Dado</th>
+<th>Tratamento esperado</th>
+<th>Caso a exercitar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>9F02</code> e <code>5F2A</code></td>
+<td>Conferir valor e moeda contra o pedido conforme a operação.</td>
+<td>Valor divergente, moeda incompatível e comprimento truncado.</td>
+</tr>
+<tr>
+<td><code>9F26</code></td>
+<td>Preservar o criptograma como binário opaco.</td>
+<td>Zeros iniciais, bytes não imprimíveis e tamanho incompatível.</td>
+</tr>
+<tr>
+<td><code>91</code>, <code>71</code> e <code>72</code></td>
+<td>Encaminhar dados de autenticação e instruções de retorno quando previstos.</td>
+<td>Retorno ausente, múltiplas instruções e ordem preservada.</td>
+</tr>
+<tr>
+<td>Campo externo do parceiro</td>
+<td>Distinguir o contêiner proprietário de uma sequência de tags EMV.</td>
+<td>Mesmo conteúdo EMV em <code>55</code> e no subcampo previsto da <a href="SPEC-012.html">SPEC-012</a>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h2">O que precisa de versão</h2><p>O catálogo da EMVCo identifica <a href="https://www.emvco.com/documents-search/?post_id=80375&amp;type=specifications">Book 3, Application Specification, v4.4</a> para contato. O download completo exige acesso no catálogo consultado. Não se presume que esse livro cubra todos os kernels de aproximação. Registrar livro, boletins aplicáveis, kernel, versão do leitor e perfil da adquirente na matriz de ensaio. Os exemplos de tags acima vêm do acervo Bifrost. Validar o detalhe normativo vigente antes de certificar.</p>
+<p>A carga de aplicações, chaves públicas e faixas de cartões segue a <a href="SPEC-032.html">SPEC-032</a>. Testar uma atualização interrompida e o retorno à última configuração íntegra. Observar o identificador da versão usada em cada caso sem registrar o conteúdo bruto da compra.</p>
+<footer><a href="iso.html">← ISO 8583 e adquirentes</a><a href="biblioteca.html">Teste da b8583 →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

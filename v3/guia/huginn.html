@@ -1,0 +1,3551 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huginn — Gateway de Pagamentos · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · huginn</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/huginn.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Huginn — Gateway de Pagamentos</h1><details class="toc"><summary>Nesta página · 8 seções</summary><a href="#h0">1. Visão Geral</a><a href="#h1">2. Regras de Negócio</a><a href="#h2">3. Especificações de Plataforma</a><a href="#h3">4. Contratos de Dados (Referência)</a><a href="#h4">5. Jornadas Transacionais</a><a href="#h5">6. Jornadas de Sincronização (Vanir → Huginn)</a><a href="#h6">7. Dependências</a><a href="#h7">8. Interfaces (Resumo de Endpoints)</a></details><hr>
+<h2 id="h0">1. Visão Geral</h2><h3>Objetivo</h3><p>Huginn é o gateway transacional da plataforma. Recebe transações de pagamento, resolve o protocolo EMV, roteia para a adquirente correta e retorna a resposta. Stateless por design, com cache L2 compartilhado (Dragonfly) e buffer SiP para contingência. Não faz liquidação — opera exclusivamente como gateway.</p>
+<h3>Responsabilidades</h3><ul>
+<li>Processamento de transações: authorize (por produto: credit, debit, voucher), confirm (X202), undo (desfazimento X420), refund (estorno), reverse (blind reversal X400).</li>
+<li>Módulo de protocolo EMV/BIN/CAPK (<code>huginn-protocol-module</code>) — resolve tabelas EMV, valida BIN ranges, gerencia CAPK. Deriva <code>brand</code> e <code>product_type</code> a partir da tabela de BINs (sem necessidade de envio no payload).</li>
+<li>Routing Rules Engine — seleção de adquirente e validação de negócio via regras declarativas JSON (assinadas pelo <a href="svalinn.html">Svalinn</a>).</li>
+<li>Cache L2 (Dragonfly) compartilhado por Stamp, com invalidação via eventos Kafka (<code>MasterDataChanged</code>) — cacheia contexto de merchant/device e regras de roteamento.</li>
+<li>Stand-in Processing (SiP) — buffer em PVC local criptografado para contingência.</li>
+<li>Conexão com adquirentes via ISO 8583 / TCP com connection pool persistente (keep-alive) e circuit breaker por adquirente (Resilience4j). Cada adquirente opera em bulkhead isolado — falha em uma adquirente não impacta as demais.</li>
+<li>Registro de transações em tabela append-only particionada (<code>payment_events</code>) para auditoria. Publicação assíncrona no Kafka Global via Outbox Pattern (a própria <code>payment_events</code> é o outbox).</li>
+</ul>
+<h3>Stack Tecnológico</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Tecnologia</th>
+<th align="left">Detalhes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Runtime</strong></td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Stateless. Deployment como <code>huginn-core</code> dentro de cada Cell.</td>
+</tr>
+<tr>
+<td align="left"><strong>Banco</strong></td>
+<td align="left">PostgreSQL 16+ (por Cell)</td>
+<td align="left">Instância dedicada gerenciada por CloudNativePG. Tabela <code>payment_events</code>.</td>
+</tr>
+<tr>
+<td align="left"><strong>Cache L2</strong></td>
+<td align="left">Dragonfly (RESP, por Stamp)</td>
+<td align="left">1 instância compartilhada por Stamp. Cache puro LRU. Proteção de DB contra thundering herd.</td>
+</tr>
+<tr>
+<td align="left"><strong>Mensageria</strong></td>
+<td align="left">Kafka Global (KRaft)</td>
+<td align="left">Publica transações para centralização. Consome eventos de Master Data para invalidação de cache.</td>
+</tr>
+<tr>
+<td align="left"><strong>Outbox Publisher</strong></td>
+<td align="left">Background thread (Quarkus <code>@Scheduled</code>)</td>
+<td align="left">Outbox Pattern: <code>payment_events</code> é o outbox. Polling a cada 100ms, batch de 100. Elimina <code>kafka_fallback</code> e desacopla Kafka do hot path.</td>
+</tr>
+<tr>
+<td align="left"><strong>ISO 8583</strong></td>
+<td align="left"><a href="https://github.com/bifrost-project/b8583.git">b8583</a> (<code>com.bifrost:b8583</code>)</td>
+<td align="left">Pack/unpack ISO8583. Suporta ISO 1987/1993/2021 via Dialects configuráveis por adquirente.</td>
+</tr>
+<tr>
+<td align="left"><strong>Protocolo legado</strong></td>
+<td align="left">ISO 8583 / TCP</td>
+<td align="left">Comunicação com adquirentes (Cielo, Rede, Stone, etc.). Versão ISO configurável por adquirente (1987=0xxx, 1993=1xxx, 2021=xxx).</td>
+</tr>
+<tr>
+<td align="left"><strong>Connection Pool</strong></td>
+<td align="left">Pool TCP persistente (por adquirente, por Cell)</td>
+<td align="left">Keep-alive com health probing via X800 (echo). <code>min_idle: 2</code>, <code>max_active: 50</code>, <code>idle_timeout: 300s</code>, <code>validation_interval: 30s</code>. Warmup no startup.</td>
+</tr>
+<tr>
+<td align="left"><strong>Circuit Breaker</strong></td>
+<td align="left">Resilience4j (por adquirente)</td>
+<td align="left">Cada adquirente tem circuit breaker independente + bulkhead (thread isolation). Previne cascading failure.</td>
+</tr>
+<tr>
+<td align="left"><strong>SiP buffer</strong></td>
+<td align="left">PVC local criptografado (AES-256-GCM)</td>
+<td align="left">Buffer de contingência em disco. Key via Vault Transit (envelope encryption). Risk-based authorization por merchant.</td>
+</tr>
+</tbody></table></div>
+<h3>Padrões Arquiteturais</h3><blockquote>
+<p>Referência: <a href="padroes.html">Padrões Globais</a></p>
+</blockquote>
+<ul>
+<li><strong>Append-Only Log:</strong> transações registradas em <code>payment_events</code> (somente INSERT). Auditoria e rastreabilidade garantidas por RBAC + <code>idempotency_key</code>.</li>
+<li><strong>Locality-Aware:</strong> processamento na região do Home Stamp do Merchant. Sem transações síncronas intercontinentais.</li>
+<li><strong>Survival Unit:</strong> opera isoladamente com dependências mínimas (PG local + cache).</li>
+<li><strong>Circuit Breaker (por Adquirente):</strong> cada adquirente possui circuit breaker independente (Resilience4j, sliding window COUNT_BASED 20 calls, 50% failure threshold). Bulkhead por adquirente (max 200 concurrent calls) isola falhas — uma adquirente degradada não consome recursos das demais. Circuit breaker do PostgreSQL local ativa SiP quando aberto.</li>
+<li><strong>Outbox Pattern:</strong> após INSERT no PG, a transação já está persistida. Um Outbox Publisher (background thread, polling 100ms) lê <code>payment_events</code> e publica no Kafka Global. Kafka está fora do hot path — latência do authorize não depende do Kafka. Elimina a tabela <code>kafka_fallback</code> (a própria <code>payment_events</code> é o outbox durável).</li>
+<li><strong>Connection Pool Persistente:</strong> conexões TCP com adquirentes são reutilizadas via pool (keep-alive). Health probing via X800 (echo test ISO8583). Warmup no startup antes de aceitar tráfego.</li>
+</ul>
+<h3>Localização</h3><p>Dentro de cada <strong>Cell</strong> em Stamps Regionais (Nível 3). Deployment: <code>huginn-core</code> (stateless, com PVC para SiP buffer).</p>
+<hr>
+<h2 id="h1">2. Regras de Negócio</h2><h3>2.1 Transaction State Machine</h3><p>Cada transação segue uma máquina de estados explícita baseada no modelo <strong>single-message TEF brasileiro</strong> (ciclo de 3 pernas: X200 → X210 → X202). Transições inválidas são rejeitadas pelo domain layer (código Java) antes de qualquer persistência.</p>
+<blockquote>
+<p><strong>Convenção de MTI genérico (X-notation):</strong> Este documento usa <code>X</code> no lugar do primeiro dígito do MTI para ser agnóstico à versão ISO. A versão real (1987=<code>0xxx</code>, 1993=<code>1xxx</code>, 2021=<code>xxx</code>) é configurada por adquirente via Dialects na b8583. Exemplo: <code>X200</code> = <code>0200</code> (ISO 1987) = <code>1200</code> (ISO 1993) = <code>200</code> (ISO 2021).</p>
+</blockquote>
+<figure><a href="figuras/huginn-1.svg" target="_blank" rel="noopener"><img src="figuras/huginn-1.svg" alt="2. Regras de Negócio"></a><figcaption>2. Regras de Negócio · <a target="_blank" rel="noopener" href="figuras/huginn-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Tabela de MTIs por Versão ISO (b8583 Dialects):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">MTI Genérico</th>
+<th align="left">ISO 1987 (0xxx)</th>
+<th align="left">ISO 1993 (1xxx)</th>
+<th align="left">ISO 2021 (xxx)</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">X200</td>
+<td align="left">0200</td>
+<td align="left">1200</td>
+<td align="left">200</td>
+<td align="left">Financial Transaction Request</td>
+</tr>
+<tr>
+<td align="left">X210</td>
+<td align="left">0210</td>
+<td align="left">1210</td>
+<td align="left">210</td>
+<td align="left">Financial Transaction Response</td>
+</tr>
+<tr>
+<td align="left">X202</td>
+<td align="left">0202</td>
+<td align="left">1202</td>
+<td align="left">202</td>
+<td align="left">Financial Transaction Advice (confirmação)</td>
+</tr>
+<tr>
+<td align="left">X220</td>
+<td align="left">0220</td>
+<td align="left">1220</td>
+<td align="left">220</td>
+<td align="left">Financial Transaction Advice (acquirer)</td>
+</tr>
+<tr>
+<td align="left">X400</td>
+<td align="left">0400</td>
+<td align="left">1400</td>
+<td align="left">400</td>
+<td align="left">Reversal Request</td>
+</tr>
+<tr>
+<td align="left">X410</td>
+<td align="left">0410</td>
+<td align="left">1410</td>
+<td align="left">410</td>
+<td align="left">Reversal Response</td>
+</tr>
+<tr>
+<td align="left">X420</td>
+<td align="left">0420</td>
+<td align="left">1420</td>
+<td align="left">420</td>
+<td align="left">Reversal Advice</td>
+</tr>
+<tr>
+<td align="left">X430</td>
+<td align="left">0430</td>
+<td align="left">1430</td>
+<td align="left">430</td>
+<td align="left">Reversal Advice Response</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>A versão ISO é configurável por adquirente via Dialects na b8583 (ver documentação do <a href="https://github.com/bifrost-project/b8583.git">repositório</a>).</p>
+</blockquote>
+<p><strong>Estados:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Estado</th>
+<th align="left">Descrição</th>
+<th align="left">Terminal?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>PENDING</code></td>
+<td align="left">X200 enviada, aguardando X210 da adquirente</td>
+<td align="left">Não</td>
+</tr>
+<tr>
+<td align="left"><code>APPROVED</code></td>
+<td align="left">Adquirente aprovou (X210 recebido, <code>response_code: 00</code>). Aguardando confirmação X202</td>
+<td align="left">Não</td>
+</tr>
+<tr>
+<td align="left"><code>CONFIRMED</code></td>
+<td align="left">Ciclo completo — X202 enviada. Transação financeiramente efetivada. Elegível para estorno</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left"><code>DECLINED</code></td>
+<td align="left">Adquirente recusou ou regra de negócio bloqueou</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left"><code>TIMEOUT</code></td>
+<td align="left">Context deadline excedido (tiered: 14s card-present, 32s CNP, 7s transit — ver seção 3.1). SDK pode retentar com mesma <code>idempotency_key</code></td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left"><code>UNDONE</code></td>
+<td align="left">Desfazimento (X420) executado antes da confirmação. Transação anulada</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left"><code>REVERSED</code></td>
+<td align="left">Blind reversal (X400) executado via cross-cell failover</td>
+<td align="left">Sim</td>
+</tr>
+<tr>
+<td align="left"><code>REFUNDED</code></td>
+<td align="left">Estorno pós-liquidação emitido</td>
+<td align="left">Sim</td>
+</tr>
+</tbody></table></div>
+<p><strong>Transições válidas:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De → Para</th>
+<th align="left">Operação</th>
+<th align="left">MTI</th>
+<th align="left">Condição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">PENDING → APPROVED</td>
+<td align="left">authorize</td>
+<td align="left">X200/X210</td>
+<td align="left">Adquirente retorna <code>response_code: 00</code></td>
+</tr>
+<tr>
+<td align="left">PENDING → DECLINED</td>
+<td align="left">authorize</td>
+<td align="left">X200/X210</td>
+<td align="left">Adquirente retorna código de recusa, ou regra de validação bloqueia</td>
+</tr>
+<tr>
+<td align="left">PENDING → TIMEOUT</td>
+<td align="left">authorize</td>
+<td align="left">X200/—</td>
+<td align="left">Context deadline excedido (ver seção 3.1 — Timeout Cascade)</td>
+</tr>
+<tr>
+<td align="left">APPROVED → CONFIRMED</td>
+<td align="left">confirm</td>
+<td align="left">X202</td>
+<td align="left">Confirmação enviada após receber X210 com sucesso</td>
+</tr>
+<tr>
+<td align="left">APPROVED → UNDONE</td>
+<td align="left">undo</td>
+<td align="left">X420</td>
+<td align="left">Desfazimento antes da confirmação (ex: erro no PDV, falha de impressão)</td>
+</tr>
+<tr>
+<td align="left">APPROVED → REVERSED</td>
+<td align="left">reverse</td>
+<td align="left">X400</td>
+<td align="left">Blind reversal cross-cell (SDK detectou timeout na Home Cell)</td>
+</tr>
+<tr>
+<td align="left">CONFIRMED → REFUNDED</td>
+<td align="left">refund</td>
+<td align="left">X200/X210</td>
+<td align="left">Estorno pós-liquidação. Valor ≤ valor confirmado</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Nota:</strong> Não existe estado <code>SETTLED</code>. Liquidação não é responsabilidade do Huginn (gateway puro).</p>
+<p><strong>Ausência de X202 (confirmação):</strong> O comportamento da adquirente quando não recebe a X202 dentro do timeout varia por adquirente: algumas executam auto-reversal (desfazem a transação), outras auto-confirmam (efetivam a transação sem X202). Huginn deve tratar ambos os cenários na reconciliação, consultando o comportamento configurado por adquirente.</p>
+</blockquote>
+<h3>2.2 Validações de Negócio</h3><p><strong>Validações de Autorização (authorize):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Validação</th>
+<th align="left">Fonte de Dados</th>
+<th align="left">Resposta se Falhar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Merchant ativo</td>
+<td align="left">Dragonfly L2 → PG</td>
+<td align="left">400 <code>MERCHANT_INACTIVE</code></td>
+</tr>
+<tr>
+<td align="left">Device provisionado e vinculado ao merchant</td>
+<td align="left">Dragonfly L2 → PG</td>
+<td align="left">400 <code>DEVICE_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td align="left">Brand derivada (BIN/AID) habilitada para o merchant</td>
+<td align="left">Routing Rules (VALIDATION) + BIN table</td>
+<td align="left">400 <code>BRAND_NOT_ALLOWED</code></td>
+</tr>
+<tr>
+<td align="left">Product (endpoint) compatível com BIN <code>product_type</code></td>
+<td align="left">BIN table (Dragonfly L2 → PG)</td>
+<td align="left">400 <code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">Amount ≤ limite configurado (por merchant ou global)</td>
+<td align="left">Routing Rules (VALIDATION)</td>
+<td align="left">400 <code>AMOUNT_EXCEEDS_LIMIT</code></td>
+</tr>
+<tr>
+<td align="left">mTLS cert binding: <code>merchant_id</code> no certificado == <code>merchant_id</code> no payload</td>
+<td align="left">Certificado X.509</td>
+<td align="left">401 <code>CERT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">Idempotency: request duplicado</td>
+<td align="left">Dragonfly L2 → PG</td>
+<td align="left">200 (retorna resposta cacheada)</td>
+</tr>
+<tr>
+<td align="left">BIN range válido e habilitado</td>
+<td align="left">BIN table (Dragonfly L2 → PG)</td>
+<td align="left">400 <code>BIN_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td align="left">InputMode compatível com capabilities do terminal</td>
+<td align="left"><code>terminal_info.physical_characteristics</code></td>
+<td align="left">400 <code>INPUT_MODE_NOT_SUPPORTED</code></td>
+</tr>
+<tr>
+<td align="left">EMV data presente quando input_mode = CHIP_EMV ou CONTACTLESS_EMV</td>
+<td align="left">Payload</td>
+<td align="left">400 <code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">PaymentFacilitator completo se merchant é facilitador</td>
+<td align="left">Dragonfly L2 → PG</td>
+<td align="left">400 <code>FACILITATOR_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Installments presente apenas em <code>/credit/authorize</code></td>
+<td align="left">Endpoint + Payload</td>
+<td align="left">400 <code>INSTALLMENT_NOT_ALLOWED</code></td>
+</tr>
+</tbody></table></div>
+<p><strong>Validações de Pós-Autorização (undo, refund, reverse) — Transaction Ownership:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Validação</th>
+<th align="left">Fonte de Dados</th>
+<th align="left">Resposta se Falhar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">mTLS cert binding: <code>merchant_id</code> no certificado == <code>merchant_id</code> no payload</td>
+<td align="left">Certificado X.509</td>
+<td align="left">401 <code>CERT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left"><strong>Transaction Ownership:</strong> transação original pertence ao <code>merchant_id</code> autenticado</td>
+<td align="left">PG: <code>WHERE idempotency_key = ? AND merchant_id = ?</code></td>
+<td align="left">404 <code>TRANSACTION_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td align="left">Estado da transação permite a operação solicitada</td>
+<td align="left">PG: <code>status</code> da transação original</td>
+<td align="left">400 <code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Regra de Ownership obrigatória:</strong> Toda consulta a transações originais (undo, refund, reverse) DEVE filtrar por <code>merchant_id</code> autenticado (extraído do certificado mTLS, não do payload). Isso garante que um merchant não pode operar sobre transações de outro merchant, mesmo que conheça a <code>idempotency_key</code>. O filtro <code>merchant_id</code> vem do certificado (trusted source), não do body (untrusted source).</p>
+<p><strong>Granularidade intra-merchant:</strong> Qualquer device vinculado ao mesmo <code>merchant_id</code> pode operar sobre qualquer transação daquele merchant. Isso é by design — um operador no caixa 2 pode desfazer uma transação do caixa 1 (cenário: supervisor cancela venda). Se um merchant precisar restringir operações por device (ex: device X só pode desfazer transações que ele mesmo criou), isso é configurável via Routing Rules <code>VALIDATION</code> com condição <code>device_id == original_device_id</code>.</p>
+</blockquote>
+<h3>2.3 Campos Derivados</h3><blockquote>
+<p><strong>Campos derivados (não enviados no request):</strong></p>
+<ul>
+<li><code>brand</code> — derivado da tabela de BINs (via <code>pan_token</code> detokenizado → BIN range) ou da tag 84 (AID) no <code>emv_data</code>. O <code>huginn-protocol-module</code> resolve consultando BIN table via Dragonfly L2 (fallback PG).</li>
+<li><code>product</code> — implícito no endpoint chamado (<code>/credit/</code>, <code>/debit/</code>, <code>/voucher/</code>). Para BINs do tipo <code>MULTIPLE</code> (suportam crédito + débito), o SDK (Muninn) apresenta a tela de seleção ao portador e chama o endpoint correto.</li>
+<li><code>product_type</code> — validado contra a tabela de BINs. Se o endpoint é <code>/credit/authorize</code> mas o BIN é puramente débito, retorna 400 <code>PRODUCT_MISMATCH</code>.</li>
+</ul>
+</blockquote>
+<h3>2.4 Routing Rules Engine</h3><p>Huginn decide para qual adquirente enviar cada transação usando regras declarativas JSON, avaliadas em runtime.</p>
+<p><strong>Tipos de Regras:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Propósito</th>
+<th align="left">Exemplo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>ROUTING</strong></td>
+<td align="left">Seleção estática de adquirente</td>
+<td align="left"><code>card.brand == VISA &amp;&amp; amount &gt; 10000 → CIELO</code></td>
+</tr>
+<tr>
+<td align="left"><strong>VALIDATION</strong></td>
+<td align="left">Bloqueio por regra de negócio</td>
+<td align="left"><code>amount &gt; max_limit → BLOCK</code>, <code>bin IN restricted_list → BLOCK</code></td>
+</tr>
+<tr>
+<td align="left"><strong>COST_OPTIMIZED</strong></td>
+<td align="left">Seleção dinâmica de adquirente por menor custo / maior aprovação</td>
+<td align="left">Avalia candidatos e seleciona por score composto (custo + approval rate + latência)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Contrato da Regra:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>rule_id</code></td>
+<td align="left">VARCHAR</td>
+<td align="left">Identificador único da regra</td>
+</tr>
+<tr>
+<td align="left"><code>version</code></td>
+<td align="left">SEMVER</td>
+<td align="left">Versionamento semântico</td>
+</tr>
+<tr>
+<td align="left"><code>type</code></td>
+<td align="left">ENUM</td>
+<td align="left"><code>ROUTING</code> (seleção estática), <code>VALIDATION</code> (bloqueio) ou <code>COST_OPTIMIZED</code> (seleção dinâmica por custo/approval)</td>
+</tr>
+<tr>
+<td align="left"><code>priority</code></td>
+<td align="left">INTEGER</td>
+<td align="left">Menor = maior prioridade. Primeira match vence</td>
+</tr>
+<tr>
+<td align="left"><code>conditions</code></td>
+<td align="left">ARRAY</td>
+<td align="left">Lista de condições com <code>field</code> (<code>card.brand</code>, <code>transaction.amount</code>, etc.), <code>operator</code> (<code>EQUALS</code>, <code>GREATER_THAN</code>, <code>IN</code>, <code>NOT_IN</code>), <code>value</code></td>
+</tr>
+<tr>
+<td align="left"><code>actions</code></td>
+<td align="left">ARRAY</td>
+<td align="left">Lista de ações com <code>type</code> (<code>SET_ACQUIRER</code>, <code>BLOCK</code>), <code>value</code>. Ignorado se <code>type=COST_OPTIMIZED</code></td>
+</tr>
+<tr>
+<td align="left"><code>candidates</code></td>
+<td align="left">ARRAY</td>
+<td align="left">Apenas para <code>COST_OPTIMIZED</code>. Lista de <code>{ acquirer, weight }</code>. Weight = override manual (0 = sem override, &gt;0 = percentual mínimo garantido)</td>
+</tr>
+<tr>
+<td align="left"><code>optimization</code></td>
+<td align="left">ENUM</td>
+<td align="left">Apenas para <code>COST_OPTIMIZED</code>. <code>LOWEST_COST</code>, <code>HIGHEST_APPROVAL</code>, <code>BALANCED</code></td>
+</tr>
+<tr>
+<td align="left"><code>signature</code></td>
+<td align="left">STRING</td>
+<td align="left">Assinatura ES256 pelo <a href="svalinn.html">Svalinn</a>. Regra com assinatura inválida é rejeitada</td>
+</tr>
+</tbody></table></div>
+<p><strong>Pipeline de Avaliação:</strong></p>
+<ol>
+<li><strong>Carregamento:</strong> regras cacheadas no Dragonfly L2, invalidadas via Kafka <code>MasterDataChanged</code>.</li>
+<li><strong>Verificação de assinatura:</strong> ES256 (<a href="svalinn.html">Svalinn</a>). Regra com assinatura inválida é rejeitada.</li>
+<li><strong>Avaliação VALIDATION:</strong> regras de bloqueio avaliadas primeiro (fail-fast). Determinístico, sem sandbox.</li>
+<li><strong>Avaliação ROUTING / COST_OPTIMIZED:</strong> regras de roteamento avaliadas por prioridade. Primeira match vence.<ul>
+<li>Se match é <code>ROUTING</code> → adquirente fixa (comportamento estático).</li>
+<li>Se match é <code>COST_OPTIMIZED</code> → avalia candidatos por scoring dinâmico (ver abaixo).</li>
+</ul>
+</li>
+<li><strong>Fallback:</strong> se nenhuma regra de ROUTING/COST_OPTIMIZED casar, usa rota default do merchant (configurada no <a href="vanir.html">Vanir</a>).</li>
+</ol>
+<p><strong>Scoring Dinâmico (regras <code>COST_OPTIMIZED</code>):</strong></p>
+<p>Para cada candidato na lista <code>candidates</code>, o Huginn calcula:</p>
+<pre><code>score(acquirer) = (1 - cost_bps / 10000) × approval_rate × (1 - slow_call_rate)</code></pre><p>Onde:</p>
+<ul>
+<li><code>cost_bps</code> — custo em basis points, obtido da Acquirer Cost Table (cacheada no Dragonfly L2, gerenciada pelo <a href="vanir.html">Vanir</a>, assinada pelo <a href="svalinn.html">Svalinn</a>)</li>
+<li><code>approval_rate</code> — taxa de aprovação por {adquirente, produto, brand} em sliding window de 1h (agregado por pod e consolidado no Dragonfly L2)</li>
+<li><code>slow_call_rate</code> — taxa de chamadas lentas do circuit breaker da adquirente (Resilience4j, ver seção 3.11)</li>
+</ul>
+<p>O candidato com maior score vence. Se <code>weight &gt; 0</code>, o peso garante percentual mínimo de tráfego para a adquirente (ex: <code>weight: 20</code> = pelo menos 20% do tráfego, para mínimo contratual). Em cold start (dados insuficientes), fallback para ordem dos candidates.</p>
+<p><strong>Acquirer Cost Table (gerenciada pelo <a href="vanir.html">Vanir</a>):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>acquirer_id</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>product</code></td>
+<td align="left">ENUM</td>
+<td align="left"><code>credit</code>, <code>debit</code>, <code>voucher</code></td>
+</tr>
+<tr>
+<td align="left"><code>brand</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Bandeira (VISA, MASTER, ELO, etc.)</td>
+</tr>
+<tr>
+<td align="left"><code>installments_range</code></td>
+<td align="left">VARCHAR(10)</td>
+<td align="left">Faixa de parcelas (<code>1</code>, <code>2-6</code>, <code>7-12</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>volume_tier</code></td>
+<td align="left">ENUM</td>
+<td align="left"><code>LOW</code>, <code>MEDIUM</code>, <code>HIGH</code> (faixa de volume mensal)</td>
+</tr>
+<tr>
+<td align="left"><code>cost_bps</code></td>
+<td align="left">INTEGER</td>
+<td align="left">Custo em basis points (ex: 50 = 0.50%)</td>
+</tr>
+<tr>
+<td align="left"><code>effective_date</code></td>
+<td align="left">DATE</td>
+<td align="left">Vigência do contrato</td>
+</tr>
+<tr>
+<td align="left"><code>signature</code></td>
+<td align="left">STRING</td>
+<td align="left">Assinatura ES256 pelo <a href="svalinn.html">Svalinn</a></td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>A tabela é atualizada mensalmente (ou sob demanda quando contratos mudam). Cacheada no Dragonfly L2 com invalidação via <code>MasterDataChanged</code>. Assinada pelo <a href="svalinn.html">Svalinn</a> para integridade.</p>
+</blockquote>
+<p><strong>Origem e Publicação:</strong></p>
+<ul>
+<li><strong>Source of truth:</strong> <a href="vanir.html">Vanir</a> (master data) armazena regras.</li>
+<li><strong>Assinatura:</strong> <a href="svalinn.html">Svalinn</a> assina após validação (ES256).</li>
+<li><strong>Distribuição:</strong> publicadas via Kafka (<code>bifrost.masterdata.changes</code>), consumidas pelo Huginn para invalidação de cache.</li>
+</ul>
+<h3>2.5 Idempotency</h3><p><strong>Contrato:</strong></p>
+<ul>
+<li><strong>Header:</strong> <code>X-Bifrost-Idempotency-Key</code> (obrigatório em todas as operações)</li>
+<li><strong>Formato:</strong> UUIDv4 ou string opaca, até 64 caracteres</li>
+<li><strong>Escopo:</strong> chave única por <code>merchant_id</code> (mesmo key de merchants diferentes = transações diferentes)</li>
+</ul>
+<p><strong>Comportamento:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Primeira request</td>
+<td align="left">Processa normalmente. Cachea resultado no Dragonfly L2</td>
+</tr>
+<tr>
+<td align="left">Request duplicada (key já existe no cache)</td>
+<td align="left">Retorna resposta cacheada (200 com body original). Sem reprocessamento</td>
+</tr>
+<tr>
+<td align="left">Request duplicada (cache miss, key existe no PG)</td>
+<td align="left">PG UNIQUE constraint previne INSERT. Consulta registro existente e retorna</td>
+</tr>
+</tbody></table></div>
+<p><strong>Storage:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Camada</th>
+<th align="left">Chave</th>
+<th align="left">TTL</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Dragonfly L2</td>
+<td align="left">chave composta merchant_id + idempotency_key</td>
+<td align="left">24h</td>
+<td align="left">Fast path — evita hit no PG para duplicatas recentes</td>
+</tr>
+<tr>
+<td align="left">PostgreSQL</td>
+<td align="left"><code>idempotency_key</code> UNIQUE constraint</td>
+<td align="left">Permanente (append-only)</td>
+<td align="left">Garantia final — previne duplicata mesmo após cache expirar</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h2">3. Especificações de Plataforma</h2><h3>3.1 Timeouts &amp; Circuit Breakers</h3><p><strong>Cadeia de Timeouts (Timeout Cascade) — Tiered por Cenário</strong></p>
+<p>Em transações financeiras, cada camada precisa de tempo para receber a resposta da camada abaixo, processar e devolver. O timeout mais curto fica na ponta (adquirente) e cresce em direção ao cliente (Muninn). Isso garante que cada camada receba uma resposta adequada (sucesso, erro ou timeout) da camada inferior, evitando respostas órfãs e reconciliação desnecessária.</p>
+<p>O timeout é <strong>tiered por cenário</strong> — derivado automaticamente do <code>input_mode</code> do payload, sem campo adicional no request:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">Input Modes</th>
+<th align="left">Socket Timeout (T)</th>
+<th align="left">Context Deadline (T+2s)</th>
+<th align="left">SDK Timeout (T+5s)</th>
+<th align="left">Justificativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Card-Present</strong></td>
+<td align="left"><code>CHIP_EMV</code>, <code>CONTACTLESS_EMV</code>, <code>MAGNETIC_STRIPE</code>, <code>FALLBACK_MAGNETIC</code></td>
+<td align="left">12s</td>
+<td align="left">14s</td>
+<td align="left">17s</td>
+<td align="left">Cliente no POS, experiência &lt; 5s ideal, &lt; 17s máximo tolerável</td>
+</tr>
+<tr>
+<td align="left"><strong>Card-Not-Present</strong></td>
+<td align="left"><code>TYPED</code></td>
+<td align="left">30s</td>
+<td align="left">32s</td>
+<td align="left">35s</td>
+<td align="left">Ambiente online, tolerância maior</td>
+</tr>
+<tr>
+<td align="left"><strong>Transit</strong></td>
+<td align="left"><code>CONTACTLESS_EMV</code> + <code>transit != null</code></td>
+<td align="left">5s</td>
+<td align="left">7s</td>
+<td align="left">10s</td>
+<td align="left">Validador de transporte, passageiro em movimento</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Regra fundamental:</strong> <code>Socket Timeout &lt; Context Deadline &lt; SDK Timeout</code>. Se essa ordem for invertida, o Huginn pode retornar 504 antes de receber a resposta da adquirente (gerando respostas órfãs) ou o Muninn pode timeout antes do Huginn responder (gerando retentativas desnecessárias).</p>
+</blockquote>
+<p><strong>Derivação Automática do Cenário:</strong></p>
+<p>O Huginn seleciona o tier de timeout automaticamente:</p>
+<ol>
+<li>Se <code>input_mode</code> é <code>TYPED</code> → <strong>Card-Not-Present</strong> (timeouts longos)</li>
+<li>Se <code>input_mode</code> é <code>CONTACTLESS_EMV</code> e campo <code>transit</code> presente → <strong>Transit</strong> (timeouts agressivos)</li>
+<li>Demais <code>input_mode</code> → <strong>Card-Present</strong> (timeouts curtos)</li>
+</ol>
+<p>O Socket Timeout (T) é adicionalmente configurável por adquirente (override) — cada adquirente pode ter tempos de resposta diferentes. O tier define o <strong>máximo</strong>; o override por adquirente define o <strong>efetivo</strong> (menor dos dois). O Context Deadline e o SDK Timeout são derivados de T automaticamente.</p>
+<p><strong>Early Timeout Warning:</strong> Se a adquirente não responde em 80% do socket timeout (ex: 9.6s para card-present), o Huginn emite <code>huginn_acquirer_slow_response{acquirer}</code>. Isso alimenta o circuit breaker (seção 3.11) e o scoring de approval rate (seção 2.4).</p>
+<p>O Muninn recebe o SDK Timeout como parte da configuração de inicialização distribuída pelo <a href="vanir.html">Vanir</a> (campo <code>sdk_timeout_seconds</code> no contexto do merchant/device). O Vanir deve suportar valores por cenário (card-present: 17s, CNP: 35s, transit: 10s).</p>
+<p><strong>Demais Timeouts e Circuit Breakers:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Timeout</th>
+<th align="left">Valor</th>
+<th align="left">Escopo</th>
+<th align="left">Comportamento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Circuit Breaker Threshold (DB)</strong></td>
+<td align="left">3 falhas consecutivas</td>
+<td align="left">Huginn ↔ PostgreSQL</td>
+<td align="left">Ativa SiP mode</td>
+</tr>
+<tr>
+<td align="left"><strong>Circuit Breaker Half-Open (DB)</strong></td>
+<td align="left">10s</td>
+<td align="left">Huginn ↔ PostgreSQL</td>
+<td align="left">Probe de health para tentar fechar o circuito</td>
+</tr>
+<tr>
+<td align="left"><strong>Circuit Breaker (Adquirente)</strong></td>
+<td align="left">50% failure rate (sliding window 20 calls)</td>
+<td align="left">Huginn ↔ Adquirente (por adquirente)</td>
+<td align="left">Fail-fast para failover_acquirer. Ver seção 3.11</td>
+</tr>
+<tr>
+<td align="left"><strong>Cache L2 TTL</strong></td>
+<td align="left">3600s</td>
+<td align="left">Dragonfly (por Stamp)</td>
+<td align="left">LRU eviction</td>
+</tr>
+</tbody></table></div>
+<h3>3.2 Retry Logic &amp; Failover (Huginn → Adquirente)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo de Erro</th>
+<th align="left">Retries</th>
+<th align="left">Backoff</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">5xx / Timeout da adquirente</td>
+<td align="left">2</td>
+<td align="left">Exponencial + jitter</td>
+<td align="left">No 3º falha: failover para rota alternativa (se configurada nas Routing Rules)</td>
+</tr>
+<tr>
+<td align="left">4xx / Erro lógico (recusa)</td>
+<td align="left">0</td>
+<td align="left">—</td>
+<td align="left">Fail fast. Retorna <code>DECLINED</code> ao SDK</td>
+</tr>
+<tr>
+<td align="left">Circuit Breaker aberto (adquirente)</td>
+<td align="left">0</td>
+<td align="left">—</td>
+<td align="left">Failover <strong>imediato</strong> para <code>fallback_acquirer</code> (sem gastar retries). Se ambas em OPEN → fail-fast 502</td>
+</tr>
+<tr>
+<td align="left">Circuit Breaker aberto (DB)</td>
+<td align="left">0</td>
+<td align="left">—</td>
+<td align="left">Ativa SiP mode (seção 3.4)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Backoff:</strong> Exponencial com jitter. ~1s no primeiro retry, ~2s no segundo.</p>
+<p><strong>Failover de rota:</strong> se a Routing Rules Engine tiver rota alternativa configurada (<code>fallback_acquirer</code>), Huginn tenta a segunda rota após esgotar retries da primeira. Se a adquirente primária está com circuit breaker OPEN, o failover é <strong>imediato</strong> (sem retry na primária). Limitado a 1 failover (evita cascata).</p>
+<h3>3.3 Rate Limiting &amp; Backpressure</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Limite</th>
+<th align="left">Escopo</th>
+<th align="left">Mecanismo</th>
+<th align="left">Valor Default</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">TPS por Cell</td>
+<td align="left">Infraestrutura</td>
+<td align="left">Ingress Controller + K8s HPA</td>
+<td align="left">Configurável por Stamp</td>
+</tr>
+<tr>
+<td align="left">RPS por Merchant</td>
+<td align="left">Negócio</td>
+<td align="left">Token bucket distribuído (Dragonfly L2, atômico)</td>
+<td align="left">Configurável por merchant (Vanir)</td>
+</tr>
+<tr>
+<td align="left">Max body size</td>
+<td align="left">Segurança</td>
+<td align="left">Quarkus config</td>
+<td align="left">64KB</td>
+</tr>
+</tbody></table></div>
+<p><strong>Resposta:</strong> <code>429 Too Many Requests</code> com header <code>Retry-After: &lt;seconds&gt;</code>.</p>
+<p><strong>Backpressure do SiP:</strong> quando SiP buffer atinge 90% de capacidade, Huginn retorna <code>503 Service Unavailable</code> (fail fast). Não aceita novas transações em SiP até buffer drenar abaixo de 70%.</p>
+<h3>3.4 Stand-in Processing (SiP)</h3><p>Quando circuit breaker do PostgreSQL local abre (3 falhas consecutivas):</p>
+<ol>
+<li>Huginn ativa modo SiP, persiste eventos em PVC local criptografado.</li>
+<li>Continua respondendo conforme política (aprovar/recusar conservadoramente).</li>
+<li>Formato: arquivo append-only com registros delimitados, cada um com <code>idempotency_key</code>.</li>
+</ol>
+<p><strong>State Machine do SiP:</strong></p>
+<figure><a href="figuras/huginn-2.svg" target="_blank" rel="noopener"><img src="figuras/huginn-2.svg" alt="3. Especificações de Plataforma"></a><figcaption>3. Especificações de Plataforma · <a target="_blank" rel="noopener" href="figuras/huginn-2.svg">Ampliar ↗</a></figcaption></figure><p><strong>Parâmetros de Drenagem (Adaptive Throttling):</strong></p>
+<p>O drain rate adapta ao estado do DB que está se recuperando, consultando <code>pg_stat_activity</code>:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Estado do DB</th>
+<th align="left">Drain Rate</th>
+<th align="left">Justificativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Connections &lt; 50% do max</td>
+<td align="left">50 req/s</td>
+<td align="left">DB saudável, drena rápido</td>
+</tr>
+<tr>
+<td align="left">Connections 50-80% do max</td>
+<td align="left">10 req/s</td>
+<td align="left">DB sob carga moderada</td>
+</tr>
+<tr>
+<td align="left">Connections &gt; 80% do max</td>
+<td align="left">2 req/s</td>
+<td align="left">DB sob pressão — prioriza tráfego live</td>
+</tr>
+</tbody></table></div>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Parâmetro</th>
+<th align="left">Valor</th>
+<th align="left">Justificativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Batch size</strong></td>
+<td align="left">50 registros</td>
+<td align="left">Controle de memória</td>
+</tr>
+<tr>
+<td align="left"><strong>CPU threshold</strong></td>
+<td align="left">70%</td>
+<td align="left">Pausa drenagem se CPU alta — prioriza tráfego live</td>
+</tr>
+<tr>
+<td align="left"><strong>Drain deadline</strong></td>
+<td align="left">2h</td>
+<td align="left">Se buffer não drenar em 2h → alerta P0</td>
+</tr>
+<tr>
+<td align="left"><strong>Live traffic priority</strong></td>
+<td align="left">Sim</td>
+<td align="left">Se latência de INSERT live excede 2x baseline → pausa drenagem</td>
+</tr>
+</tbody></table></div>
+<p><strong>Regras do SiP (Risk-Based Authorization):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Regra</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Transações em SiP</td>
+<td align="left">Apenas <code>authorize</code> com valor ≤ <code>sip_max_amount</code> do merchant (configurável no <a href="vanir.html">Vanir</a>)</td>
+</tr>
+<tr>
+<td align="left">Risk tier do merchant</td>
+<td align="left">Merchant com histórico &gt; 6 meses e chargeback rate &lt; 0.1% → <code>sip_max_amount</code> = 2x ticket médio. Merchant novo (&lt; 3 meses) → 50% do limite global. Merchant <code>high_risk</code> → SiP desabilitado (fail-fast)</td>
+</tr>
+<tr>
+<td align="left">Ceiling global</td>
+<td align="left">Teto máximo absoluto independente do perfil (ex: R$ 10.000) — limita exposição total</td>
+</tr>
+<tr>
+<td align="left">Encriptação do buffer</td>
+<td align="left">AES-256-GCM (AEAD). Key Derivation: HKDF-SHA256 via Vault Transit (envelope encryption). IV aleatório por registro. Key rotation: 24h ou 10k registros</td>
+</tr>
+<tr>
+<td align="left">Secure Deletion</td>
+<td align="left">Após drenagem: blocos criptografados são sobrescritos (não apenas deletados) e DEK é destruída</td>
+</tr>
+<tr>
+<td align="left">Drenagem</td>
+<td align="left">Idempotency-based: <code>idempotency_key</code> garante exactly-once na reconciliação</td>
+</tr>
+<tr>
+<td align="left">Backpressure</td>
+<td align="left">Buffer &gt; 90% → rejeita novas transações (503). Retoma abaixo de 70%</td>
+</tr>
+</tbody></table></div>
+<h3>3.5 X202 Store-and-Forward (Confirmação Resiliente)</h3><p>A X202 (confirmação) fecha o ciclo transacional com a adquirente. Se a X202 se perde (pod crash, network failure), a adquirente pode auto-reversar (perda de receita) ou auto-confirmar (risco financeiro). O Huginn implementa store-and-forward resiliente para garantir entrega.</p>
+<p><strong>Tabela <code>pending_confirmations</code>:</strong></p>
+<pre><code>CREATE TABLE pending_confirmations (
+    id              BIGSERIAL PRIMARY KEY,
+    idempotency_key VARCHAR(64) NOT NULL UNIQUE,
+    acquirer_id     VARCHAR(20) NOT NULL,
+    iso_message     BYTEA NOT NULL,        -- X202 serializada (b8583)
+    attempts        SMALLINT DEFAULT 0,
+    next_retry_at   TIMESTAMPTZ NOT NULL,
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    confirmed_at    TIMESTAMPTZ            -- NULL até confirmação
+);</code></pre><p><strong>Fluxo:</strong></p>
+<ol>
+<li>Huginn recebe X210 com aprovação → INSERT em <code>payment_events</code> (APPROVED) + INSERT em <code>pending_confirmations</code> (mesma transação DB — sem I/O adicional).</li>
+<li>SDK sinaliza conclusão (impressão ok) → Huginn tenta enviar X202 imediatamente.</li>
+<li>Se envio sucesso → UPDATE <code>pending_confirmations SET confirmed_at = NOW()</code>.</li>
+<li>Se envio falha → registro permanece com <code>confirmed_at = NULL</code>.</li>
+</ol>
+<p><strong>Retry Scheduler (Quarkus <code>@Scheduled</code>, 5s interval):</strong></p>
+<p>Consulta <code>pending_confirmations WHERE confirmed_at IS NULL AND next_retry_at &lt;= NOW()</code> e retransmite.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tentativa</th>
+<th align="left">Delay</th>
+<th align="left">Acumulado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">1</td>
+<td align="left">5s</td>
+<td align="left">5s</td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left">10s</td>
+<td align="left">15s</td>
+</tr>
+<tr>
+<td align="left">3</td>
+<td align="left">20s</td>
+<td align="left">35s</td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left">40s</td>
+<td align="left">75s</td>
+</tr>
+<tr>
+<td align="left">5</td>
+<td align="left">80s</td>
+<td align="left">~2.5min</td>
+</tr>
+<tr>
+<td align="left">6-10</td>
+<td align="left">300s (cada)</td>
+<td align="left">~20min total</td>
+</tr>
+</tbody></table></div>
+<p>Após 10 tentativas (~20min): marca como <code>FAILED</code>, publica evento <code>ConfirmationFailed</code> no Kafka para reconciliação operacional.</p>
+<p><strong>Pod Death Recovery:</strong> Se o pod morre entre APPROVED e envio da X202, o scheduler de outro pod da mesma Cell pega o registro pendente (tabela compartilhada no PG da Cell).</p>
+<p><strong>Cleanup:</strong> Registros com <code>confirmed_at IS NOT NULL</code> são elegíveis para archive após 7 dias (partição cold ou DELETE — a confirmação já está registrada em <code>payment_events</code> como CONFIRMED).</p>
+<hr>
+<h3>3.6 Modelo de Dados (<code>payment_events</code>)</h3><p>Tabela append-only (somente INSERT), <strong>particionada por range temporal</strong> (diário). Registro imutável de todas as operações transacionais. Também funciona como <strong>outbox</strong> para publicação assíncrona no Kafka Global.</p>
+<p><strong>Regra de Segurança:</strong> RBAC restrito — role de escrita tem apenas permissão INSERT. Nenhuma role possui UPDATE ou DELETE. Requisito de auditoria e compliance PCI-DSS.</p>
+<p><strong>Particionamento:</strong></p>
+<pre><code>CREATE TABLE payment_events (
+    id              BIGSERIAL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    idempotency_key VARCHAR(64) NOT NULL,
+    -- demais campos (ver abaixo)...
+    PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (created_at);
+
+-- Partições diárias (criadas automaticamente via pg_partman)
+CREATE TABLE payment_events_20260314
+    PARTITION OF payment_events
+    FOR VALUES FROM ('2026-03-14') TO ('2026-03-15');</code></pre><ul>
+<li><strong>pg_partman</strong> cria partições futuras automaticamente (7 dias à frente)</li>
+<li>Partições antigas (&gt; 90 dias) são detached e arquivadas (pg_dump + object storage)</li>
+<li>UNIQUE constraint em <code>idempotency_key</code> é local à partição: <code>UNIQUE (idempotency_key, created_at)</code>. Para idempotency de 24h, a consulta atinge no máximo 2 partições (hoje + ontem)</li>
+</ul>
+<p><strong>Campos principais:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>id</code></td>
+<td align="left">BIGSERIAL</td>
+<td align="left">PK</td>
+<td align="left">Identificador sequencial</td>
+</tr>
+<tr>
+<td align="left"><code>operation</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sim</td>
+<td align="left"><code>authorize</code>, <code>confirm</code>, <code>undo</code>, <code>refund</code>, <code>reverse</code></td>
+</tr>
+<tr>
+<td align="left"><code>status</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sim</td>
+<td align="left">Estado da transação (conforme state machine seção 2.1): <code>PENDING</code>, <code>APPROVED</code>, <code>CONFIRMED</code>, <code>DECLINED</code>, <code>TIMEOUT</code>, <code>UNDONE</code>, <code>REVERSED</code>, <code>REFUNDED</code></td>
+</tr>
+<tr>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Sim (UNIQUE)</td>
+<td align="left">Chave de idempotência</td>
+</tr>
+<tr>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Sim</td>
+<td align="left">Identificador do merchant</td>
+</tr>
+<tr>
+<td align="left"><code>device_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Sim</td>
+<td align="left">Identificador do device</td>
+</tr>
+<tr>
+<td align="left"><code>stamp_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Sim</td>
+<td align="left">Stamp onde a transação foi processada</td>
+</tr>
+<tr>
+<td align="left"><code>amount</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Sim</td>
+<td align="left">Valor em centavos</td>
+</tr>
+<tr>
+<td align="left"><code>currency</code></td>
+<td align="left">VARCHAR(3)</td>
+<td align="left">Sim</td>
+<td align="left">ISO 4217 (BRL, USD)</td>
+</tr>
+<tr>
+<td align="left"><code>product</code></td>
+<td align="left">VARCHAR(10)</td>
+<td align="left">Sim</td>
+<td align="left"><code>credit</code>, <code>debit</code>, <code>voucher</code> (derivado do endpoint)</td>
+</tr>
+<tr>
+<td align="left"><code>input_mode</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sim</td>
+<td align="left">Modo de entrada do cartão</td>
+</tr>
+<tr>
+<td align="left"><code>brand</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sim</td>
+<td align="left">Bandeira derivada (BIN table / tag 84 AID)</td>
+</tr>
+<tr>
+<td align="left"><code>pan_token</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Sim</td>
+<td align="left">Token do cartão (nunca PAN real)</td>
+</tr>
+<tr>
+<td align="left"><code>installments_qty</code></td>
+<td align="left">INTEGER</td>
+<td align="left">Não (default=1)</td>
+<td align="left">Número de parcelas</td>
+</tr>
+<tr>
+<td align="left"><code>installments_type</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Condicional</td>
+<td align="left">Tipo de parcelamento</td>
+</tr>
+<tr>
+<td align="left"><code>authorization_code</code></td>
+<td align="left">VARCHAR(6)</td>
+<td align="left">Condicional</td>
+<td align="left">Código de autorização da adquirente (DE38)</td>
+</tr>
+<tr>
+<td align="left"><code>nsu_acquirer</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Condicional</td>
+<td align="left">NSU da adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>nsu_terminal</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Condicional</td>
+<td align="left">STAN do terminal (DE11)</td>
+</tr>
+<tr>
+<td align="left"><code>acquirer_id</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Condicional</td>
+<td align="left">Adquirente roteada</td>
+</tr>
+<tr>
+<td align="left"><code>response_code</code></td>
+<td align="left">VARCHAR(2)</td>
+<td align="left">Condicional</td>
+<td align="left">Código de resposta ISO8583 (DE39)</td>
+</tr>
+<tr>
+<td align="left"><code>is_payment_facilitator</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">Não (default=false)</td>
+<td align="left">Se transação é de facilitador</td>
+</tr>
+<tr>
+<td align="left"><code>facilitator_id</code></td>
+<td align="left">VARCHAR(14)</td>
+<td align="left">Condicional</td>
+<td align="left">CNPJ do facilitador</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant_id</code></td>
+<td align="left">VARCHAR(15)</td>
+<td align="left">Condicional</td>
+<td align="left">ID do sub-merchant</td>
+</tr>
+<tr>
+<td align="left"><code>transit_type</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Condicional</td>
+<td align="left">Tipo de transação transit (NULL se não é transporte)</td>
+</tr>
+<tr>
+<td align="left"><code>acquirer_response</code></td>
+<td align="left">JSONB</td>
+<td align="left">Não</td>
+<td align="left">Resposta completa da adquirente (inclui EMV response tags)</td>
+</tr>
+<tr>
+<td align="left"><code>request_metadata</code></td>
+<td align="left">JSONB</td>
+<td align="left">Não</td>
+<td align="left">Terminal info, EMV data hash, routing info (sem dados sensíveis)</td>
+</tr>
+<tr>
+<td align="left"><code>cost_bps</code></td>
+<td align="left">SMALLINT</td>
+<td align="left">Não</td>
+<td align="left">Custo da transação em basis points (preenchido pela Routing Engine se regra COST_OPTIMIZED)</td>
+</tr>
+<tr>
+<td align="left"><code>routing_decision</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Não</td>
+<td align="left">Tipo de decisão: <code>STATIC</code>, <code>COST_OPTIMIZED</code>, <code>FALLBACK</code>, <code>DEFAULT</code></td>
+</tr>
+<tr>
+<td align="left"><code>published_at</code></td>
+<td align="left">TIMESTAMPTZ</td>
+<td align="left">Não</td>
+<td align="left">Timestamp de publicação no Kafka (NULL = pendente de publicação). Usado pelo Outbox Publisher</td>
+</tr>
+<tr>
+<td align="left"><code>created_at</code></td>
+<td align="left">TIMESTAMPTZ</td>
+<td align="left">Sim (auto)</td>
+<td align="left">Timestamp de criação</td>
+</tr>
+</tbody></table></div>
+<p><strong>Constraints:</strong> <code>UNIQUE (idempotency_key, created_at)</code> (partição-local), <code>status</code> CHECK contra valores da state machine.</p>
+<p><strong>Fluxo de Escrita (Outbox Pattern):</strong></p>
+<ol>
+<li>INSERT no PG local (com <code>published_at = NULL</code>)</li>
+<li>Resposta retornada ao SDK <strong>imediatamente</strong> (Kafka fora do hot path)</li>
+<li>Outbox Publisher (background thread, polling 100ms) consulta <code>WHERE published_at IS NULL ORDER BY created_at LIMIT 100</code></li>
+<li>Publica batch no Kafka Global com key = <code>idempotency_key</code> (garante partição por transação)</li>
+<li>UPDATE <code>SET published_at = NOW()</code> para registros publicados</li>
+<li>Se Kafka indisponível: polling para naturalmente. Registros acumulam com <code>published_at = NULL</code>. Sem tabela <code>kafka_fallback</code> separada — <code>payment_events</code> <strong>é</strong> o outbox durável</li>
+</ol>
+<h3>3.7 Mapeamento ISO8583 (API REST ↔ ISO8583 via b8583)</h3><p><strong>Modelo: Single-Message TEF (padrão brasileiro)</strong></p>
+<p>O Bifrost opera no modelo single-message, onde a mensagem X200 já embute autorização e captura financeira em uma única mensagem. O ciclo transacional possui três pernas: <strong>request (X200) → response (X210) → confirmação (X202)</strong>.</p>
+<p><strong>Message Type Indicators (MTI):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Operação Bifrost</th>
+<th align="left">MTI Request</th>
+<th align="left">MTI Response</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">authorize</td>
+<td align="left">X200</td>
+<td align="left">X210</td>
+<td align="left">Financial transaction request/response (auth+capture single-message)</td>
+</tr>
+<tr>
+<td align="left">confirm</td>
+<td align="left">X202</td>
+<td align="left">—</td>
+<td align="left">Advice de confirmação — fecha o ciclo transacional. Sem resposta esperada</td>
+</tr>
+<tr>
+<td align="left">undo (desfazimento)</td>
+<td align="left">X420</td>
+<td align="left">X430</td>
+<td align="left">Reversal advice — desfaz transação antes da liquidação (pré-settlement)</td>
+</tr>
+<tr>
+<td align="left">refund (estorno)</td>
+<td align="left">X200</td>
+<td align="left">X210</td>
+<td align="left">Financial com processing code de estorno (pós-liquidação)</td>
+</tr>
+<tr>
+<td align="left">reverse (blind)</td>
+<td align="left">X400</td>
+<td align="left">X410</td>
+<td align="left">Reversal request — cross-cell failover</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Por que single-message?</strong> Padrão TEF brasileiro. As adquirentes (Cielo, Rede, Stone, etc.) operam neste modelo. A X200 já é a transação financeira completa. A X202 (confirmação) fecha o ciclo transacional — sem ela, o comportamento varia por adquirente (auto-reversal ou auto-confirmação após timeout).</p>
+<p><strong>Diferença de X420 vs X400:</strong> A X420 é um reversal advice (store-and-forward, point-to-point, entrega garantida). A X400 é um reversal request (end-to-end, usado apenas no cenário de blind reversal cross-cell).</p>
+</blockquote>
+<h4>Biblioteca b8583</h4><p>O Huginn utiliza a biblioteca <strong>b8583</strong> para empacotamento/desempacotamento dos campos ISO8583. A construção dos POJOs anotados e a configuração de dialetos por adquirente devem seguir a documentação da lib.</p>
+<blockquote>
+<p><strong>Repositório:</strong> <a href="https://github.com/bifrost-project/b8583.git">github.com/bifrost-project/b8583</a> — <code>com.bifrost:b8583</code>. Suporta ISO 1987/1993/2021 via Dialects configuráveis por adquirente.</p>
+</blockquote>
+<h4>De→Para: Campo REST (Muninn) → Data Element ISO8583</h4><p>A tabela abaixo define o mapeamento que o conector ISO8583 do Huginn deve implementar usando a b8583. Cada campo REST recebido do Muninn (ou gerado internamente) corresponde a um Data Element na mensagem ISO enviada à adquirente.</p>
+<p><strong>Campos de Request (Muninn → Huginn → Adquirente):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo REST (Muninn → Huginn)</th>
+<th align="left">DE</th>
+<th align="left">Nome ISO8583</th>
+<th align="left">Formato</th>
+<th align="left">Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>card_data.pan_token</code> (detokenizado)</td>
+<td align="left">2</td>
+<td align="left">Primary Account Number</td>
+<td align="left">LLVAR n..19</td>
+<td align="left">Detokenizado apenas no conector ISO8583 (nunca em log/PG)</td>
+</tr>
+<tr>
+<td align="left">(gerado pelo conector)</td>
+<td align="left">3</td>
+<td align="left">Processing Code</td>
+<td align="left">n 6</td>
+<td align="left"><code>003000</code>=crédito à vista, <code>003800</code>=parcelado lojista, <code>003900</code>=parcelado emissor, <code>002000</code>=débito/voucher, <code>200000</code>=refund</td>
+</tr>
+<tr>
+<td align="left"><code>amount</code></td>
+<td align="left">4</td>
+<td align="left">Transaction Amount</td>
+<td align="left">n 12</td>
+<td align="left">Centavos → 12 dígitos leading zeros</td>
+</tr>
+<tr>
+<td align="left">(gerado)</td>
+<td align="left">7</td>
+<td align="left">Transmission Date/Time</td>
+<td align="left">n 10</td>
+<td align="left">MMDDHHmmss (UTC)</td>
+</tr>
+<tr>
+<td align="left">(gerado — STAN)</td>
+<td align="left">11</td>
+<td align="left">Systems Trace Audit Number</td>
+<td align="left">n 6</td>
+<td align="left">Sequencial por conector. Persiste como <code>nsu_terminal</code></td>
+</tr>
+<tr>
+<td align="left">(gerado)</td>
+<td align="left">12</td>
+<td align="left">Time, Local Transaction</td>
+<td align="left">n 6</td>
+<td align="left">HHmmss</td>
+</tr>
+<tr>
+<td align="left">(gerado)</td>
+<td align="left">13</td>
+<td align="left">Date, Local Transaction</td>
+<td align="left">n 4</td>
+<td align="left">MMDD</td>
+</tr>
+<tr>
+<td align="left"><code>card_data.expiration_date</code></td>
+<td align="left">14</td>
+<td align="left">Date, Expiration</td>
+<td align="left">n 4</td>
+<td align="left">YYMM</td>
+</tr>
+<tr>
+<td align="left"><code>card_data.input_mode</code></td>
+<td align="left">22</td>
+<td align="left">POS Entry Mode</td>
+<td align="left">n 3</td>
+<td align="left"><code>051</code>=chip, <code>071</code>=contactless, <code>021</code>=mag, <code>012</code>=typed, <code>801</code>=fallback</td>
+</tr>
+<tr>
+<td align="left"><code>card_data.pan_sequence_number</code></td>
+<td align="left">23</td>
+<td align="left">Card Sequence Number</td>
+<td align="left">n 3</td>
+<td align="left">Tag EMV 5F34</td>
+</tr>
+<tr>
+<td align="left"><code>terminal_info.authentication_method</code></td>
+<td align="left">26</td>
+<td align="left">POS PIN Capture Code</td>
+<td align="left">n 2</td>
+<td align="left"><code>04</code>=4 dígitos, <code>06</code>=6 dígitos, <code>12</code>=12 dígitos</td>
+</tr>
+<tr>
+<td align="left"><code>card_data.track2_equivalent</code></td>
+<td align="left">35</td>
+<td align="left">Track 2 Data</td>
+<td align="left">LLVAR z..37</td>
+<td align="left">Detokenizado no conector</td>
+</tr>
+<tr>
+<td align="left">(gerado — RRN)</td>
+<td align="left">37</td>
+<td align="left">Retrieval Reference Number</td>
+<td align="left">an 12</td>
+<td align="left">Referência de recuperação</td>
+</tr>
+<tr>
+<td align="left"><code>terminal_info.terminal_id</code></td>
+<td align="left">41</td>
+<td align="left">Card Acceptor Terminal ID</td>
+<td align="left">ans 8</td>
+<td align="left">TID de 8 caracteres</td>
+</tr>
+<tr>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">42</td>
+<td align="left">Card Acceptor ID Code</td>
+<td align="left">ans 15</td>
+<td align="left">Código do merchant na adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.*</code> / merchant data</td>
+<td align="left">43</td>
+<td align="left">Card Acceptor Name/Location</td>
+<td align="left">ans 40</td>
+<td align="left">Campo composto posicional: nome (25) + cidade (13) + estado (2) + país (2)</td>
+</tr>
+<tr>
+<td align="left"><code>payment_facilitator.*</code> (MC)</td>
+<td align="left">48</td>
+<td align="left">Additional Data (Private)</td>
+<td align="left">LLLVAR</td>
+<td align="left">Campo composto TLV: SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard)</td>
+</tr>
+<tr>
+<td align="left"><code>currency</code></td>
+<td align="left">49</td>
+<td align="left">Currency Code, Transaction</td>
+<td align="left">n 3</td>
+<td align="left">ISO 4217 numérico: <code>986</code>=BRL, <code>840</code>=USD</td>
+</tr>
+<tr>
+<td align="left"><code>card_data.pin_block.encrypted_pin_block</code></td>
+<td align="left">52</td>
+<td align="left">PIN Data</td>
+<td align="left">b 8</td>
+<td align="left">8 bytes criptografados (DUKPT 3DES ou AES)</td>
+</tr>
+<tr>
+<td align="left"><code>card_data.emv_data</code></td>
+<td align="left">55</td>
+<td align="left">ICC System Related Data</td>
+<td align="left">LLLVAR</td>
+<td align="left">Campo composto BER-TLV com todas as tags EMV (ver seção 4.7)</td>
+</tr>
+<tr>
+<td align="left"><code>payment_facilitator.*</code> (Visa)</td>
+<td align="left">62/63</td>
+<td align="left">Private Data</td>
+<td align="left">LLLVAR</td>
+<td align="left">Campo composto TLV: dados de facilitador (formato Visa)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Campos de Response (Adquirente → Huginn → Muninn):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">DE</th>
+<th align="left">Nome ISO8583</th>
+<th align="left">Campo REST (Huginn → Muninn)</th>
+<th align="left">Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">38</td>
+<td align="left">Authorization ID Response</td>
+<td align="left"><code>authorization_code</code></td>
+<td align="left">an 6</td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">Response Code</td>
+<td align="left"><code>response_code</code></td>
+<td align="left"><code>00</code>=aprovado, <code>05</code>=recusado, <code>51</code>=saldo insuficiente</td>
+</tr>
+<tr>
+<td align="left">55</td>
+<td align="left">ICC System Related Data</td>
+<td align="left"><code>emv_response</code> (tags 91, 8A, 71, 72)</td>
+<td align="left">ARPC + scripts do emissor (ver seção 4.7)</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Segurança:</strong> A detokenização do PAN (DE2) e Track2 (DE35) acontece <strong>exclusivamente</strong> dentro do conector ISO8583, que opera em ambiente PCI DSS. O PAN nunca é exposto em logs, cache, ou na tabela <code>payment_events</code>.</p>
+</blockquote>
+<h3>3.8 Tabelas EMV no Huginn (Cache de BINs)</h3><p>As tabelas EMV (AID, CAPK, BIN) são gerenciadas pelo <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabelas-emv-aid-capk-bin">Vanir</a> e distribuídas ao terminal pelo <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/muninn.md#carga-de-tabelas-emv-inicialização-do-terminal">Muninn</a>. O Huginn consome apenas a tabela de BINs via Dragonfly (cache compartilhado L2).</p>
+<p>O <code>huginn-protocol-module</code> mantém acesso rápido à tabela de BINs (gerenciada pelo <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabela-de-bins-bank-identification-numbers">Vanir</a>) via cache L2 (Dragonfly). Esta cópia é usada para derivar <code>brand</code>, validar <code>product</code> e determinar capacidades do BIN para roteamento.</p>
+<blockquote>
+<p><strong>Source of truth:</strong> A definição completa da tabela de BINs (10 campos) está no <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabela-de-bins-bank-identification-numbers">Vanir</a>. Invalidação via Kafka <code>MasterDataChanged</code>. Tabelas de AIDs e CAPKs também no <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabelas-emv-aid-capk-bin">Vanir</a>.</p>
+</blockquote>
+<h3>3.9 Métricas e Alertas</h3><p><strong>Métricas Técnicas (Infraestrutura):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Métrica</th>
+<th align="left">Warning</th>
+<th align="left">Critical</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>huginn_authorize_duration_seconds{q=&quot;0.99&quot;}</code></td>
+<td align="left">&gt; 150ms</td>
+<td align="left">&gt; 200ms</td>
+<td align="left">Investigar cache miss rate, DB latency, network</td>
+</tr>
+<tr>
+<td align="left"><code>up{job=&quot;huginn&quot;}</code> + blackbox probe</td>
+<td align="left">&lt; 99.99% (5m)</td>
+<td align="left">&lt; 99.95% (5m)</td>
+<td align="left">Verificar pods, readiness probes, DB health</td>
+</tr>
+<tr>
+<td align="left"><code>rate(huginn_requests_total{status=~&quot;5..&quot;}[5m])</code></td>
+<td align="left">&gt; 1%</td>
+<td align="left">&gt; 5%</td>
+<td align="left">Verificar logs, circuit breakers, DB errors</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_sip_active{stamp=&quot;*&quot;}</code></td>
+<td align="left">= 1</td>
+<td align="left">= 1 por &gt; 5min</td>
+<td align="left">DB down. Verificar PostgreSQL health</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_sip_buffer_bytes / capacity</code></td>
+<td align="left">&gt; 70%</td>
+<td align="left">&gt; 90%</td>
+<td align="left">Buffer quase cheio. DB precisa voltar urgente</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_circuit_breaker_state{acquirer}</code></td>
+<td align="left">OPEN</td>
+<td align="left">OPEN &gt; 2min</td>
+<td align="left">Adquirente degradada. Verificar conectividade e health</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_acquirer_pool_exhausted_total{acquirer}</code></td>
+<td align="left">&gt; 0 (5min)</td>
+<td align="left">&gt; 10 (5min)</td>
+<td align="left">Pool de conexões esgotado. Aumentar <code>max_active</code> ou investigar</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_x202_failed_total</code></td>
+<td align="left">&gt; 0</td>
+<td align="left">&gt; 10 (1h)</td>
+<td align="left">Confirmações falhando. Reconciliação manual necessária</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_outbox_lag_ms</code></td>
+<td align="left">&gt; 5000</td>
+<td align="left">&gt; 30000</td>
+<td align="left">Kafka lento ou indisponível. Outbox acumulando</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_cross_cell_conflict_total</code></td>
+<td align="left">&gt; 0</td>
+<td align="left">não resolvido &gt; 30min</td>
+<td align="left">Conflito cross-cell. Reconciliação urgente</td>
+</tr>
+</tbody></table></div>
+<p><strong>Métricas de Latência por Fase (OpenTelemetry Spans):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Span</th>
+<th align="left">Parent</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">root</td>
+<td align="left">Duração total do authorize</td>
+</tr>
+<tr>
+<td align="left"><code>huginn.validate</code></td>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">Validações de negócio (cache lookup, regras)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn.route</code></td>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">Decisão de roteamento (ROUTING / COST_OPTIMIZED)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn.serialize</code></td>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">ISO8583 pack (b8583)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn.acquirer.roundtrip</code></td>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">Network round-trip TCP com adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>huginn.deserialize</code></td>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">ISO8583 unpack</td>
+</tr>
+<tr>
+<td align="left"><code>huginn.persist</code></td>
+<td align="left"><code>huginn.authorize</code></td>
+<td align="left">INSERT no PG</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>Cada span é exportado como histogram Prometheus: <code>huginn_phase_duration_seconds{phase, quantile}</code>. Dashboard stacked bar chart mostra composição da latência.</p>
+</blockquote>
+<p><strong>Métricas de Negócio:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Métrica</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>huginn_approval_rate</code></td>
+<td align="left">Gauge</td>
+<td align="left">Taxa de aprovação (window 5min). KPI primário</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_approval_rate_by_acquirer{acquirer, product, brand}</code></td>
+<td align="left">Gauge</td>
+<td align="left">Taxa de aprovação por adquirente/produto/brand (window 1h). Alimenta scoring COST_OPTIMIZED</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_volume_cents_total</code></td>
+<td align="left">Counter</td>
+<td align="left">Volume financeiro processado (centavos)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_timeout_total</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações que atingiram context deadline (504)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_emv_input_mode_total</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações por input_mode (labels: mode, brand)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_installments_total</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações parceladas (labels: type, quantity_bucket)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_facilitator_total</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações de facilitadores (labels: facilitator_id)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_transit_total</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações de transporte (labels: mode, txn_type)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Métricas de Custo e Rentabilidade:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Métrica</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>huginn_transaction_cost_bps{acquirer, product, brand}</code></td>
+<td align="left">Histogram</td>
+<td align="left">Custo efetivo por transação (basis points)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_transaction_revenue_bps{product, brand}</code></td>
+<td align="left">Histogram</td>
+<td align="left">MDR cobrado do merchant</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_transaction_margin_bps</code></td>
+<td align="left">Histogram</td>
+<td align="left">Margem líquida (revenue - cost)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_routing_savings_bps</code></td>
+<td align="left">Counter</td>
+<td align="left">Savings acumulado (custo rota escolhida vs rota mais cara)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_cost_total_cents{acquirer}</code></td>
+<td align="left">Counter</td>
+<td align="left">Custo acumulado por adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_lost_revenue_cents{reason}</code></td>
+<td align="left">Counter</td>
+<td align="left">Receita perdida (timeout, decline evitável)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Métricas de Connection Pool:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Métrica</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>huginn_acquirer_pool_active{acquirer}</code></td>
+<td align="left">Gauge</td>
+<td align="left">Conexões TCP ativas</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_acquirer_pool_idle{acquirer}</code></td>
+<td align="left">Gauge</td>
+<td align="left">Conexões TCP idle</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_acquirer_pool_wait_ms{acquirer}</code></td>
+<td align="left">Histogram</td>
+<td align="left">Tempo de espera por conexão do pool</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_acquirer_slow_response{acquirer}</code></td>
+<td align="left">Counter</td>
+<td align="left">Respostas que excederam 80% do socket timeout</td>
+</tr>
+</tbody></table></div>
+<p><strong>Métricas de SiP:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Métrica</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>huginn_sip_approved_total{risk_tier}</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações aprovadas em SiP por risk tier</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_sip_rejected_total{reason}</code></td>
+<td align="left">Counter</td>
+<td align="left">Transações rejeitadas em SiP (amount_exceeded, high_risk, disabled)</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_sip_exposure_cents</code></td>
+<td align="left">Gauge</td>
+<td align="left">Exposição financeira acumulada em SiP</td>
+</tr>
+<tr>
+<td align="left"><code>huginn_sip_drain_rate_actual</code></td>
+<td align="left">Gauge</td>
+<td align="left">Drain rate efetivo (adaptive)</td>
+</tr>
+</tbody></table></div>
+<h3>3.10 Connection Pool Management (Adquirentes ISO 8583/TCP)</h3><p>Cada adquirente possui um pool de conexões TCP persistentes (keep-alive) gerenciado pelo conector ISO8583 do Huginn. Conexões são reutilizadas entre transações, eliminando overhead de TCP/TLS handshake no hot path.</p>
+<p><strong>Parâmetros do Pool (por adquirente, por Cell):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Parâmetro</th>
+<th align="left">Valor</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>min_idle</code></td>
+<td align="left">2</td>
+<td align="left">Conexões quentes mantidas mesmo em baixo tráfego</td>
+</tr>
+<tr>
+<td align="left"><code>max_active</code></td>
+<td align="left">50</td>
+<td align="left">Limite de conexões simultâneas. Evita monopolizar recursos da adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>max_wait</code></td>
+<td align="left">500ms</td>
+<td align="left">Tempo máximo para obter conexão do pool. Após: fail-fast</td>
+</tr>
+<tr>
+<td align="left"><code>idle_timeout</code></td>
+<td align="left">300s</td>
+<td align="left">Fecha conexões ociosas após 5min. Respeita limites da adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>validation_interval</code></td>
+<td align="left">30s</td>
+<td align="left">Health probe periódico na conexão (X800 echo test ISO8583)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Health Probing Ativo:</strong> O conector envia X800 (Network Management Request) periódico em conexões idle. ISO8583 define X800 como echo test — custo zero de negócio. Detecta half-open connections antes de serem usadas para transações reais.</p>
+<p><strong>Warmup no Startup:</strong> Ao iniciar, o pod Huginn pré-estabelece <code>min_idle</code> conexões com cada adquirente antes de aceitar tráfego. A readiness probe só retorna success após pool warmup completo (ou timeout de 10s).</p>
+<h3>3.11 Circuit Breaker &amp; Bulkhead por Adquirente (Resilience4j)</h3><p>Cada adquirente opera em isolamento completo via circuit breaker + bulkhead (thread isolation). Falha em uma adquirente não impacta as demais.</p>
+<p><strong>Configuração do Circuit Breaker (por adquirente):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Parâmetro</th>
+<th align="left">Valor</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>failure_rate_threshold</code></td>
+<td align="left">50%</td>
+<td align="left">Taxa de falha que abre o circuito</td>
+</tr>
+<tr>
+<td align="left"><code>slow_call_rate_threshold</code></td>
+<td align="left">80%</td>
+<td align="left">Taxa de chamadas lentas (&gt; 80% do socket timeout)</td>
+</tr>
+<tr>
+<td align="left"><code>slow_call_duration_threshold</code></td>
+<td align="left">80% do socket timeout do cenário</td>
+<td align="left">Derivado do timeout tiered (seção 3.1)</td>
+</tr>
+<tr>
+<td align="left"><code>wait_duration_in_open_state</code></td>
+<td align="left">30s</td>
+<td align="left">Tempo em OPEN antes de tentar HALF_OPEN</td>
+</tr>
+<tr>
+<td align="left"><code>permitted_calls_in_half_open</code></td>
+<td align="left">5</td>
+<td align="left">Chamadas de teste em HALF_OPEN</td>
+</tr>
+<tr>
+<td align="left"><code>sliding_window_type</code></td>
+<td align="left">COUNT_BASED</td>
+<td align="left">Janela baseada em contagem</td>
+</tr>
+<tr>
+<td align="left"><code>sliding_window_size</code></td>
+<td align="left">20</td>
+<td align="left">Últimas 20 chamadas</td>
+</tr>
+</tbody></table></div>
+<p><strong>Bulkhead (Thread Isolation) por Adquirente:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Parâmetro</th>
+<th align="left">Valor</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>max_concurrent_calls</code></td>
+<td align="left">200</td>
+<td align="left">Máximo de chamadas simultâneas por adquirente, por pod</td>
+</tr>
+<tr>
+<td align="left"><code>max_wait_duration</code></td>
+<td align="left">0</td>
+<td align="left">Sem fila de espera — fail-fast se bulkhead cheio</td>
+</tr>
+</tbody></table></div>
+<p><strong>Comportamento com Circuito Aberto:</strong></p>
+<ol>
+<li>Adquirente primária em OPEN → failover <strong>imediato</strong> para <code>fallback_acquirer</code> (sem gastar retries)</li>
+<li>Ambas (primária e fallback) em OPEN → fail-fast 502 para SDK</li>
+<li>SDK (Muninn) recebe 502 → failover de Cell (se Spare Cell disponível)</li>
+</ol>
+<h3>3.12 Cache Strategy (L2-only + Event-Driven Invalidation)</h3><p>O Huginn usa <strong>apenas</strong> cache compartilhado (Dragonfly L2) para dados do hot path. A consistência é obtida por <strong>invalidação por eventos</strong> (mecanismo primário) e TTL no L2 como safety net.</p>
+<p><strong>Princípios:</strong></p>
+<ol>
+<li><strong>Hit no L2</strong> → retorna imediatamente (network hop).</li>
+<li><strong>Miss no L2</strong> → consulta PostgreSQL (Cell), popula L2, retorna.</li>
+<li><strong>Evento Kafka (<code>MasterDataChanged</code>, <code>MerchantUpdated</code>, <code>ArtifactRevoked</code>)</strong> → invalida chaves específicas no L2 (override do TTL).</li>
+</ol>
+<p><strong>Chaves e namespaces (exemplos):</strong></p>
+<ul>
+<li>Contexto merchant/device: <code>txn:ctx:{merchant_id}:{device_id}</code></li>
+<li>BIN table (por versão/hash): <code>txn:bins:{bins_hash}</code> (ou <code>txn:bins:current</code>)</li>
+<li>Routing rules: <code>txn:rules:{version}</code></li>
+<li>Acquirer cost table: <code>txn:cost:{version}</code></li>
+<li>Rate limiting: <code>txn:rl:{merchant_id}:{path}</code></li>
+</ul>
+<blockquote>
+<p>Observação: evitar <code>SCAN</code>/bulk operations no keyspace transacional. Invalidações devem ser pontuais (DEL por chave/prefixo controlado).</p>
+</blockquote>
+<h3>3.13 Deploy/Restart (Sem Warm-Up de L1)</h3><p>Sem cache local por pod, não existe “warm-up de L1”. O cold-start se limita a aquecer conexões e permitir que o L2 absorva o working set compartilhado.</p>
+<p><strong>Boas práticas:</strong></p>
+<ol>
+<li><strong>Connection warm-up</strong> para Dragonfly (pool pronto antes de aceitar tráfego).</li>
+<li><strong>Gradual Traffic Ramp-Up:</strong> pod novo recebe tráfego gradualmente (10% → 50% → 100% ao longo de 30s). Configurável via weight no Service mesh ou Ingress.</li>
+</ol>
+<h3>3.13.1 Observabilidade e Proteções (L2-only)</h3><p><strong>Métricas mínimas (Dragonfly db0 / namespace <code>txn:</code>):</strong></p>
+<ul>
+<li><code>dragonfly_cmd_latency_ms{db, cmd}</code> — alertar por p95/p99 de <code>GET</code>, <code>SET</code>, <code>DEL</code></li>
+<li><code>dragonfly_evictions_total{db}</code> — evictions sustentadas no <code>db0</code></li>
+<li><code>dragonfly_connected_clients{db}</code> e <code>dragonfly_used_memory_bytes{db}</code> — pressão de conexões/memória</li>
+</ul>
+<p><strong>Proteções:</strong></p>
+<ul>
+<li><strong>Circuit breaker/timeout</strong> para chamadas ao Dragonfly (evita thread starvation no hot path).</li>
+<li><strong>Fallback controlado para PG</strong> (com limites) para evitar thundering herd quando L2 degrada.</li>
+<li><strong>Invalidação pontual</strong> via eventos Kafka (evitar scan/flush no <code>txn:</code>).</li>
+</ul>
+<h3>3.14 Dragonfly Namespace Isolation</h3><p>O Dragonfly é compartilhado por Stamp entre Huginn e Heimdall. Para evitar contention, os namespaces são isolados por key prefix e database.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Serviço</th>
+<th align="left">Database</th>
+<th align="left">Key Prefix</th>
+<th align="left">Prioridade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Huginn (transacional)</td>
+<td align="left">db0</td>
+<td align="left"><code>txn:</code></td>
+<td align="left">Alta — dados no hot path de pagamento</td>
+</tr>
+<tr>
+<td align="left">Heimdall (topology)</td>
+<td align="left">db1</td>
+<td align="left"><code>topo:</code></td>
+<td align="left">Normal — topology maps com TTL longo</td>
+</tr>
+</tbody></table></div>
+<p><strong>Regras de Isolamento:</strong></p>
+<ul>
+<li>Huginn: db0 com 80% da memória alocada. Eviction LRU só dentro do próprio namespace</li>
+<li>Heimdall: db1 com 20% da memória. Invalidações pontuais (DEL por chave), sem bulk operations (scan, flushdb)</li>
+<li>Para Stamps de alta volumetria (&gt; 5000 TPS): instância Dragonfly dedicada para Huginn (configurável por Stamp no Brokkr)</li>
+</ul>
+<h3>3.15 Reconciliação Cross-Cell (Blind Reversal)</h3><p>Quando ocorre blind reversal (X400 na Cell-02 após timeout na Cell-01), a recuperação da Cell-01 pode revelar inconsistências.</p>
+<p><strong>Tabela <code>cross_cell_reconciliation</code>:</strong></p>
+<pre><code>CREATE TABLE cross_cell_reconciliation (
+    id                  BIGSERIAL PRIMARY KEY,
+    idempotency_key     VARCHAR(64) NOT NULL,
+    home_cell_status    VARCHAR(20),
+    spare_cell_status   VARCHAR(20),
+    acquirer_status     VARCHAR(20),
+    resolution          VARCHAR(20),  -- AUTO_UNDO, AUTO_REFUND, MANUAL
+    resolved_at         TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);</code></pre><p><strong>Fluxo de Reconciliação:</strong></p>
+<ol>
+<li>Cell-01 volta online → Outbox Publisher publica eventos pendentes no Kafka</li>
+<li>Consumer no Stamp-MGMT detecta conflito: mesma <code>idempotency_key</code> com APPROVED (Cell-01) + REVERSED (Cell-02)</li>
+<li>Resolução automática:<ul>
+<li>APPROVED na Cell-01 + REVERSED na Cell-02 → auto-undo (X420) na Cell-01</li>
+<li>CONFIRMED na Cell-01 + REVERSED na Cell-02 → alerta P0 + refund automático ou escalação manual</li>
+</ul>
+</li>
+<li>Campo <code>reconciliation_status</code> no <code>payment_events</code>: <code>NORMAL</code>, <code>CONFLICT_DETECTED</code>, <code>RECONCILED</code></li>
+</ol>
+<h3>3.16 PAN Detokenization Security (Secure Memory)</h3><p>A detokenização do PAN acontece exclusivamente no conector ISO8583, com isolamento de memória para minimizar exposição.</p>
+<p><strong>Medidas de Proteção:</strong></p>
+<ol>
+<li><strong>Off-Heap Buffer:</strong> PAN detokenizado armazenado em <code>ByteBuffer.allocateDirect()</code> (off-heap, não gerenciado pelo GC — sem cópias implícitas entre gerações)</li>
+<li><strong>Scope Mínimo:</strong> PAN existe em memória apenas durante serialização ISO8583 (<code>b8583.pack()</code>). Imediatamente após, buffer é zerado explicitamente</li>
+<li><strong>JVM Hardening:</strong> <code>-XX:+DisableAttachMechanism</code> (desabilita jmap/heap dump remoto em produção). Heap dumps só com aprovação operacional em ambiente isolado</li>
+<li><strong>Auditoria PCI-DSS:</strong> Ciclo de vida do PAN em memória documentado: detokenização → serialização → zero-fill → dispose. Tempo de exposição: &lt; 1ms por transação</li>
+</ol>
+<hr>
+<h2 id="h3">4. Contratos de Dados (Referência)</h2><h3>4.1 CardData</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>input_mode</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sim</td>
+<td align="left"><code>CHIP_EMV</code>, <code>CONTACTLESS_EMV</code>, <code>MAGNETIC_STRIPE</code>, <code>TYPED</code>, <code>FALLBACK_MAGNETIC</code></td>
+</tr>
+<tr>
+<td align="left"><code>pan_token</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Sim</td>
+<td align="left">Token do cartão. Nunca PAN real. Gerado pelo <a href="svalinn.html">Svalinn</a> ou vault externo</td>
+</tr>
+<tr>
+<td align="left"><code>expiration_date</code></td>
+<td align="left">VARCHAR(4)</td>
+<td align="left">Sim (typed/mag)</td>
+<td align="left">Formato MMYY</td>
+</tr>
+<tr>
+<td align="left"><code>pan_sequence_number</code></td>
+<td align="left">VARCHAR(3)</td>
+<td align="left">Condicional</td>
+<td align="left">Diferencia cartões com mesmo PAN (tag EMV 5F34). Obrigatório em CHIP_EMV</td>
+</tr>
+<tr>
+<td align="left"><code>service_code</code></td>
+<td align="left">VARCHAR(3)</td>
+<td align="left">Condicional</td>
+<td align="left">3 dígitos do Service Code (tarja magnética). Obrigatório em MAGNETIC_STRIPE e FALLBACK_MAGNETIC</td>
+</tr>
+<tr>
+<td align="left"><code>track2_equivalent</code></td>
+<td align="left">VARCHAR(37)</td>
+<td align="left">Condicional</td>
+<td align="left">Track 2 data tokenizada. Obrigatório em MAGNETIC_STRIPE e FALLBACK_MAGNETIC</td>
+</tr>
+<tr>
+<td align="left"><code>emv_data</code></td>
+<td align="left">HEX STRING</td>
+<td align="left">Condicional</td>
+<td align="left">TLV hex string com dados EMV. Obrigatório em CHIP_EMV e CONTACTLESS_EMV. Mapeado para DE55</td>
+</tr>
+<tr>
+<td align="left"><code>pin_block</code></td>
+<td align="left">OBJECT</td>
+<td align="left">Condicional</td>
+<td align="left">Bloco de PIN criptografado. Obrigatório quando <code>authentication_method</code> = <code>ONLINE_PIN</code></td>
+</tr>
+<tr>
+<td align="left"><code>security_code_status</code></td>
+<td align="left">ENUM</td>
+<td align="left">Condicional</td>
+<td align="left"><code>PROVIDED</code>, <code>UNREADABLE</code>, <code>NOT_PRESENT</code>. Obrigatório em TYPED</td>
+</tr>
+</tbody></table></div>
+<p><strong>Sub-objeto <code>pin_block</code>:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>encrypted_pin_block</code></td>
+<td align="left">HEX STRING (16 chars)</td>
+<td align="left">Sim</td>
+<td align="left">PIN criptografado conforme ISO 9564 (Format 0 ou Format 4)</td>
+</tr>
+<tr>
+<td align="left"><code>encryption_type</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sim</td>
+<td align="left"><code>DUKPT_3DES</code> (legado), <code>DUKPT_AES</code> (preferencial)</td>
+</tr>
+<tr>
+<td align="left"><code>ksn</code></td>
+<td align="left">HEX STRING (20 chars)</td>
+<td align="left">Sim</td>
+<td align="left">Key Serial Number — identifica a chave derivada DUKPT</td>
+</tr>
+</tbody></table></div>
+<h3>4.2 TerminalInfo</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>terminal_id</code></td>
+<td align="left">VARCHAR(8)</td>
+<td align="left">Sim</td>
+<td align="left">Identificador lógico do terminal (TID). Registrado no <a href="vanir.html">Vanir</a>. Mapeado para DE41</td>
+</tr>
+<tr>
+<td align="left"><code>serial_number</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sim</td>
+<td align="left">Número de série físico do PinPad</td>
+</tr>
+<tr>
+<td align="left"><code>physical_characteristics</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sim</td>
+<td align="left">Capacidades do hardware do terminal</td>
+</tr>
+<tr>
+<td align="left"><code>authentication_method</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sim</td>
+<td align="left">Resultado de CVM: <code>NO_PASSWORD</code>, <code>ONLINE_PIN</code>, <code>OFFLINE_PIN</code></td>
+</tr>
+<tr>
+<td align="left"><code>return_data_info</code></td>
+<td align="left">VARCHAR(256)</td>
+<td align="left">Não</td>
+<td align="left">Retorno de <code>PP_GetInfo()</code> da biblioteca compartilhada</td>
+</tr>
+</tbody></table></div>
+<p><strong>Valores de <code>physical_characteristics</code>:</strong> <code>PINPAD_CHIP</code>, <code>PINPAD_CHIP_SAM</code>, <code>PINPAD_CHIP_CONTACTLESS</code>, <code>PINPAD_CHIP_SAM_CONTACTLESS</code>, <code>MPOS_CHIP</code>, <code>MPOS_CHIP_CONTACTLESS</code>.</p>
+<h3>4.3 PaymentFacilitator</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+<th align="left">ISO8583</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>facilitator_id</code></td>
+<td align="left">VARCHAR(11)</td>
+<td align="left">Sim</td>
+<td align="left">CNPJ do facilitador</td>
+<td align="left">DE48-SE26 (MC) / DE63 (Visa)</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.id</code></td>
+<td align="left">VARCHAR(15)</td>
+<td align="left">Sim</td>
+<td align="left">ID do sub-merchant</td>
+<td align="left">DE48-SE33 (MC) / DE63 (Visa)</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.name</code></td>
+<td align="left">VARCHAR(22)</td>
+<td align="left">Sim</td>
+<td align="left">Nome do sub-merchant</td>
+<td align="left">DE43</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.mcc</code></td>
+<td align="left">VARCHAR(4)</td>
+<td align="left">Sim</td>
+<td align="left">MCC do sub-merchant (ISO 18245)</td>
+<td align="left">DE18</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.address</code></td>
+<td align="left">VARCHAR(48)</td>
+<td align="left">Sim</td>
+<td align="left">Endereço</td>
+<td align="left">DE43</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.city</code></td>
+<td align="left">VARCHAR(13)</td>
+<td align="left">Sim</td>
+<td align="left">Cidade</td>
+<td align="left">DE43</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.state</code></td>
+<td align="left">VARCHAR(2)</td>
+<td align="left">Sim</td>
+<td align="left">UF</td>
+<td align="left">DE43</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.country_code</code></td>
+<td align="left">VARCHAR(3)</td>
+<td align="left">Sim</td>
+<td align="left">Código do país (ISO 3166)</td>
+<td align="left">DE43</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.postal_code</code></td>
+<td align="left">VARCHAR(9)</td>
+<td align="left">Sim</td>
+<td align="left">CEP</td>
+<td align="left">DE43</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.phone</code></td>
+<td align="left">VARCHAR(13)</td>
+<td align="left">Não</td>
+<td align="left">Telefone</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.tax_id</code></td>
+<td align="left">VARCHAR(14)</td>
+<td align="left">Sim</td>
+<td align="left">CNPJ/CPF (obrigatório BACEN — Circular 3.886)</td>
+<td align="left">DE48</td>
+</tr>
+<tr>
+<td align="left"><code>soft_descriptor</code></td>
+<td align="left">VARCHAR(13)</td>
+<td align="left">Sim</td>
+<td align="left">Texto na fatura do portador</td>
+<td align="left">DE43</td>
+</tr>
+</tbody></table></div>
+<h3>4.4 Installments</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>quantity</code></td>
+<td align="left">INTEGER</td>
+<td align="left">Não (default=1)</td>
+<td align="left">Número de parcelas (1–99). <code>1</code> = à vista</td>
+</tr>
+<tr>
+<td align="left"><code>type</code></td>
+<td align="left">ENUM</td>
+<td align="left">Condicional</td>
+<td align="left"><code>NO_INSTALLMENT</code>, <code>MERCHANT_INSTALLMENT</code>, <code>ISSUER_INSTALLMENT</code>. Obrigatório se <code>quantity</code> &gt; 1</td>
+</tr>
+<tr>
+<td align="left"><code>first_amount</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Não</td>
+<td align="left">Valor da primeira parcela (centavos)</td>
+</tr>
+<tr>
+<td align="left"><code>interest</code></td>
+<td align="left">ENUM</td>
+<td align="left">Condicional</td>
+<td align="left"><code>WITHOUT_INTEREST</code>, <code>WITH_INTEREST</code>. Obrigatório se <code>quantity</code> &gt; 1</td>
+</tr>
+</tbody></table></div>
+<p><strong>Mapeamento ISO8583:</strong> <code>NO_INSTALLMENT</code> → DE3 <code>003000</code>, <code>MERCHANT_INSTALLMENT</code> → DE3 <code>003800</code>, <code>ISSUER_INSTALLMENT</code> → DE3 <code>003900</code>.</p>
+<h3>4.5 Transit</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Obrigatório</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>transportation_mode</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sim</td>
+<td align="left"><code>BUS</code>, <code>METRO</code>, <code>RAIL</code>, <code>FERRY</code>, <code>TRAM</code>, <code>PARKING</code>, <code>TOLL</code></td>
+</tr>
+<tr>
+<td align="left"><code>transaction_type</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sim</td>
+<td align="left"><code>TAP_IN</code>, <code>TAP_OUT</code>, <code>AGGREGATED</code>, <code>DEBT_RECOVERY</code>, <code>FULL_FARE</code></td>
+</tr>
+<tr>
+<td align="left"><code>deferred_authorization</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">Não (default=false)</td>
+<td align="left">Se true, autorização diferida</td>
+</tr>
+<tr>
+<td align="left"><code>aggregation_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Condicional</td>
+<td align="left">ID do período de agregação. Obrigatório se <code>AGGREGATED</code></td>
+</tr>
+<tr>
+<td align="left"><code>debt_recovery_original_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Condicional</td>
+<td align="left">Referência à transação original. Obrigatório se <code>DEBT_RECOVERY</code></td>
+</tr>
+<tr>
+<td align="left"><code>route_id</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Não</td>
+<td align="left">Identificador da rota/linha</td>
+</tr>
+</tbody></table></div>
+<h3>4.6 InputMode</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Modo</th>
+<th align="left">Campos Obrigatórios</th>
+<th align="left">DE22 (ISO8583)</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>CHIP_EMV</code></td>
+<td align="left"><code>emv_data</code>, <code>pin_block</code> (se CVM=online PIN), <code>pan_sequence_number</code></td>
+<td align="left">051</td>
+<td align="left">Chip contact</td>
+</tr>
+<tr>
+<td align="left"><code>CONTACTLESS_EMV</code></td>
+<td align="left"><code>emv_data</code>, opcionalmente <code>pin_block</code></td>
+<td align="left">071</td>
+<td align="left">Tap contactless</td>
+</tr>
+<tr>
+<td align="left"><code>MAGNETIC_STRIPE</code></td>
+<td align="left"><code>track2_equivalent</code>, <code>service_code</code></td>
+<td align="left">021</td>
+<td align="left">Swipe de tarja magnética</td>
+</tr>
+<tr>
+<td align="left"><code>TYPED</code></td>
+<td align="left"><code>pan_token</code>, <code>expiration_date</code>, <code>security_code_status</code></td>
+<td align="left">012</td>
+<td align="left">Digitação manual</td>
+</tr>
+<tr>
+<td align="left"><code>FALLBACK_MAGNETIC</code></td>
+<td align="left"><code>track2_equivalent</code>, <code>service_code</code></td>
+<td align="left">801</td>
+<td align="left">Fallback de chip para tarja</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Fluxos de leitura EMV:</strong> documentados no <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/muninn.md#fluxo-de-leitura-emv-chip_emv">Muninn</a>.</p>
+</blockquote>
+<h3>4.7 EMV Tags</h3><p><strong>Tags de Request (Terminal → Huginn → Adquirente):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tag</th>
+<th align="left">Nome</th>
+<th align="left">Len (bytes)</th>
+<th align="left">Descrição</th>
+<th align="left">Origem</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">9F26</td>
+<td align="left">Application Cryptogram</td>
+<td align="left">8</td>
+<td align="left">ARQC/TC/AAC gerado pelo chip</td>
+<td align="left">Card</td>
+</tr>
+<tr>
+<td align="left">9F27</td>
+<td align="left">Cryptogram Information Data</td>
+<td align="left">1</td>
+<td align="left">Tipo: <code>80</code>=ARQC, <code>40</code>=TC, <code>00</code>=AAC</td>
+<td align="left">Card</td>
+</tr>
+<tr>
+<td align="left">9F10</td>
+<td align="left">Issuer Application Data</td>
+<td align="left">var</td>
+<td align="left">CVR + dados proprietários do emissor</td>
+<td align="left">Card</td>
+</tr>
+<tr>
+<td align="left">9F37</td>
+<td align="left">Unpredictable Number</td>
+<td align="left">4</td>
+<td align="left">Anti-replay</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9F36</td>
+<td align="left">Application Transaction Counter</td>
+<td align="left">2</td>
+<td align="left">Contador incremental do chip</td>
+<td align="left">Card</td>
+</tr>
+<tr>
+<td align="left">9F33</td>
+<td align="left">Terminal Capabilities</td>
+<td align="left">3</td>
+<td align="left">Bitmap de capacidades</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9F34</td>
+<td align="left">CVM Results</td>
+<td align="left">3</td>
+<td align="left">Resultado da verificação</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9F35</td>
+<td align="left">Terminal Type</td>
+<td align="left">1</td>
+<td align="left"><code>22</code>=attended POS, <code>23</code>=unattended</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9F1A</td>
+<td align="left">Terminal Country Code</td>
+<td align="left">2</td>
+<td align="left">ISO 3166 numérico</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">5F2A</td>
+<td align="left">Transaction Currency Code</td>
+<td align="left">2</td>
+<td align="left">ISO 4217 numérico</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9A</td>
+<td align="left">Transaction Date</td>
+<td align="left">3</td>
+<td align="left">YYMMDD</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9C</td>
+<td align="left">Transaction Type</td>
+<td align="left">1</td>
+<td align="left"><code>00</code>=purchase, <code>20</code>=refund</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9F02</td>
+<td align="left">Amount, Authorized</td>
+<td align="left">6</td>
+<td align="left">Centavos (BCD)</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9F03</td>
+<td align="left">Amount, Other</td>
+<td align="left">6</td>
+<td align="left">Cashback (BCD)</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">82</td>
+<td align="left">AIP</td>
+<td align="left">2</td>
+<td align="left">Capacidades da aplicação</td>
+<td align="left">Card</td>
+</tr>
+<tr>
+<td align="left">84</td>
+<td align="left">AID</td>
+<td align="left">5-16</td>
+<td align="left">Application Identifier selecionado</td>
+<td align="left">Card</td>
+</tr>
+<tr>
+<td align="left">95</td>
+<td align="left">TVR</td>
+<td align="left">5</td>
+<td align="left">Resultado das verificações</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">9B</td>
+<td align="left">TSI</td>
+<td align="left">2</td>
+<td align="left">Etapas executadas</td>
+<td align="left">Terminal</td>
+</tr>
+<tr>
+<td align="left">5F34</td>
+<td align="left">PAN Sequence Number</td>
+<td align="left">1</td>
+<td align="left">Diferenciador de cartões</td>
+<td align="left">Card</td>
+</tr>
+</tbody></table></div>
+<p><strong>Tags de Resposta (Adquirente → Huginn → Terminal):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tag</th>
+<th align="left">Nome</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">91</td>
+<td align="left">Issuer Authentication Data</td>
+<td align="left">ARPC. Terminal usa para EXTERNAL AUTHENTICATE</td>
+</tr>
+<tr>
+<td align="left">8A</td>
+<td align="left">Authorization Response Code</td>
+<td align="left"><code>00</code>=aprovado, <code>05</code>=recusado</td>
+</tr>
+<tr>
+<td align="left">71</td>
+<td align="left">Issuer Script Template 1</td>
+<td align="left">Scripts ANTES do 2nd Generate AC</td>
+</tr>
+<tr>
+<td align="left">72</td>
+<td align="left">Issuer Script Template 2</td>
+<td align="left">Scripts DEPOIS do 2nd Generate AC</td>
+</tr>
+<tr>
+<td align="left">89</td>
+<td align="left">Authorization Code</td>
+<td align="left">Código alfanumérico (6 chars)</td>
+</tr>
+</tbody></table></div>
+<h3>4.8 Response Schema e Error Codes</h3><p><strong>Campos do Response (autorização):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Presença</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>status</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sempre</td>
+<td align="left">Estado resultante: <code>APPROVED</code>, <code>DECLINED</code>, <code>TIMEOUT</code></td>
+</tr>
+<tr>
+<td align="left"><code>authorization_code</code></td>
+<td align="left">VARCHAR(6)</td>
+<td align="left">Se aprovado</td>
+<td align="left">Código de autorização da adquirente (DE38)</td>
+</tr>
+<tr>
+<td align="left"><code>response_code</code></td>
+<td align="left">VARCHAR(2)</td>
+<td align="left">Sempre</td>
+<td align="left">Código ISO8583 (DE39). <code>00</code>=aprovado, <code>05</code>=recusado, <code>51</code>=saldo insuficiente</td>
+</tr>
+<tr>
+<td align="left"><code>response_message</code></td>
+<td align="left">STRING</td>
+<td align="left">Sempre</td>
+<td align="left">Descrição legível do resultado</td>
+</tr>
+<tr>
+<td align="left"><code>nsu_acquirer</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Se aprovado</td>
+<td align="left">NSU da adquirente</td>
+</tr>
+<tr>
+<td align="left"><code>nsu_terminal</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Se aprovado</td>
+<td align="left">STAN do terminal (DE11)</td>
+</tr>
+<tr>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Sempre</td>
+<td align="left">Eco da chave enviada no request</td>
+</tr>
+<tr>
+<td align="left"><code>trace_id</code></td>
+<td align="left">STRING</td>
+<td align="left">Sempre</td>
+<td align="left">W3C Trace ID para rastreabilidade distribuída</td>
+</tr>
+<tr>
+<td align="left"><code>brand</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sempre</td>
+<td align="left">Bandeira derivada pelo Huginn (não enviada no request)</td>
+</tr>
+<tr>
+<td align="left"><code>product</code></td>
+<td align="left">VARCHAR(10)</td>
+<td align="left">Sempre</td>
+<td align="left">Produto derivado do endpoint (não enviado no request)</td>
+</tr>
+<tr>
+<td align="left"><code>input_mode</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sempre</td>
+<td align="left">Eco do modo de entrada</td>
+</tr>
+<tr>
+<td align="left"><code>acquirer_id</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Se aprovado</td>
+<td align="left">Adquirente que processou</td>
+</tr>
+<tr>
+<td align="left"><code>installments</code></td>
+<td align="left">OBJECT</td>
+<td align="left">Se parcelado</td>
+<td align="left">Eco de <code>quantity</code> e <code>type</code></td>
+</tr>
+<tr>
+<td align="left"><code>emv_response</code></td>
+<td align="left">OBJECT</td>
+<td align="left">Se EMV</td>
+<td align="left">Sub-objeto com tags de resposta EMV</td>
+</tr>
+</tbody></table></div>
+<p><strong>Sub-objeto <code>emv_response</code>:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>issuer_authentication_data</code></td>
+<td align="left">HEX STRING</td>
+<td align="left">ARPC (tag 91). Terminal usa para EXTERNAL AUTHENTICATE</td>
+</tr>
+<tr>
+<td align="left"><code>authorization_response_code</code></td>
+<td align="left">HEX STRING</td>
+<td align="left">Tag 8A. <code>3030</code>=aprovado</td>
+</tr>
+<tr>
+<td align="left"><code>issuer_script_1</code></td>
+<td align="left">HEX STRING</td>
+<td align="left">Tag 71. Scripts ANTES do 2nd Generate AC</td>
+</tr>
+<tr>
+<td align="left"><code>issuer_script_2</code></td>
+<td align="left">HEX STRING</td>
+<td align="left">Tag 72. Scripts DEPOIS do 2nd Generate AC</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><code>brand</code> e <code>product</code> aparecem no response (derivados pelo Huginn), mas não são enviados no request.</p>
+</blockquote>
+<p><strong>Campos do Response (pós-autorização — undo, refund, reverse):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Presença</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>status</code></td>
+<td align="left">ENUM</td>
+<td align="left">Sempre</td>
+<td align="left">Estado resultante: <code>UNDONE</code>, <code>REFUNDED</code>, <code>REVERSED</code></td>
+</tr>
+<tr>
+<td align="left"><code>authorization_code</code></td>
+<td align="left">VARCHAR(6)</td>
+<td align="left">Se disponível</td>
+<td align="left">Código de autorização original</td>
+</tr>
+<tr>
+<td align="left"><code>response_code</code></td>
+<td align="left">VARCHAR(2)</td>
+<td align="left">Sempre</td>
+<td align="left">Código ISO8583</td>
+</tr>
+<tr>
+<td align="left"><code>response_message</code></td>
+<td align="left">STRING</td>
+<td align="left">Sempre</td>
+<td align="left">Descrição legível</td>
+</tr>
+<tr>
+<td align="left"><code>nsu_acquirer</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">Sempre</td>
+<td align="left">NSU da operação</td>
+</tr>
+<tr>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Sempre</td>
+<td align="left">Chave da operação atual</td>
+</tr>
+<tr>
+<td align="left"><code>original_idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Sempre</td>
+<td align="left">Chave da autorização original</td>
+</tr>
+<tr>
+<td align="left"><code>amount</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Se aplicável</td>
+<td align="left">Valor da operação (refund)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Error codes:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">HTTP</th>
+<th align="left">Cenário</th>
+<th align="left">Código no body</th>
+<th align="left">Ação do SDK</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">200</td>
+<td align="left">Sucesso (aprovado ou recusado)</td>
+<td align="left"><code>APPROVED</code>, <code>DECLINED</code></td>
+<td align="left">Exibe resultado. Se <code>APPROVED</code>, SDK sinaliza conclusão para Huginn enviar X202</td>
+</tr>
+<tr>
+<td align="left">400</td>
+<td align="left">Request inválido</td>
+<td align="left"><code>MERCHANT_INACTIVE</code>, <code>DEVICE_NOT_FOUND</code>, <code>BRAND_NOT_ALLOWED</code>, <code>PRODUCT_MISMATCH</code>, <code>AMOUNT_EXCEEDS_LIMIT</code>, <code>BIN_NOT_FOUND</code>, <code>INPUT_MODE_NOT_SUPPORTED</code>, <code>EMV_DATA_REQUIRED</code>, <code>FACILITATOR_DATA_REQUIRED</code>, <code>INSTALLMENT_NOT_ALLOWED</code></td>
+<td align="left">Corrigir payload</td>
+</tr>
+<tr>
+<td align="left">401</td>
+<td align="left">mTLS inválido</td>
+<td align="left"><code>CERT_MISMATCH</code></td>
+<td align="left">Renovar certificado via <a href="svalinn.html">Svalinn</a></td>
+</tr>
+<tr>
+<td align="left">429</td>
+<td align="left">Rate limit excedido</td>
+<td align="left">—</td>
+<td align="left">Retentar após <code>Retry-After</code></td>
+</tr>
+<tr>
+<td align="left">500</td>
+<td align="left">Erro interno</td>
+<td align="left"><code>ERROR</code></td>
+<td align="left">Retentar com mesma <code>idempotency_key</code></td>
+</tr>
+<tr>
+<td align="left">502</td>
+<td align="left">Adquirente inalcançável</td>
+<td align="left"><code>ERROR</code></td>
+<td align="left">Retentar ou failover de Cell</td>
+</tr>
+<tr>
+<td align="left">503</td>
+<td align="left">SiP backpressure</td>
+<td align="left">—</td>
+<td align="left">Failover para Spare Cell</td>
+</tr>
+<tr>
+<td align="left">504</td>
+<td align="left">Context deadline excedido</td>
+<td align="left"><code>TIMEOUT</code></td>
+<td align="left">Retentar com mesma <code>idempotency_key</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h4">5. Jornadas Transacionais</h2><h3>5.1 — Autorização Crédito à Vista</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/credit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>Merchant ativo e device provisionado (Dragonfly L2 → PG)</li>
+<li>BIN do cartão com <code>product_type</code> = <code>CREDIT</code> ou <code>MULTIPLE</code></li>
+<li>Tabelas EMV carregadas no terminal (se CHIP_EMV/CONTACTLESS_EMV)</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas as validações da seção 2.2</li>
+<li><code>installments</code> ausente ou <code>quantity=1</code> (à vista)</li>
+<li>Se <code>installments</code> presente com <code>quantity&gt;1</code>, ver Jornada 5.2</li>
+</ul>
+<h4>Campos Obrigatórios</h4><p><code>merchant_id</code>, <code>device_id</code>, <code>idempotency_key</code>, <code>amount</code> (&gt; 0), <code>currency</code>, <code>card_data</code> (completo conforme InputMode), <code>terminal_info</code></p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>credit</code> (endpoint). DE3 = <code>003000</code> (crédito à vista)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>003000</code> (crédito à vista), DE22=<code>051</code> (chip), DE52=PIN Data, DE55=EMV TLV. Após X210 aprovado, Huginn envia X202 (confirmação).</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">BIN é puramente débito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">EMV data ausente com CHIP_EMV</td>
+<td align="left">400</td>
+<td align="left"><code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.2 — Autorização Crédito Parcelado</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/credit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>Mesmas de 5.1</li>
+<li>Merchant com parcelamento habilitado (max_installments &gt; 1 no <a href="vanir.html">Vanir</a>)</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas as validações de 2.2</li>
+<li><code>installments.quantity</code> &gt; 1, <code>type</code> e <code>interest</code> obrigatórios</li>
+<li>Quantidade máxima: configurável por merchant (default global: 12)</li>
+<li>Valor mínimo por parcela: configurável por merchant (default global: R$ 5,00 / 500 centavos)</li>
+</ul>
+<h4>Campos Obrigatórios Adicionais</h4><p><code>installments.quantity</code>, <code>installments.type</code>, <code>installments.interest</code></p>
+<h4>Campos Derivados</h4><ul>
+<li>DE3 = <code>003800</code> (parcelado lojista) ou <code>003900</code> (parcelado emissor)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>003800</code> (parcelado lojista) ou <code>003900</code> (parcelado emissor), DE22=<code>051</code> (chip), DE48 SE14=quantidade parcelas, DE52=PIN Data, DE55=EMV TLV. Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">BIN é puramente débito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">EMV data ausente com CHIP_EMV</td>
+<td align="left">400</td>
+<td align="left"><code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Quantity &gt; max_installments do merchant</td>
+<td align="left">400</td>
+<td align="left"><code>AMOUNT_EXCEEDS_LIMIT</code></td>
+</tr>
+<tr>
+<td align="left">Valor por parcela &lt; mínimo</td>
+<td align="left">400</td>
+<td align="left"><code>AMOUNT_EXCEEDS_LIMIT</code></td>
+</tr>
+<tr>
+<td align="left"><code>installments.type</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>MISSING_REQUIRED_FIELD</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.3 — Autorização Crédito — Sub-Adquirente (Facilitador)</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/credit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>Merchant cadastrado como facilitador no <a href="vanir.html">Vanir</a> (<code>is_payment_facilitator=true</code>)</li>
+<li>Sub-merchant registrado com dados completos</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas de 2.2 + <code>FACILITATOR_DATA_REQUIRED</code></li>
+<li>Campos de <code>payment_facilitator</code> obrigatórios por regulamentação Visa/Mastercard/BACEN</li>
+<li><code>soft_descriptor</code> truncado a 13 chars, concatenado com nome do facilitador no DE43</li>
+</ul>
+<h4>Campos Obrigatórios Adicionais</h4><p>Todos os campos de <code>payment_facilitator</code> (ver seção 4.3)</p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>credit</code> (endpoint). DE3 conforme installments (ver 5.1/5.2)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>003000</code> (crédito à vista) ou <code>003800</code>/<code>003900</code> (parcelado), DE22=<code>051</code> (chip), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE52=PIN Data, DE55=EMV TLV, DE62/63=dados facilitador (formato Visa). Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">BIN é puramente débito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">Merchant é facilitador mas <code>payment_facilitator</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>FACILITATOR_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.tax_id</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>FACILITATOR_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.mcc</code> inválido</td>
+<td align="left">400</td>
+<td align="left"><code>FACILITATOR_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">EMV data ausente com CHIP_EMV</td>
+<td align="left">400</td>
+<td align="left"><code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.4 — Autorização Débito</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/debit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>BIN com <code>product_type</code> = <code>DEBIT</code> ou <code>MULTIPLE</code></li>
+<li>Sem <code>installments</code> (débito não parcela)</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas de 2.2</li>
+<li>Se <code>installments</code> presente → 400 <code>INSTALLMENT_NOT_ALLOWED</code></li>
+<li>Input: CHIP_EMV ou CONTACTLESS_EMV (débito normalmente requer chip/contactless)</li>
+</ul>
+<h4>Campos Obrigatórios</h4><p><code>merchant_id</code>, <code>device_id</code>, <code>idempotency_key</code>, <code>amount</code> (&gt; 0), <code>currency</code>, <code>card_data</code> (completo conforme InputMode), <code>terminal_info</code></p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>debit</code> (endpoint). DE3 = <code>002000</code> (débito)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>002000</code> (débito), DE22=<code>071</code> (contactless), DE55=EMV TLV. Nota: débito contactless sem PIN → DE52 ausente. Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">BIN é puramente crédito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left"><code>installments</code> enviado</td>
+<td align="left">400</td>
+<td align="left"><code>INSTALLMENT_NOT_ALLOWED</code></td>
+</tr>
+<tr>
+<td align="left">EMV data ausente</td>
+<td align="left">400</td>
+<td align="left"><code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.5 — Autorização Débito — Sub-Adquirente (Facilitador)</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/debit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>BIN com <code>product_type</code> = <code>DEBIT</code> ou <code>MULTIPLE</code></li>
+<li>Sem <code>installments</code> (débito não parcela)</li>
+<li>Merchant cadastrado como facilitador no <a href="vanir.html">Vanir</a> (<code>is_payment_facilitator=true</code>)</li>
+<li>Sub-merchant registrado com dados completos</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas de 2.2</li>
+<li>Se <code>installments</code> presente → 400 <code>INSTALLMENT_NOT_ALLOWED</code></li>
+<li><code>FACILITATOR_DATA_REQUIRED</code> — campos de <code>payment_facilitator</code> obrigatórios (ver seção 4.3)</li>
+<li><code>soft_descriptor</code> truncado a 13 chars, concatenado com nome do facilitador no DE43</li>
+</ul>
+<h4>Campos Obrigatórios</h4><p><code>merchant_id</code>, <code>device_id</code>, <code>idempotency_key</code>, <code>amount</code> (&gt; 0), <code>currency</code>, <code>card_data</code>, <code>terminal_info</code>, <code>payment_facilitator</code> (completo conforme seção 4.3)</p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>debit</code> (endpoint). DE3 = <code>002000</code> (débito)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>002000</code> (débito), DE22=<code>071</code> (contactless), DE43=nome/endereço sub-merchant formatado, DE48 SE26=facilitator_id (Mastercard), SE33=sub_merchant (Mastercard), DE55=EMV TLV, DE62/63=dados facilitador (formato Visa). Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">BIN é puramente crédito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left"><code>installments</code> enviado</td>
+<td align="left">400</td>
+<td align="left"><code>INSTALLMENT_NOT_ALLOWED</code></td>
+</tr>
+<tr>
+<td align="left">Merchant é facilitador mas <code>payment_facilitator</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>FACILITATOR_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left"><code>sub_merchant.tax_id</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>FACILITATOR_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">EMV data ausente</td>
+<td align="left">400</td>
+<td align="left"><code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.6 — Autorização Voucher</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/voucher/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>BIN com <code>product_type</code> = <code>VOUCHER</code></li>
+<li>Sem <code>installments</code> (voucher não parcela)</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas de 2.2</li>
+<li><code>installments</code> proibido → 400 <code>INSTALLMENT_NOT_ALLOWED</code></li>
+<li>BIN <code>product_type</code> deve ser <code>VOUCHER</code></li>
+</ul>
+<h4>Campos Obrigatórios</h4><p><code>merchant_id</code>, <code>device_id</code>, <code>idempotency_key</code>, <code>amount</code> (&gt; 0), <code>currency</code>, <code>card_data</code> (completo conforme InputMode), <code>terminal_info</code></p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>voucher</code> (endpoint). DE3 = <code>002000</code> (voucher usa mesmo processing code de débito)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>002000</code>, DE22=<code>051</code> (chip), DE52=PIN Data, DE55=EMV TLV. Nota: voucher usa rede específica da bandeira (Alelo, Sodexo, VR, etc.). Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">BIN não é VOUCHER</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left"><code>installments</code> enviado</td>
+<td align="left">400</td>
+<td align="left"><code>INSTALLMENT_NOT_ALLOWED</code></td>
+</tr>
+<tr>
+<td align="left">EMV data ausente com CHIP_EMV</td>
+<td align="left">400</td>
+<td align="left"><code>EMV_DATA_REQUIRED</code></td>
+</tr>
+<tr>
+<td align="left">Saldo insuficiente (voucher)</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.7 — Autorização Transit — TAP_IN (Débito Contactless)</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/debit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>Merchant com MCC 4111 (transporte urbano) ou 4112 (ferroviário)</li>
+<li>Terminal não-atendido (validador de transporte)</li>
+<li>Contactless obrigatório</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Todas de 2.2</li>
+<li><code>amount</code> = 0 (autorização diferida — valor nominal no tap)</li>
+<li><code>input_mode</code> deve ser <code>CONTACTLESS_EMV</code></li>
+<li><code>authentication_method</code> = <code>NO_PASSWORD</code> (terminal não-atendido)</li>
+<li><code>transit.transaction_type</code> = <code>TAP_IN</code></li>
+<li><code>transit.deferred_authorization</code> = true</li>
+</ul>
+<h4>Campos Obrigatórios Adicionais</h4><p><code>transit.transportation_mode</code>, <code>transit.transaction_type</code>, <code>transit.deferred_authorization</code></p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>debit</code> (endpoint). DE3 = <code>002000</code> (débito)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>002000</code> (débito), DE22=<code>071</code> (contactless), DE4=<code>000000000000</code> (amount=0, diferido), DE55=EMV TLV, DE60=flag de autorização diferida transit. Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>transit</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>MISSING_REQUIRED_FIELD</code></td>
+</tr>
+<tr>
+<td align="left"><code>amount</code> ≠ 0 com TAP_IN</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_AMOUNT</code></td>
+</tr>
+<tr>
+<td align="left"><code>input_mode</code> ≠ CONTACTLESS_EMV</td>
+<td align="left">400</td>
+<td align="left"><code>INPUT_MODE_NOT_ALLOWED</code></td>
+</tr>
+<tr>
+<td align="left">BIN não suporta débito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.8 — Autorização Transit — TAP_OUT / AGGREGATED / DEBT_RECOVERY</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/debit/authorize</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (single-message) + X202 (confirmação)
+<strong>Transição de estado:</strong> PENDING → APPROVED / DECLINED / TIMEOUT → CONFIRMED (após X202)</p>
+<h4>Pré-condições</h4><ul>
+<li>Mesmas de 5.7</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li><code>amount</code> &gt; 0 (valor real calculado)</li>
+<li><code>TAP_OUT</code>: complementa TAP_IN, valor final por distância</li>
+<li><code>AGGREGATED</code>: soma de múltiplos taps. <code>aggregation_id</code> obrigatório. ODA mandatória (Mastercard)</li>
+<li><code>DEBT_RECOVERY</code>: <code>debt_recovery_original_id</code> obrigatório. Cobrança de dívida pendente</li>
+</ul>
+<h4>Campos Obrigatórios</h4><p><code>merchant_id</code>, <code>device_id</code>, <code>idempotency_key</code>, <code>amount</code> (&gt; 0), <code>currency</code>, <code>card_data</code>, <code>terminal_info</code>, <code>transit</code> (com <code>transaction_type</code>, <code>transportation_mode</code>, e campos específicos por tipo)</p>
+<h4>Campos Derivados</h4><ul>
+<li><code>brand</code> → BIN table / tag 84. <code>product</code> = <code>debit</code> (endpoint). DE3 = <code>002000</code> (débito)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (single-message). DE3=<code>002000</code> (débito), DE22=<code>071</code> (contactless), DE4=valor real, DE55=EMV TLV, DE60=flags transit. AGGREGATED: ODA mandatória para Mastercard. Após X210 aprovado, Huginn envia X202 (confirmação)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>transit</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>MISSING_REQUIRED_FIELD</code></td>
+</tr>
+<tr>
+<td align="left"><code>amount</code> = 0 com TAP_OUT/AGGREGATED/DEBT_RECOVERY</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_AMOUNT</code></td>
+</tr>
+<tr>
+<td align="left"><code>aggregation_id</code> ausente em AGGREGATED</td>
+<td align="left">400</td>
+<td align="left"><code>MISSING_REQUIRED_FIELD</code></td>
+</tr>
+<tr>
+<td align="left"><code>debt_recovery_original_id</code> ausente em DEBT_RECOVERY</td>
+<td align="left">400</td>
+<td align="left"><code>MISSING_REQUIRED_FIELD</code></td>
+</tr>
+<tr>
+<td align="left">BIN não suporta débito</td>
+<td align="left">400</td>
+<td align="left"><code>PRODUCT_MISMATCH</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.9 — Confirmação (Confirm)</h3><p><strong>Endpoint:</strong> Interno (automático após X210 aprovado)
+<strong>MTI ISO8583:</strong> X202 (advice de confirmação — sem resposta esperada)
+<strong>Transição de estado:</strong> APPROVED → CONFIRMED</p>
+<blockquote>
+<p><strong>Nota:</strong> No modelo single-message TEF, a confirmação NÃO é um endpoint REST exposto ao SDK. É uma operação interna do Huginn que fecha o ciclo transacional com a adquirente após receber X210 com aprovação.</p>
+</blockquote>
+<h4>Pré-condições</h4><ul>
+<li>Transação no estado <code>APPROVED</code> (X210 recebido com <code>response_code: 00</code>)</li>
+<li>Impressão de comprovante concluída no terminal (sinalizado pelo SDK)</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li>Confirmação é obrigatória para fechar o ciclo transacional. Sem X202, o comportamento varia por adquirente (auto-reversal ou auto-confirmação após timeout)</li>
+<li>Huginn deve enviar X202 dentro do timeout da adquirente (tipicamente 30-90s dependendo da adquirente)</li>
+<li>Se falha no envio da X202, Huginn retenta via <strong>Store-and-Forward Resiliente</strong> (seção 3.5): a X202 serializada é persistida na tabela <code>pending_confirmations</code> e retransmitida por scheduler (até 10 tentativas, ~20min)</li>
+</ul>
+<h4>Dados da X202</h4><ul>
+<li>Mesmos DE da X200 original (DE2, DE3, DE4, DE11, DE12, DE13, DE37, DE38, DE41, DE42)</li>
+<li>A X202 é um advice — não espera resposta da adquirente (fire-and-forget com retransmissão via <code>pending_confirmations</code>)</li>
+<li>X202 serializada (b8583) persistida como BYTEA na tabela <code>pending_confirmations</code> para recovery em caso de pod death</li>
+</ul>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Transação não está em APPROVED</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+<tr>
+<td align="left">Timeout no envio da X202</td>
+<td align="left">—</td>
+<td align="left">Registro persiste em <code>pending_confirmations</code>. Scheduler retransmite (seção 3.5)</td>
+</tr>
+<tr>
+<td align="left">Falha persistente (10 tentativas)</td>
+<td align="left">—</td>
+<td align="left">Evento <code>ConfirmationFailed</code> no Kafka. Alerta P0. Reconciliação manual</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.10 — Desfazimento (Undo)</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/undo</code>
+<strong>MTI ISO8583:</strong> X420 / X430 (reversal advice)
+<strong>Transição de estado:</strong> APPROVED → UNDONE</p>
+<h4>Pré-condições</h4><ul>
+<li>Transação no estado <code>APPROVED</code> (X210 recebido, mas X202 <strong>ainda não enviada</strong>)</li>
+<li>Cenários: erro no PDV após aprovação, falha na impressão, operador cancelou antes de confirmar</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li><strong>Transaction Ownership (obrigatório):</strong> lookup da transação original via <code>WHERE idempotency_key = ? AND merchant_id = ?</code>, onde <code>merchant_id</code> é extraído do certificado mTLS (não do payload). Se não encontrar → 404 <code>TRANSACTION_NOT_FOUND</code>. Impede que um merchant desfaça transação de outro merchant</li>
+<li>Apenas transações aprovadas que <strong>ainda não foram confirmadas</strong> (APPROVED, não CONFIRMED)</li>
+<li>Desfaz 100% do valor aprovado</li>
+<li>Se transação já foi confirmada (CONFIRMED), usar <strong>refund</strong> (estorno pós-liquidação)</li>
+<li>X420 é um advice (store-and-forward) — entrega garantida, point-to-point</li>
+<li>Qualquer device do mesmo merchant pode desfazer (supervisor cancela venda do caixa ao lado)</li>
+</ul>
+<h4>Campos Obrigatórios</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Mesmo da transação original. Validado contra certificado mTLS</td>
+</tr>
+<tr>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Mesma chave da transação original</td>
+</tr>
+</tbody></table></div>
+<h4>Campos Derivados</h4><ul>
+<li>Não há derivação: <code>brand</code>, <code>product</code>, <code>acquirer_id</code> herdados da transação original (lookup com ownership check)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X420/X430 (reversal advice). DE3=processing code original, DE4=valor original, DE37=RRN da transação, DE38=authorization_code original. Nota: X420 é advice (store-and-forward), não request</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Transação original não encontrada (ou não pertence ao merchant autenticado)</td>
+<td align="left">404</td>
+<td align="left"><code>TRANSACTION_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td align="left">Transação não está em APPROVED</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+<tr>
+<td align="left">Transação já confirmada (usar refund)</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+<tr>
+<td align="left">Undo duplicado (idempotent)</td>
+<td align="left">200</td>
+<td align="left">Retorna resposta cacheada</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.11 — Estorno (Refund)</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/refund</code>
+<strong>MTI ISO8583:</strong> X200 / X210 (DE3 com processing code de estorno)
+<strong>Transição de estado:</strong> CONFIRMED → REFUNDED</p>
+<h4>Pré-condições</h4><ul>
+<li>Transação original no estado <code>CONFIRMED</code> (ciclo completo — X202 já enviada)</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li><strong>Transaction Ownership (obrigatório):</strong> lookup da transação original via <code>WHERE idempotency_key = ? AND merchant_id = ?</code>, onde <code>merchant_id</code> é extraído do certificado mTLS (não do payload). Se não encontrar → 404 <code>TRANSACTION_NOT_FOUND</code></li>
+<li><code>amount</code> ≤ valor confirmado (estorno parcial permitido)</li>
+<li>Estorno total: <code>amount</code> = valor confirmado</li>
+<li>Estorno é uma nova transação financeira (X200 com processing code de refund), não um advice</li>
+<li>Qualquer device do mesmo merchant pode estornar (cenário: supervisor processa estorno no caixa central)</li>
+</ul>
+<h4>Campos Obrigatórios</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Mesmo da transação original. Validado contra certificado mTLS</td>
+</tr>
+<tr>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Nova chave para o refund</td>
+</tr>
+<tr>
+<td align="left"><code>original_idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Chave da transação original. Lookup com ownership check (AND merchant_id)</td>
+</tr>
+<tr>
+<td align="left"><code>amount</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Valor a estornar (centavos). ≤ valor confirmado</td>
+</tr>
+</tbody></table></div>
+<h4>Campos Derivados</h4><ul>
+<li>Não há derivação: <code>brand</code>, <code>product</code>, <code>acquirer_id</code> herdados da transação original via <code>original_idempotency_key</code> (lookup com ownership check)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X200/X210 (financial com processing code de estorno). DE3=<code>200000</code> (refund), DE37=RRN da transação original, DE38=authorization_code original, DE4=valor do estorno. Após X210 aprovado, Huginn envia X202 (confirmação do estorno)</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Transação original não encontrada (ou não pertence ao merchant autenticado)</td>
+<td align="left">404</td>
+<td align="left"><code>TRANSACTION_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td align="left">Transação não está em CONFIRMED</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+<tr>
+<td align="left">Transação está em APPROVED (usar undo)</td>
+<td align="left">400</td>
+<td align="left"><code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+<tr>
+<td align="left"><code>amount</code> &gt; valor confirmado</td>
+<td align="left">400</td>
+<td align="left"><code>AMOUNT_EXCEEDS_LIMIT</code></td>
+</tr>
+<tr>
+<td align="left">Refund duplicado (idempotent)</td>
+<td align="left">200</td>
+<td align="left">Retorna resposta cacheada</td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa estorno</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h3>5.12 — Blind Reversal (Cross-Cell Failover)</h3><p><strong>Endpoint:</strong> <code>POST /api/v1/reverse</code>
+<strong>MTI ISO8583:</strong> X400 / X410
+<strong>Transição de estado:</strong> APPROVED → REVERSED</p>
+<h4>Pré-condições</h4><ul>
+<li>SDK (Muninn) detectou timeout ou falha de conexão com Home Cell</li>
+<li>SDK fez failover para Spare Cell</li>
+<li>Header <code>x-failover-origin</code> presente com Cell de origem</li>
+</ul>
+<h4>Regras de Negócio Aplicáveis</h4><ul>
+<li><strong>mTLS cert binding (obrigatório):</strong> <code>merchant_id</code> do certificado mTLS deve coincidir com <code>merchant_id</code> do payload. Isso é a única verificação de ownership possível — Cell-02 não tem acesso ao DB da Cell-01 para confirmar que a transação original pertence ao merchant</li>
+<li>Mesma <code>idempotency_key</code> da transação original — previne reversal duplicado</li>
+<li>Apenas <code>authorize</code> (não se aplica a refund/undo)</li>
+<li>Cell-02 envia X400 Void à adquirente <strong>sem consultar DB da Cell-01</strong> (que está offline)</li>
+</ul>
+<blockquote>
+<p><strong>Nota sobre ownership no Blind Reversal:</strong> Diferentemente do undo/refund, o blind reversal NÃO pode validar ownership via lookup na tabela <code>payment_events</code> (Cell-01 está offline). A proteção é exclusivamente via mTLS — o certificado do device garante que o <code>merchant_id</code> é legítimo. Após Cell-01 recuperar, a reconciliação cross-cell (seção 3.15) valida a consistência.</p>
+</blockquote>
+<h4>Fluxo</h4><ol>
+<li>SDK envia transação para Cell-01 → timeout.</li>
+<li>SDK faz failover para Cell-02: <code>POST /api/v1/reverse</code> + <code>x-failover-origin: cell-01</code>.</li>
+<li>Cell-02 valida mTLS (cert binding — única fonte de confiança para merchant identity).</li>
+<li>Cell-02 envia X400 Void à adquirente.</li>
+<li>Resultado registrado como <code>REVERSED</code> no PG da Cell-02.</li>
+<li>Evento publicado no Kafka para reconciliação cross-cell (seção 3.15).</li>
+</ol>
+<h4>Campos Obrigatórios</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">VARCHAR(36)</td>
+<td align="left">Mesmo da transação original. Validado contra certificado mTLS</td>
+</tr>
+<tr>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">VARCHAR(64)</td>
+<td align="left">Mesma chave da transação original</td>
+</tr>
+</tbody></table></div>
+<p><strong>Header:</strong> <code>x-failover-origin: cell-&lt;id&gt;</code></p>
+<h4>Campos Derivados</h4><ul>
+<li>Não há derivação: reversal cego envia X400 à adquirente sem consultar dados da transação original (Cell de origem offline)</li>
+</ul>
+<h4>Mapeamento ISO8583 Relevante</h4><p>MTI X400/X410 (reversal request — end-to-end). DE3=processing code original, DE37=RRN (se disponível), DE38=authorization_code (se disponível). Nota: blind reversal pode não ter DE38 se transação original não completou na Home Cell. Diferente do X420 (advice/store-and-forward), o X400 é um request que espera X410 como resposta</p>
+<h4>Cenários de Erro</h4><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">HTTP</th>
+<th align="left">Código</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Header <code>x-failover-origin</code> ausente</td>
+<td align="left">400</td>
+<td align="left"><code>MISSING_REQUIRED_FIELD</code></td>
+</tr>
+<tr>
+<td align="left"><code>merchant_id</code> não confere com certificado mTLS</td>
+<td align="left">401</td>
+<td align="left"><code>UNAUTHORIZED</code></td>
+</tr>
+<tr>
+<td align="left">Adquirente recusa reversal</td>
+<td align="left">200</td>
+<td align="left"><code>DECLINED</code></td>
+</tr>
+<tr>
+<td align="left">Reversal duplicado (idempotent)</td>
+<td align="left">200</td>
+<td align="left">Retorna resposta cacheada</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h5">6. Jornadas de Sincronização (Vanir → Huginn)</h2><h3>6.1 — Recebimento de Tabelas EMV (BINs → Cache L2)</h3><p><strong>Trigger:</strong> Evento Kafka <code>MasterDataChanged</code> no topic <code>bifrost.masterdata.changes</code>
+<strong>Origem:</strong> <a href="vanir.html">Vanir</a> (alteração na tabela de BINs)
+<strong>Destino:</strong> Cache L2 (Dragonfly) do Huginn</p>
+<p><strong>Fluxo:</strong></p>
+<ol>
+<li>Vanir altera tabela de BINs (POST/PUT <code>/api/v1/tables/bins</code>).</li>
+<li>Vanir publica <code>MasterDataChanged</code> no Kafka Global.</li>
+<li>Huginn (consumer) recebe evento → invalida chave(s) de BIN table no Dragonfly L2.</li>
+<li>Próxima transação faz cache miss no L2 → consulta PG → repopula Dragonfly L2.</li>
+</ol>
+<p><strong>Dados envolvidos:</strong> 10 campos da tabela de BINs (ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabela-de-bins-bank-identification-numbers">Vanir — Tabela de BINs</a>).</p>
+<p><strong>Impacto:</strong> Derivação de <code>brand</code>, validação de <code>product_type</code>, roteamento. Se cache desatualizado, risco de <code>PRODUCT_MISMATCH</code> incorreto ou roteamento para adquirente errada.</p>
+<p><strong>Contingência:</strong> Se Kafka indisponível, o L2 pode servir dados stale até o TTL expirar. O Kafka fallback no Vanir garante entrega eventual.</p>
+<h3>6.2 — Recebimento de Contexto de Merchant/Terminal</h3><p><strong>Trigger:</strong> Eventos Kafka <code>MerchantUpdated</code>, <code>MerchantSuspended</code>, <code>DeviceActivated</code> no topic <code>bifrost.masterdata.changes</code>
+<strong>Origem:</strong> <a href="vanir.html">Vanir</a>
+<strong>Destino:</strong> Cache L2 (Dragonfly) do Huginn</p>
+<p><strong>Fluxo:</strong></p>
+<ol>
+<li>Vanir atualiza merchant/device (status, configurações).</li>
+<li>Vanir publica evento no Kafka Global.</li>
+<li>Huginn invalida chave(s) de contexto do merchant/device afetado no Dragonfly L2.</li>
+<li>Próxima transação recarrega contexto atualizado (L2 miss → PG).</li>
+</ol>
+<p><strong>Dados envolvidos:</strong> Status do merchant (ativo/suspenso), device vinculado, <code>is_payment_facilitator</code>, <code>max_installments</code>, <code>max_amount</code>, rota default.</p>
+<p><strong>Impacto:</strong> Se merchant suspenso, próxima transação retorna <code>MERCHANT_INACTIVE</code>. Se device desvinculado, retorna <code>DEVICE_NOT_FOUND</code>.</p>
+<h3>6.3 — Recebimento de Routing Rules</h3><p><strong>Trigger:</strong> Evento Kafka <code>MasterDataChanged</code> no topic <code>bifrost.masterdata.changes</code>
+<strong>Origem:</strong> <a href="vanir.html">Vanir</a> (alteração em regras de roteamento)
+<strong>Destino:</strong> Cache L2 (Dragonfly) do Huginn</p>
+<p><strong>Fluxo:</strong></p>
+<ol>
+<li>Operador cria/atualiza regra no Vanir.</li>
+<li><a href="svalinn.html">Svalinn</a> assina a regra (ES256).</li>
+<li>Vanir publica <code>MasterDataChanged</code> no Kafka.</li>
+<li>Huginn invalida chaves de rules no Dragonfly L2.</li>
+<li>Próxima avaliação carrega regras atualizadas (L2 miss → origem).</li>
+<li>Verificação de assinatura ES256 — regra com assinatura inválida é rejeitada.</li>
+</ol>
+<p><strong>Dados envolvidos:</strong> Regras JSON com <code>rule_id</code>, <code>type</code> (ROUTING, VALIDATION, COST_OPTIMIZED), <code>priority</code>, <code>conditions</code>, <code>actions</code>/<code>candidates</code>, <code>signature</code>. Inclui também Acquirer Cost Table (atualizada separadamente).</p>
+<p><strong>Impacto:</strong> Alteração de roteamento de adquirente (estático ou dinâmico por custo), novos limites de valor, bloqueio de BINs, otimização de MDR.</p>
+<h3>6.4 — Recebimento de Acquirer Cost Table</h3><p><strong>Trigger:</strong> Evento Kafka <code>MasterDataChanged</code> no topic <code>bifrost.masterdata.changes</code>
+<strong>Origem:</strong> <a href="vanir.html">Vanir</a> (alteração na tabela de custos por adquirente)
+<strong>Destino:</strong> Cache L2 (Dragonfly) do Huginn</p>
+<p><strong>Fluxo:</strong></p>
+<ol>
+<li>Operação comercial atualiza custos no Vanir (renegociação de contrato, nova faixa de volume).</li>
+<li><a href="svalinn.html">Svalinn</a> assina a tabela atualizada (ES256).</li>
+<li>Vanir publica <code>MasterDataChanged</code> no Kafka.</li>
+<li>Huginn invalida chaves de cost table no Dragonfly L2.</li>
+<li>Próxima avaliação <code>COST_OPTIMIZED</code> carrega custos atualizados.</li>
+</ol>
+<p><strong>Dados envolvidos:</strong> <code>acquirer_id</code>, <code>product</code>, <code>brand</code>, <code>installments_range</code>, <code>volume_tier</code>, <code>cost_bps</code>, <code>effective_date</code>, <code>signature</code>.</p>
+<p><strong>Impacto:</strong> Alteração do scoring dinâmico de roteamento. Reduz custo por transação quando contratos mais baratos são ativados.</p>
+<hr>
+<h2 id="h6">7. Dependências</h2><h3>Hard (Obrigatórias)</h3><ul>
+<li>PostgreSQL local da Cell (journal + outbox + pending_confirmations + reconciliation)</li>
+<li>Dragonfly do Stamp (cache L2, namespace <code>txn:</code> em db0 — ver seção 3.14)</li>
+</ul>
+<h3>Soft (Degradáveis)</h3><ul>
+<li>Kafka Global (centralização async — Outbox Pattern absorve indisponibilidade, ver seção 3.6)</li>
+<li><a href="vanir.html">Vanir</a> (tabela de BINs + Acquirer Cost Table via Kafka <code>MasterDataChanged</code> → cache L2. Se Kafka indisponível, L2 serve dados stale até TTL)</li>
+<li>Adquirentes (ISO8583 via connection pool persistente — ver seção 3.10)</li>
+<li>Vault Transit (<a href="svalinn.html">Svalinn</a>) — chave de criptografia do SiP buffer (envelope encryption)</li>
+</ul>
+<h3>Contingência</h3><ul>
+<li>SiP buffer absorve indisponibilidade do DB (state machine: HEALTHY → DEGRADED → DRAINING → HEALTHY). Risk-based authorization por merchant. Adaptive drain rate</li>
+<li>Outbox Pattern absorve indisponibilidade do Kafka (registros acumulam em <code>payment_events</code> com <code>published_at = NULL</code>)</li>
+<li>Circuit breaker por adquirente (Resilience4j) isola falhas. Failover imediato para <code>fallback_acquirer</code> quando circuito abre</li>
+<li>X202 Store-and-Forward (tabela <code>pending_confirmations</code>) garante entrega de confirmações mesmo com pod death</li>
+<li>Reconciliação cross-cell automática via Kafka events para blind reversal (seção 3.15)</li>
+</ul>
+<hr>
+<h2 id="h7">8. Interfaces (Resumo de Endpoints)</h2><h3>Endpoints Expostos (REST/JSON)</h3><p><strong>Autorização por produto:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+<th align="left">SLO Latência (p95)</th>
+<th align="left">SLO Disponibilidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/credit/authorize</code></td>
+<td align="left">POST</td>
+<td align="left">Autorização crédito (aceita <code>installments</code>)</td>
+<td align="left">&lt; 150ms</td>
+<td align="left">99.95%</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/debit/authorize</code></td>
+<td align="left">POST</td>
+<td align="left">Autorização débito</td>
+<td align="left">&lt; 150ms</td>
+<td align="left">99.95%</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/voucher/authorize</code></td>
+<td align="left">POST</td>
+<td align="left">Autorização voucher/benefício</td>
+<td align="left">&lt; 150ms</td>
+<td align="left">99.95%</td>
+</tr>
+</tbody></table></div>
+<p><strong>Operações pós-autorização:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+<th align="left">SLO Latência (p95)</th>
+<th align="left">SLO Disponibilidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/undo</code></td>
+<td align="left">POST</td>
+<td align="left">Desfazimento (X420 — antes da confirmação)</td>
+<td align="left">&lt; 150ms</td>
+<td align="left">99.95%</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/refund</code></td>
+<td align="left">POST</td>
+<td align="left">Estorno (X200 — pós-confirmação/liquidação)</td>
+<td align="left">&lt; 150ms</td>
+<td align="left">99.95%</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/reverse</code></td>
+<td align="left">POST</td>
+<td align="left">Blind reversal (X400 — cross-cell failover)</td>
+<td align="left">&lt; 150ms</td>
+<td align="left">99.95%</td>
+</tr>
+<tr>
+<td align="left"><code>/admin/audit/events</code></td>
+<td align="left">GET</td>
+<td align="left">Consulta de auditoria</td>
+<td align="left">&lt; 500ms</td>
+<td align="left">99.9%</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Por que endpoints separados por produto?</strong> Observabilidade nativa (métricas por path), rate limiting granular (token bucket por path), validação simplificada (handler sabe o que aceitar), contratos OpenAPI distintos. Undo/refund/reverse são genéricos porque operam sobre transação existente.</p>
+<p><strong>Onde está o confirm?</strong> A confirmação (X202) é uma operação <strong>interna</strong> do Huginn — não é exposta como endpoint REST. Huginn envia automaticamente a X202 à adquirente após receber X210 aprovado e o SDK sinalizar conclusão (impressão ok). O SDK não controla a X202 diretamente.</p>
+</blockquote>
+<p><strong>Headers obrigatórios:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Header</th>
+<th align="left">Formato</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>X-Bifrost-Idempotency-Key</code></td>
+<td align="left">UUIDv4 ou string até 64 chars</td>
+<td align="left">Garantia de exactly-once</td>
+</tr>
+<tr>
+<td align="left"><code>x-failover-origin</code></td>
+<td align="left"><code>cell-&lt;id&gt;</code></td>
+<td align="left">Apenas em <code>/api/v1/reverse</code></td>
+</tr>
+</tbody></table></div>
+<h3>Consome (Requires)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Origem</th>
+<th align="left">Interface</th>
+<th align="left">Protocolo</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">PostgreSQL</td>
+<td align="left">JDBC (local à Cell)</td>
+<td align="left">SQL</td>
+<td align="left"><code>payment_events</code> (journal + outbox), <code>pending_confirmations</code> (X202 store-and-forward), <code>cross_cell_reconciliation</code></td>
+</tr>
+<tr>
+<td align="left">Dragonfly (db0)</td>
+<td align="left"><code>GET/SET txn:*</code></td>
+<td align="left">RESP</td>
+<td align="left">Cache L2 transacional (contexto, idempotency, routing rules). Namespace isolado</td>
+</tr>
+<tr>
+<td align="left">Kafka</td>
+<td align="left">Outbox Publisher: <code>bifrost.transactions.&lt;stamp&gt;.&lt;cell&gt;</code></td>
+<td align="left">Kafka protocol</td>
+<td align="left">Centralização assíncrona via Outbox Pattern</td>
+</tr>
+<tr>
+<td align="left">Kafka</td>
+<td align="left">Consumer: <code>bifrost.masterdata.changes</code></td>
+<td align="left">Kafka protocol</td>
+<td align="left">Invalidação de cache L2 (BINs, merchants, routing rules, acquirer cost table)</td>
+</tr>
+<tr>
+<td align="left">Kafka</td>
+<td align="left">Producer: <code>bifrost.reconciliation</code></td>
+<td align="left">Kafka protocol</td>
+<td align="left">Eventos de reconciliação cross-cell e <code>ConfirmationFailed</code></td>
+</tr>
+<tr>
+<td align="left">Adquirentes</td>
+<td align="left">Connection pool TCP persistente (keep-alive)</td>
+<td align="left">ISO 8583 / TLS</td>
+<td align="left">Autorização/captura. Health probe via X800. Circuit breaker + bulkhead por adquirente</td>
+</tr>
+<tr>
+<td align="left">Vault Transit (<a href="svalinn.html">Svalinn</a>)</td>
+<td align="left"><code>POST /v1/transit/encrypt</code></td>
+<td align="left">HTTPS</td>
+<td align="left">Chave de criptografia para SiP buffer (envelope encryption, AES-256-GCM)</td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

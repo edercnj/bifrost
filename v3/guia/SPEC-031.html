@@ -1,0 +1,503 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vanir — Onboarding de Merchants (PJ/PF) com Validação Receita Federal · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-031</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-3-control-plane/SPEC-031-vanir-onboarding-merchants.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-030.html">SPEC-030</a>, <a href="SPEC-002.html">SPEC-002</a><br>Operações propostas · <a href="forge.html#OP10">OP10</a> · <a href="forge.html#OP12">OP12</a></div><h1>SPEC-031 — Vanir — Onboarding de Merchants (PJ/PF) com Validação Receita Federal</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Especificar o onboarding de merchants Pessoa Jurídica (validação de CNPJ e sócios via broker da Receita Federal) e Pessoa Física (validação de CPF e maioridade), incluindo a máquina de estados do onboarding, as compensações em caso de falha, a decisão de Placement (Home Stamp) com publicação do evento <code>HomeAssigned</code>, os contratos REST + eventos Kafka e o modelo de dados merchant/device. Detalha os passos 1–2 do fluxo 11.2 do <a href="fluxos.html">SAD v2</a>, que o documento v2 referencia mas não especifica.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> sem onboarding especificado não há como criar merchants, gerar ActivationCodes (<a href="SPEC-030.html">SPEC-030</a>) nem alimentar a topologia consumida pelo Heimdall. O fluxo v1 existe, mas amarrado a stack legada (broker de comandos e banco distribuído próprios do v1) — precisa ser re-especificado para a stack v2.</li>
+<li><strong>Beneficiários:</strong> parceiros/ERPs (API de cadastro), operadores de backoffice, compliance (KYB/KYC auditável), merchants (ativação rápida).</li>
+<li><strong>Métrica de sucesso:</strong> onboarding PJ completo (cadastro → ACTIVE com Home Stamp) em &lt; 5 min P95 quando o broker responde; zero merchants ACTIVE sem validação KYB registrada.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>Endpoints REST <code>POST /api/v1/merchants/onboarding/pj</code> e <code>/pf</code> com validação síncrona (JSON Schema, dígitos verificadores de CNPJ/CPF, idade ≥ 18) e resposta <code>202 Accepted</code> + <code>command_id</code>.</li>
+<li>Processamento assíncrono no Vanir Core: deduplicação por idempotência, consulta ao broker da Receita Federal (CNPJ, situação cadastral, quadro de sócios — QSA), decisão APROVADO/REJEITADO.</li>
+<li>Máquina de estados do onboarding e do merchant (Pending → Active → Suspended → Closed, alinhada ao <a href="vanir.html">v2</a>) com compensações.</li>
+<li>Integração com Placement: decisão de Home Stamp consultando capacidade do Sindri; publicação de <code>HomeAssigned</code> no Kafka Global (tópico <code>bifrost.masterdata.changes</code>).</li>
+<li>Geração do ActivationCode assinado (Ed25519) após ativação, insumo da <a href="SPEC-030.html">SPEC-030</a>.</li>
+<li>Modelo de dados merchant/device (PostgreSQL Global) e trilha de auditoria.</li>
+<li>Tratamento LGPD para dados de sócios e documentos.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Provisionamento físico de Cells (passo 3 do fluxo 11.2) — <a href="SPEC-033.html">SPEC-033</a>.</li>
+<li>Ativação do dispositivo no Svalinn (passo 5) — <a href="SPEC-030.html">SPEC-030</a>.</li>
+<li>Cargas de dados mestre EMV/BIN/MCC — <a href="SPEC-032.html">SPEC-032</a>.</li>
+<li>Relocation/Re-homing de merchants e transferência de titularidade (fluxos 3.1/3.2 do v1) — spec futura de lifecycle avançado; evacuação de Stamp em <a href="SPEC-035.html">SPEC-035</a>.</li>
+<li>Provisionamento de terminais com HSM/DUKPT (fluxo 2 do v1) — spec futura de terminal management.</li>
+<li>Telas do Portal — <a href="SPEC-034.html">SPEC-034</a>.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-030</td>
+<td align="left">Consumidor do ActivationCode e da validação de merchant; contrato Ed25519 compartilhado.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-002</td>
+<td align="left">Golden template do serviço Quarkus (REST, observabilidade, migrations).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL Global</td>
+<td align="left">Fonte de verdade do master data.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Kafka Global (KRaft)</td>
+<td align="left">Eventos em <code>bifrost.masterdata.changes</code>.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="sindri.html">Sindri</a></td>
+<td align="left">Consulta de capacidade para Placement (dependência soft, degradável).</td>
+</tr>
+<tr>
+<td align="left">Externo</td>
+<td align="left">Broker Receita Federal</td>
+<td align="left">Consulta CNPJ/QSA (KYB) e CPF (KYC).</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>O v1 usava API → broker de comandos → Core worker. Na stack v2 o comando é persistido em PostgreSQL (tabela <code>onboarding_requests</code>) e processado por workers do próprio Vanir Core — sem broker de comandos; o Kafka é reservado a <strong>eventos de domínio</strong> publicados após a escrita no PG (padrão Kafka publish + fallback do <a href="vanir.html">v2</a>). A resposta continua <code>202 Accepted</code> (Command Pattern preservado).</p>
+<h3>6.1 Onboarding PJ (adaptado do fluxo 1.1 do v1)</h3><figure><a href="figuras/SPEC-031-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-031-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-031-1.svg">Ampliar ↗</a></figcaption></figure><p>O Heimdall consome <code>HomeAssigned</code> de <code>bifrost.masterdata.changes</code> e atualiza o cache de topologia (passo 4 do fluxo 11.2). A criação/reutilização de Cell é reação do Brokkr, que consome o mesmo evento (<a href="SPEC-033.html">SPEC-033</a>).</p>
+<h3>6.2 Onboarding PF (adaptado do fluxo 1.2 do v1)</h3><p>Mesmo pipeline, com validação síncrona de CPF (dígitos verificadores) e <strong>idade ≥ 18 anos</strong> (rejeição imediata <code>400</code> com Problem Details de regra de negócio). A validação externa consulta situação do CPF; não há QSA.</p>
+<h3>6.3 Máquina de estados do onboarding e compensações</h3><figure><a href="figuras/SPEC-031-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-031-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-031-2.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De</th>
+<th align="left">Para</th>
+<th align="left">Gatilho</th>
+<th align="left">Ação colateral</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">RECEIVED</td>
+<td align="left">VALIDATING</td>
+<td align="left">Worker faz claim (<code>FOR UPDATE SKIP LOCKED</code>)</td>
+<td align="left"><code>attempts += 1</code></td>
+</tr>
+<tr>
+<td align="left">VALIDATING</td>
+<td align="left">RETRY_WAIT</td>
+<td align="left">Timeout (3s) ou 5xx do broker</td>
+<td align="left">Agenda retry: backoff 1m→2m→4m→8m→16m→32m</td>
+</tr>
+<tr>
+<td align="left">RETRY_WAIT</td>
+<td align="left">MANUAL_REVIEW</td>
+<td align="left">6 tentativas esgotadas ou 24h decorridas</td>
+<td align="left">Alerta P2 + entra no backlog do backoffice</td>
+</tr>
+<tr>
+<td align="left">VALIDATING</td>
+<td align="left">REJECTED</td>
+<td align="left">Situação cadastral inapta / CPF irregular / regra de fraude</td>
+<td align="left">Evento <code>MerchantRejected</code> (sem dados pessoais)</td>
+</tr>
+<tr>
+<td align="left">VALIDATING</td>
+<td align="left">PLACING</td>
+<td align="left">KYB/KYC aprovado</td>
+<td align="left">INSERT <code>merchants</code> (PENDING) + <code>merchant_partners</code> + limites</td>
+</tr>
+<tr>
+<td align="left">PLACING</td>
+<td align="left">COMPLETED</td>
+<td align="left">Home Stamp decidido</td>
+<td align="left">UPDATE merchant (ACTIVE, home_stamp) + <code>MerchantCreated</code> + <code>HomeAssigned</code></td>
+</tr>
+<tr>
+<td align="left">PLACING</td>
+<td align="left">PLACING_DEGRADED</td>
+<td align="left">Sindri timeout/5xx</td>
+<td align="left">Usa snapshot local de capacidade (TTL 5 min)</td>
+</tr>
+<tr>
+<td align="left">PLACING_DEGRADED</td>
+<td align="left">COMPLETED</td>
+<td align="left">Placement pelo cache</td>
+<td align="left">Mesmos eventos; flag <code>placement_degraded=true</code> no audit</td>
+</tr>
+</tbody></table></div>
+<p><strong>Compensações:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Falha</th>
+<th align="left">Compensação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Broker RF fora do ar</td>
+<td align="left">Retry com backoff (1m→32m); após 6 falhas, <code>MANUAL_REVIEW</code> + alerta P2. Nenhum merchant criado.</td>
+</tr>
+<tr>
+<td align="left">Falha ao publicar no Kafka</td>
+<td align="left">Evento gravado em <code>kafka_fallback</code>; drainer reprocessa (garantia do padrão v2 — nunca bloqueia o onboarding).</td>
+</tr>
+<tr>
+<td align="left">Placement sem Sindri</td>
+<td align="left">Decisão com snapshot local do catálogo de Stamps (cache TTL 5 min, herdado do v1); reconciliação posterior.</td>
+</tr>
+<tr>
+<td align="left">Merchant criado mas <code>HomeAssigned</code> não publicado</td>
+<td align="left">Job de reconciliação (a cada 5 min) varre merchants ACTIVE sem evento confirmado e republica (idempotente por <code>event_id</code> determinístico <code>uuid5(merchant_id + &quot;home-assigned&quot; + home_stamp)</code>).</td>
+</tr>
+<tr>
+<td align="left">Duplicidade de request (mesmo CNPJ em voo)</td>
+<td align="left"><code>idempotency_key = sha256(document + kind)</code>; segunda request retorna o <code>command_id</code> original (<code>200</code>).</td>
+</tr>
+</tbody></table></div>
+<h3>6.4 Ciclo de vida do merchant (pós-onboarding)</h3><p>Alinhado à state machine do <a href="vanir.html">v2</a>; a suspensão dispara Bulk Revocation no Svalinn via <code>MerchantSuspended</code>.</p>
+<figure><a href="figuras/SPEC-031-3.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-031-3.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-031-3.svg">Ampliar ↗</a></figcaption></figure><h2 id="h6">7. Contratos</h2><h3>7.1 REST (OpenAPI 3.0)</h3><p>Prefixo <code>/api/v1</code>. Erros em Problem Details (RFC 7807). Autenticação: mTLS (parceiros) ou OIDC (Portal/BFF).</p>
+<h4>POST <code>/api/v1/merchants/onboarding/pj</code></h4><p>Códigos: <code>202</code> aceito · <code>200</code> idempotente (request duplicada retorna <code>command_id</code> original) · <code>400</code> schema/CNPJ inválido · <code>422</code> regra de negócio (MCC inexistente) · <code>429</code> rate limit.</p>
+<pre><code>// Request
+{
+  &quot;cnpj&quot;: &quot;12345678000199&quot;,
+  &quot;trade_name&quot;: &quot;Padaria do João&quot;,
+  &quot;legal_name&quot;: &quot;João Pães Ltda&quot;,
+  &quot;address&quot;: { &quot;street&quot;: &quot;Rua A, 100&quot;, &quot;city&quot;: &quot;São Paulo&quot;, &quot;state&quot;: &quot;SP&quot;, &quot;zip&quot;: &quot;01001-000&quot;, &quot;country&quot;: &quot;BRA&quot; },
+  &quot;contacts&quot;: [ { &quot;type&quot;: &quot;EMAIL&quot;, &quot;value&quot;: &quot;joao@padaria.com&quot; }, { &quot;type&quot;: &quot;PHONE&quot;, &quot;value&quot;: &quot;+5511999990000&quot; } ],
+  &quot;bank_account&quot;: { &quot;bank_code&quot;: &quot;341&quot;, &quot;branch&quot;: &quot;0001&quot;, &quot;account&quot;: &quot;12345-6&quot;, &quot;type&quot;: &quot;CHECKING&quot; },
+  &quot;mcc&quot;: &quot;5462&quot;,
+  &quot;requested_products&quot;: [&quot;CREDIT&quot;, &quot;DEBIT&quot;, &quot;PIX&quot;]
+}</code></pre><pre><code>// Response 202
+{ &quot;command_id&quot;: &quot;3f1b2a90-6c1d-4e0a-9f3b-7d5e8c2a1b40&quot;, &quot;status&quot;: &quot;RECEIVED&quot;, &quot;status_url&quot;: &quot;/api/v1/merchants/onboarding/3f1b2a90-6c1d-4e0a-9f3b-7d5e8c2a1b40&quot; }</code></pre><pre><code>// Response 400 (Problem Details)
+{
+  &quot;type&quot;: &quot;https://bifrost.io/problems/invalid-document&quot;,
+  &quot;title&quot;: &quot;CNPJ inválido&quot;,
+  &quot;status&quot;: 400,
+  &quot;code&quot;: &quot;INVALID_CNPJ_CHECK_DIGIT&quot;,
+  &quot;detail&quot;: &quot;Dígito verificador do CNPJ não confere.&quot;,
+  &quot;trace_id&quot;: &quot;00-aa11bb22cc33-dd44-01&quot;
+}</code></pre><h4>POST <code>/api/v1/merchants/onboarding/pf</code></h4><p>Mesmos códigos; <code>400 UNDERAGE_APPLICANT</code> quando <code>birth_date</code> indica idade &lt; 18 (rejeição síncrona, nada é enfileirado).</p>
+<pre><code>// Request
+{
+  &quot;cpf&quot;: &quot;12345678909&quot;,
+  &quot;full_name&quot;: &quot;Maria Silva&quot;,
+  &quot;birth_date&quot;: &quot;1990-04-12&quot;,
+  &quot;address&quot;: { &quot;street&quot;: &quot;Rua B, 200&quot;, &quot;city&quot;: &quot;Recife&quot;, &quot;state&quot;: &quot;PE&quot;, &quot;zip&quot;: &quot;50000-000&quot;, &quot;country&quot;: &quot;BRA&quot; },
+  &quot;contacts&quot;: [ { &quot;type&quot;: &quot;EMAIL&quot;, &quot;value&quot;: &quot;maria@exemplo.com&quot; } ],
+  &quot;bank_account&quot;: { &quot;bank_code&quot;: &quot;260&quot;, &quot;branch&quot;: &quot;0001&quot;, &quot;account&quot;: &quot;555555-1&quot;, &quot;type&quot;: &quot;CHECKING&quot; },
+  &quot;mcc&quot;: &quot;5999&quot;
+}</code></pre><h4>GET <code>/api/v1/merchants/onboarding/{command_id}</code></h4><p>Códigos: <code>200</code> · <code>404</code>.</p>
+<pre><code>// Response 200 (em processamento)
+{ &quot;command_id&quot;: &quot;3f1b2a90-...&quot;, &quot;state&quot;: &quot;VALIDATING&quot;, &quot;attempts&quot;: 2, &quot;merchant_id&quot;: null, &quot;reason_code&quot;: null, &quot;created_at&quot;: &quot;2026-08-20T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-08-20T12:03:00Z&quot; }</code></pre><pre><code>// Response 200 (rejeitado)
+{ &quot;command_id&quot;: &quot;3f1b2a90-...&quot;, &quot;state&quot;: &quot;REJECTED&quot;, &quot;reason_code&quot;: &quot;CNPJ_INAPTO&quot;, &quot;merchant_id&quot;: null, &quot;created_at&quot;: &quot;2026-08-20T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-08-20T12:04:10Z&quot; }</code></pre><h4>GET/PUT <code>/api/v1/merchants/{id}</code></h4><p>Conforme <a href="vanir.html">v2</a>; PUT restrito a campos operacionais (<code>limits</code>, contatos, configuração operacional). Códigos: <code>200</code> · <code>404</code> · <code>409</code> (transição de status inválida — mudanças de status usam endpoints dedicados de suspend/close).</p>
+<pre><code>// Response 200 (GET)
+{
+  &quot;id&quot;: &quot;8c9d0e1f-2a3b-4c5d-6e7f-8091a2b3c4d5&quot;,
+  &quot;document&quot;: &quot;12345678000199&quot;,
+  &quot;document_type&quot;: &quot;CNPJ&quot;,
+  &quot;trade_name&quot;: &quot;Padaria do João&quot;,
+  &quot;status&quot;: &quot;ACTIVE&quot;,
+  &quot;mcc&quot;: &quot;5462&quot;,
+  &quot;home_stamp&quot;: &quot;stamp-br-south-1&quot;,
+  &quot;spare_stamps&quot;: [&quot;stamp-br-southeast-1&quot;],
+  &quot;limits&quot;: { &quot;max_amount&quot;: 500000, &quot;max_installments&quot;: 12 },
+  &quot;created_at&quot;: &quot;2026-08-20T12:04:30Z&quot;
+}</code></pre><h4>POST <code>/api/v1/merchants/{id}/activation-codes</code></h4><p>Gera ActivationCode assinado Ed25519 (TTL 72h) para a <a href="SPEC-030.html">SPEC-030</a>. Códigos: <code>201</code> · <code>404</code> · <code>409 MERCHANT_NOT_ACTIVE</code> · <code>422 DEVICE_LIMIT_REACHED</code>.</p>
+<pre><code>// Request
+{ &quot;device_type&quot;: &quot;SMARTPOS&quot; }</code></pre><pre><code>// Response 201
+{
+  &quot;activation_code&quot;: {
+    &quot;payload&quot;: &quot;eyJtZXJjaGFudF9pZCI6IjhjOWQuLi4iLCJkZXZpY2VfdHlwZSI6IlNNQVJUUE9TIiwibm9uY2UiOiI3ZjRhOWMuLi4iLCJleHBpcmVzX2F0IjoiMjAyNi0wOC0yM1QxMjowNTowMFoifQ&quot;,
+    &quot;signature&quot;: &quot;hK1x...base64...&quot;,
+    &quot;kid&quot;: &quot;vanir-activation-2026a&quot;
+  },
+  &quot;expires_at&quot;: &quot;2026-08-23T12:05:00Z&quot;,
+  &quot;display_code&quot;: &quot;BFRST-7F4A-9C21&quot;
+}</code></pre><h4>GET <code>/api/v1/topology/merchants/{id}/placement</code></h4><p>Códigos: <code>200</code> · <code>404</code>. Respeita <code>stamp_health</code> (<a href="SPEC-035.html">SPEC-035</a>) — retorna o Spare como efetivo quando o Home está <code>UNAVAILABLE</code>.</p>
+<pre><code>// Response 200
+{ &quot;merchant_id&quot;: &quot;8c9d0e1f-...&quot;, &quot;home_stamp&quot;: &quot;stamp-br-south-1&quot;, &quot;spare_stamps&quot;: [&quot;stamp-br-southeast-1&quot;], &quot;effective_home&quot;: &quot;stamp-br-south-1&quot;, &quot;decided_at&quot;: &quot;2026-08-20T12:04:30Z&quot;, &quot;rule_id&quot;: &quot;capacity-weighted-v1&quot; }</code></pre><h3>7.2 Eventos Kafka (AsyncAPI)</h3><p>Todos publicados em <strong><code>bifrost.masterdata.changes</code></strong>, chave de partição <strong><code>merchant_id</code></strong> — garante ordem total por merchant (Created → HomeAssigned → Updated → Suspended). <strong>Semântica: at-least-once</strong> (publish pós-commit + <code>kafka_fallback</code>); consumidores deduplicam por <code>event_id</code>. Envelope: <code>event_id</code>, <code>event_type</code>, <code>timestamp</code>, <code>trace_id</code>, <code>data</code>.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Evento</th>
+<th align="left">Payload <code>data</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>MerchantCreated</code></td>
+<td align="left"><code>{merchant_id, document_type, mcc, status, home_stamp}</code></td>
+</tr>
+<tr>
+<td align="left"><code>MerchantRejected</code></td>
+<td align="left"><code>{command_id, reason_code}</code> (sem dados pessoais)</td>
+</tr>
+<tr>
+<td align="left"><code>HomeAssigned</code></td>
+<td align="left"><code>{merchant_id, home_stamp, spare_stamps[], decided_at, rule_id}</code></td>
+</tr>
+<tr>
+<td align="left"><code>MerchantUpdated</code> / <code>MerchantSuspended</code></td>
+<td align="left">conforme <a href="vanir.html">v2</a> (<code>MerchantSuspended</code> dispara Bulk Revocation no Svalinn)</td>
+</tr>
+</tbody></table></div>
+<pre><code>// bifrost.masterdata.changes — MerchantCreated (chave: &quot;8c9d0e1f-...&quot;)
+{
+  &quot;event_id&quot;: &quot;aa11bb22-cc33-4d44-8e55-ff6677889900&quot;,
+  &quot;event_type&quot;: &quot;MerchantCreated&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T12:04:30Z&quot;,
+  &quot;trace_id&quot;: &quot;00-aa11bb22cc33-dd44-01&quot;,
+  &quot;data&quot;: { &quot;merchant_id&quot;: &quot;8c9d0e1f-2a3b-4c5d-6e7f-8091a2b3c4d5&quot;, &quot;document_type&quot;: &quot;CNPJ&quot;, &quot;mcc&quot;: &quot;5462&quot;, &quot;status&quot;: &quot;ACTIVE&quot;, &quot;home_stamp&quot;: &quot;stamp-br-south-1&quot; }
+}</code></pre><pre><code>// bifrost.masterdata.changes — HomeAssigned (chave: &quot;8c9d0e1f-...&quot;)
+{
+  &quot;event_id&quot;: &quot;e7d6c5b4-a392-5817-b6c5-d4e3f2a1b0c9&quot;,
+  &quot;event_type&quot;: &quot;HomeAssigned&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T12:04:31Z&quot;,
+  &quot;trace_id&quot;: &quot;00-aa11bb22cc33-dd44-01&quot;,
+  &quot;data&quot;: { &quot;merchant_id&quot;: &quot;8c9d0e1f-2a3b-4c5d-6e7f-8091a2b3c4d5&quot;, &quot;home_stamp&quot;: &quot;stamp-br-south-1&quot;, &quot;spare_stamps&quot;: [&quot;stamp-br-southeast-1&quot;], &quot;decided_at&quot;: &quot;2026-08-20T12:04:30Z&quot;, &quot;rule_id&quot;: &quot;capacity-weighted-v1&quot; }
+}</code></pre><pre><code>// bifrost.masterdata.changes — MerchantRejected (chave: command_id — não há merchant_id)
+{
+  &quot;event_id&quot;: &quot;0102aabb-ccdd-4eef-9001-223344556677&quot;,
+  &quot;event_type&quot;: &quot;MerchantRejected&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T12:04:10Z&quot;,
+  &quot;trace_id&quot;: &quot;00-aa11bb22cc33-dd44-01&quot;,
+  &quot;data&quot;: { &quot;command_id&quot;: &quot;3f1b2a90-6c1d-4e0a-9f3b-7d5e8c2a1b40&quot;, &quot;reason_code&quot;: &quot;CNPJ_INAPTO&quot; }
+}</code></pre><p>Consumidores: Heimdall (topologia — <code>HomeAssigned</code>), Svalinn (<code>MerchantSuspended</code> → Bulk Revocation), Brokkr (<code>HomeAssigned</code> → gatilho de Cell, <a href="SPEC-033.html">SPEC-033</a>), Reporting DB.</p>
+<h3>7.3 ISO 8583</h3><p>N/A — onboarding é fluxo administrativo.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>PostgreSQL 16 (PostgreSQL Global), schema <code>vanir</code> (migrations Flyway <code>V031x__</code>). Modelo de domínio herdado do v1 (Corporation → Merchant → Store → Terminal) reduzido ao essencial desta entrega:</p>
+<pre><code>CREATE TABLE onboarding_requests (
+    command_id      UUID PRIMARY KEY,
+    idempotency_key VARCHAR(64) NOT NULL UNIQUE,    -- sha256(document + kind)
+    kind            VARCHAR(2) NOT NULL,            -- PJ | PF
+    payload         JSONB NOT NULL,                 -- dados cadastrais (pgcrypto em nível de coluna p/ documentos)
+    state           VARCHAR(20) NOT NULL,           -- RECEIVED..COMPLETED (máquina §6.3)
+    reason_code     VARCHAR(40),
+    attempts        SMALLINT NOT NULL DEFAULT 0,
+    next_retry_at   TIMESTAMPTZ,                    -- backoff exponencial
+    merchant_id     UUID,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_onb_state CHECK (state IN ('RECEIVED','VALIDATING','RETRY_WAIT','MANUAL_REVIEW','REJECTED','PLACING','PLACING_DEGRADED','COMPLETED'))
+);
+CREATE INDEX idx_onb_poll ON onboarding_requests (state, next_retry_at, created_at)
+    WHERE state IN ('RECEIVED','RETRY_WAIT');       -- fila de polling dos workers
+CREATE INDEX idx_onb_review ON onboarding_requests (created_at) WHERE state = 'MANUAL_REVIEW';
+
+CREATE TABLE merchants (
+    id              UUID PRIMARY KEY,
+    document        VARCHAR(14) NOT NULL UNIQUE,    -- CNPJ ou CPF (validado)
+    document_type   VARCHAR(4) NOT NULL,            -- CNPJ | CPF
+    trade_name      VARCHAR(120) NOT NULL,
+    legal_name      VARCHAR(160),
+    mcc             VARCHAR(4) NOT NULL REFERENCES mcc_codes(mcc_code),
+    status          VARCHAR(12) NOT NULL,           -- PENDING | ACTIVE | SUSPENDED | CLOSED | REJECTED
+    home_stamp      VARCHAR(36),
+    spare_stamps    JSONB NOT NULL DEFAULT '[]',
+    home_assigned_event_id UUID,                    -- confirmação de publicação (job de reconciliação)
+    kyb_snapshot    JSONB,                          -- resultado da RF (situação, data, protocolo)
+    limits          JSONB NOT NULL,                 -- max_amount, max_installments...
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_merchant_status CHECK (status IN ('PENDING','ACTIVE','SUSPENDED','CLOSED','REJECTED'))
+);
+CREATE INDEX idx_merchants_status ON merchants (status);
+CREATE INDEX idx_merchants_home_stamp ON merchants (home_stamp) WHERE status = 'ACTIVE';
+CREATE INDEX idx_merchants_reconcile ON merchants (created_at)
+    WHERE status = 'ACTIVE' AND home_assigned_event_id IS NULL;  -- job de reconciliação
+
+CREATE TABLE merchant_partners (                    -- sócios (QSA) — dado pessoal, LGPD
+    id              UUID PRIMARY KEY,
+    merchant_id     UUID NOT NULL REFERENCES merchants(id),
+    name            VARCHAR(160) NOT NULL,
+    document_masked VARCHAR(14) NOT NULL,           -- CPF mascarado (***XXX***-YY)
+    role            VARCHAR(40),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_partners_merchant ON merchant_partners (merchant_id);
+
+CREATE TABLE devices (
+    id              UUID PRIMARY KEY,
+    merchant_id     UUID NOT NULL REFERENCES merchants(id),
+    serial_number   VARCHAR(64),
+    type            VARCHAR(20) NOT NULL,           -- SMARTPOS | SMARTPHONE | PINPAD
+    status          VARCHAR(12) NOT NULL,           -- PENDING | ACTIVE | REVOKED
+    cert_serial     VARCHAR(128),                   -- preenchido pela ativação (SPEC-030)
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_devices_merchant ON devices (merchant_id, status);
+
+CREATE TABLE vanir_audit_log (                      -- append-only, mesma disciplina do svalinn_audit_log
+    id          BIGSERIAL,
+    actor       JSONB NOT NULL,                     -- {type: SERVICE|OPERATOR|PARTNER, id, sub}
+    action      VARCHAR(60) NOT NULL,
+    target      JSONB NOT NULL,
+    changes     JSONB,
+    trace_id    VARCHAR(64),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (created_at);                  -- partições mensais
+CREATE INDEX idx_vanir_audit_action ON vanir_audit_log (action, created_at DESC);
+
+-- kafka_fallback: mesma estrutura da SPEC-030 (topic, key, payload, sent_at + índice parcial),
+-- instanciada no schema vanir; drainer com FOR UPDATE SKIP LOCKED.</code></pre><p><strong>Retenção:</strong> <code>onboarding_requests</code> REJECTED/COMPLETED expurgadas após 180 dias (payload anonimizado após 30); <code>vanir_audit_log</code> particionada por mês, 5 anos; <code>kafka_fallback</code> limpa 7 dias após <code>sent_at</code>.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Disponibilidade da API de onboarding</td>
+<td align="left">99.9% / 30 dias</td>
+</tr>
+<tr>
+<td align="left">Latência <code>POST /onboarding/*</code> (P99)</td>
+<td align="left">&lt; 500ms (validação síncrona apenas)</td>
+</tr>
+<tr>
+<td align="left">Onboarding completo com broker saudável (P95)</td>
+<td align="left">&lt; 5 min</td>
+</tr>
+<tr>
+<td align="left">Propagação <code>HomeAssigned</code> → Heimdall (P99)</td>
+<td align="left">&lt; 5s</td>
+</tr>
+<tr>
+<td align="left">Vazão de processamento</td>
+<td align="left">≥ 50 onboardings/min por worker (2 workers baseline)</td>
+</tr>
+<tr>
+<td align="left">Latência <code>POST /activation-codes</code> (P99)</td>
+<td align="left">&lt; 300ms</td>
+</tr>
+<tr>
+<td align="left">Reconciliação de <code>HomeAssigned</code> perdido</td>
+<td align="left">&lt; 10 min (job a cada 5 min)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>mTLS</strong> para parceiros (certificado de integração) ou OIDC/Keycloak para o Portal (<a href="SPEC-034.html">SPEC-034</a>); referenciar modelo de ameaças da SPEC-004.</li>
+<li><strong>LGPD (dados de sócios/documentos):</strong><ul>
+<li>Base legal: execução de contrato + obrigação legal (KYB/KYC — Circular Bacen). Registrar finalidade no RoPA.</li>
+<li>Minimização: QSA armazena somente nome, CPF <strong>mascarado</strong> e papel; o retorno bruto do broker não é persistido além do <code>kyb_snapshot</code> (sem dados excedentes).</li>
+<li>Criptografia em coluna (pgcrypto/KMS) para <code>payload</code> de <code>onboarding_requests</code>; TLS 1.3 com o broker.</li>
+<li>Direitos do titular: endpoint interno de anonimização de merchant CLOSED (retém apenas o mínimo legal por 5 anos).</li>
+<li>Eventos Kafka <strong>não</strong> carregam dados pessoais de sócios — apenas identificadores.</li>
+</ul>
+</li>
+<li><strong>Segregação:</strong> credenciais do broker RF no Vault; rate limit por parceiro (100 req/s, herdado do v1).</li>
+<li><strong>Assinatura do ActivationCode:</strong> chave privada Ed25519 no Vault (transit engine); <code>kid</code> versionado (<code>vanir-activation-2026a</code>) — rotação com overlap coordenada com o Svalinn.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>vanir_onboarding_requests_total{kind,result}</code>, <code>vanir_onboarding_duration_seconds</code> (histograma por estado), <code>vanir_kyb_broker_latency_ms</code>, <code>vanir_kyb_broker_errors_total</code>, <code>vanir_placement_decisions_total{rule_id,result}</code>, <code>vanir_manual_review_backlog</code>, <code>vanir_kafka_fallback_pending</code>, <code>vanir_homeassigned_reconciled_total</code>.</li>
+<li><strong>Alertas:</strong> broker RF com erro &gt; 20% por 10 min (P2); <code>manual_review_backlog &gt; 50</code> (P2); <code>kafka_fallback</code> crescendo &gt; 10 min (P2); merchant ACTIVE sem <code>HomeAssigned</code> confirmado &gt; 15 min (P2).</li>
+<li><strong>Logs/Traces:</strong> JSON estruturado com <code>command_id</code>, <code>merchant_id</code>, <code>trace_id</code>; span dedicado para a chamada ao broker (sem payload de dados pessoais em log).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Onboarding PJ aprovado com Placement
+  Dado um payload PJ válido com CNPJ ativo na Receita Federal
+  Quando o parceiro envia POST /api/v1/merchants/onboarding/pj
+  Então a resposta é 202 com command_id
+  E o worker consulta o broker e cria o merchant com status ACTIVE
+  E o merchant recebe home_stamp decidido com base na capacidade do Sindri
+  E os eventos MerchantCreated e HomeAssigned são publicados em bifrost.masterdata.changes com chave merchant_id
+
+Cenário: Onboarding PJ rejeitado por CNPJ inapto
+  Dado um CNPJ com situação cadastral &quot;INAPTA&quot; no broker da Receita Federal
+  Quando o worker processa a solicitação
+  Então o estado final é REJECTED com reason_code CNPJ_INAPTO
+  E nenhum merchant ACTIVE é criado
+  E o evento MerchantRejected é publicado sem dados pessoais no payload
+
+Cenário: Onboarding PF rejeitado por menoridade
+  Dado um payload PF cujo birth_date indica idade menor que 18 anos
+  Quando o parceiro envia POST /api/v1/merchants/onboarding/pf
+  Então a resposta é 400 com code UNDERAGE_APPLICANT
+  E nenhuma solicitação é enfileirada
+
+Cenário: Idempotência de solicitação duplicada
+  Dado um onboarding em andamento para o CNPJ &quot;12345678000199&quot;
+  Quando o parceiro reenvia a mesma solicitação
+  Então a resposta é 200 com o command_id original
+  E apenas um registro existe em onboarding_requests
+
+Cenário: Broker da Receita Federal indisponível
+  Dado que o broker retorna timeout em todas as tentativas
+  Quando o worker esgota 6 tentativas com backoff exponencial
+  Então a solicitação transita para MANUAL_REVIEW
+  E um alerta P2 é disparado
+  E nenhum merchant é criado
+
+Cenário: Placement degradado sem Sindri
+  Dado que o Sindri está indisponível
+  Quando um onboarding aprovado chega à fase PLACING
+  Então o Home Stamp é decidido pelo cache local de capacidade (TTL 5 min)
+  E o onboarding conclui como COMPLETED
+
+Cenário: Kafka indisponível não bloqueia o onboarding
+  Dado que o Kafka Global está indisponível no momento da conclusão
+  Quando o worker conclui o onboarding com merchant ACTIVE
+  Então MerchantCreated e HomeAssigned são gravados em kafka_fallback
+  E o drainer publica os eventos na ordem original quando o Kafka retorna, sem duplicatas
+
+Cenário: Reconciliação republica HomeAssigned perdido
+  Dado um merchant ACTIVE cujo home_assigned_event_id está nulo há mais de 5 minutos
+  Quando o job de reconciliação executa
+  Então o evento HomeAssigned é republicado com event_id determinístico
+  E consumidores que já processaram o evento original o descartam por deduplicação
+
+Cenário: Geração de ActivationCode para merchant ativo
+  Dado um merchant ACTIVE com 2 devices de limite 5
+  Quando o backoffice chama POST /api/v1/merchants/{id}/activation-codes
+  Então a resposta é 201 com payload assinado Ed25519, kid e expires_at em 72h
+  E o Svalinn valida a assinatura com a chave pública publicada (SPEC-030)</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Tamanho</th>
+<th align="left">Conteúdo</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — API + persistência</strong></td>
+<td align="left">M</td>
+<td align="left">Endpoints PJ/PF, validações síncronas (schema, dígitos, idade), <code>onboarding_requests</code>, <code>GET /onboarding/{command_id}</code></td>
+<td align="left">SPEC-002 (golden template) disponível; PG Global provisionado</td>
+<td align="left">202/400/200-idempotente cobertos por testes; OpenAPI publicada; índice de polling verificado com EXPLAIN</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Worker KYB/KYC</strong></td>
+<td align="left">G</td>
+<td align="left">Integração broker RF (stub para dev), máquina de estados §6.3, retries/backoff, <code>MANUAL_REVIEW</code></td>
+<td align="left">S1 em staging; contrato do broker acordado (sandbox)</td>
+<td align="left">Cenários de aprovação/rejeição/indisponibilidade automatizados com broker mockado; alerta de backlog ativo</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Merchant + eventos</strong></td>
+<td align="left">M</td>
+<td align="left">Criação de merchant/sócios/limites, <code>MerchantCreated</code>/<code>MerchantRejected</code>, <code>kafka_fallback</code> + drainer</td>
+<td align="left">S2 concluída; tópico <code>bifrost.masterdata.changes</code> criado</td>
+<td align="left">Eventos com envelope validado (schema registry/teste de contrato); cenário kafka-down automatizado</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Placement</strong></td>
+<td align="left">M</td>
+<td align="left">Consulta ao Sindri, cache local de capacidade (TTL 5 min), <code>HomeAssigned</code>, job de reconciliação</td>
+<td align="left">API de capacidade do Sindri disponível em staging (<a href="SPEC-033.html">SPEC-033</a> S5) ou stub</td>
+<td align="left">Cenários de placement normal/degradado/reconciliação automatizados; propagação ao Heimdall &lt; 5s medida</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — ActivationCode</strong></td>
+<td align="left">P</td>
+<td align="left">Geração assinada Ed25519 (Vault transit) + entrega via backoffice</td>
+<td align="left">Chave Ed25519 provisionada no Vault; SPEC-030 S2 pronta para validar</td>
+<td align="left">Cenário ponta a ponta (gerar código → ativar device no Svalinn) verde em staging</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-002 disponível; contrato do broker RF acordado (sandbox); chave Ed25519 provisionada no Vault.</li>
+<li><strong>DoD global:</strong> cenários Gherkin automatizados (broker mockado); fluxo 11.2 passos 1–2 e 4 demonstrado ponta a ponta em staging; revisão LGPD aprovada; OpenAPI publicada.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li><strong>Fontes v1:</strong> <code>v1/Vanir/docs/flows.md</code> (fluxos 1.1, 1.2 e compensações) · <code>v1/Vanir/docs/ARCHITECTURE-OVERVIEW.md</code> (modelo de domínio, state machine, RBAC) · <code>v1/Vanir/docs/components/vanir-core.md</code>, <code>vanir-api.md</code>, <code>vanir-controller.md</code>.</li>
+<li><strong>Documentos v2:</strong> <a href="vanir.html"><code>v2/services/vanir.md</code></a> · <a href="fluxos.html"><code>v2/flows/fluxos-cross-service.md</code></a> (§11.2) · <a href="sindri.html"><code>v2/services/sindri.md</code></a> · <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

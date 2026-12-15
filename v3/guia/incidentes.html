@@ -1,0 +1,62 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Falhas e retorno · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a aria-current="page" href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　11　FALHAS E RETORNO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 11　/　 BIFROST V3</div><h1>O que fazer quando algo para</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Guia do plantão</a><a href="#h1">Evacuação temporária de um Stamp</a><a href="#h2">Contingência de registro e risco financeiro</a><a href="#h3">Quando dois lados discordam</a></details><p>Primeiro descubra a extensão da falha. Uma adquirente lenta não exige mudar uma região inteira. Uma região fora do ar não torna todas as suas compras antigas inexistentes.</p>
+<h2 id="h0">Guia do plantão</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Sinal observado</th>
+<th>Primeira ação</th>
+<th>O que observar para voltar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Uma integração faz consultas em rajada</td>
+<td>Limitar consultas por origem, preservar capacidade de venda e mover o alvo para Q1.</td>
+<td>Confirmar vendas em Q1, filas dos vizinhos e consumo dos serviços comuns. Reintroduzir um grupo por vez.</td>
+</tr>
+<tr>
+<td>Suspeita de fraude</td>
+<td>Bloquear novas vendas do alvo, isolar também na reserva e registrar o alcance.</td>
+<td>Exigir revisão de risco e confirmações de aplicação. Manter canal de investigação separado.</td>
+</tr>
+<tr>
+<td>Uma adquirente está lenta</td>
+<td>Conter conexões por parceiro. Usar outra rota só para uma intenção ainda não enviada ou comprovadamente sem efeito.</td>
+<td>Validar sondas, poucas chamadas de teste e taxa de respostas. Conferir pedidos em trânsito.</td>
+</tr>
+<tr>
+<td>A1 não responde</td>
+<td>Descobrir se falhou o acesso ou o processamento. Consultar compras enviadas. Promover reserva apenas após verificar autoridade e capacidade.</td>
+<td>Conferir ausência de escrita dupla, origem dos pedidos e desfechos tardios.</td>
+</tr>
+<tr>
+<td>Cache compartilhado cai</td>
+<td>Limitar simultaneidade de leituras no banco por Cell, juntar buscas iguais e priorizar venda e recuperação.</td>
+<td>Medir fila do banco durante retorno com cache frio.</td>
+</tr>
+<tr>
+<td>Kafka ou relatórios param</td>
+<td>Preservar fatos e pendências locais. Marcar atraso na tela. Aplicar limite de armazenamento.</td>
+<td>Drenar com orçamento, comparar identificadores e totais, rejeitar eventos repetidos.</td>
+</tr>
+<tr>
+<td>Gestão global indisponível</td>
+<td>Permitir somente escopos conhecidos com configuração, identidade e autoridade ainda válidas. Congelar novas alocações.</td>
+<td>Conciliar versões antes de liberar alterações. Renovar sem aceitar versões regressivas.</td>
+</tr>
+<tr>
+<td>PostgreSQL local indisponível</td>
+<td>Sem registro alternativo comprovado, não aceitar nova venda naquela Cell. Avaliar reserva para novas intenções.</td>
+<td>Reconciliar o meio alternativo, chaves e valores antes de normalizar.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h1">Evacuação temporária de um Stamp</h2><figure><a href="figuras/incidentes-1.svg" target="_blank" rel="noopener"><img src="figuras/incidentes-1.svg" alt="Evacuação temporária de um Stamp"></a><figcaption>Evacuação temporária de um Stamp · <a target="_blank" rel="noopener" href="figuras/incidentes-1.svg">Ampliar ↗</a></figcaption></figure><ol>
+<li>Identificar o Stamp e os clientes atingidos. Medir tráfego de referência e capacidade real das reservas. Abrir incidente, registrar motivo e dois aprovadores distintos no fluxo manual.</li>
+<li>Sindri aceita a evacuação e entra em drenagem. Vanir registra indisponibilidade sobre o cadastro. A residência original permanece intacta. A proposta acrescenta a <a href="alocacao.html">verificação de autoridade</a> por vínculo antes de liberar escrita.</li>
+<li>Heimdall retira o destino indisponível e publica mapas assinados. Medir tanto a adoção da versão quanto as vendas efetivamente atendidas. Uma queda de demanda não equivale a migração.</li>
+<li>A <a href="SPEC-035.html">SPEC-035</a> mira mais de 99% do tráfego deslocado em até dez minutos <strong>após o comando</strong>. O tempo de percepção e o período de tolerância da automação vêm antes. Se a propagação falhar, conservar a drenagem, suspender novas mudanças e escalar.</li>
+<li>Após pelo menos 15 minutos de saúde estável, validar estado, pedidos pendentes e mapa. Retornar em grupos com versão maior. Observar outros 15 minutos, comparar atribuições e manter acesso às compras feitas na reserva.</li>
+</ol>
+<p>Para o modo automático, a base considera perda do sinal de vida por mais de três minutos, erros acima de 5% por cinco minutos ou p99 acima de um segundo por dez minutos. Há mais dez minutos de tolerância. Limita a uma evacuação automática por hora, exige pelo menos 50% de capacidade global restante e pausa com mais de três Stamps em alerta. <strong>Antes de automatizar</strong>, provar capacidade no destino específico e independência do monitor. O percentual global sozinho não resolve.</p>
+<h2 id="h2">Contingência de registro e risco financeiro</h2><p>O <a href="huginn.html">Huginn, seção 3.4</a> descreve SiP, processamento em contingência com registro local criptografado. Separar dois experimentos. No primeiro, a adquirente continua respondendo e o registro muda de meio. No segundo, alguém assume risco de liberar sem resposta externa. O segundo exige política explícita e fica fora do piloto.</p>
+<p><strong>Ensaio do primeiro modo.</strong> Derrubar o banco, garantir um único dono por registro alternativo, interromper o processo após gravar e recuperar o volume em outra instância autorizada. Reproduzir entradas por ordem, validar integridade e deduplicar antes de publicar. A base propõe parar em 90% de ocupação e retomar abaixo de 70%. Simular volume cheio, acesso indisponível e perda completa do volume. Sem prova de durabilidade, reportar perda possível e manter o modo desativado.</p>
+<h2 id="h3">Quando dois lados discordam</h2><p>Uma resposta positiva tardia pode cruzar com um pedido de desfazimento já enviado. Agrupar por vínculo, compra, referência externa e comando. Reter os dois fatos, suspender novas ações financeiras automáticas e consultar a adquirente. Se não houver desfecho, abrir caso com responsável, idade e próxima consulta. Encerrar com prova do resultado final, sem usar a ordem de chegada dos eventos como critério financeiro.</p>
+<footer><a href="alocacao.html">← Alocação e quarentena</a><a href="operacao.html">Capacidade e operação →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

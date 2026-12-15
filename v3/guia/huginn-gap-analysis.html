@@ -1,0 +1,818 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huginn — Gap Analysis &amp; Plano de Melhoria · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · huginn-gap-analysis</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/huginn-gap-analysis.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Huginn — Gap Analysis &amp; Plano de Melhoria</h1><details class="toc"><summary>Nesta página · 6 seções</summary><a href="#h0">1. Contexto</a><a href="#h1">2. Gaps Identificados</a><a href="#h2">3. Referência Cruzada com Gaps do Svalinn</a><a href="#h3">4. Priorização e Roadmap</a><a href="#h4">5. Impacto Financeiro Estimado</a><a href="#h5">6. ADRs Sugeridas</a></details><hr>
+<h2 id="h0">1. Contexto</h2><p>Esta análise foi conduzida a partir da leitura integral do Huginn v7.0 (1228 linhas), de todos os serviços do Bifrost v2 (Svalinn, Heimdall, Muninn, Vanir, Sindri, Brokkr), das ADRs, dos padrões globais e da análise de gaps anterior do Svalinn.</p>
+<p>O foco é triplo, em ordem de prioridade:</p>
+<ol>
+<li><strong>Disponibilidade 24/7</strong> — sistema fora é pagamento perdido. O cliente no POS não espera.</li>
+<li><strong>Eficiência transacional</strong> — menor latência possível no hot path. Cada milissegundo conta quando se processa milhões de transações/dia.</li>
+<li><strong>Custo por transação</strong> — rentabilidade via MDR exige routing inteligente, uso eficiente de recursos e minimização de falhas evitáveis.</li>
+</ol>
+<p>Premissa central: <strong>o pagamento é o coração do Bifrost</strong>. Todo serviço — Svalinn, Heimdall, Vanir, Muninn, Sindri, Brokkr — existe para servir o Huginn. Gaps em serviços satélite que impactam o fluxo transacional são tratados aqui com a mesma severidade.</p>
+<p>Os gaps estão organizados por criticidade (P0 a P3), cada um com diagnóstico, impacto financeiro/operacional, e plano de correção detalhado.</p>
+<hr>
+<h2 id="h1">2. Gaps Identificados</h2><h3>GAP-HUG-001 — Ausência de Connection Pool Persistente para Adquirentes ISO 8583/TCP (P0)</h3><p><strong>Diagnóstico:</strong> O Huginn documenta &quot;Conexão direta com adquirentes via ISO 8583 / TCP&quot; e retry com backoff exponencial, mas não especifica estratégia de connection pooling. Cada transação potencialmente abre uma nova conexão TCP (handshake 3-way + TLS handshake se aplicável), processa a mensagem, e fecha.</p>
+<p><strong>Impacto:</strong> O TCP handshake custa ~1-3ms em rede local, mas 20-80ms para adquirentes em datacenters remotos. O TLS handshake (se implementado conforme GAP-03 do Svalinn) adiciona mais 30-100ms. Para um gateway que almeja p99 &lt; 200ms no authorize completo, gastar 50-180ms apenas em estabelecimento de conexão é inaceitável. Em alta volumetria (10k+ TPS), a criação de sockets efêmeros causa port exhaustion no kernel (ephemeral ports finitos em ~28k no Linux default). Além disso, conexões novas consomem 10x mais CPU do que reutilizar uma conexão keep-alive.</p>
+<p><strong>Cálculo de impacto financeiro:</strong> Se 10% das transações sofrem latência adicional de 100ms por falta de pool, e 0.1% dessas resultam em timeout (cliente desiste no POS), com TPV (Total Payment Volume) de R$ 1B/mês e MDR médio de 2%, o custo é ~R$ 200k/mês em transações perdidas.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Connection Pool por Adquirente por Cell:</strong> Implementar pool de conexões TCP persistentes (keep-alive) para cada adquirente configurada. Cada pool gerenciado com parâmetros:</p>
+<ul>
+<li><code>min_idle</code>: 2 (mantém conexões quentes mesmo em baixo tráfego)</li>
+<li><code>max_active</code>: 50 (por adquirente, por Cell — evita monopolizar recursos)</li>
+<li><code>max_wait</code>: 500ms (tempo máximo para obter conexão do pool antes de fail-fast)</li>
+<li><code>idle_timeout</code>: 300s (fecha conexões ociosas após 5min — respeita limites do adquirente)</li>
+<li><code>validation_interval</code>: 30s (health probe periódico na conexão — detecta half-open)</li>
+</ul>
+</li>
+<li><p><strong>Health Probing Ativo:</strong> Enviar X800 (Network Management) periódico em conexões idle para validar que a adquirente ainda aceita a conexão. ISO 8583 define X800 como echo test — custo zero de negócio.</p>
+</li>
+<li><p><strong>Warmup no Startup:</strong> Ao iniciar, o pod Huginn pré-estabelece <code>min_idle</code> conexões com cada adquirente antes de aceitar tráfego (readiness probe vinculada ao pool warmup).</p>
+</li>
+<li><p><strong>Métricas do Pool:</strong></p>
+<ul>
+<li><code>huginn_acquirer_pool_active{acquirer}</code> — conexões ativas</li>
+<li><code>huginn_acquirer_pool_idle{acquirer}</code> — conexões idle</li>
+<li><code>huginn_acquirer_pool_wait_ms{acquirer}</code> — tempo de espera por conexão</li>
+<li><code>huginn_acquirer_pool_exhausted_total{acquirer}</code> — vezes que pool ficou esgotado</li>
+<li>Alerta: <code>pool_exhausted &gt; 0</code> em 5min → P1</li>
+</ul>
+</li>
+<li><p><strong>Documentar no Huginn.md:</strong> Seção 3.x — Connection Pool Management. Incluir na Stack Tecnológico como componente explícito.</p>
+</li>
+<li><p><strong>ADR sugerida:</strong> ADR-BIFROST-030 — Connection Pooling Persistente para Adquirentes ISO 8583.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-002 — Ausência de Circuit Breaker por Adquirente (P0)</h3><p><strong>Diagnóstico:</strong> O Huginn documenta circuit breaker entre Huginn ↔ PostgreSQL (3 falhas consecutivas → SiP mode), mas não menciona circuit breaker por adquirente. A seção 3.2 descreve retry (2 tentativas + failover para rota alternativa), mas sem isolamento de falha entre adquirentes.</p>
+<p><strong>Impacto:</strong> Se a Cielo (por exemplo) entra em degradação e responde com 5xx ou timeout consistente, o Huginn continua enviando transações para ela (consumindo slots do connection pool, threads do worker, e segundos do context deadline) até que os 2 retries se esgote. Em alta volumetria, isso bloqueia threads do Quarkus IO thread pool, causando backpressure para TODAS as adquirentes — inclusive as saudáveis. Uma adquirente degradada derruba o throughput do sistema inteiro. Isso é o oposto de fault isolation.</p>
+<p><strong>Impacto financeiro:</strong> Se Cielo processa 40% do tráfego e entra em degradação por 10 minutos, sem circuit breaker as outras 60% de transações (Rede, Stone, etc.) também sofrem latência elevada. Com 5000 TPS total, 10 minutos de degradação parcial = ~1.5M transações impactadas. Se 5% resultam em timeout → 75k transações perdidas.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Circuit Breaker por Adquirente (Resilience4j):</strong> Cada adquirente tem seu próprio circuit breaker com configuração independente:</p>
+<ul>
+<li><code>failure_rate_threshold</code>: 50% (em janela de 20 chamadas)</li>
+<li><code>slow_call_rate_threshold</code>: 80% (chamadas &gt; 20s = slow)</li>
+<li><code>slow_call_duration_threshold</code>: 20s</li>
+<li><code>wait_duration_in_open_state</code>: 30s</li>
+<li><code>permitted_calls_in_half_open</code>: 5</li>
+<li><code>sliding_window_type</code>: COUNT_BASED</li>
+<li><code>sliding_window_size</code>: 20</li>
+</ul>
+</li>
+<li><p><strong>Comportamento com Circuito Aberto:</strong></p>
+<ul>
+<li>Se adquirente primária em OPEN → failover imediato para <code>fallback_acquirer</code> (sem gastar retries)</li>
+<li>Se ambas (primária e fallback) em OPEN → fail-fast 502 para SDK</li>
+<li>O Muninn recebe 502 e faz failover de Cell (se Spare Cell disponível)</li>
+</ul>
+</li>
+<li><p><strong>Bulkhead por Adquirente (Thread Isolation):</strong> Cada adquirente opera em thread pool isolado (Quarkus virtual threads com semaphore limiter):</p>
+<ul>
+<li><code>max_concurrent_calls</code>: 200 (por adquirente, por pod)</li>
+<li>Previne que uma adquirente lenta consuma todos os threads disponíveis</li>
+</ul>
+</li>
+<li><p><strong>Métricas:</strong></p>
+<ul>
+<li><code>huginn_circuit_breaker_state{acquirer}</code> — CLOSED/OPEN/HALF_OPEN</li>
+<li><code>huginn_circuit_breaker_failure_rate{acquirer}</code> — gauge</li>
+<li><code>huginn_bulkhead_available{acquirer}</code> — slots disponíveis</li>
+<li>Alerta: circuit breaker OPEN por &gt; 2min → P0 (página para on-call)</li>
+</ul>
+</li>
+<li><p><strong>Dashboard de Saúde de Adquirentes:</strong> Painel operacional com approval rate, latência p95, failure rate, estado do circuit breaker — por adquirente, por Stamp, por Cell.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-003 — Routing Rules Engine sem Otimização Dinâmica de Custo (P0)</h3><p><strong>Diagnóstico:</strong> A Routing Rules Engine (seção 2.4) usa regras declarativas JSON com prioridade estática (menor prioridade = primeiro match). As regras são <code>ROUTING</code> (seleção de adquirente) ou <code>VALIDATION</code> (bloqueio). Não há componente de custo, approval rate histórico, ou performance dinâmica na decisão de roteamento. A rota default (fallback) é fixa por merchant no Vanir.</p>
+<p><strong>Impacto:</strong> Este é o gap com maior impacto financeiro direto. O MDR (Merchant Discount Rate) é composto por interchange (fixo, pago ao emissor), taxa de bandeira (fixa), e markup do adquirente (variável). O markup varia significativamente entre adquirentes, e também varia por volume, produto (crédito/débito), e perfil de risco. Uma engine de roteamento puramente estática não captura essas variações. Exemplo: se Cielo cobra 0.5% de markup em débito contactless e Rede cobra 0.3%, rotear 100% para Cielo (porque é a regra estática de prioridade 1) custa 0.2% a mais por transação. Em R$ 1B/mês de TPV débito, isso são R$ 2M/mês de margem perdida.</p>
+<p>Além do custo, a approval rate varia entre adquirentes por segmento. Cielo pode ter 98% de aprovação em crédito parcelado, mas Rede pode ter 99.2%. Rotear parcelado para Rede aumenta revenue sem custo adicional.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Extensão do Contrato de Regras — Tipo <code>COST_OPTIMIZED</code>:</strong> Adicionar um terceiro tipo de regra além de ROUTING e VALIDATION:</p>
+<pre><code>{
+  &quot;rule_id&quot;: &quot;cost-opt-debit-contactless&quot;,
+  &quot;type&quot;: &quot;COST_OPTIMIZED&quot;,
+  &quot;priority&quot;: 10,
+  &quot;conditions&quot;: [
+    { &quot;field&quot;: &quot;transaction.product&quot;, &quot;operator&quot;: &quot;EQUALS&quot;, &quot;value&quot;: &quot;debit&quot; },
+    { &quot;field&quot;: &quot;card.input_mode&quot;, &quot;operator&quot;: &quot;EQUALS&quot;, &quot;value&quot;: &quot;CONTACTLESS_EMV&quot; }
+  ],
+  &quot;candidates&quot;: [
+    { &quot;acquirer&quot;: &quot;CIELO&quot;, &quot;weight&quot;: 0 },
+    { &quot;acquirer&quot;: &quot;REDE&quot;, &quot;weight&quot;: 0 },
+    { &quot;acquirer&quot;: &quot;STONE&quot;, &quot;weight&quot;: 0 }
+  ],
+  &quot;optimization&quot;: &quot;LOWEST_COST&quot;,
+  &quot;signature&quot;: &quot;...&quot;
+}</code></pre></li>
+<li><p><strong>Acquirer Cost Table (gerenciada no Vanir):</strong> Tabela de custos por adquirente, atualizada mensalmente (ou sob demanda quando contratos mudam):</p>
+<ul>
+<li><code>acquirer_id</code>, <code>product</code> (credit/debit/voucher), <code>brand</code> (VISA/MASTER/ELO/etc), <code>installments_range</code>, <code>volume_tier</code>, <code>cost_bps</code> (custo em basis points)</li>
+<li>Cacheada no Dragonfly L2 (mesmo mecanismo de <code>MasterDataChanged</code>)</li>
+<li>Assinada pelo Svalinn (mesma cadeia de confiança das routing rules)</li>
+</ul>
+</li>
+<li><p><strong>Approval Rate Scoring (realtime):</strong> O Huginn já tem <code>huginn_approval_rate</code> como métrica. Estender para coletar approval rate por {adquirente, produto, brand} em sliding window de 1h. Armazenar no Dragonfly L2 (dados derivados) para manter consistência entre pods. Quando o tipo é <code>COST_OPTIMIZED</code>, a engine calcula:</p>
+<pre><code>score(acquirer) = (1 - cost_bps/10000) × approval_rate × (1 - slow_call_rate)</code></pre><p>O acquirer com maior score vence. Os pesos (<code>weight</code>) no candidates podem ser usados para override manual (ex: garantir mínimo de 20% para cada adquirente por questões contratuais).</p>
+</li>
+<li><p><strong>Fallback Determinístico:</strong> Se score empata ou dados insuficientes (cold start), usa a prioridade estática existente. Regras <code>COST_OPTIMIZED</code> coexistem com regras <code>ROUTING</code> clássicas — não quebra compatibilidade.</p>
+</li>
+<li><p><strong>Métricas de Custo:</strong></p>
+<ul>
+<li><code>huginn_transaction_cost_bps{acquirer, product, brand}</code> — custo efetivo por transação (basis points)</li>
+<li><code>huginn_routing_savings_bps</code> — diferença entre custo da rota escolhida vs. rota mais cara disponível</li>
+<li><code>huginn_routing_optimization_type{type}</code> — counter por tipo de regra (ROUTING vs COST_OPTIMIZED)</li>
+</ul>
+</li>
+<li><p><strong>Dashboard de Rentabilidade:</strong> TPV por adquirente, custo médio por transação, spread entre adquirentes, savings acumulados.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-004 — Timeout de 30s para Adquirente Inaceitável em Card-Present (P0)</h3><p><strong>Diagnóstico:</strong> A Timeout Cascade (seção 3.1) define Socket Timeout = 30s (Huginn → Adquirente), Context Deadline = 32s, SDK Timeout = 35s. Esses valores são documentados como &quot;configuráveis por adquirente&quot;, mas o default de 30s é excessivo para cenários card-present.</p>
+<p><strong>Impacto:</strong> No mundo físico (cartão presente), o cliente está no caixa, com fila atrás. A experiência aceitável é &lt; 5s total (tap/insert → resposta na tela). O SLO global do Bifrost é p99 &lt; 200ms para o authorize, mas se a adquirente demora 25s para responder (e o Huginn espera 30s antes de timeout), o cliente já desistiu, o operador já cancelou, e a transação é perdida. Pior: se a adquirente eventualmente aprova após 25s, o Huginn grava APPROVED, mas o cliente já foi embora — gerando uma transação fantasma que precisa de undo/reversal.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Timeout Tiered por Cenário (Card-Present vs Card-Not-Present):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">Socket Timeout</th>
+<th align="left">Context Deadline</th>
+<th align="left">SDK Timeout</th>
+<th align="left">Justificativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Card-Present (chip/contactless)</td>
+<td align="left">12s</td>
+<td align="left">14s</td>
+<td align="left">17s</td>
+<td align="left">Cliente no POS, experiência &lt; 5s ideal, &lt; 17s máximo tolerável</td>
+</tr>
+<tr>
+<td align="left">Card-Not-Present (typed/e-comm)</td>
+<td align="left">30s</td>
+<td align="left">32s</td>
+<td align="left">35s</td>
+<td align="left">Ambiente online, tolerância maior</td>
+</tr>
+<tr>
+<td align="left">Transit (TAP_IN, contactless)</td>
+<td align="left">5s</td>
+<td align="left">7s</td>
+<td align="left">10s</td>
+<td align="left">Validador de transporte, passageiro em movimento</td>
+</tr>
+</tbody></table></div>
+</li>
+<li><p><strong>Derivação Automática do Cenário:</strong> O Huginn já recebe <code>input_mode</code> no payload. Mapear:</p>
+<ul>
+<li><code>CHIP_EMV</code>, <code>CONTACTLESS_EMV</code>, <code>MAGNETIC_STRIPE</code>, <code>FALLBACK_MAGNETIC</code> → card-present</li>
+<li><code>TYPED</code> → card-not-present</li>
+<li><code>CONTACTLESS_EMV</code> + <code>transit != null</code> → transit</li>
+<li>O timeout é selecionado automaticamente, sem campo adicional no payload</li>
+</ul>
+</li>
+<li><p><strong>Early Timeout Warning:</strong> Se a adquirente não responde em 80% do socket timeout (ex: 9.6s para card-present), o Huginn emite uma métrica <code>huginn_acquirer_slow_response{acquirer}</code>. Isso alimenta o circuit breaker (GAP-HUG-002) e o scoring de approval rate (GAP-HUG-003).</p>
+</li>
+<li><p><strong>Atualizar Seção 3.1 do Huginn.md:</strong> Substituir a tabela de timeouts estáticos por tabela tiered. Documentar a derivação automática.</p>
+</li>
+<li><p><strong>Atualizar Vanir:</strong> O campo <code>sdk_timeout_seconds</code> no contexto do merchant deve suportar valores por cenário (ou ser derivado no Muninn a partir do <code>input_mode</code>).</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-005 — X202 (Confirmação) sem Store-and-Forward Resiliente (P0)</h3><p><strong>Diagnóstico:</strong> A seção 5.9 documenta que a X202 é &quot;fire-and-forget com retransmissão&quot; e menciona &quot;store-and-forward (advice é point-to-point, entrega garantida)&quot;. Porém, não há detalhamento do mecanismo de store-and-forward: onde é persistida a X202 pendente? Qual o retry policy? Qual o timeout máximo de retransmissão? O que acontece se o pod morre entre o APPROVED e o envio da X202?</p>
+<p><strong>Impacto:</strong> Se a X202 não chega à adquirente, o comportamento varia: algumas adquirentes auto-reversam (perda de receita — transação aprovada mas desfeita), outras auto-confirmam (risco financeiro se a transação deveria ter sido desfeita). Em ambos os cenários, o Bifrost perde controle sobre o ciclo transacional. Para high-volume, mesmo 0.01% de X202 perdidas = centenas de transações/dia em estado inconsistente.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Tabela <code>pending_confirmations</code> no PostgreSQL da Cell:</strong> Após receber X210 com aprovação, Huginn insere um registro na tabela <code>pending_confirmations</code> (mesma transaction do INSERT em <code>payment_events</code> — sem overhead adicional de I/O):</p>
+<pre><code>CREATE TABLE pending_confirmations (
+    id              BIGSERIAL PRIMARY KEY,
+    idempotency_key VARCHAR(64) NOT NULL UNIQUE,
+    acquirer_id     VARCHAR(20) NOT NULL,
+    iso_message     BYTEA NOT NULL,        -- X202 serializada (b8583)
+    attempts        SMALLINT DEFAULT 0,
+    next_retry_at   TIMESTAMPTZ NOT NULL,
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    confirmed_at    TIMESTAMPTZ            -- NULL até confirmação
+);</code></pre></li>
+<li><p><strong>Envio Imediato + Retry Scheduler:</strong> Huginn tenta enviar X202 imediatamente após persistir. Se falha (timeout, connection error), o registro permanece com <code>confirmed_at = NULL</code>. Um scheduler (Quarkus <code>@Scheduled</code>, 5s interval) consulta <code>pending_confirmations WHERE confirmed_at IS NULL AND next_retry_at &lt;= NOW()</code> e retransmite.</p>
+</li>
+<li><p><strong>Retry Policy:</strong></p>
+<ul>
+<li>Max attempts: 10</li>
+<li>Backoff: exponencial com jitter (5s, 10s, 20s, 40s, 80s, 160s, 300s, 300s, 300s, 300s)</li>
+<li>Após 10 tentativas (~20min total): marca como <code>FAILED</code>, publica evento <code>ConfirmationFailed</code> no Kafka para operação reconciliar manualmente</li>
+<li>Métrica: <code>huginn_x202_retry_total{acquirer, attempt}</code>, <code>huginn_x202_failed_total</code></li>
+</ul>
+</li>
+<li><p><strong>Pod Death Recovery:</strong> Se o pod morre entre APPROVED e envio da X202, o scheduler de outro pod da mesma Cell pega o registro pendente (query na tabela compartilhada). A tabela está no PG da Cell, compartilhado entre todos os pods Huginn daquela Cell.</p>
+</li>
+<li><p><strong>Cleanup:</strong> Registros com <code>confirmed_at IS NOT NULL</code> são elegíveis para archive após 7 dias (movidos para partição cold ou deletados — a confirmação já está registrada em <code>payment_events</code> como CONFIRMED).</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-006 — Remoção do Cache L1 e Pressão no L2 (P1)</h3><p><strong>Diagnóstico:</strong> Com a remoção do cache L1 por pod, o Dragonfly L2 se torna o único cache do hot path. Qualquer degradação no L2 (latência de GET/SET, evictions, CPU saturada) se traduz diretamente em aumento de latência transacional.</p>
+<p><strong>Impacto:</strong> Latência p99 do authorize aumenta e pode haver aumento de carga no PostgreSQL em caso de misses/evictions. Em Stamps com alta densidade, isso pode degradar throughput e disponibilidade percebida.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><strong>SLOs de L2:</strong> definir e alertar p95/p99 de <code>GET/SET</code> no Dragonfly por database (<code>db0</code>) e por comando.</li>
+<li><strong>Capacity planning:</strong> sizing de RAM/CPU do Dragonfly por Stamp baseado em working set (ctx + rules + bins + idempotency + rate limit).</li>
+<li><strong>Eviction control:</strong> monitorar <code>evictions_total</code> no <code>db0</code>. Alerta se evictions transacionais &gt; threshold sustentado.</li>
+<li><strong>Fallback controlado para PG:</strong> circuit breaker/limites para evitar thundering herd no PostgreSQL quando L2 degrada.</li>
+</ol>
+<hr>
+<h3>GAP-HUG-007 — Dragonfly Compartilhado sem Isolamento entre Huginn e Heimdall (P1)</h3><p><strong>Diagnóstico:</strong> O padrão global define &quot;1 instância Dragonfly por Stamp, compartilhada entre todas as Cells&quot;. Huginn usa Dragonfly para cache L2 (contexto transacional, idempotency, routing rules) e Heimdall usa para cache de topology maps. Não há isolamento de namespace, QoS, ou priorização de operações.</p>
+<p><strong>Impacto:</strong> Dois riscos. Primeiro, um burst de invalidação de topology maps (ex: evento <code>CellDown</code> causa refresh de todos os merchants daquela Cell) pode causar eviction LRU de chaves transacionais do Huginn, gerando cache misses no hot path de pagamento. Segundo, uma operação pesada do Heimdall (scan de keyspace, bulk set) pode causar latência spike no Dragonfly, impactando a latência de idempotency check do Huginn (que está no critical path).</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Namespace Isolation via Key Prefix:</strong> Prefixar todas as chaves Huginn com <code>txn:</code> e Heimdall com <code>topo:</code>. Configurar eviction policy por prefix (Dragonfly suporta <code>maxmemory-policy</code> por database/namespace em versões recentes).</p>
+</li>
+<li><p><strong>Priorização de Operações:</strong> Configurar Huginn para usar Dragonfly database 0 e Heimdall database 1. Se Dragonfly suportar, atribuir mais memória ao database 0 (transacional).</p>
+</li>
+<li><p><strong>Rate Limiting no Heimdall:</strong> O Heimdall não deve fazer bulk operations (scan, flushdb) no Dragonfly compartilhado. Invalidações devem ser pontuais (DEL por chave) e rate-limited.</p>
+</li>
+<li><p><strong>Avaliação de Dragonfly Dedicado:</strong> Para Stamps de alta volumetria (&gt; 5000 TPS), considerar uma instância Dragonfly dedicada para o Huginn. Custo adicional de ~256MB-1GB de RAM por Stamp, mas elimina contention. Incluir como configuração por Stamp (nem todos precisam).</p>
+</li>
+<li><p><strong>Métricas de Contention:</strong></p>
+<ul>
+<li><code>dragonfly_cmd_latency_ms{db, cmd}</code> — latência por database e comando</li>
+<li><code>dragonfly_evictions_total{db}</code> — evictions por database</li>
+<li>Alerta: evictions no db0 (Huginn) &gt; 100/min → investigar pressão do Heimdall</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-008 — Kafka Publishing Síncrono no Hot Path (P1)</h3><p><strong>Diagnóstico:</strong> O fluxo de escrita (seção 3.5) é: <code>INSERT no PG local → Kafka publish → (se Kafka falha) kafka_fallback no PG</code>. O publish no Kafka Global está no hot path — se a latência do Kafka aumenta (broker overloaded, network), a latência do authorize aumenta proporcionalmente.</p>
+<p><strong>Impacto:</strong> O Kafka Global está no Stamp-MGMT (remoto ao Stamp regional). A latência de publish cross-region pode ser 10-50ms em operação normal, mas 200ms+ em picos. Esse tempo é adicionado ao context deadline (que já inclui socket timeout da adquirente + processamento). Para card-present com context deadline de 14s (GAP-HUG-004), cada ms conta. Pior: se o Kafka estiver lento (mas não down), o publish não cai no kafka_fallback (que só ativa quando Kafka está indisponível), mas adia a resposta ao SDK.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Kafka Publish Assíncrono (Fire-and-Forget com Buffer):</strong> O Huginn não espera o ack do Kafka no hot path. O publish é feito de forma assíncrona (Kafka <code>acks=1</code> para garantir ao menos 1 broker recebeu, mas não espera pelo ack no thread transacional). A resposta ao SDK é enviada assim que o INSERT no PG local completa.</p>
+</li>
+<li><p><strong>Outbox Pattern com Polling Publisher:</strong> Alternativa mais resiliente ao fire-and-forget: a tabela <code>payment_events</code> já funciona como outbox (append-only). Um background thread (ou sidecar) faz polling na tabela e publica no Kafka. Isso desacopla completamente o Kafka do hot path.</p>
+<ul>
+<li>Polling interval: 100ms (latência máxima de 100ms para centralização, aceitável)</li>
+<li>Batch size: 100 eventos por batch (Kafka producer batch)</li>
+<li>Se Kafka indisponível: polling para naturalmente (sem kafka_fallback separado — a tabela <code>payment_events</code> É o outbox)</li>
+</ul>
+</li>
+<li><p><strong>Eliminação da Tabela <code>kafka_fallback</code>:</strong> Se adotar o Outbox Pattern, a tabela <code>kafka_fallback</code> se torna redundante — <code>payment_events</code> já é o buffer durável. Simplifica a arquitetura e elimina a lógica de drainer separado.</p>
+</li>
+<li><p><strong>Métricas:</strong></p>
+<ul>
+<li><code>huginn_outbox_lag_ms</code> — diferença entre <code>created_at</code> mais antigo não publicado e NOW()</li>
+<li><code>huginn_outbox_pending_count</code> — registros pendentes de publicação</li>
+<li>Alerta: <code>outbox_lag_ms &gt; 5000</code> → Kafka lento ou indisponível</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-009 — Ausência de Métricas de Custo e Rentabilidade por Transação (P1)</h3><p><strong>Diagnóstico:</strong> As métricas de negócio (seção 3.8) cobrem approval rate, volume financeiro, timeouts, input mode, installments e facilitadores. Não há nenhuma métrica de custo — nem custo por transação, nem custo por adquirente, nem spread entre adquirentes, nem MDR efetivo.</p>
+<p><strong>Impacto:</strong> Sem métricas de custo, é impossível otimizar routing para rentabilidade. O time de operações não sabe se a regra de roteamento atual é ótima ou se está deixando margem na mesa. Decisões de renegociação de contratos com adquirentes ficam baseadas em &quot;feeling&quot; em vez de dados.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Métricas de Custo no Huginn:</strong></p>
+<ul>
+<li><code>huginn_transaction_cost_bps{acquirer, product, brand, installments_bucket}</code> — custo efetivo em basis points (calculado a partir da acquirer cost table do GAP-HUG-003)</li>
+<li><code>huginn_transaction_revenue_bps{product, brand}</code> — MDR cobrado do merchant</li>
+<li><code>huginn_transaction_margin_bps</code> — <code>revenue_bps - cost_bps</code> (margem líquida por transação)</li>
+<li><code>huginn_routing_savings_bps</code> — diferença entre custo da rota escolhida e custo da rota mais cara</li>
+</ul>
+</li>
+<li><p><strong>Contadores Financeiros:</strong></p>
+<ul>
+<li><code>huginn_cost_total_cents{acquirer}</code> — custo acumulado por adquirente</li>
+<li><code>huginn_revenue_total_cents</code> — receita acumulada</li>
+<li><code>huginn_lost_revenue_cents{reason}</code> — receita perdida por timeout, decline evitável, etc.</li>
+</ul>
+</li>
+<li><p><strong>Dashboard de P&amp;L Transacional:</strong> Receita vs custo por hora/dia/semana, breakdown por adquirente, produto, brand. Identificação de segmentos com margem negativa. Simulação de &quot;what-if&quot; com routing alternativo.</p>
+</li>
+<li><p><strong>Publicação no Kafka para Analytics:</strong> Estender o evento de transação publicado no Kafka Global com campos <code>cost_bps</code> e <code>routing_decision_reason</code>. O Stamp-MGMT consome para o PostgreSQL Reporting, habilitando análises históricas de custo.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-010 — Ausência de Cache Warm-Up em Deploy/Restart (P1)</h3><p><strong>Diagnóstico:</strong> Sem cache local por pod, a penalidade de cold-start está concentrada em (1) warm-up de conexões/pools e (2) capacidade do L2 em servir o working set compartilhado. Pod novo não “aquece L1”, mas pode aumentar concorrência sobre o L2 e, em caso de misses, sobre o PG.</p>
+<p><strong>Impacto:</strong> Em rolling deploy de 10 pods, cada pod novo tem cold cache. Se o deploy leva 2 minutos e cada pod processa 500 TPS, são ~60k transações com latência elevada por pod (adicional de ~500μs por cache miss L2, ou ~2ms se miss L2 e hit PG). Em cenários de scale-up rápido (Black Friday, pico de fim de dia), todos os pods novos começam frios simultaneamente, criando uma onda de carga no Dragonfly/PG.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Connection warm-up:</strong> garantir pool de conexões para Dragonfly pronto antes de readiness.</p>
+</li>
+<li><p><strong>Evitar operações pesadas:</strong> não usar <code>SCAN</code>/bulk preload no keyspace <code>txn:</code> durante startup. Se precisar, limitar por orçamento de tempo/OPS e fazer fora do hot path.</p>
+</li>
+<li><p><strong>Readiness Probe Vinculada ao Warm-Up:</strong> Pod só é marcado Ready (aceita tráfego) quando warm-up completa ou atinge timeout de 10s (o que ocorrer primeiro). Previne que o load balancer envie tráfego para pod com cache frio.</p>
+</li>
+<li><p><strong>Gradual Traffic Ramp-Up:</strong> Combinação com HPA: pod novo recebe tráfego gradualmente (10% → 50% → 100% ao longo de 30s). Configurável via weight adjustment no Ingress/Service mesh.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-011 — <code>payment_events</code> sem Particionamento Temporal (P1)</h3><p><strong>Diagnóstico:</strong> A tabela <code>payment_events</code> é append-only (somente INSERT), com <code>idempotency_key UNIQUE</code> e <code>created_at TIMESTAMPTZ</code>. Não há menção a particionamento. Em alta volumetria, esta tabela cresce indefinidamente.</p>
+<p><strong>Impacto:</strong> PostgreSQL com tabelas grandes (100M+ rows) sofre degradação em: VACUUM (mais lento, mais WAL), index maintenance (B-tree depth aumenta), UNIQUE constraint check (idempotency_key lookup fica mais lento à medida que o índice cresce). Para um gateway de pagamentos com 5000 TPS por Cell, são ~432M rows/dia. Sem particionamento, a tabela atinge 1B rows em ~2.3 dias.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Particionamento por Range Temporal (PostgreSQL native):</strong></p>
+<pre><code>CREATE TABLE payment_events (
+    id              BIGSERIAL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    idempotency_key VARCHAR(64) NOT NULL,
+    -- demais campos...
+    PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (created_at);
+
+-- Partições diárias
+CREATE TABLE payment_events_20260314
+    PARTITION OF payment_events
+    FOR VALUES FROM ('2026-03-14') TO ('2026-03-15');</code></pre></li>
+<li><p><strong>Automação de Partições:</strong> pg_partman (extensão PostgreSQL) ou script operacional cria partições futuras automaticamente (7 dias à frente). Partições antigas (&gt; 90 dias) são detached e arquivadas (pg_dump + object storage).</p>
+</li>
+<li><p><strong>Idempotency Key Uniqueness por Partição:</strong> A UNIQUE constraint em <code>idempotency_key</code> deve ser local à partição (ou global via <code>(idempotency_key, created_at)</code> composite). Para idempotency de 24h (cenário típico), a consulta é <code>WHERE created_at &gt; NOW() - interval &#39;24 hours&#39; AND idempotency_key = ?</code> — atinge no máximo 2 partições (hoje + ontem).</p>
+</li>
+<li><p><strong>Impacto no Kafka Outbox (GAP-HUG-008):</strong> Se adotar outbox pattern, o polling publisher deve consultar apenas a partição ativa (hoje). Adicionar coluna <code>published_at TIMESTAMPTZ</code> na tabela ou usar tabela de controle separada.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-012 — Reconciliação Cross-Cell para Blind Reversal Incompleta (P2)</h3><p><strong>Diagnóstico:</strong> A jornada 5.12 (Blind Reversal) descreve o cenário: SDK timeout na Cell-01 → failover para Cell-02 → Cell-02 envia X400 à adquirente → evento publicado no Kafka. Mas não detalha o que acontece quando a Cell-01 volta online: como reconciliar se a Cell-01 eventualmente recebeu a resposta X210 da adquirente (aprovação) mas a Cell-02 já enviou X400 (reversal)?</p>
+<p><strong>Impacto:</strong> Cenário de inconsistência: Cell-01 tem transação APPROVED (ou mesmo CONFIRMED se a X202 foi enviada), Cell-02 tem REVERSED. A adquirente pode ter processado ambas (se o X400 chegou após a adquirente processar o X200). Sem reconciliação, o merchant pode ser cobrado duas vezes ou o portador pode ter débito fantasma.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Reconciliação Automática via Kafka Events:</strong> Quando a Cell-01 volta online, o drainer do SiP (ou do kafka_fallback) publica os eventos pendentes. Um consumer dedicado no Stamp-MGMT (ou no Huginn da Cell) detecta conflito:</p>
+<ul>
+<li>Se <code>idempotency_key</code> aparece como APPROVED na Cell-01 e REVERSED na Cell-02 → emite alerta P1 + undo automático na Cell-01 (X420)</li>
+<li>Se <code>idempotency_key</code> aparece como CONFIRMED na Cell-01 e REVERSED na Cell-02 → emite alerta P0 + refund automático ou escalonamento para operação manual</li>
+</ul>
+</li>
+<li><p><strong>Campo <code>reconciliation_status</code> no <code>payment_events</code>:</strong></p>
+<ul>
+<li><code>NORMAL</code> — transação processada sem conflito</li>
+<li><code>CONFLICT_DETECTED</code> — inconsistência cross-cell identificada</li>
+<li><code>RECONCILED</code> — conflito resolvido (automaticamente ou manualmente)</li>
+</ul>
+</li>
+<li><p><strong>Tabela de Reconciliação:</strong></p>
+<pre><code>CREATE TABLE cross_cell_reconciliation (
+    id                  BIGSERIAL PRIMARY KEY,
+    idempotency_key     VARCHAR(64) NOT NULL,
+    home_cell_status    VARCHAR(20),
+    spare_cell_status   VARCHAR(20),
+    acquirer_status     VARCHAR(20),
+    resolution          VARCHAR(20),  -- AUTO_UNDO, AUTO_REFUND, MANUAL
+    resolved_at         TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);</code></pre></li>
+<li><p><strong>Métricas:</strong></p>
+<ul>
+<li><code>huginn_cross_cell_conflict_total</code> — counter</li>
+<li><code>huginn_cross_cell_resolution_duration_ms</code> — tempo até resolução</li>
+<li>Alerta: conflito não resolvido em &gt; 30min → P0</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-013 — SiP sem Risk-Based Authorization (P2)</h3><p><strong>Diagnóstico:</strong> O SiP (seção 3.4) permite apenas <code>authorize</code> com <code>amount ≤ limite configurado</code>. O limite é um valor fixo (flat), sem considerar o perfil de risco do merchant, histórico de fraude, ou valor médio do ticket.</p>
+<p><strong>Impacto:</strong> Um limite fixo (ex: R$ 500) é excessivamente conservador para um merchant de supermercado (ticket médio R$ 200, risco baixo) e excessivamente permissivo para um merchant de joalheria (ticket médio R$ 5000, risco alto). O flat limit reduz a eficácia do SiP: merchants de baixo risco perdem transações desnecessariamente (cliente com compra de R$ 600 é rejeitado em SiP), enquanto merchants de alto risco acumulam exposição financeira.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Limite SiP por Merchant (configurável no Vanir):</strong> Campo <code>sip_max_amount</code> no cadastro do merchant. Default: global (ex: R$ 500). Override por merchant baseado em perfil de risco, histórico, e volume médio.</p>
+</li>
+<li><p><strong>Scoring Simplificado no SiP:</strong></p>
+<ul>
+<li>Merchant com histórico &gt; 6 meses e chargeback rate &lt; 0.1% → limite SiP = 2x ticket médio</li>
+<li>Merchant novo (&lt; 3 meses) → limite SiP = 50% do limite global</li>
+<li>Merchant com flag <code>high_risk</code> → SiP desabilitado (fail-fast durante DB outage)</li>
+</ul>
+</li>
+<li><p><strong>Ceiling Global:</strong> Independente do perfil, teto máximo absoluto (ex: R$ 10.000) para limitar exposição total.</p>
+</li>
+<li><p><strong>Métricas SiP:</strong></p>
+<ul>
+<li><code>huginn_sip_approved_total{risk_tier}</code> — transações aprovadas em SiP por tier de risco</li>
+<li><code>huginn_sip_rejected_total{reason}</code> — transações rejeitadas (amount_exceeded, high_risk, disabled)</li>
+<li><code>huginn_sip_exposure_cents</code> — exposição financeira acumulada em SiP (gauge)</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-014 — SiP Drain Rate Fixo sem Adaptive Throttling (P2)</h3><p><strong>Diagnóstico:</strong> O drain rate do SiP é fixo (10 req/s, batch de 50). Não adapta ao estado do DB que está se recuperando nem à carga corrente do Huginn.</p>
+<p><strong>Impacto:</strong> Se o DB volta de um outage de 1h com 36k transações bufferizadas, o drainer leva 60 minutos para drenar a 10 req/s. Durante esse tempo, transações live competem com transações drenadas por recursos do DB. Se o DB está sob carga (recovery de WAL, catch-up de replicação), o drain fixo de 10 req/s pode ser excessivo — causando o DB a falhar novamente e reativando o SiP (loop DRAINING → DEGRADED).</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Adaptive Drain Rate com PG Health Feedback:</strong></p>
+<ul>
+<li>Consultar <code>pg_stat_activity</code> para verificar carga do DB</li>
+<li>Se DB connections &lt; 50% do max → drain rate = 50 req/s</li>
+<li>Se DB connections entre 50-80% → drain rate = 10 req/s (default)</li>
+<li>Se DB connections &gt; 80% → drain rate = 2 req/s (mínimo, prioriza tráfego live)</li>
+</ul>
+</li>
+<li><p><strong>Prioridade de Tráfego Live:</strong> Durante drenagem, tráfego live sempre tem prioridade. Se latência de INSERT para tráfego live excede p99 do baseline em 2x, pausar drenagem.</p>
+</li>
+<li><p><strong>Drain Deadline:</strong> Se buffer não drenar em 2h, escalonar para P0 (pode indicar problema maior no DB).</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-015 — Ausência de Latency Breakdown por Fase no Hot Path (P2)</h3><p><strong>Diagnóstico:</strong> A métrica <code>huginn_authorize_duration_seconds</code> registra a duração total do authorize. Não há breakdown por fase: validação (cache lookup + regras), routing decision, ISO8583 serialize, network round-trip à adquirente, ISO8583 deserialize, PG INSERT, Kafka publish.</p>
+<p><strong>Impacto:</strong> Quando a latência p99 excede o SLO (200ms), o time de operações não sabe onde está o bottleneck. Sem breakdown, o debug é trial-and-error. Em produção sob pressão (Black Friday, incidente), trial-and-error é inaceitável.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Spans OpenTelemetry por Fase:</strong> O Huginn já usa W3C Trace Context. Adicionar spans explícitos:</p>
+<ul>
+<li><code>huginn.validate</code> — validações de negócio (cache lookup, regras)</li>
+<li><code>huginn.route</code> — decisão de roteamento</li>
+<li><code>huginn.serialize</code> — ISO8583 pack (b8583)</li>
+<li><code>huginn.acquirer.roundtrip</code> — network round-trip TCP</li>
+<li><code>huginn.deserialize</code> — ISO8583 unpack</li>
+<li><code>huginn.persist</code> — INSERT no PG</li>
+<li><code>huginn.publish</code> — Kafka publish (ou outbox write)</li>
+</ul>
+</li>
+<li><p><strong>Métricas Prometheus por Fase:</strong></p>
+<ul>
+<li><code>huginn_phase_duration_seconds{phase, quantile}</code> — histogram por fase</li>
+<li>Dashboard: stacked bar chart mostrando composição da latência total</li>
+</ul>
+</li>
+<li><p><strong>Waterfall View:</strong> No Tempo/Jaeger, o trace mostra cada fase como span child do authorize span. Permite drill-down instantâneo.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-016 — Ausência de Predictive Scaling / Pre-Warming (P3)</h3><p><strong>Diagnóstico:</strong> O Brokkr escala Cells via HPA baseado em CPU/TPS atual. Não há scaling preditivo baseado em padrões históricos (pico de almoço, fim de dia, sazonalidade, Black Friday).</p>
+<p><strong>Impacto:</strong> HPA reativo tem latência de scaling (~2-5min para pod estar Ready com cache quente). Em picos abruptos (ex: início do almoço em shopping — TPS salta 3x em 5min), os primeiros minutos são atendidos por infraestrutura insuficiente, causando latência elevada ou rejeição.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Predictive HPA (KEDA + CronScaler):</strong> Configurar KEDA com CronScaler para scale-up programado:</p>
+<ul>
+<li><code>0 11 * * 1-6</code> → scale para 150% do baseline (almoço weekday/sábado)</li>
+<li><code>0 17 * * 5</code> → scale para 200% (sexta fim de dia)</li>
+<li>Cron triggers complementam HPA reativo (que continua ativo)</li>
+</ul>
+</li>
+<li><p><strong>ML-Based Autoscaler (futuro):</strong> Treinar modelo com séries temporais de TPS por Stamp/Cell para prever picos com 30min de antecedência. Pode usar dados do Kafka Global (PostgreSQL Reporting).</p>
+</li>
+<li><p><strong>Pre-Warming de Pods:</strong> Pods escalados preventivamente já estarão com cache quente (GAP-HUG-010) quando o pico começar.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-017 — Kafka Fallback sem Garantia de Ordenação (P3)</h3><p><strong>Diagnóstico:</strong> O kafka_fallback drainer reprocessa registros quando Kafka retorna. Não há garantia de ordenação — registros podem ser publicados fora de ordem em relação ao Kafka Global.</p>
+<p><strong>Impacto:</strong> Downstream consumers (PG Reporting no Stamp-MGMT) podem receber CONFIRMED antes de APPROVED para a mesma transação. Para analytics e auditoria, isso gera inconsistências temporárias. Se algum consumer downstream assume ordenação causal, pode falhar.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Sequencing Column no <code>payment_events</code>:</strong> Adicionar <code>sequence_id BIGSERIAL</code> na tabela. O drainer publica respeitando <code>sequence_id</code> crescente. Consumers downstream usam <code>sequence_id</code> para reordenar se necessário.</p>
+</li>
+<li><p><strong>Kafka Key = <code>idempotency_key</code>:</strong> Todos os eventos da mesma transação vão para a mesma partição Kafka (já que a key determina a partição). Dentro da partição, a ordem é preservada. O drainer deve respeitar essa key.</p>
+</li>
+<li><p><strong>Se adotar Outbox Pattern (GAP-HUG-008):</strong> O outbox publisher já lê em ordem de <code>created_at</code> — resolve o problema naturalmente.</p>
+</li>
+</ol>
+<hr>
+<h3>GAP-HUG-018 — Detokenização do PAN sem Isolamento de Memória (P3)</h3><p><strong>Diagnóstico:</strong> A seção 3.6 documenta que a detokenização do PAN e Track2 acontece &quot;exclusivamente dentro do conector ISO8583&quot;. Não há menção a isolamento de memória (secure enclave, off-heap buffer, mlock, ou zero-copy) para o PAN detokenizado.</p>
+<p><strong>Impacto:</strong> Na JVM (Java 21), o PAN detokenizado reside no heap como <code>String</code> ou <code>byte[]</code>. O GC pode copiar o objeto múltiplas vezes entre gerações (young → old). Ferramentas de dump (jmap, heap dump) podem extrair o PAN. Em cenário de comprometimento do node, um atacante com acesso ao processo pode fazer heap dump e extrair PANs ativos.</p>
+<p><strong>Plano de Correção:</strong></p>
+<ol>
+<li><p><strong>Off-Heap Buffer para PAN:</strong> Usar <code>ByteBuffer.allocateDirect()</code> para armazenar o PAN detokenizado. O buffer off-heap não é gerenciado pelo GC (sem cópias implícitas). Zerá-lo explicitamente após uso (<code>buffer.clear()</code> + <code>Unsafe.setMemory(0)</code>).</p>
+</li>
+<li><p><strong>Scope Mínimo:</strong> O PAN detokenizado deve existir em memória apenas durante a serialização da mensagem ISO8583 (microsegundos). Imediatamente após o <code>b8583.pack()</code>, o buffer é zerado.</p>
+</li>
+<li><p><strong>Desabilitar Heap Dump em Produção:</strong> Configurar JVM com <code>-XX:+DisableAttachMechanism</code> e <code>-Xlog:gc*</code> sem heap dump. Se heap dump for necessário para debug, requer aprovação operacional e ambiente isolado.</p>
+</li>
+<li><p><strong>Auditoria PCI-DSS:</strong> Documentar o fluxo de detokenização no contexto PCI DSS, incluindo ciclo de vida do PAN em memória, escopo de acesso, e mecanismos de proteção.</p>
+</li>
+</ol>
+<hr>
+<h2 id="h2">3. Referência Cruzada com Gaps do Svalinn</h2><p>Os seguintes gaps do Svalinn (documento <code>svalinn-gap-analysis.md</code>) têm impacto direto no Huginn e devem ser implementados em coordenação:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Gap Svalinn</th>
+<th align="left">Impacto no Huginn</th>
+<th align="left">Coordenação Necessária</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">GAP-03 (TLS Huginn→Adquirente)</td>
+<td align="left">Define segurança da conexão ISO8583</td>
+<td align="left">Huginn implementa TLS; Svalinn emite certs <code>ACQUIRER_CLIENT</code></td>
+</tr>
+<tr>
+<td align="left">GAP-04 (SiP encryption)</td>
+<td align="left">Define algoritmo de criptografia do buffer SiP</td>
+<td align="left">Huginn implementa; Svalinn fornece KEK via Vault Transit</td>
+</tr>
+<tr>
+<td align="left">GAP-05 (Routing Rules governance)</td>
+<td align="left">Regras passam por approval gate antes de chegar ao Huginn</td>
+<td align="left">Vanir + Svalinn implementam; Huginn valida assinatura</td>
+</tr>
+<tr>
+<td align="left">GAP-06 (Certificate binding ingress)</td>
+<td align="left">Hardening do header <code>X-Merchant-ID</code></td>
+<td align="left">Ingress + Huginn implementam defense-in-depth</td>
+</tr>
+<tr>
+<td align="left">GAP-09 (Dragonfly L2 security)</td>
+<td align="left">mTLS/ACL para Dragonfly compartilhado</td>
+<td align="left">Svalinn emite cert; Dragonfly configura ACL</td>
+</tr>
+<tr>
+<td align="left">GAP-15 (Payload signing)</td>
+<td align="left">Assinatura de payloads Muninn→Huginn para integridade</td>
+<td align="left">Svalinn define esquema; Huginn valida</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h3">4. Priorização e Roadmap</h2><h3>Tabela de Priorização</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Gap</th>
+<th align="left">Prioridade</th>
+<th align="left">Impacto</th>
+<th align="left">Esforço</th>
+<th align="left">Sprint</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">GAP-HUG-001</td>
+<td align="left">Connection Pool para Adquirentes</td>
+<td align="left">P0</td>
+<td align="left">Latência + throughput</td>
+<td align="left">M</td>
+<td align="left">1-2</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-002</td>
+<td align="left">Circuit Breaker por Adquirente</td>
+<td align="left">P0</td>
+<td align="left">Fault isolation</td>
+<td align="left">M</td>
+<td align="left">1-2</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-003</td>
+<td align="left">Routing com Otimização de Custo</td>
+<td align="left">P0</td>
+<td align="left">Receita (MDR)</td>
+<td align="left">L</td>
+<td align="left">2-4</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-004</td>
+<td align="left">Timeout Tiered Card-Present</td>
+<td align="left">P0</td>
+<td align="left">UX + transações perdidas</td>
+<td align="left">S</td>
+<td align="left">1</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-005</td>
+<td align="left">X202 Store-and-Forward</td>
+<td align="left">P0</td>
+<td align="left">Integridade transacional</td>
+<td align="left">M</td>
+<td align="left">2-3</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-006</td>
+<td align="left">Remoção do L1 + pressão no L2</td>
+<td align="left">P1</td>
+<td align="left">Latência periódica</td>
+<td align="left">S</td>
+<td align="left">3</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-007</td>
+<td align="left">Dragonfly Isolamento</td>
+<td align="left">P1</td>
+<td align="left">Contention</td>
+<td align="left">S</td>
+<td align="left">3</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-008</td>
+<td align="left">Kafka Async / Outbox Pattern</td>
+<td align="left">P1</td>
+<td align="left">Latência hot path</td>
+<td align="left">M</td>
+<td align="left">3-4</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-009</td>
+<td align="left">Métricas de Custo/Rentabilidade</td>
+<td align="left">P1</td>
+<td align="left">Visibilidade financeira</td>
+<td align="left">M</td>
+<td align="left">4-5</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-010</td>
+<td align="left">Deploy/Restart sem warm-up de L1</td>
+<td align="left">P1</td>
+<td align="left">Cold-start penalty</td>
+<td align="left">S</td>
+<td align="left">4</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-011</td>
+<td align="left">Particionamento payment_events</td>
+<td align="left">P1</td>
+<td align="left">Performance DB long-term</td>
+<td align="left">M</td>
+<td align="left">5</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-012</td>
+<td align="left">Reconciliação Cross-Cell</td>
+<td align="left">P2</td>
+<td align="left">Consistência</td>
+<td align="left">M</td>
+<td align="left">5-6</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-013</td>
+<td align="left">SiP Risk-Based Authorization</td>
+<td align="left">P2</td>
+<td align="left">Eficácia SiP</td>
+<td align="left">S</td>
+<td align="left">6</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-014</td>
+<td align="left">SiP Adaptive Drain Rate</td>
+<td align="left">P2</td>
+<td align="left">Resiliência</td>
+<td align="left">S</td>
+<td align="left">6</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-015</td>
+<td align="left">Latency Breakdown por Fase</td>
+<td align="left">P2</td>
+<td align="left">Observabilidade</td>
+<td align="left">S</td>
+<td align="left">4</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-016</td>
+<td align="left">Predictive Scaling</td>
+<td align="left">P3</td>
+<td align="left">Eficiência de recursos</td>
+<td align="left">M</td>
+<td align="left">7-8</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-017</td>
+<td align="left">Kafka Fallback Ordering</td>
+<td align="left">P3</td>
+<td align="left">Consistência eventual</td>
+<td align="left">S</td>
+<td align="left">7</td>
+</tr>
+<tr>
+<td align="left">GAP-HUG-018</td>
+<td align="left">PAN Secure Memory</td>
+<td align="left">P3</td>
+<td align="left">Segurança PCI</td>
+<td align="left">S</td>
+<td align="left">8</td>
+</tr>
+</tbody></table></div>
+<p><strong>Legenda de Esforço:</strong> S = Small (1-3 dias), M = Medium (1-2 semanas), L = Large (3-4 semanas)</p>
+<h3>Plano de Execução (10 Sprints)</h3><p><strong>Sprint 1 — Foundation (Latência + Fault Isolation):</strong></p>
+<ul>
+<li>GAP-HUG-004: Timeout tiered por cenário (quick win, apenas configuração)</li>
+<li>GAP-HUG-001: Connection pool para adquirentes (início)</li>
+<li>GAP-HUG-002: Circuit breaker por adquirente (início)</li>
+</ul>
+<p><strong>Sprint 2 — Resilience:</strong></p>
+<ul>
+<li>GAP-HUG-001: Connection pool (conclusão + testes de carga)</li>
+<li>GAP-HUG-002: Circuit breaker + bulkhead (conclusão)</li>
+<li>GAP-HUG-005: X202 store-and-forward (início)</li>
+</ul>
+<p><strong>Sprint 3 — Performance:</strong></p>
+<ul>
+<li>GAP-HUG-003: Routing com otimização de custo (início — acquirer cost table no Vanir)</li>
+<li>GAP-HUG-005: X202 store-and-forward (conclusão)</li>
+<li>GAP-HUG-006: SLOs/capacity do Dragonfly L2 (L2-only hot path)</li>
+<li>GAP-HUG-007: Dragonfly namespace isolation</li>
+</ul>
+<p><strong>Sprint 4 — Cost Optimization + Observability:</strong></p>
+<ul>
+<li>GAP-HUG-003: Routing engine COST_OPTIMIZED (conclusão)</li>
+<li>GAP-HUG-008: Kafka outbox pattern</li>
+<li>GAP-HUG-009: Métricas de custo (início)</li>
+<li>GAP-HUG-010: readiness + connection warm-up (L2-first)</li>
+<li>GAP-HUG-015: Latency breakdown por fase</li>
+</ul>
+<p><strong>Sprint 5 — Data Management:</strong></p>
+<ul>
+<li>GAP-HUG-009: Métricas de custo (conclusão + dashboard)</li>
+<li>GAP-HUG-011: Particionamento payment_events</li>
+<li>GAP-HUG-012: Reconciliação cross-cell (início)</li>
+</ul>
+<p><strong>Sprint 6 — SiP Hardening:</strong></p>
+<ul>
+<li>GAP-HUG-012: Reconciliação cross-cell (conclusão)</li>
+<li>GAP-HUG-013: SiP risk-based authorization</li>
+<li>GAP-HUG-014: SiP adaptive drain rate</li>
+</ul>
+<p><strong>Sprint 7-8 — Otimização:</strong></p>
+<ul>
+<li>GAP-HUG-016: Predictive scaling (KEDA CronScaler)</li>
+<li>GAP-HUG-017: Kafka fallback ordering</li>
+<li>GAP-HUG-018: PAN secure memory</li>
+</ul>
+<p><strong>Sprint 9-10 — Validação + Chaos:</strong></p>
+<ul>
+<li>Testes de carga end-to-end com todos os gaps implementados</li>
+<li>Chaos engineering: kill acquirer, kill DB, kill Kafka, network partition, pod death durante X202</li>
+<li>Benchmark: TPS antes vs depois, latência p99 antes vs depois, custo por transação antes vs depois</li>
+<li>Documentação final (Huginn.md v8.0)</li>
+</ul>
+<hr>
+<h2 id="h4">5. Impacto Financeiro Estimado</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Categoria</th>
+<th align="left">Antes (estimativa)</th>
+<th align="left">Depois</th>
+<th align="left">Ganho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Transações perdidas por timeout card-present</td>
+<td align="left">~0.3%</td>
+<td align="left">&lt; 0.05%</td>
+<td align="left">6x redução</td>
+</tr>
+<tr>
+<td align="left">Margem perdida por routing sub-ótimo</td>
+<td align="left">~R$ 2M/mês (1B TPV)</td>
+<td align="left">&lt; R$ 500k/mês</td>
+<td align="left">~R$ 1.5M/mês</td>
+</tr>
+<tr>
+<td align="left">Downtime por cascading failure (sem circuit breaker)</td>
+<td align="left">~30min/mês</td>
+<td align="left">&lt; 5min/mês</td>
+<td align="left">6x melhoria</td>
+</tr>
+<tr>
+<td align="left">Latência p99 authorize (card-present)</td>
+<td align="left">~180ms + outliers 5s+</td>
+<td align="left">&lt; 150ms, outliers &lt; 1s</td>
+<td align="left">Previsibilidade</td>
+</tr>
+<tr>
+<td align="left">Custo infra por transação</td>
+<td align="left">Baseline</td>
+<td align="left">-15% (predictive scaling + ramp-up)</td>
+<td align="left">Eficiência</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h5">6. ADRs Sugeridas</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Título</th>
+<th align="left">Escopo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">ADR-BIFROST-030</td>
+<td align="left">Connection Pooling Persistente para Adquirentes ISO 8583</td>
+<td align="left">Desempenho</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-031</td>
+<td align="left">Circuit Breaker e Bulkhead por Adquirente (Resilience4j)</td>
+<td align="left">Resiliência</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-032</td>
+<td align="left">Routing Rules Engine com Tipo COST_OPTIMIZED</td>
+<td align="left">Negócio</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-033</td>
+<td align="left">Timeout Tiered por Cenário (Card-Present / CNP / Transit)</td>
+<td align="left">Desempenho</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-034</td>
+<td align="left">Outbox Pattern para Kafka Publishing (eliminação de kafka_fallback)</td>
+<td align="left">Arquitetura</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-035</td>
+<td align="left">Particionamento Temporal de payment_events (pg_partman)</td>
+<td align="left">Dados</td>
+</tr>
+<tr>
+<td align="left">ADR-BIFROST-036</td>
+<td align="left">X202 Store-and-Forward com pending_confirmations</td>
+<td align="left">Resiliência</td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

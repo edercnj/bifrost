@@ -1,0 +1,1628 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>b8583 — Dialeto Cielo (TEF Dedicado) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-012</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-1-nucleo-iso8583/SPEC-012-b8583-dialeto-cielo.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-011.html">SPEC-011</a><br>Operações propostas · <a href="forge.html#OP03">OP03</a> · <a href="forge.html#OP16">OP16</a></div><h1>SPEC-012 — b8583 — Dialeto Cielo (TEF Dedicado)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Entregar o primeiro dialeto de adquirente real da b8583: o <strong>dialeto Cielo TEF Dedicado</strong> (Especificação Técnica e Funcional 4.1-09d), construído sobre a infraestrutura de dialetos da SPEC-011. Inclui o packager completo com todos os BITs e subcampos proprietários da Cielo, o parse em dois níveis para campos compostos (BIT → subcampos identificados), a matriz de obrigatoriedade de BITs por fluxo transacional e a suíte de conformidade com golden files. Habilita o conector ISO 8583 do Huginn a transacionar com o Host Cielo.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> a Cielo é a primeira adquirente-alvo da plataforma e seu protocolo diverge substancialmente do ISO 8583 base — campos privados com estrutura TLLV proprietária, prefixos em BCD, código de resposta de 3 posições. Sem um dialeto validado contra a spec oficial, cada divergência vira incidente de produção com o Host.</li>
+<li><strong>Beneficiários:</strong> Huginn (roteamento para Cielo em produção); merchants (aprovação nas jornadas de crédito, débito e cancelamento); QA (golden files permitem regressão automática do protocolo).</li>
+<li><strong>Métrica de sucesso:</strong> 100% dos golden files (vetores de mensagens por fluxo) passando byte a byte; matriz de obrigatoriedade validada automaticamente no pack; zero divergências abertas contra a spec 4.1-09d nos fluxos priorizados (crédito, débito, cancelamento).</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Packager Cielo completo</strong> com todos os BITs e subcampos definidos no <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-mapa-bits.md">mapa BIT-a-BIT</a> — a tabela da seção 7 lista os principais; a lista exaustiva (incluindo cada subcampo e seus domínios de valores) é normativa na referência.</li>
+<li><strong>Parse em dois níveis</strong> para os campos compostos proprietários (BITs 47, 53, 54, 55, 57, 60, 61, 62, 63): nível 1 abre o BIT (prefixo LLLVAR BCD); nível 2 itera blocos <code>Tamanho do Subcampo (2 BCD) + Identificador do Subcampo (1 BCD) + payload</code>, com registry de subcampos por identificador.</li>
+<li><strong>Matriz de obrigatoriedade de BITs por fluxo</strong> (<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md">matriz de mensagens</a>): crédito (fluxos 01/05), débito (fluxos 03/04/15/18/32), moedeiro (fluxo 19) e cancelamento (fluxo 06), nas direções SEND e RECV — com validação opcional no pack (M = obrigatório; condicionais por nota).</li>
+<li><strong>Testes de conformidade com golden files:</strong> vetores hex de mensagens completas (request e response) por fluxo, verificados byte a byte no pack e campo a campo no unpack.</li>
+<li><strong>Divergências Cielo × ISO 8583:1987 base documentadas</strong> (seção 6) e cobertas por teste.</li>
+<li>Integração com o mascaramento da SPEC-011: trilhas (BITs 35/45) criptografadas conforme Anexo M da spec Cielo transitam como binário opaco e são sempre mascaradas em dump.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Lógica de negócio dos fluxos (seleção de fluxo, retentativa, confirmação 1204, desfazimento) → conector Cielo do Huginn (v2 §2.1/§3.7).</li>
+<li>Criptografia de trilhas/PAN (Anexo M) e DUKPT/PIN block — executadas no ambiente PCI do conector; a b8583 apenas transporta os bytes.</li>
+<li>Carga de tabelas de parametrização Cielo (tabelas 1B, 3E, 5X, 6B, 7C, C0, F0...) e fluxo de inicialização do terminal — o dialeto serializa os BITs envolvidos (ex.: 61/04, 63/01), mas a orquestração é do consumidor.</li>
+<li>Dialetos de outras adquirentes (Rede, Stone) → specs futuras da fase 1.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-011</td>
+<td align="left">Infraestrutura de dialetos (loader, herança, X-notation, dump mascarado)</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-010</td>
+<td align="left">Engine core (sub-parsers TLV/posicional, BCD, exceptions tipadas)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Consumidor: conector Cielo (pool TCP, circuit breaker por adquirente)</td>
+</tr>
+<tr>
+<td align="left">Referência</td>
+<td align="left">Spec Cielo TEF Dedicado 4.1-09d</td>
+<td align="left">Fonte normativa transcrita em <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-mapa-bits.md"><code>../referencias/dialeto-cielo/</code></a></td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>O dialeto Cielo é declarado <strong>code-first</strong> (a estrutura TLLV proprietária excede o schema JSON genérico da SPEC-011) estendendo o dialeto base, e registrado como <code>Packager</code> imutável <code>&quot;cielo-tef-4.1&quot;</code>.</p>
+<figure><a href="figuras/SPEC-012-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-012-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-012-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Decisões de design:</strong></p>
+<ol>
+<li><strong>Parse em dois níveis:</strong> o unpack do nível 1 entrega o valor bruto do BIT; o nível 2 é resolvido por um <code>SubfieldParser</code> Cielo (variação do <code>TlvParser</code> da SPEC-010 com length BCD e identificador numérico), retornando <code>Map&lt;subId, valor&gt;</code> tipado. O pack faz o caminho inverso, calculando <code>Tamanho do Subcampo</code> automaticamente.</li>
+<li><strong>Matriz como dado, não código:</strong> a obrigatoriedade por fluxo é uma tabela declarativa (<code>fluxo × direção × BIT/subcampo → M | condicional(nota) | ausente</code>) validável no pack (modo STRICT) ou apenas reportável (LENIENT) — espelhando os modos da SPEC-010.</li>
+<li><strong>Golden files:</strong> vetores hex versionados no repositório da lib, um conjunto por fluxo × direção, derivados dos exemplos da spec 4.1-09d; qualquer mudança de serialização quebra o teste de conformidade. Estratégia detalhada abaixo.</li>
+</ol>
+<p><strong>Estratégia de golden files (vetores de conformidade):</strong></p>
+<ul>
+<li><strong>Estrutura de diretório</strong> (recursos de teste da lib):</li>
+</ul>
+<pre><code>src/test/resources/cielo/golden/
+├── credito-01/
+│   ├── send/
+│   │   ├── 001-venda-credito-avista-aprovada.golden
+│   │   ├── 002-venda-credito-parcelada.golden
+│   │   └── 003-venda-credito-emv-senha-online.golden
+│   └── recv/
+│       ├── 001-resposta-aprovada-000.golden
+│       ├── 002-resposta-negada-com-display.golden
+│       └── 003-resposta-emv-arpc-scripts.golden
+├── credito-05/            # mesma convenção send/recv
+├── debito-03/ … debito-32/
+├── moedeiro-19/
+└── cancelamento-06/
+    ├── send/001-cancelamento-com-transacao-original.golden
+    └── recv/001-resposta-cancelamento-aprovado.golden</code></pre><ul>
+<li><strong>Formato do arquivo <code>.golden</code></strong> — cabeçalho de metadados, mensagem completa em hex e decodificação esperada campo a campo (subcampos com notação <code>bit/sub</code>):</li>
+</ul>
+<pre><code>meta:
+  descricao: &quot;Venda crédito à vista aprovada (fluxo 01)&quot;
+  fluxo: credito-01
+  direcao: send
+  mti: &quot;1200&quot;
+  spec_ref: &quot;TEF Dedicado 4.1-09d — exemplo de mensagem financeira&quot;
+hex: |
+  31323030 F2380425 89E08020 00000000 04000022
+  16411111 11111111 00300000 00000150 50 ...      # mensagem completa, 16 bytes/linha
+decoded:
+  mti: &quot;1200&quot;
+  3: &quot;003000&quot;
+  4: &quot;000000015050&quot;
+  11: &quot;123456&quot;
+  24: &quot;0001&quot;            # BCD já decodificado para dígitos
+  39: null              # ausente no SEND
+  47/04: &quot;00000000000000&quot;
+  61/01: &quot;AXRRCCCCCVVY&quot;
+  61/14: &quot;...&quot;
+  62/05: &quot;...&quot;</code></pre><ul>
+<li><strong>Harness de conformidade</strong> (JUnit 5): um <code>@ParameterizedTest</code> descobre todos os <code>*.golden</code> do classpath e, para cada vetor, executa três asserts — (1) <strong>pack</strong>: serializar <code>decoded</code> e comparar byte a byte com <code>hex</code>; (2) <strong>unpack</strong>: desserializar <code>hex</code> e comparar campo a campo (incluindo subcampos nível 2) com <code>decoded</code>; (3) <strong>roundtrip</strong>: <code>unpack(hex) → pack → bytes</code> idêntico ao original. Falha reporta o primeiro offset divergente com dump hex mascarado do trecho.</li>
+<li><strong>Inventário mínimo de vetores</strong> (DoD das fatias S5/S6): crédito 01 e 05 — 3 SEND + 3 RECV cada (aprovada, negada, EMV); débito — 2 SEND + 2 RECV por variação relevante (senha online, Compre&amp;Saque); moedeiro 19 — 2 SEND + 2 RECV (TIBC 1.0 e 3.0); cancelamento 06 — 1 SEND + 1 RECV. Total mínimo: <strong>24 vetores</strong>.</li>
+<li><strong>Higiene de dados</strong>: PANs somente da faixa de teste (BIN <code>411111...</code>), trilhas sintéticas, chaves fictícias; job de CI roda verificação Luhn sobre os <code>.golden</code> e falha se encontrar PAN válido fora da faixa de teste (seção 10).</li>
+</ul>
+<p><strong>Divergências Cielo × ISO 8583:1987 base (documentadas e testadas):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Aspecto</th>
+<th align="left">ISO 8583:1987 base</th>
+<th align="left">Dialeto Cielo TEF</th>
+<th align="left">Impacto na engine</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Prefixo LLVAR</td>
+<td align="left">2 dígitos ASCII</td>
+<td align="left"><strong>1 byte BCD</strong> (ex.: BITs 31, 34, 35, 43, 45, 53)</td>
+<td align="left">Encoding de prefixo por campo</td>
+</tr>
+<tr>
+<td align="left">Prefixo LLLVAR</td>
+<td align="left">3 dígitos ASCII</td>
+<td align="left"><strong>2 bytes BCD</strong> (ex.: BITs 47, 54, 55, 57, 60, 61, 62, 63)</td>
+<td align="left">Encoding de prefixo por campo</td>
+</tr>
+<tr>
+<td align="left">DE-39 Response Code</td>
+<td align="left"><code>an 2</code> (<code>00</code> = aprovado)</td>
+<td align="left"><strong>3 posições ASC</strong> (<code>000</code> = Transação OK; ≠ 000 → descritivo no BIT 63/06)</td>
+<td align="left">Tamanho e semântica de aprovação</td>
+</tr>
+<tr>
+<td align="left">DE-23 Card Sequence Number</td>
+<td align="left"><code>n 3</code></td>
+<td align="left"><strong>1 byte BCD</strong> (Tag EMV 5F34)</td>
+<td align="left">Tamanho/encoding</td>
+</tr>
+<tr>
+<td align="left">DE-24</td>
+<td align="left">NII <code>n 3</code></td>
+<td align="left"><strong>Solução de autorização (fluxo do Host), 2 BCD</strong> — tabela 7C; <code>0900</code> na 1ª inicialização</td>
+<td align="left">Semântica proprietária</td>
+</tr>
+<tr>
+<td align="left">DE-41 Terminal ID</td>
+<td align="left"><code>ans 8</code></td>
+<td align="left">8 ASC — Número Lógico do Terminal (tabela 1B)</td>
+<td align="left">Compatível, semântica própria</td>
+</tr>
+<tr>
+<td align="left">DE-42 Merchant ID</td>
+<td align="left"><code>ans 15</code></td>
+<td align="left"><strong>8 bytes BCD</strong> — <code>EEEEEEEEEEEE</code> (cod. estab.) + <code>LLLL</code> (cod. loja)</td>
+<td align="left">Tamanho, tipo e estrutura posicional</td>
+</tr>
+<tr>
+<td align="left">DE-49 Currency Code</td>
+<td align="left"><code>n 3</code></td>
+<td align="left"><strong>2 bytes BCD</strong> no formato <code>0NNN</code> (tabela 6C)</td>
+<td align="left">Compactação BCD</td>
+</tr>
+<tr>
+<td align="left">DE-54 Additional Amounts</td>
+<td align="left">Blocos posicionais de 20 chars</td>
+<td align="left">Pares <code>Código do valor (1 BCD) + Valor (5 BCD, 9(8)V99)</code>; código <code>99</code> = fim</td>
+<td align="left">Sub-parser proprietário</td>
+</tr>
+<tr>
+<td align="left">DE-55 ICC Data</td>
+<td align="left">BER-TLV EMV direto</td>
+<td align="left">Envelope TLLV proprietário (subcampos 01/02 moedeiro TIBC, 07) — EMV de fato transita nos <strong>BITs 62/05 (envio) e 62/07 (resposta: tag 91 ARPC, tags 71/72 issuer scripts)</strong></td>
+<td align="left">Roteamento de dados EMV distinto do padrão</td>
+</tr>
+<tr>
+<td align="left">Campos privados 60–63</td>
+<td align="left"><code>ans</code> livre</td>
+<td align="left">Estrutura TLLV com dezenas de subcampos identificados (ver seção 7)</td>
+<td align="left">Registry de subcampos por BIT</td>
+</tr>
+<tr>
+<td align="left">Trilhas (35/45)</td>
+<td align="left"><code>z</code>/<code>an</code> em claro</td>
+<td align="left"><strong>Criptografadas conforme Anexo M</strong> antes do envio ao Host</td>
+<td align="left">Conteúdo binário opaco; sem validação de charset</td>
+</tr>
+<tr>
+<td align="left">MTI</td>
+<td align="left"><code>0xxx</code></td>
+<td align="left">Numeração <code>1xxx</code> (1200/1210, confirmação <strong>1204</strong>, advice 1220)</td>
+<td align="left">Dialeto declara <code>mtiVersion</code> própria + MTIs proprietários</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>REST / Eventos Kafka:</strong> N/A — biblioteca embarcada.</li>
+<li><strong>ISO 8583 — principais BITs do dialeto Cielo</strong> (extrato do <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-mapa-bits.md">mapa BIT-a-BIT</a>; lista exaustiva na referência):</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">BIT</th>
+<th align="left">Nome (Cielo)</th>
+<th align="left">Tam</th>
+<th align="left">Tipo</th>
+<th align="left">Observações</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">23</td>
+<td align="left">Número sequencial do cartão (Tag 5F34)</td>
+<td align="left">1</td>
+<td align="left">BCD</td>
+<td align="left">Identifica conta do cartão adicional</td>
+</tr>
+<tr>
+<td align="left">24</td>
+<td align="left">Solução de autorização (fluxo do Host)</td>
+<td align="left">2</td>
+<td align="left">BCD</td>
+<td align="left">Tabela 7C; <code>0900</code> na 1ª inicialização; BR Code: <code>0001</code> crédito, <code>0004</code> débito, <code>0012</code> refeição/alimentação</td>
+</tr>
+<tr>
+<td align="left">31</td>
+<td align="left">Identificação do cartão (BR Code)</td>
+<td align="left">LLVAR</td>
+<td align="left">ASC</td>
+<td align="left">Prefixo 1 BCD</td>
+</tr>
+<tr>
+<td align="left">34</td>
+<td align="left">Código de Segurança (CVV)</td>
+<td align="left">LLVAR</td>
+<td align="left">ASC</td>
+<td align="left">1º byte: 1=coletado, 2=ilegível, 9=não possui; demais 5 bytes com o código</td>
+</tr>
+<tr>
+<td align="left">35</td>
+<td align="left">Trilha 2 (Tag 57)</td>
+<td align="left">LLVAR</td>
+<td align="left">BIN</td>
+<td align="left">Criptografada (Anexo M) no envio ao Host</td>
+</tr>
+<tr>
+<td align="left">38</td>
+<td align="left">Código de autorização</td>
+<td align="left">6</td>
+<td align="left">ASC</td>
+<td align="left">No cancelamento, código da transação original</td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">Código de resposta (Tag 8A)</td>
+<td align="left">3</td>
+<td align="left">ASC</td>
+<td align="left"><code>000</code> = OK; ≠ 000 → descritivo no BIT 63/06</td>
+</tr>
+<tr>
+<td align="left">41</td>
+<td align="left">Número Lógico do Terminal (Tag 9F1C)</td>
+<td align="left">8</td>
+<td align="left">ASC</td>
+<td align="left">Tabela 1B</td>
+</tr>
+<tr>
+<td align="left">42</td>
+<td align="left">Código do Estabelecimento (Tag 9F16)</td>
+<td align="left">8</td>
+<td align="left">BCD</td>
+<td align="left"><code>EEEEEEEEEEEE</code>+<code>LLLL</code>, zeros à esquerda</td>
+</tr>
+<tr>
+<td align="left">43</td>
+<td align="left">Código de Estabelecimento do Acquirer</td>
+<td align="left">LLVAR</td>
+<td align="left">BCD</td>
+<td align="left">Estabelecimento físico do terminal</td>
+</tr>
+<tr>
+<td align="left">45</td>
+<td align="left">Trilha 1</td>
+<td align="left">LLVAR</td>
+<td align="left">ASC</td>
+<td align="left">Criptografada (Anexo M)</td>
+</tr>
+<tr>
+<td align="left">47</td>
+<td align="left">Dados estatísticos</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 04 (telecom da transação anterior), sub 07 (suprimentos TEF móvel)</td>
+</tr>
+<tr>
+<td align="left">49</td>
+<td align="left">Código da moeda (Tag 5F2A)</td>
+<td align="left">2</td>
+<td align="left">BCD</td>
+<td align="left">Formato <code>0NNN</code>, tabela 6C; DCC usa moeda selecionada</td>
+</tr>
+<tr>
+<td align="left">52</td>
+<td align="left">PIN Block</td>
+<td align="left">8</td>
+<td align="left">BIN</td>
+<td align="left">Senha criptografada</td>
+</tr>
+<tr>
+<td align="left">53</td>
+<td align="left">Tipo de criptografia</td>
+<td align="left">LLVAR</td>
+<td align="left">BCD/BIN</td>
+<td align="left">01=DUKPT (OP1–OP3), 02=Master/Session Key (OP4), 03=DUKPT 3DES</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">Valores adicionais</td>
+<td align="left">LLLVAR</td>
+<td align="left">BCD</td>
+<td align="left">Pares código (01 taxa serviço, 02 Compre&amp;Saque, 03 taxa embarque, 05 valor efetivo do cancelamento, 35 valor original PP, 61 saldo, 63/64 parcela/entrada...) + valor 9(8)V99; <code>99</code> encerra</td>
+</tr>
+<tr>
+<td align="left">55</td>
+<td align="left">Dados moedeiro</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 01 (TIBC 1.0), 02 (TIBC 3.0), 07</td>
+</tr>
+<tr>
+<td align="left">56</td>
+<td align="left">Token e PAR</td>
+<td align="left">29</td>
+<td align="left">ASC</td>
+<td align="left">Uso exclusivo do produto transporte</td>
+</tr>
+<tr>
+<td align="left">57</td>
+<td align="left">Programa Promocional (PP)</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 01 (confirmação resgate TEF), 02 (XLS Server: código/mensagem de resposta, comprovante PP, e-cupons)</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">Informações adicionais</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 01 (tabelas 3E/D4/D6), 02 (produtos tabela 5X), 04 (Pague Conta: código de barras 44 pos.), 26 (parcelamento: parcelas/juros/CET), 33 (DCC)</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">Dados do terminal/transação</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 01 (id do software <code>AXRRCCCCCVVY</code>), 04 (inicialização), 05 (versão de tabelas), 06 (DUKPT/KSI), 08 (parcelamento: tipo/parcelas/risco), 09 (transação original p/ cancelamento: documento+data+número lógico), 10 (fallback), 13, 14, 19, 21...</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">Dados EMV</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 05 (confirmação EMV TEF), 07 (resposta EMV do Host: ARPC tag 91, scripts tags 71/72), 08 (confirmação tarja/BR Code), 10 (indicativo de confirmação online <code>S</code> → enviar 1204), 29 (código da venda)</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">Dados do Host</td>
+<td align="left">LLLVAR</td>
+<td align="left">TLLV</td>
+<td align="left">Sub 01 (carga de tabelas), 06 (mensagem para display — descritivo do DE-39), 07 (tabela 6B), 08 (impressão), 13 (ECI e-commerce), 29, 31, 37, 38...</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Matriz de obrigatoriedade por fluxo</strong> — transcrição completa da <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md">matriz de mensagens</a> (transações de autorização, spec 4.1-09d). Legenda: <strong>M</strong> = mandatório; número = condicional segundo a nota correspondente da spec; <code>-</code> = ausente. Colunas: <strong>Cr</strong> = Créditos (fluxos 01 e 05), <strong>Db</strong> = Débitos (fluxos 03, 04, 15, 18 e 32), <strong>Mo</strong> = Moedeiro (fluxo 19), <strong>Ca</strong> = Cancelamento (fluxo 06), nas direções SEND (S) e RECV (R). Esta tabela é o <strong>dado declarativo</strong> carregado pelo <code>FlowValidator</code> — qualquer divergência com a referência é bug.</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">BIT</th>
+<th align="left">Sub</th>
+<th align="left">Cr S</th>
+<th align="left">Cr R</th>
+<th align="left">Db S</th>
+<th align="left">Db R</th>
+<th align="left">Mo S</th>
+<th align="left">Mo R</th>
+<th align="left">Ca S</th>
+<th align="left">Ca R</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">02</td>
+<td align="left">—</td>
+<td align="left">07</td>
+<td align="left">-</td>
+<td align="left">07</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">07</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">03</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">04</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">12</td>
+<td align="left">M</td>
+<td align="left">12</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">19</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">11</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">12</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">14</td>
+<td align="left">—</td>
+<td align="left">02</td>
+<td align="left">-</td>
+<td align="left">02</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">02</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">22</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">23</td>
+<td align="left">—</td>
+<td align="left">28</td>
+<td align="left">-</td>
+<td align="left">28</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">28</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">24</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">31</td>
+<td align="left">—</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">34</td>
+<td align="left">—</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">35</td>
+<td align="left">—</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">38</td>
+<td align="left">—</td>
+<td align="left">04</td>
+<td align="left">13</td>
+<td align="left">04</td>
+<td align="left">13</td>
+<td align="left">M</td>
+<td align="left">13</td>
+<td align="left">19</td>
+<td align="left">13</td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">—</td>
+<td align="left">32</td>
+<td align="left">M</td>
+<td align="left">32</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">41</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">42</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">19</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">43</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">45</td>
+<td align="left">—</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">47</td>
+<td align="left">04</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">47</td>
+<td align="left">07</td>
+<td align="left">30</td>
+<td align="left">-</td>
+<td align="left">30</td>
+<td align="left">-</td>
+<td align="left">30</td>
+<td align="left">-</td>
+<td align="left">30</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">49</td>
+<td align="left">—</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">52</td>
+<td align="left">—</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">06</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">53</td>
+<td align="left">—</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">06</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">01</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">02</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">03</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">04</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">05</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">06</td>
+<td align="left">29</td>
+<td align="left">-</td>
+<td align="left">29</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">08</td>
+<td align="left">33</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">09</td>
+<td align="left">35</td>
+<td align="left">-</td>
+<td align="left">35</td>
+<td align="left">-</td>
+<td align="left">35</td>
+<td align="left">-</td>
+<td align="left">35</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">10</td>
+<td align="left">42</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">32</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">33</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">34</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">35</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">54</td>
+<td align="left">55</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">55</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">15</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">55</td>
+<td align="left">02</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">16</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">55</td>
+<td align="left">07</td>
+<td align="left">09</td>
+<td align="left">-</td>
+<td align="left">09</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">09</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">56</td>
+<td align="left">—</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">57</td>
+<td align="left">02</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">01</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">02</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">03</td>
+<td align="left">18</td>
+<td align="left">-</td>
+<td align="left">18</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">04</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">26</td>
+<td align="left">39</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">60</td>
+<td align="left">33</td>
+<td align="left">33</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">01</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">08</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">09</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">19</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">10</td>
+<td align="left">22</td>
+<td align="left">-</td>
+<td align="left">22</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">13</td>
+<td align="left">23</td>
+<td align="left">-</td>
+<td align="left">23</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">23</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">14</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">19</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">19</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">21</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">22</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">19</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">36</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">39</td>
+<td align="left">34</td>
+<td align="left">-</td>
+<td align="left">34</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">34</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">40</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">41</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">42</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">44</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">61</td>
+<td align="left">45</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">01</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">05</td>
+<td align="left">17</td>
+<td align="left">-</td>
+<td align="left">17</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">17</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">07</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">08</td>
+<td align="left">17</td>
+<td align="left">-</td>
+<td align="left">17</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">17</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">10</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">11</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">62</td>
+<td align="left">29</td>
+<td align="left">17</td>
+<td align="left">-</td>
+<td align="left">17</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">17</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">05</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">06</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">07</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">08</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">22</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">28</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">29</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">14</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">31</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">14</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">14</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">32</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">33</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">37</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">63</td>
+<td align="left">38</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">12</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">12</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Linhas ausentes em todos os fluxos de autorização</strong> (presentes na referência, declaradas como <code>-</code> em todas as 8 colunas — mantidas no dado declarativo para fidelidade): BIT 13; 54/40–47; 57/01; 61/04, 61/05, 61/06, 61/15, 61/17, 61/18, 61/20, 61/29–35, 61/37, 61/38, 61/43; 63/01, 63/09, 63/10, 63/34, 63/36.</p>
+</blockquote>
+<p><strong>API code-first do dialeto (Java 21 — pacote <code>com.bifrost.b8583.dialect.cielo</code>):</strong></p>
+<pre><code>public final class CieloDialect {
+    public static Packager packager();          // Packager imutável &quot;cielo-tef-4.1&quot;
+    public static final String NAME = &quot;cielo-tef-4.1&quot;;
+}
+
+public enum CieloFlow {                          // fluxos priorizados da spec 4.1-09d
+    CREDITO_01, CREDITO_05,
+    DEBITO_03, DEBITO_04, DEBITO_15, DEBITO_18, DEBITO_32,
+    MOEDEIRO_19, CANCELAMENTO_06;
+    public Set&lt;BitRef&gt; mandatoryBits(Direction direction);       // &quot;M&quot; da matriz acima
+    public Set&lt;BitRef&gt; conditionalBits(Direction direction);     // condicionais com nota
+}
+public enum Direction { SEND, RECV }
+public record BitRef(int bit, OptionalInt subfield) {}           // ex.: 61/09 → BitRef(61, 9)
+
+public final class FlowValidator {               // matriz como dado, não código
+    public ValidationReport validate(IsoMessage msg, CieloFlow flow,
+                                     Direction direction, ValidationMode mode);
+    // STRICT: BIT mandatório ausente → MissingMandatoryBitException(flow, bitRef)
+    // LENIENT: retorna report com warnings e não lança
+}
+
+public final class CieloSubfieldParser implements SubElementParser-like {
+    // Nível 2 TLLV: [TamSub 2 BCD][Id 1 BCD][payload] repetido até consumir o BIT
+    public Map&lt;Integer, byte[]&gt; parse(byte[] bitPayload);        // subId → payload
+    public byte[] pack(SequencedMap&lt;Integer, byte[]&gt; subFields); // calcula TamSub automaticamente
+}</code></pre><p><strong>Exemplo de uso — venda crédito (fluxo 01) e resposta:</strong></p>
+<pre><code>Packager cielo = CieloDialect.packager();                       // startup, único por processo
+String mti = GenericMti.X200.resolve(cielo.mtiVersion());       // &quot;1200&quot;
+
+IsoMessage venda = new IsoMessage(mti);
+venda.setField(3, &quot;003000&quot;);  venda.setField(4, &quot;000000015050&quot;);
+venda.setField(11, &quot;123456&quot;); /* ... demais BITs M do fluxo 01 SEND ... */
+new FlowValidator().validate(venda, CieloFlow.CREDITO_01, Direction.SEND,
+                             ValidationMode.STRICT);            // matriz satisfeita
+byte[] wire = cielo.packer().pack(venda);
+
+IsoMessage resp = cielo.unpacker().unpack(hostBytes);           // RECV
+String rc = resp.getField(39);                                  // &quot;000&quot; = aprovada (3 ASC)
+String display = resp.getSubFields(63).get(&quot;06&quot;);               // mensagem do Host
+boolean confirmar = &quot;S&quot;.equals(resp.getSubFields(62).get(&quot;10&quot;)); // exige 1204</code></pre><h2 id="h7">8. Modelo de Dados</h2><p>N/A — biblioteca sem persistência. Golden files são recursos de teste versionados no repositório da b8583.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Requisito</th>
+<th align="left">Alvo</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Pack/unpack mensagem Cielo completa (2 níveis)</td>
+<td align="left"><strong>P50 &lt; 1ms; P99 &lt; 5ms</strong> (mesmo budget da SPEC-010, incluindo decomposição de subcampos TLLV)</td>
+<td align="left">JMH com o golden file de crédito SEND completo</td>
+</tr>
+<tr>
+<td align="left">Throughput</td>
+<td align="left"><strong>≥ 20.000 msg/s por core</strong> (mensagem Cielo completa, nível 2 incluído)</td>
+<td align="left">JMH throughput mode</td>
+</tr>
+<tr>
+<td align="left">Thread-safety</td>
+<td align="left">Packager <code>cielo-tef-4.1</code> imutável, único por processo; 100 threads concorrentes sem falha</td>
+<td align="left">Teste de concorrência</td>
+</tr>
+<tr>
+<td align="left">Cobertura</td>
+<td align="left"><strong>&gt; 95% de linha, &gt; 90% de branch</strong>, incluindo todos os sub-parsers de nível 2</td>
+<td align="left">JaCoCo gate no CI</td>
+</tr>
+<tr>
+<td align="left">Conformidade</td>
+<td align="left"><strong>100% dos golden files</strong> verdes (inventário mínimo de 24 vetores) por fluxo priorizado</td>
+<td align="left">Harness de conformidade no CI</td>
+</tr>
+<tr>
+<td align="left">Memória</td>
+<td align="left"><strong>≤ 1,5MB</strong> de footprint do packager Cielo (registry + subfield registries dos BITs 47–63)</td>
+<td align="left">Teste de footprint</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>PCI-DSS:</strong> BITs 35/45 (trilhas) e 52 (PIN block) transitam pela lib como binário opaco (já criptografados pelo conector, Anexo M / DUKPT) e são sempre mascarados no dump (política da SPEC-011 estendida ao BIT 34 — código de segurança — e ao KSN do 61/06 e 63/45).</li>
+<li><strong>Golden files sem dados reais:</strong> vetores usam PANs de teste (BIN 4111...), trilhas sintéticas e chaves fictícias; verificação automatizada no CI impede commit de PAN válido por dígito verificador (Luhn) fora da faixa de teste.</li>
+<li>Ameaças de parsing hostil (mensagens malformadas do Host) mitigadas pelas exceptions tipadas e validação de prefixo da SPEC-010 (referenciar SPEC-004).</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Hooks da SPEC-010/011 com dimensão de dialeto: o Huginn expõe erros e latência de serialização Cielo em <code>huginn_phase_duration_seconds{phase=&quot;serialize&quot;}</code> e <code>huginn_iso_errors_total{acquirer=&quot;cielo&quot;}</code>.</li>
+<li>Erros de nível 2 identificam <strong>BIT e identificador do subcampo</strong> (ex.: <code>Bit 61/09: comprimento inválido</code>) para diagnóstico direto contra a spec 4.1-09d.</li>
+<li>Dump mascarado do dialeto imprime subcampos decompostos (nível 2), não apenas o blob do BIT.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Pack de autorização de crédito conforme golden file
+  Dado os campos mandatórios do fluxo 01 (crédito) preenchidos
+  Quando serializar com o packager &quot;cielo-tef-4.1&quot;
+  Então o resultado deve ser byte a byte idêntico ao golden file de crédito SEND
+  E o prefixo do BIT 61 deve estar em BCD no formato LLLVAR de 2 bytes
+
+Cenário: Unpack de resposta de crédito aprovada
+  Dado o golden file de resposta de crédito RECV com DE-39 = &quot;000&quot;
+  Quando o Unpacker processar a mensagem
+  Então DE-39 deve ser &quot;000&quot; com 3 posições ASC
+  E o subcampo 63/06 deve conter a mensagem de display do Host
+  E os subcampos 62/07 devem expor as tags EMV 91, 71 e 72 quando presentes
+
+Cenário: Parse em dois níveis do BIT 61
+  Dado um BIT 61 contendo os subcampos 01, 14 e 19
+  Quando o parser de nível 2 processar o campo
+  Então deve retornar três subcampos identificados por 01, 14 e 19
+  E cada subcampo deve ter o payload com o tamanho declarado no seu prefixo
+  E a soma dos blocos deve consumir exatamente o tamanho do BIT 61
+
+Cenário: Pack de cancelamento com dados da transação original
+  Dado o fluxo 06 com BIT 54 código 05 (valor efetivo do cancelamento)
+  E o subcampo 61/09 com número do documento, data (AAMMDD) e número lógico
+  Quando serializar a mensagem
+  Então o BIT 38 deve conter o código de autorização da transação original
+  E a matriz de obrigatoriedade do fluxo 06 deve ser satisfeita
+
+Cenário: Validação de matriz de obrigatoriedade em modo STRICT
+  Dado o fluxo 19 (moedeiro) sem o BIT 02 (PAN) preenchido
+  Quando serializar em modo STRICT
+  Então deve lançar exceção informando o BIT mandatório ausente e o fluxo
+  E em modo LENIENT deve registrar warning e serializar mesmo assim
+
+Cenário: Subcampo 54 encerrado pelo código 99
+  Dado um BIT 54 com os códigos de valor 01 e 03 seguidos do código 99
+  Quando o parser processar o campo
+  Então deve retornar dois valores no formato 9(8)V99
+  E deve parar a leitura ao encontrar o código 99
+
+Cenário: Divergência de prefixo BCD coberta por teste
+  Dado o BIT 35 (Trilha 2) com 37 posições de dados
+  Quando serializar com o dialeto Cielo
+  Então o prefixo deve ocupar 1 byte BCD
+  E o mesmo campo no dialeto base ISO deve ocupar 2 dígitos ASCII
+
+Cenário: Confirmação online sinalizada pelo Host
+  Dado uma resposta com subcampo 62/10 igual a &quot;S&quot;
+  Quando o unpack expor os subcampos ao consumidor
+  Então o consumidor deve conseguir identificar a exigência de envio da confirmação 1204
+  E o dado deve estar acessível como subcampo tipado, não como blob
+
+Cenário: Roundtrip completo por fluxo
+  Dado os golden files de crédito, débito, moedeiro e cancelamento
+  Quando executar unpack seguido de pack para cada vetor
+  Então cada mensagem reserializada deve ser idêntica ao vetor original
+
+Cenário: Dump mascarado de mensagem Cielo
+  Dado uma mensagem Cielo com BITs 35, 45 e 52 preenchidos
+  Quando gerar o ISO Dump
+  Então trilhas e PIN block devem aparecer mascarados
+  E os subcampos de nível 2 devem aparecer decompostos com seus identificadores
+
+Cenário: Mensagem truncada no meio de um subcampo TLLV
+  Dado um BIT 61 cujo prefixo do subcampo 09 declara 17 bytes
+  E a mensagem termina após 10 bytes do payload
+  Quando o parser de nível 2 processar
+  Então deve lançar UnexpectedEndOfMessageException
+  E o contexto deve citar &quot;Bit 61/09&quot;, a posição do cursor e os bytes faltantes
+
+Cenário: Soma dos subcampos excede o tamanho do BIT
+  Dado um BIT 62 cujo prefixo LLLVAR declara 20 bytes
+  E os prefixos internos dos subcampos somam 25 bytes
+  Quando o parser de nível 2 processar
+  Então deve lançar InvalidLengthPrefixException
+  E informar o tamanho declarado do BIT versus o consumo dos subcampos
+
+Cenário: Encoding de prefixo errado detectado
+  Dado uma mensagem onde o prefixo do BIT 61 chega em ASCII (&quot;045&quot;)
+  E o dialeto Cielo espera 2 bytes BCD
+  Quando o unpack processar em modo STRICT
+  Então deve lançar InvalidLengthPrefixException ou InvalidFieldValueException
+  E o contexto deve citar o BIT 61 e o encoding esperado (BCD)
+
+Cenário: Definição divergente do ISO base coberta (DE-39 com 2 posições)
+  Dado uma mensagem de resposta com DE-39 de apenas 2 posições (&quot;00&quot;)
+  Quando o unpack Cielo processar em modo STRICT
+  Então o parsing deve falhar com exceção tipada citando o DE-39
+  E a mensagem deve indicar o tamanho esperado de 3 posições ASC
+
+Cenário: Performance com mensagem Cielo completa
+  Dado o benchmark JMH com o golden file de crédito SEND completo
+  Quando executar pack e unpack (incluindo nível 2) em um único core
+  Então o P99 deve ser inferior a 5ms e o P50 inferior a 1ms
+  E o throughput deve ser de no mínimo 20.000 mensagens/segundo por core</code></pre><h2 id="h12">13. Plano de Entrega</h2><p><strong>Fatias nomeadas (tamanho: P ≈ ≤2 dias, M ≈ 3–5 dias, G ≈ 1–2 semanas):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tam.</th>
+<th align="left">DoR (verificável)</th>
+<th align="left">DoD (verificável)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left">Definições de nível 1: BITs simples e prefixos BCD (23–56), com todas as divergências de tipo/tamanho da tabela da seção 6</td>
+<td align="left">M</td>
+<td align="left">SPEC-011 S1–S3 mergeadas; <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-mapa-bits.md"><code>cielo-mapa-bits.md</code></a> revisado</td>
+<td align="left">Cada linha da tabela de divergências coberta por ≥ 1 teste; prefixos BCD 1/2 bytes verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left"><code>CieloSubfieldParser</code> TLLV (nível 2) + registry de subcampos dos BITs 47, 53, 54, 55, 57</td>
+<td align="left">G</td>
+<td align="left">S1 mergeada; estrutura TLLV validada contra a spec 4.1-09d</td>
+<td align="left">Parse/pack simétricos por subcampo; BIT 54 com código <code>99</code> de término; erros citam <code>bit/sub</code></td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left">Registry de subcampos dos BITs 60, 61, 62, 63 (maior volume da spec)</td>
+<td align="left">G</td>
+<td align="left">S2 mergeada</td>
+<td align="left">Todos os subcampos das tabelas da seção 7 registrados e testados (inclusive 62/07 ARPC/scripts e 62/10)</td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left">Matriz de obrigatoriedade por fluxo (dado declarativo da seção 7) + <code>FlowValidator</code> STRICT/LENIENT</td>
+<td align="left">M</td>
+<td align="left">S1 mergeada; matriz da seção 7 conferida contra <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md"><code>cielo-matriz-mensagens.md</code></a></td>
+<td align="left">Diff automatizado matriz-código × referência sem divergência; cenários STRICT/LENIENT verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left">Golden files: crédito (01/05) e débito (03/04/15/18/32), SEND e RECV, + harness de conformidade</td>
+<td align="left">M</td>
+<td align="left">S3 mergeada; formato <code>.golden</code> da seção 6 aprovado; massa sintética aprovada pela segurança</td>
+<td align="left">≥ 18 vetores de crédito/débito verdes (pack, unpack, roundtrip); CI com verificação Luhn ativa</td>
+</tr>
+<tr>
+<td align="left"><strong>S6</strong></td>
+<td align="left">Golden files: cancelamento (06) e moedeiro (19); suíte de roundtrip completa e integração do dump mascarado</td>
+<td align="left">M</td>
+<td align="left">S4 e S5 mergeadas</td>
+<td align="left">Inventário mínimo de 24 vetores completo e verde; dump decompõe nível 2 mascarado; JMH da seção 9 no CI</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR da spec (atendido):</strong> SPEC-011 especificada (<code>ready</code>) como base; referências <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-mapa-bits.md"><code>cielo-mapa-bits.md</code></a> e <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md"><code>cielo-matriz-mensagens.md</code></a> revisadas e transcritas nesta spec (matriz completa na seção 7); fluxos priorizados definidos (crédito, débito, cancelamento; moedeiro em S6) — pendente apenas o aceite da massa sintética pela segurança, exigido no DoR da fatia S5.</li>
+<li><strong>DoD da spec:</strong> golden files 100% verdes nos fluxos priorizados (24+ vetores); matriz validada automaticamente contra a referência; tabela de divergências (seção 6) coberta por pelo menos um teste cada; dump mascarado auditado; cobertura &gt; 95% linha / &gt; 90% branch; documentação do dialeto publicada para o time do conector Cielo.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><p><strong>Fontes normativas transformadas (v3/referencias):</strong></p>
+<ul>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-mapa-bits.md"><code>v3/referencias/dialeto-cielo/cielo-mapa-bits.md</code></a> — Descrição dos BITs, spec Cielo TEF Dedicado 4.1-09d (págs. 266–285): lista exaustiva de BITs, subcampos e domínios</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md"><code>v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md</code></a> — Matriz de BITs por fluxo (créditos 01/05, débitos 03/04/15/18/32, moedeiro 19, cancelamento 06)</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md</code></a> — base ISO para a tabela de divergências</li>
+</ul>
+<p><strong>Documentos v2 relacionados:</strong></p>
+<ul>
+<li><a href="huginn.html"><code>v2/services/huginn.md</code></a> — §2.1 (single-message TEF, X-notation), §3.7 (mapeamento REST ↔ ISO), §3.10/§3.11 (conector por adquirente)</li>
+<li><a href="padroes.html"><code>v2/02-padroes-globais.md</code></a> — padrões não-funcionais herdados</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

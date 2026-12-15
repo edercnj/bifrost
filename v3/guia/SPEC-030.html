@@ -1,0 +1,528 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Svalinn — Componentes Internos de PKI (Issuer, CRL, Políticas) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-030</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-3-control-plane/SPEC-030-svalinn-pki-componentes.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-001.html">SPEC-001</a>, <a href="SPEC-002.html">SPEC-002</a>, <a href="SPEC-003.html">SPEC-003</a>, <a href="SPEC-004.html">SPEC-004</a><br>Operações propostas · <a href="forge.html#OP09">OP09</a> · <a href="forge.html#OP12">OP12</a></div><h1>SPEC-030 — Svalinn — Componentes Internos de PKI (Issuer, CRL, Políticas)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Especificar a arquitetura interna do Svalinn como autoridade certificadora (CA) da plataforma: o <strong>Issuer</strong> (emissão de certificados via Vault PKI, padrão Registration Authority), o <strong>CRL Distributor</strong> (distribuição de revogação com CRL Base + Delta e OCSP) e o <strong>Policy Engine</strong> (políticas de emissão que validam regras de negócio antes de assinar). Cobre também o fluxo de ativação de dispositivo (CSR + ActivationCode, conforme fluxo 11.2 do <a href="fluxos.html">SAD v2</a>), os eventos de segurança no Kafka Global e o modelo de dados de certificados com trilha de auditoria.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> o <a href="svalinn.html">documento v2 do Svalinn</a> declara as responsabilidades da PKI, mas não especifica a decomposição interna nem os contratos implementáveis. Sem esta spec, os GAPs P0 do <a href="svalinn-gap-analysis.html">gap analysis</a> (janela de revogação de até 1h, chave pública estática no SDK) permanecem abertos — inaceitável para uma fintech Zero Trust.</li>
+<li><strong>Beneficiários:</strong> time de segurança (revogação &lt; 60s), desenvolvedores dos serviços consumidores (contratos REST estáveis), merchants (ativação de dispositivo sem fricção), auditores (trilha PCI-DSS/Bacen).</li>
+<li><strong>Métrica de sucesso:</strong> emissão de certificado P99 &lt; 500ms; propagação de revogação emergencial &lt; 60s; 100% das operações de PKI com registro em <code>svalinn_audit_log</code>.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Svalinn Core (Issuer/RA):</strong> validação de CSR (prova de posse), Policy Engine de emissão, delegação de assinatura ao Vault PKI, imposição de TTL por política (datas do CSR são ignoradas).</li>
+<li><strong>Fluxo de ativação de dispositivo:</strong> CSR + ActivationCode assinado pelo Vanir (Ed25519), reserva atômica de nonce, consulta de status do Merchant, emissão do certificado ECDSA P-256.</li>
+<li><strong>CRL Distributor:</strong> geração de CRL Base (24h) + CRL Delta (5 min), publicação em Object Storage, OCSP Responder (RFC 6960) e Emergency Revocation Push via Kafka (GAP-02, P0).</li>
+<li><strong>Trust Anchor Discovery:</strong> endpoint <code>GET /api/v1/trust-anchors</code> com chaves indexadas por <code>kid</code> e overlap de 90 dias na rotação (GAP-01, P0).</li>
+<li><strong>Svalinn Issuer (regional):</strong> ponte cert-manager → Svalinn Core para workload identity (SPIFFE ID) nos Stamps.</li>
+<li><strong>Eventos Kafka Global</strong> (<code>bifrost.security.*</code>) com fallback em <code>kafka_fallback</code> e Bulk Revocation por consumo de <code>MerchantSuspended</code>.</li>
+<li><strong>Modelo de dados:</strong> <code>certificates</code>, <code>svalinn_audit_log</code>, <code>activation_codes_used</code>, <code>kafka_fallback</code> em PostgreSQL 16 (Global).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Assinatura de mapas de topologia e routing rules (ARL, Rule Policy Engine de artefatos) — spec futura de artefatos assinados.</li>
+<li>Rotação de Root CA e cerimônias break-glass do Vault (runbooks operacionais em spec futura de operação de PKI).</li>
+<li>Migração pós-quântica (ML-DSA-65) — roadmap 2027+ (GAP-08).</li>
+<li>Autenticação humana (Keycloak) — o Keycloak permanece fora do path de onboarding de devices (GAP-14) e é tratado na <a href="SPEC-034.html">SPEC-034</a>.</li>
+<li>Emissão de Validator IDs para Stamps — acoplada ao provisionamento na <a href="SPEC-033.html">SPEC-033</a>.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-001</td>
+<td align="left">Fundação do monorepo/CI para o serviço Quarkus.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-002</td>
+<td align="left">Golden template de serviço (observabilidade, health checks, padrões REST).</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-003</td>
+<td align="left">Infraestrutura base (Kafka Global KRaft, PostgreSQL Global).</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-004</td>
+<td align="left">Baseline de segurança e modelo de ameaças (mTLS, Vault).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">HashiCorp Vault v1.15+</td>
+<td align="left">Engine PKI (CA Intermediária online, Root offline).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Assinatura Ed25519 do ActivationCode e status do Merchant.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Kafka Global (KRaft)</td>
+<td align="left">Eventos <code>bifrost.security.*</code> e consumo de <code>bifrost.masterdata.changes</code>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>Decomposição herdada do v1 (<code>svalinn-core</code>, <code>svalinn-api</code>, <code>svalinn-crl-distributor</code>, <code>svalinn-issuer</code>) e adaptada: interface unificada <strong>REST/JSON</strong> (sem gRPC), eventos via <strong>Kafka Global</strong> (sem RabbitMQ), artefatos públicos em Object Storage S3-compatible provisionado via Crossplane (sem MinIO autogerido como premissa de stack).</p>
+<figure><a href="figuras/SPEC-030-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-030-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-030-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Decisões de design:</strong></p>
+<ol>
+<li><strong>RA Pattern:</strong> o Core nunca detém chave privada de CA. Valida (PoP do CSR, políticas) e delega a assinatura ao Vault. Stamps Regionais não possuem chaves de CA — dependem do <code>Svalinn Issuer</code> via mTLS.</li>
+<li><strong>Policy Engine de emissão</strong> (evolução do <code>svalinn-opa</code> v1, sem sidecar gRPC): motor embarcado no Core que avalia, antes de assinar: status do Merchant (<code>ACTIVE</code> no Vanir), limite de devices por merchant (default 5, configurável), perfil de risco (auto-aprovação vs. fila manual) e role solicitada (<code>MERCHANT</code>, <code>WORKLOAD</code>, <code>VALIDATOR</code>). Deny by default; rejeições auditadas.</li>
+<li><strong>Validação descentralizada:</strong> ingress controllers validam certificados com CRL cacheada + blocklist local alimentada por Kafka. Nenhuma chamada síncrona ao Svalinn no path transacional.</li>
+<li><strong>Revogação em três camadas</strong> (requisito GAP-02/P0): CRL Base (24h) → CRL Delta (5 min) → Emergency Push via Kafka (&lt; 60s).</li>
+<li><strong>Rotação de chaves com <code>kid</code></strong> (requisito GAP-01/P0): todo artefato/certificado referencia <code>alg</code> + <code>kid</code>; Trust Anchor Discovery permite ao SDK atualizar o trust store sem release; overlap mínimo de 90 dias entre chaves.</li>
+<li><strong>TTL imposto por política</strong> (datas do CSR ignoradas):</li>
+</ol>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Role</th>
+<th align="left">Algoritmo</th>
+<th align="left">TTL imposto</th>
+<th align="left">Renovação (janela)</th>
+<th align="left">SPIFFE ID / Subject</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>MERCHANT</code> (device)</td>
+<td align="left">ECDSA P-256</td>
+<td align="left">90 dias (<code>7776000s</code>)</td>
+<td align="left">A partir de 75% do TTL (dia 67)</td>
+<td align="left"><code>spiffe://bifrost.io/merchant/{id}/device/{device_id}</code></td>
+</tr>
+<tr>
+<td align="left"><code>WORKLOAD</code></td>
+<td align="left">ECDSA P-256</td>
+<td align="left">24h (<code>86400s</code>)</td>
+<td align="left">A partir de 50% do TTL (cert-manager)</td>
+<td align="left"><code>spiffe://bifrost.io/cell/{cell_id}/service/{service}</code></td>
+</tr>
+<tr>
+<td align="left"><code>VALIDATOR</code></td>
+<td align="left">ECDSA P-384</td>
+<td align="left">30 dias (<code>2592000s</code>)</td>
+<td align="left">A partir de 75% do TTL</td>
+<td align="left"><code>spiffe://bifrost.io/stamp/{stamp_id}/validator</code></td>
+</tr>
+</tbody></table></div>
+<h3>Fluxo de ativação de dispositivo (fluxo 11.2, passo 5)</h3><figure><a href="figuras/SPEC-030-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-030-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-030-2.svg">Ampliar ↗</a></figcaption></figure><h3>Máquina de estados do certificado</h3><figure><a href="figuras/SPEC-030-3.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-030-3.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-030-3.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De</th>
+<th align="left">Para</th>
+<th align="left">Gatilho</th>
+<th align="left">Ação colateral</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">PENDING</td>
+<td align="left">ISSUED</td>
+<td align="left">Policy Engine <code>APPROVED</code> + Vault assina</td>
+<td align="left">INSERT <code>certificates</code> + audit <code>CERT_ISSUED</code> + evento <code>CertIssued</code></td>
+</tr>
+<tr>
+<td align="left">PENDING</td>
+<td align="left">DENIED</td>
+<td align="left">Policy Engine rejeita (regra nomeada)</td>
+<td align="left">Audit <code>CERT_ISSUE_DENIED</code> + métrica <code>svalinn_policy_rejections_total{rule}</code></td>
+</tr>
+<tr>
+<td align="left">ISSUED</td>
+<td align="left">ROTATED</td>
+<td align="left"><code>POST /certificates/{serial}/rotate</code> (≥ 75% TTL para MERCHANT)</td>
+<td align="left">Novo cert ISSUED; antigo marcado ROTATED (válido até expirar, não vai à CRL) + <code>CertRotated</code></td>
+</tr>
+<tr>
+<td align="left">ISSUED</td>
+<td align="left">REVOKED</td>
+<td align="left"><code>DELETE /certificates/{serial}</code> ou Bulk/Emergency</td>
+<td align="left">Vault <code>pki/revoke</code> + CRL Delta + <code>CertRevoked</code> (e <code>EmergencyCertRevoked</code> se <code>FRAUD_DETECTED</code>/<code>KEY_COMPROMISE</code>)</td>
+</tr>
+<tr>
+<td align="left">ISSUED</td>
+<td align="left">EXPIRED</td>
+<td align="left">Janitor diário (<code>expires_at &lt; NOW()</code>)</td>
+<td align="left">Audit <code>CERT_EXPIRED</code>; sai de <code>svalinn_active_certs</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (OpenAPI 3.0)</h3><p>Prefixo <code>/api/v1</code>. mTLS obrigatório exceto <code>/crl/*</code>, <code>/ocsp</code> e <code>/trust-anchors</code>. Erros no formato Problem Details (RFC 7807) com <code>type</code>, <code>title</code>, <code>status</code>, <code>code</code>, <code>trace_id</code>.</p>
+<h4>POST <code>/api/v1/certificates/sign</code> — emissão</h4><p>Códigos: <code>201</code> emitido · <code>400</code> CSR malformado (<code>INVALID_CSR</code>) · <code>403</code> <code>POLICY_DENIED</code> · <code>409</code> <code>ACTIVATION_CODE_ALREADY_USED</code> · <code>422</code> <code>ACTIVATION_CODE_EXPIRED</code> / <code>ACTIVATION_CODE_INVALID_SIGNATURE</code> · <code>429</code> rate limit · <code>503</code> <code>VAULT_CIRCUIT_OPEN</code>.</p>
+<pre><code>// Request
+{
+  &quot;csr_pem&quot;: &quot;-----BEGIN CERTIFICATE REQUEST-----\nMIIB...\n-----END CERTIFICATE REQUEST-----&quot;,
+  &quot;role&quot;: &quot;MERCHANT&quot;,
+  &quot;activation_code&quot;: {
+    &quot;payload&quot;: &quot;eyJtZXJjaGFudF9pZCI6Ik0tMTIzIiwiZGV2aWNlX3R5cGUiOiJTTUFSVFBPUyIsIm5vbmNlIjoiN2Y0YS4uLiIsImV4cGlyZXNfYXQiOiIyMDI2LTA4LTIzVDEwOjAwOjAwWiJ9&quot;,
+    &quot;signature&quot;: &quot;hK1x...base64...&quot;,
+    &quot;kid&quot;: &quot;vanir-activation-2026a&quot;
+  },
+  &quot;metadata&quot;: { &quot;device_serial&quot;: &quot;SN-990011&quot;, &quot;sdk_version&quot;: &quot;3.2.0&quot; }
+}</code></pre><pre><code>// Response 201
+{
+  &quot;cert_serial&quot;: &quot;AB:CD:EF:12:34&quot;,
+  &quot;certificate&quot;: &quot;-----BEGIN CERTIFICATE-----\nMIIC...\n-----END CERTIFICATE-----&quot;,
+  &quot;ca_chain&quot;: [&quot;-----BEGIN CERTIFICATE-----\n(Intermediate)...&quot;, &quot;-----BEGIN CERTIFICATE-----\n(Root)...&quot;],
+  &quot;spiffe_id&quot;: &quot;spiffe://bifrost.io/merchant/M-123/device/PoA-01&quot;,
+  &quot;algorithm&quot;: &quot;ECDSA_P256&quot;,
+  &quot;issued_at&quot;: &quot;2026-08-20T10:30:00Z&quot;,
+  &quot;expires_at&quot;: &quot;2026-11-18T10:30:00Z&quot;,
+  &quot;kid_trust_anchor&quot;: &quot;svalinn-root-2026a&quot;
+}</code></pre><pre><code>// Response 403 (Problem Details)
+{
+  &quot;type&quot;: &quot;https://bifrost.io/problems/policy-denied&quot;,
+  &quot;title&quot;: &quot;Emissão negada por política&quot;,
+  &quot;status&quot;: 403,
+  &quot;code&quot;: &quot;POLICY_DENIED&quot;,
+  &quot;detail&quot;: &quot;Merchant M-666 não está ACTIVE (status atual: SUSPENDED).&quot;,
+  &quot;rule&quot;: &quot;merchant-status-active&quot;,
+  &quot;trace_id&quot;: &quot;00-abc123def456-789-01&quot;
+}</code></pre><h4>POST <code>/api/v1/certificates/{serial}/rotate</code> — renovação</h4><p>Sem ActivationCode; autentica com o certificado atual (mTLS) e exige mesma identidade (SPIFFE ID do CSR = SPIFFE ID do cert cliente). Códigos: <code>201</code> (mesmo schema do sign) · <code>403</code> <code>ROTATION_IDENTITY_MISMATCH</code> · <code>409</code> <code>ROTATION_TOO_EARLY</code> (antes da janela) · <code>410</code> <code>CERT_NOT_ACTIVE</code> (revogado/expirado) · <code>503</code>.</p>
+<pre><code>// Request
+{ &quot;csr_pem&quot;: &quot;-----BEGIN CERTIFICATE REQUEST-----\n...&quot;, &quot;reason&quot;: &quot;SCHEDULED_ROTATION&quot; }</code></pre><h4>DELETE <code>/api/v1/certificates/{serial}</code> — revogação (idempotente)</h4><p>Códigos: <code>200</code> revogado · <code>200</code> já revogado (idempotência: retorna estado atual) · <code>404</code> serial desconhecido · <code>503</code>.</p>
+<pre><code>// Request
+{ &quot;reason&quot;: &quot;FRAUD_DETECTED&quot; }
+// reasons válidos: KEY_COMPROMISE | FRAUD_DETECTED | MERCHANT_SUSPENDED | DEVICE_LOST | MANUAL</code></pre><pre><code>// Response 200
+{
+  &quot;cert_serial&quot;: &quot;AB:CD:EF:12:34&quot;,
+  &quot;status&quot;: &quot;REVOKED&quot;,
+  &quot;revoked_at&quot;: &quot;2026-08-20T11:05:00Z&quot;,
+  &quot;revocation_reason&quot;: &quot;FRAUD_DETECTED&quot;,
+  &quot;emergency_push&quot;: true,
+  &quot;next_delta_crl_at&quot;: &quot;2026-08-20T11:10:00Z&quot;
+}</code></pre><h4>GET <code>/api/v1/certificates/{serial}/status</code></h4><p>Códigos: <code>200</code> · <code>404</code>.</p>
+<pre><code>// Response 200
+{ &quot;cert_serial&quot;: &quot;AB:CD:EF:12:34&quot;, &quot;status&quot;: &quot;ISSUED&quot;, &quot;role&quot;: &quot;MERCHANT&quot;, &quot;merchant_id&quot;: &quot;M-123&quot;, &quot;expires_at&quot;: &quot;2026-11-18T10:30:00Z&quot;, &quot;revoked_at&quot;: null }</code></pre><h4>POST/GET <code>/api/v1/ocsp</code> — OCSP Responder (RFC 6960)</h4><p>Request/response binários DER (<code>application/ocsp-request</code> / <code>application/ocsp-response</code>); GET aceita request base64 na URL. Cache de resposta 5 min. Códigos: <code>200</code> (inclusive para <code>revoked</code>/<code>unknown</code> — semântica OCSP) · <code>400</code> request DER malformado.</p>
+<h4>GET <code>/api/v1/crl/base</code> e <code>/api/v1/crl/delta</code></h4><p><code>302</code> redirect para Object Storage/CDN (<code>Location: https://cdn.bifrost.io/crl/base.crl</code>), conteúdo X.509 CRL v2 DER assinado pela Intermediate CA. Base regenerada a cada 24h; Delta a cada 5 min. Headers <code>ETag</code> e <code>Cache-Control: max-age=300</code> (delta) / <code>max-age=3600</code> (base).</p>
+<h4>GET <code>/api/v1/trust-anchors</code></h4><p>Público, cache CDN 1h, conteúdo assinado pela Root CA (campo <code>signature</code>). Códigos: <code>200</code> · <code>304</code> (If-None-Match).</p>
+<pre><code>// Response 200
+{
+  &quot;anchors&quot;: [
+    { &quot;kid&quot;: &quot;svalinn-root-2026a&quot;, &quot;alg&quot;: &quot;ES256&quot;, &quot;public_key_pem&quot;: &quot;-----BEGIN PUBLIC KEY-----\n...&quot;, &quot;not_before&quot;: &quot;2026-01-01T00:00:00Z&quot;, &quot;not_after&quot;: &quot;2028-01-01T00:00:00Z&quot;, &quot;status&quot;: &quot;ACTIVE&quot; },
+    { &quot;kid&quot;: &quot;svalinn-root-2024a&quot;, &quot;alg&quot;: &quot;ES256&quot;, &quot;public_key_pem&quot;: &quot;-----BEGIN PUBLIC KEY-----\n...&quot;, &quot;not_before&quot;: &quot;2024-01-01T00:00:00Z&quot;, &quot;not_after&quot;: &quot;2026-04-01T00:00:00Z&quot;, &quot;status&quot;: &quot;RETIRING&quot; }
+  ],
+  &quot;signature&quot;: { &quot;alg&quot;: &quot;ES256&quot;, &quot;kid&quot;: &quot;svalinn-root-2026a&quot;, &quot;value&quot;: &quot;MEUCIQ...&quot; },
+  &quot;generated_at&quot;: &quot;2026-08-20T10:00:00Z&quot;
+}</code></pre><p>Overlap mínimo de 90 dias entre <code>ACTIVE</code> e <code>RETIRING</code> (GAP-01).</p>
+<h3>7.2 Eventos Kafka (AsyncAPI)</h3><p>Envelope obrigatório: <code>event_id</code> (UUID v4), <code>event_type</code>, <code>timestamp</code> (ISO-8601 UTC), <code>trace_id</code> (W3C), <code>data</code>. <strong>Semântica de entrega: at-least-once</strong> — publicação após commit da transação PG; em falha do broker, o evento é gravado em <code>kafka_fallback</code> e drenado em ordem (<code>FOR UPDATE SKIP LOCKED</code>); consumidores DEVEM deduplicar por <code>event_id</code> (idempotência). Ordering garantido apenas por chave de partição.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Chave de partição</th>
+<th align="left">Eventos</th>
+<th align="left">Direção</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.security.certs</code></td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left"><code>CertIssued</code>, <code>CertRevoked</code>, <code>CertRotated</code>, <code>BulkRevoked</code></td>
+<td align="left">Publica</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.crl</code></td>
+<td align="left"><code>issuer_cn</code></td>
+<td align="left"><code>CRLGenerated</code>, <code>CRLPublished</code>, <code>EmergencyCertRevoked</code></td>
+<td align="left">Publica</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left"><code>MerchantSuspended</code> → dispara Bulk Revocation (consumer group <code>svalinn-revocation</code>)</td>
+<td align="left">Consome</td>
+</tr>
+</tbody></table></div>
+<pre><code>// bifrost.security.certs — CertIssued (chave: &quot;M-123&quot;)
+{
+  &quot;event_id&quot;: &quot;0d9f5c1e-3b7a-4f21-9d2e-aa10c3b7f001&quot;,
+  &quot;event_type&quot;: &quot;CertIssued&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T10:30:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-abc123def456-789-01&quot;,
+  &quot;data&quot;: {
+    &quot;cert_serial&quot;: &quot;AB:CD:EF:12:34&quot;,
+    &quot;subject_cn&quot;: &quot;device-M-123-PoA-01&quot;,
+    &quot;spiffe_id&quot;: &quot;spiffe://bifrost.io/merchant/M-123/device/PoA-01&quot;,
+    &quot;role&quot;: &quot;MERCHANT&quot;,
+    &quot;merchant_id&quot;: &quot;M-123&quot;,
+    &quot;algorithm&quot;: &quot;ECDSA_P256&quot;,
+    &quot;ttl_seconds&quot;: 7776000,
+    &quot;issuer_cn&quot;: &quot;Bifrost Intermediate CA v2&quot;
+  }
+}</code></pre><pre><code>// bifrost.security.certs — CertRevoked (chave: &quot;M-123&quot;; em bulk, um evento por cert + um BulkRevoked)
+{
+  &quot;event_id&quot;: &quot;5cbb9a44-77e1-4d3c-8f02-bb21d4c8e102&quot;,
+  &quot;event_type&quot;: &quot;CertRevoked&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T11:05:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-abc789ghi012-345-01&quot;,
+  &quot;data&quot;: { &quot;cert_serial&quot;: &quot;AB:CD:EF:12:34&quot;, &quot;reason&quot;: &quot;MERCHANT_SUSPENDED&quot;, &quot;merchant_id&quot;: &quot;M-123&quot;, &quot;bulk_operation_id&quot;: &quot;b7e6f7d2-1122-4a5b-9c3d-0e1f2a3b4c5d&quot; }
+}</code></pre><pre><code>// bifrost.security.certs — BulkRevoked (chave: &quot;M-123&quot;)
+{
+  &quot;event_id&quot;: &quot;9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9&quot;,
+  &quot;event_type&quot;: &quot;BulkRevoked&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T11:05:02Z&quot;,
+  &quot;trace_id&quot;: &quot;00-abc789ghi012-345-01&quot;,
+  &quot;data&quot;: { &quot;bulk_operation_id&quot;: &quot;b7e6f7d2-1122-4a5b-9c3d-0e1f2a3b4c5d&quot;, &quot;merchant_id&quot;: &quot;M-123&quot;, &quot;revoked_count&quot;: 3, &quot;reason&quot;: &quot;MERCHANT_SUSPENDED&quot;, &quot;source_event_id&quot;: &quot;e-do-MerchantSuspended&quot; }
+}</code></pre><pre><code>// bifrost.security.crl — EmergencyCertRevoked (chave: &quot;Bifrost Intermediate CA v2&quot;)
+{
+  &quot;event_id&quot;: &quot;1f2e3d4c-5b6a-7980-91a2-b3c4d5e6f708&quot;,
+  &quot;event_type&quot;: &quot;EmergencyCertRevoked&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T11:05:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-xyz999ijk333-111-01&quot;,
+  &quot;data&quot;: { &quot;cert_serial&quot;: &quot;AB:CD:EF:12:34&quot;, &quot;merchant_id&quot;: &quot;M-123&quot;, &quot;reason&quot;: &quot;FRAUD_DETECTED&quot;, &quot;urgency&quot;: &quot;CRITICAL&quot; }
+}</code></pre><pre><code>// bifrost.security.crl — CRLPublished (chave: &quot;Bifrost Intermediate CA v2&quot;)
+{
+  &quot;event_id&quot;: &quot;7788aabb-ccdd-4eef-8899-001122334455&quot;,
+  &quot;event_type&quot;: &quot;CRLPublished&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T11:10:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-crl000aaa111-222-01&quot;,
+  &quot;data&quot;: { &quot;kind&quot;: &quot;DELTA&quot;, &quot;crl_number&quot;: 48213, &quot;base_crl_number&quot;: 4820, &quot;entries_count&quot;: 12, &quot;url&quot;: &quot;https://cdn.bifrost.io/crl/delta.crl&quot;, &quot;this_update&quot;: &quot;2026-08-20T11:10:00Z&quot;, &quot;next_update&quot;: &quot;2026-08-20T11:15:00Z&quot; }
+}</code></pre><p>Consumidores: ingress dos Stamps (blocklist via <code>bifrost.security.crl</code>), Heimdall, Observabilidade, Reporting. Retenção dos tópicos: 7 dias (<code>certs</code>), 24h compactado por serial (<code>crl</code>).</p>
+<h3>7.3 ISO 8583</h3><p>N/A — Svalinn não participa do fluxo transacional ISO 8583.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>PostgreSQL 16 (PostgreSQL Global do Stamp-MGMT, HA via streaming replication). Migrations Flyway no repositório do serviço (<code>V030x__</code>).</p>
+<pre><code>CREATE TABLE certificates (
+    cert_serial     VARCHAR(128) PRIMARY KEY,
+    subject_cn      VARCHAR(256) NOT NULL,
+    spiffe_id       VARCHAR(512),
+    role            VARCHAR(30) NOT NULL,          -- MERCHANT | WORKLOAD | VALIDATOR
+    merchant_id     VARCHAR(36),
+    device_id       VARCHAR(64),
+    status          VARCHAR(20) NOT NULL,          -- ISSUED | REVOKED | EXPIRED | ROTATED
+    algorithm       VARCHAR(20) NOT NULL,          -- ECDSA_P256 | ECDSA_P384 | ED25519
+    issuer_cn       VARCHAR(256) NOT NULL,
+    issued_at       TIMESTAMPTZ NOT NULL,
+    expires_at      TIMESTAMPTZ NOT NULL,
+    revoked_at      TIMESTAMPTZ,
+    revocation_reason VARCHAR(50),
+    rotated_to_serial VARCHAR(128) REFERENCES certificates(cert_serial),
+    CONSTRAINT ck_cert_status CHECK (status IN ('ISSUED','REVOKED','EXPIRED','ROTATED'))
+);
+CREATE INDEX idx_certificates_merchant ON certificates (merchant_id, status);
+CREATE INDEX idx_certificates_expiry ON certificates (expires_at) WHERE status = 'ISSUED';
+CREATE INDEX idx_certificates_spiffe ON certificates (spiffe_id) WHERE status = 'ISSUED';
+
+-- Append-only: role 'svalinn_writer' tem apenas INSERT; nenhuma role tem UPDATE/DELETE.
+-- Particionamento mensal por created_at (pg_partman ou partições declarativas via Flyway).
+CREATE TABLE svalinn_audit_log (
+    id              BIGSERIAL,
+    operation       VARCHAR(30) NOT NULL,           -- CERT_ISSUED | CERT_ISSUE_DENIED | CERT_REVOKED | CERT_ROTATED | CERT_EXPIRED | BULK_REVOKE
+    status          VARCHAR(20) NOT NULL,           -- SUCCESS | FAILED | PENDING
+    idempotency_key VARCHAR(64) NOT NULL,
+    cert_serial     VARCHAR(128),
+    subject_cn      VARCHAR(256),
+    role            VARCHAR(30),
+    merchant_id     VARCHAR(36),
+    stamp_id        VARCHAR(36),
+    issuer_cn       VARCHAR(256),
+    algorithm       VARCHAR(20),
+    ttl_seconds     BIGINT,
+    revocation_reason VARCHAR(50),
+    metadata        JSONB,                          -- activation_code_hash, ip, user_agent (retenção hot 90d)
+    trace_id        VARCHAR(64),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id, created_at),
+    UNIQUE (idempotency_key, created_at)
+) PARTITION BY RANGE (created_at);
+CREATE INDEX idx_svalinn_audit_merchant ON svalinn_audit_log (merchant_id, created_at DESC);
+CREATE INDEX idx_svalinn_audit_operation ON svalinn_audit_log (operation, created_at DESC);
+CREATE INDEX idx_svalinn_audit_cert_serial ON svalinn_audit_log (cert_serial);
+
+CREATE TABLE activation_codes_used (
+    nonce           VARCHAR(64) PRIMARY KEY,        -- reserva atômica: INSERT ... ON CONFLICT DO NOTHING
+    merchant_id     VARCHAR(36) NOT NULL,
+    device_type     VARCHAR(30) NOT NULL,
+    consumed_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    cert_serial     VARCHAR(128) NOT NULL
+);
+CREATE INDEX idx_activation_codes_merchant ON activation_codes_used (merchant_id, consumed_at DESC);
+-- Cleanup diário: DELETE WHERE consumed_at &lt; NOW() - INTERVAL '90 days'
+
+CREATE TABLE kafka_fallback (
+    id              BIGSERIAL PRIMARY KEY,
+    topic           VARCHAR(128) NOT NULL,          -- ex.: bifrost.security.certs
+    key             VARCHAR(256),                   -- chave de partição
+    payload         JSONB NOT NULL,                 -- evento serializado (envelope completo)
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    sent_at         TIMESTAMPTZ                     -- NULL até publicação confirmada
+);
+CREATE INDEX idx_kafka_fallback_pending ON kafka_fallback (created_at) WHERE sent_at IS NULL;
+-- Drainer: SELECT ... WHERE sent_at IS NULL ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED</code></pre><p><strong>Retenção:</strong> audit hot 90 dias (PG) → cold 5 anos (Object Storage, export mensal por partição); <code>certificates</code> mantidos enquanto na CRL + 1 ano; <code>kafka_fallback</code> limpo 7 dias após <code>sent_at</code>; <code>activation_codes_used</code> 90 dias.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar padrões de <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO</th>
+<th align="left">Janela</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Disponibilidade de <code>POST /sign</code></td>
+<td align="left">99.95%</td>
+<td align="left">30 dias</td>
+</tr>
+<tr>
+<td align="left">Latência de emissão (P99)</td>
+<td align="left">&lt; 500ms</td>
+<td align="left">5 min</td>
+</tr>
+<tr>
+<td align="left">Latência OCSP (P99)</td>
+<td align="left">&lt; 50ms</td>
+<td align="left">5 min</td>
+</tr>
+<tr>
+<td align="left">Freshness da CRL Delta</td>
+<td align="left">&lt; 10 min</td>
+<td align="left">1h</td>
+</tr>
+<tr>
+<td align="left">Emergency Revocation (publish → enforcement no ingress)</td>
+<td align="left">&lt; 60s</td>
+<td align="left">1h</td>
+</tr>
+<tr>
+<td align="left">Throughput de onboarding</td>
+<td align="left">100 req/s (burst 200) com rate limiting por caller</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Rotação (<code>/rotate</code>) P99</td>
+<td align="left">&lt; 500ms</td>
+<td align="left">5 min</td>
+</tr>
+<tr>
+<td align="left">Lag do consumer <code>svalinn-revocation</code></td>
+<td align="left">&lt; 5s</td>
+<td align="left">5 min</td>
+</tr>
+<tr>
+<td align="left">Drenagem do <code>kafka_fallback</code> após retorno do Kafka</td>
+<td align="left">&lt; 2 min para 10k eventos</td>
+<td align="left">—</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>mTLS obrigatório</strong> em todos os endpoints, exceto <code>/crl/*</code>, <code>/ocsp</code> e <code>/trust-anchors</code> (públicos, servidos via CDN, protegidos por assinatura do conteúdo).</li>
+<li><strong>Vault:</strong> auto-unseal via Cloud KMS (Shamir 3/5 apenas break-glass); circuit breaker se latência &gt; 2s (novas emissões recebem <code>503 VAULT_CIRCUIT_OPEN</code>; revogações em fila prioritária que NÃO passa pelo breaker); hardening do node (seccomp sem <code>ptrace</code>, rootfs read-only, node dedicado).</li>
+<li><strong>ActivationCode:</strong> assinado Ed25519 pelo Vanir (<code>kid</code> versionado), TTL 72h, nonce one-time-use com reserva atômica — mitiga replay (modelo de ameaças da SPEC-004).</li>
+<li><strong>LGPD/PCI-DSS:</strong> <code>svalinn_audit_log</code> não armazena dados pessoais além de <code>merchant_id</code>/<code>subject_cn</code>; metadados sensíveis (IP, user_agent) em JSONB com retenção limitada a 90 dias no hot storage.</li>
+<li><strong>Rate limiting</strong> por SPIFFE ID/role (onboarding 100 req/s burst 200; revocation 50 req/s burst 500; admin 10 req/s — tabela em <a href="svalinn.html">v2 §3.9</a>) contra abuso do singleton.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>svalinn_certs_issued_total{role}</code>, <code>svalinn_certs_revoked_total{reason}</code>, <code>svalinn_cert_sign_latency_ms</code>, <code>svalinn_crl_delta_age_seconds</code>, <code>svalinn_emergency_revocation_propagation_ms</code>, <code>svalinn_ocsp_latency_ms</code>, <code>svalinn_vault_seal_status</code>, <code>svalinn_kafka_fallback_pending</code>, <code>svalinn_policy_rejections_total{rule}</code>, <code>svalinn_rate_limit_rejections_total{caller,endpoint}</code>, <code>svalinn_active_certs{role}</code>.</li>
+<li><strong>Alertas:</strong> <code>SvalinnVaultSealed</code> (P1, &gt; 5 min), <code>SvalinnCRLStale</code> (P2, &gt; 2h sem CRL), <code>SvalinnEmergencyRevocationSlow</code> (P1, &gt; 5 min), <code>SvalinnKafkaFallbackGrowing</code> (P2, &gt; 100 pendentes por &gt; 10 min), <code>SvalinnCertExpiringCA</code> (P1, Intermediate &lt; 30 dias), <code>SvalinnBulkRevocationFailed</code> (P2).</li>
+<li><strong>Traces:</strong> W3C Trace Context propagado do onboarding (Muninn → Svalinn → Vault) e persistido em <code>svalinn_audit_log.trace_id</code>.</li>
+<li><strong>Dashboard:</strong> Trust Chain (emitidos vs ativos vs revogados, CRL freshness por região, falhas de validação por tipo). Probe sintético do fluxo de ativação a cada 5 min em staging (falha ⇒ P2).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Emissão de certificado de dispositivo com ActivationCode válido
+  Dado um Merchant &quot;M-123&quot; com status ACTIVE no Vanir
+  E um ActivationCode assinado pelo Vanir com nonce inédito e expires_at futuro
+  Quando o SDK envia POST /api/v1/certificates/sign com CSR ECDSA P-256 e o código
+  Então a resposta é 201 com certificado X.509, ca_chain e expires_at imposto pela política (90 dias)
+  E existe um registro CERT_ISSUED em svalinn_audit_log com o trace_id da requisição
+  E um evento CertIssued é publicado em bifrost.security.certs com chave &quot;M-123&quot;
+
+Cenário: Rejeição de ActivationCode reutilizado (replay)
+  Dado um ActivationCode cujo nonce já consta em activation_codes_used
+  Quando o SDK envia POST /api/v1/certificates/sign com esse código
+  Então a resposta é 409 ACTIVATION_CODE_ALREADY_USED
+  E nenhum certificado é emitido
+
+Cenário: Política de emissão bloqueia merchant suspenso
+  Dado um Merchant &quot;M-666&quot; com status SUSPENDED no Vanir
+  Quando chega um CSR com ActivationCode válido desse merchant
+  Então a resposta é 403 POLICY_DENIED com o campo rule &quot;merchant-status-active&quot;
+  E o contador svalinn_policy_rejections_total é incrementado
+
+Cenário: Renovação dentro da janela preserva identidade
+  Dado um certificado MERCHANT ISSUED com 80% do TTL decorrido
+  Quando o dispositivo chama POST /api/v1/certificates/{serial}/rotate autenticado com esse certificado
+  Então a resposta é 201 com novo certificado de mesmo SPIFFE ID
+  E o certificado antigo transita para ROTATED sem entrar na CRL
+  E um evento CertRotated é publicado em bifrost.security.certs
+
+Cenário: Renovação fora da janela é recusada
+  Dado um certificado MERCHANT ISSUED com 10% do TTL decorrido
+  Quando o dispositivo chama POST /api/v1/certificates/{serial}/rotate
+  Então a resposta é 409 ROTATION_TOO_EARLY e nenhum certificado é emitido
+
+Cenário: Bulk Revocation por suspensão de merchant
+  Dado um Merchant &quot;M-123&quot; com 3 certificados ISSUED
+  Quando o evento MerchantSuspended chega em bifrost.masterdata.changes
+  Então os 3 certificados transitam para REVOKED no Vault e no PostgreSQL
+  E 3 eventos CertRevoked e 1 evento BulkRevoked são publicados em bifrost.security.certs
+  E o reprocessamento do mesmo MerchantSuspended (mesmo event_id) não gera novas revogações
+
+Cenário: Revogação emergencial propaga em menos de 60 segundos
+  Dado um certificado ISSUED usado por um dispositivo fraudulento
+  Quando o operador revoga com reason FRAUD_DETECTED
+  Então um evento EmergencyCertRevoked é publicado em bifrost.security.crl
+  E o ingress adiciona o serial à blocklist local em menos de 60 segundos
+  E a próxima CRL Delta (&lt; 10 min) contém o serial
+
+Cenário: Kafka indisponível não bloqueia emissão
+  Dado que o Kafka Global está indisponível
+  Quando um certificado é emitido com sucesso
+  Então a resposta ao SDK é 201 e o evento CertIssued é gravado na tabela kafka_fallback
+  E o drainer publica o evento quando o Kafka retorna, sem duplicatas (mesmo event_id)
+
+Cenário: Circuit breaker do Vault protege a plataforma
+  Dado que o Vault responde com latência acima de 2 segundos
+  Quando um novo POST /api/v1/certificates/sign chega
+  Então a resposta é 503 VAULT_CIRCUIT_OPEN em menos de 100ms
+  E uma revogação (DELETE /certificates/{serial}) continua sendo aceita pela fila prioritária</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Tamanho</th>
+<th align="left">Conteúdo</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Issuer mínimo</strong></td>
+<td align="left">G</td>
+<td align="left"><code>POST /sign</code> com Vault PKI, Policy Engine (status do merchant + limite de devices), tabelas <code>certificates</code>/<code>svalinn_audit_log</code> (particionada)</td>
+<td align="left">SPEC-003 entregue (PG Global); Vault dev com Intermediate CA (SoftHSM); golden template SPEC-002</td>
+<td align="left">Emissão WORKLOAD e MERCHANT (sem ActivationCode, flag dev) funcionando; audit gravado com trace_id; testes de integração Vault (Testcontainers) verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Ativação de dispositivo</strong></td>
+<td align="left">M</td>
+<td align="left">Validação Ed25519 do ActivationCode, <code>activation_codes_used</code>, integração <code>GET /merchants/{id}</code> do Vanir</td>
+<td align="left">S1 em staging; chave pública Ed25519 do Vanir publicada (kid)</td>
+<td align="left">Cenários Gherkin de emissão/replay/policy-denied automatizados; probe de ativação em staging</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Revogação</strong></td>
+<td align="left">G</td>
+<td align="left"><code>DELETE /certificates/{serial}</code>, <code>/rotate</code>, CRL Base+Delta, publicação em Object Storage, OCSP Responder</td>
+<td align="left">S1 concluída; bucket S3-compatible provisionado (Crossplane)</td>
+<td align="left">CRL Base 24h + Delta 5 min publicadas e validáveis por openssl; OCSP P99 &lt; 50ms em teste de carga; rotate com janela imposta</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Eventos</strong></td>
+<td align="left">M</td>
+<td align="left">Kafka publish + <code>kafka_fallback</code> + drainer; consumer <code>MerchantSuspended</code> (Bulk Revocation); Emergency Push</td>
+<td align="left">Kafka Global disponível (SPEC-003); tópicos <code>bifrost.security.*</code> criados</td>
+<td align="left">Cenários de bulk, emergency &lt; 60s (staging) e fallback sem duplicatas automatizados; alertas Kafka fallback ativos</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Bordas</strong></td>
+<td align="left">M</td>
+<td align="left">Svalinn Issuer regional (cert-manager ExternalIssuer), Trust Anchor Discovery, rate limiting</td>
+<td align="left">S3/S4 em staging; cluster regional de referência com cert-manager</td>
+<td align="left">Workload cert emitido via CR <code>Certificate</code> no Stamp; <code>/trust-anchors</code> com overlap testado; limites de rate ativos e monitorados</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-003 entregue (Kafka + PG Global); Vault provisionado com CA Intermediária de dev; chave Ed25519 do Vanir publicada.</li>
+<li><strong>DoD global:</strong> todos os cenários Gherkin automatizados; dashboards e alertas provisionados; probe sintético de onboarding em staging; OpenAPI publicada.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li><strong>Fontes v1:</strong> <code>v1/Svalinn/docs/ARCHITECTURE-OVERVIEW.md</code>; <code>v1/Svalinn/docs/components/</code> (<code>svalinn-core.md</code>, <code>svalinn-api.md</code>, <code>svalinn-issuer.md</code>, <code>svalinn-crl-distributor.md</code>, <code>svalinn-controller.md</code>, <code>svalinn-opa.md</code>).</li>
+<li><strong>Documentos v2:</strong> <a href="svalinn.html"><code>v2/services/svalinn.md</code></a> (§3.5 DDL, §3.6 tópicos, §3.9 rate limiting, §4.2 schemas, §4.3 SPIFFE) · <a href="svalinn-gap-analysis.html"><code>v2/svalinn-gap-analysis.md</code></a> (GAP-01, GAP-02, GAP-11, GAP-14 incorporados) · <a href="fluxos.html"><code>v2/flows/fluxos-cross-service.md</code></a> (§11.2) · <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

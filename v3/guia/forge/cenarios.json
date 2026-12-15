@@ -1,0 +1,4469 @@
+[
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-001.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 364,
+        "title": "Formatação de campo Alphabetic (a 10)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 370,
+        "title": "Formatação de Valor Monetário (n 12)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 375,
+        "title": "Formatação de ID de Terminal (ans 8)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 381,
+        "title": "Formatação de Track 2 (z 37)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 387,
+        "title": "Formatação de Amount com sinal (x+n 16)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 392,
+        "title": "Formatação de campo Alphanumeric (an 16)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 398,
+        "title": "Rejeição de caractere inválido para tipo n",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 403,
+        "title": "Encoding BCD para campo numérico",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 408,
+        "title": "Tratamento de valor nulo",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-002.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 225,
+        "title": "Geração de Bitmap Primário Simples",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 231,
+        "title": "Ativação Automática de Bitmap Secundário",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 238,
+        "title": "Bitmap com nenhum campo ativo",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 244,
+        "title": "Bitmap com todos os campos 1-64",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 251,
+        "title": "Desativar campo e reverificar bitmap",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 258,
+        "title": "Conversão Hex para lista de campos",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 263,
+        "title": "Conversão de bytes brutos para bitmap",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 270,
+        "title": "Rejeição de índice inválido",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 276,
+        "title": "Rejeição de tentativa de setar Bit 1 manualmente",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-003.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 642,
+        "title": "Recuperação de metadados de campo fixo",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 648,
+        "title": "Recuperação de campo variável LLVAR",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 655,
+        "title": "Recuperação de campo variável LLLVAR",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 661,
+        "title": "Recuperação de campo do bitmap secundário",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 667,
+        "title": "Recuperação de campo reservado (Private)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 673,
+        "title": "Campo 43 composto com sub-elementos posicionais",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 680,
+        "title": "Parsing posicional do DE-43",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 687,
+        "title": "Campo 54 com múltiplos blocos de 20 chars",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 694,
+        "title": "Campo 55 composto com BER-TLV (EMV)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 700,
+        "title": "Parsing BER-TLV com tag multi-byte",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 706,
+        "title": "Parsing BER-TLV com length multi-byte",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 713,
+        "title": "Campo 127 com sub-bitmap (BitmappedParser)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 720,
+        "title": "Consulta de campo inexistente",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 726,
+        "title": "Construção de dialeto via Builder",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 733,
+        "title": "Validação de conflito de definição",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 739,
+        "title": "Herança de dialeto",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-004.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 285,
+        "title": "Parsing de MTI em componentes",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 293,
+        "title": "Validação de MTI Inválido (não numérico)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 299,
+        "title": "Validação de MTI com tamanho incorreto",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 305,
+        "title": "Identificação de Mensagem de Resposta",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 311,
+        "title": "Matching de Request para Response",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 316,
+        "title": "Matching de Reversal",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 322,
+        "title": "MTI de Advice",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 329,
+        "title": "Identificação de versão ISO 1987",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 335,
+        "title": "MTI de Network Management",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 343,
+        "title": "Construção de MTI via Builder",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 349,
+        "title": "Rejeição de classe desconhecida",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-005.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 372,
+        "title": "Montagem de Mensagem 1200 Simples",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 380,
+        "title": "Mensagem 1804 Network Management",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 387,
+        "title": "Mensagem com campo LLVAR",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 393,
+        "title": "Mensagem com campos LLVAR e LLLVAR juntos",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 401,
+        "title": "Mensagem com bitmap secundário",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 407,
+        "title": "Packing de campo binário (tipo b)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 413,
+        "title": "Encoding BCD para campo numérico",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 420,
+        "title": "Erro ao tentar pack sem MTI",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 425,
+        "title": "Erro ao pack com valor inválido",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 431,
+        "title": "Erro ao pack com campo excedendo tamanho",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-006.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 491,
+        "title": "Parse de Mensagem Simples com Campos FIXED",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 501,
+        "title": "Parse de Mensagem com Campo LLVAR",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 509,
+        "title": "Parse de Mensagem com Campo LLLVAR",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 516,
+        "title": "Parse de Mensagem com Bitmap Secundário",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 523,
+        "title": "Erro de Buffer Insuficiente (truncado)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 530,
+        "title": "Parse com Encoding BCD",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 537,
+        "title": "Validação de Charset durante Parse (Strict)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 544,
+        "title": "Validação de Charset durante Parse (Lenient)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 551,
+        "title": "Prefixo de comprimento excede máximo",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 558,
+        "title": "Roundtrip unpack → pack → unpack",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 565,
+        "title": "Mensagem com padding incorreto",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 572,
+        "title": "Bit ativo sem definição no Registry",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-001.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 139,
+        "title": "Processamento de Echo Test com Sucesso",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 148,
+        "title": "Persistência de Logs de Auditoria",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 155,
+        "title": "Mensagem Malformada (Length Header Errado)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 163,
+        "title": "Concorrência (Múltiplos Echos)",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-002.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 148,
+        "title": "Débito Aprovado com Sucesso",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 157,
+        "title": "Débito Recusado por Saldo Insuficiente",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 164,
+        "title": "Timeout Simulado",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 170,
+        "title": "Erro de Formato no Processing Code",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-003.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 119,
+        "title": "Crédito Parcelado Aprovado (12x)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 128,
+        "title": "Crédito à Vista Aprovado",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 134,
+        "title": "Erro na Regra de Centavos (Crédito)",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-004.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 114,
+        "title": "Desfazimento (Sucesso)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 120,
+        "title": "Desfazimento de Transação Inexistente",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-005.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 98,
+        "title": "Transação de Transporte Válida (MCC 4111)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 106,
+        "title": "Transação de Transporte Válida (MCC 4789)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 113,
+        "title": "Rejeição por MCC Inválido (Varejo em Validador)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 120,
+        "title": "Transporte com Saldo Insuficiente",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-006.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 99,
+        "title": "Recuperação Total com Sucesso",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 105,
+        "title": "Recuperação Parcial",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 112,
+        "title": "Recuperação Falha (Ainda sem saldo)",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-007.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 108,
+        "title": "Voucher Aprovado com Retorno de Saldo",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 115,
+        "title": "Voucher Recusado sem Saldo",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 120,
+        "title": "Validação de Tipo de Conta",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-008.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 110,
+        "title": "Pré-Autorização com Sucesso",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 116,
+        "title": "Captura de Transação Pendente",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 122,
+        "title": "Captura de Transação Inexistente",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-009.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 137,
+        "title": "Cadastro de Novo Estabelecimento",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 143,
+        "title": "Tentativa de Duplicidade de ID",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 149,
+        "title": "Cadastro de Terminal com Timeout",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-010.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 109,
+        "title": "Débito Sub-Adquirente Valido",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 116,
+        "title": "Débito Sub-Adquirente sem Identificação do Lojista",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-011.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 92,
+        "title": "Crédito Parcelado Sub-Adquirente",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-012.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 85,
+        "title": "Voucher Alimentação em Mercado (Sucesso)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 91,
+        "title": "Voucher Refeição em Mercado (Erro PAT)",
+        "usage": "História incorporada às specs"
+      },
+      {
+        "line": 97,
+        "title": "Voucher Refeição em Restaurante (Sucesso)",
+        "usage": "História incorporada às specs"
+      }
+    ]
+  },
+  {
+    "path": "b8583/README.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 750,
+        "title": "autorizacao de compra em terminal POS com chip EMV, dialeto ISO 1993. Este e o",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1010,
+        "title": "teste de eco (echo test) entre terminal e host para verificacao de conectividade.",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-000.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 477,
+        "title": "Maven compile deve passar sem erros",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 485,
+        "title": "Maven test deve executar sem falhas",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 492,
+        "title": "JaCoCo report deve ser gerado",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 499,
+        "title": "Module-info.java deve exportar pacotes corretos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 506,
+        "title": "Nenhuma dependência de runtime além da JDK 21 (SLF4J é provided)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 514,
+        "title": "Package-info.java deve estar em cada pacote",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 521,
+        "title": "Java 21 como target de compilação",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-001.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 457,
+        "title": "Formatação de campo Alphabetic (a 10)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 463,
+        "title": "Formatação de Valor Monetário (n 12)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 468,
+        "title": "Formatação de ID de Terminal (ans 8)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 474,
+        "title": "Formatação de Track 2 (z 37)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 480,
+        "title": "Formatação de Amount com sinal (x+n 16)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 485,
+        "title": "Formatação de campo Alphanumeric (an 16)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 491,
+        "title": "Rejeição de caractere inválido para tipo n",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 496,
+        "title": "Encoding BCD para campo numérico",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 501,
+        "title": "Tratamento de valor nulo",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-002.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 190,
+        "title": "Geração de Bitmap Primário Simples",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 196,
+        "title": "Ativação Automática de Bitmap Secundário",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 203,
+        "title": "Bitmap com nenhum campo ativo",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 209,
+        "title": "Bitmap com todos os campos 1-64",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 216,
+        "title": "Desativar campo e reverificar bitmap",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 223,
+        "title": "Conversão Hex para lista de campos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 228,
+        "title": "Conversão de bytes brutos para bitmap",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 235,
+        "title": "Rejeição de índice inválido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 241,
+        "title": "Rejeição de tentativa de setar Bit 1 manualmente",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-003.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 830,
+        "title": "Recuperação de metadados de campo fixo",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 836,
+        "title": "Recuperação de campo variável LLVAR",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 843,
+        "title": "Recuperação de campo variável LLLVAR",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 849,
+        "title": "Recuperação de campo do bitmap secundário",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 855,
+        "title": "Recuperação de campo reservado (Private)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 861,
+        "title": "Campo 43 composto com sub-elementos posicionais",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 868,
+        "title": "Parsing posicional do DE-43",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 875,
+        "title": "Campo 54 com múltiplos blocos de 20 chars",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 882,
+        "title": "Campo 55 composto com BER-TLV (EMV)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 888,
+        "title": "Parsing BER-TLV com tag multi-byte",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 894,
+        "title": "Parsing BER-TLV com length multi-byte",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 901,
+        "title": "Campo 127 com sub-bitmap (BitmappedParser)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 908,
+        "title": "Consulta de campo inexistente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 914,
+        "title": "Construção de dialeto via Builder",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 921,
+        "title": "Validação de conflito de definição",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 927,
+        "title": "Herança de dialeto",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-004.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 372,
+        "title": "Parsing de MTI em componentes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 380,
+        "title": "Validação de MTI Inválido (não numérico)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 386,
+        "title": "Validação de MTI com tamanho incorreto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 392,
+        "title": "Identificação de Mensagem de Resposta",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 398,
+        "title": "Matching de Request para Response",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 403,
+        "title": "Matching de Reversal",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 409,
+        "title": "MTI de Advice",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 416,
+        "title": "Identificação de versão ISO 1987",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 422,
+        "title": "MTI de Network Management",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 430,
+        "title": "Construção de MTI via Builder",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 436,
+        "title": "Rejeição de classe desconhecida",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 442,
+        "title": "Parsing de MTI 2021 com 3 posições",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 449,
+        "title": "Matching de MTI 2021 (3 posições)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 454,
+        "title": "MTI 2021 com Notification",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 461,
+        "title": "Detecção de versão mismatch",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-005.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 268,
+        "title": "Montagem de Mensagem 1200 Simples",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 276,
+        "title": "Mensagem 1804 Network Management",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 283,
+        "title": "Mensagem com campo LLVAR",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 289,
+        "title": "Mensagem com campos LLVAR e LLLVAR juntos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 297,
+        "title": "Mensagem com bitmap secundário",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 303,
+        "title": "Packing de campo binário (tipo b)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 309,
+        "title": "Encoding BCD para campo numérico",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 316,
+        "title": "Erro ao tentar pack sem MTI",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 321,
+        "title": "Erro ao pack com valor inválido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 327,
+        "title": "Erro ao pack com campo excedendo tamanho",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-006.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 404,
+        "title": "Parse de Mensagem Simples com Campos FIXED",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 414,
+        "title": "Parse de Mensagem com Campo LLVAR",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 422,
+        "title": "Parse de Mensagem com Campo LLLVAR",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 429,
+        "title": "Parse de Mensagem com Bitmap Secundário",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 436,
+        "title": "Erro de Buffer Insuficiente (truncado)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 443,
+        "title": "Parse com Encoding BCD",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 450,
+        "title": "Validação de Charset durante Parse (Strict)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 457,
+        "title": "Validação de Charset durante Parse (Lenient)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 464,
+        "title": "Prefixo de comprimento excede máximo",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 471,
+        "title": "Prefixo LLVAR \"00\" em modo STRICT",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 478,
+        "title": "Prefixo LLVAR \"00\" em modo LENIENT",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 485,
+        "title": "Roundtrip unpack → pack → unpack",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 492,
+        "title": "Mensagem com padding incorreto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 499,
+        "title": "Bit ativo sem definição no Registry",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-007.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 729,
+        "title": "Criar dialeto ISO 1993 com padrões",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 744,
+        "title": "Criar dialeto ISO 2021 com MTI 3-dígitos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 752,
+        "title": "Flag applyAnnexJ=true expande bit 55 para LLLLVAR em ISO 1987",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 760,
+        "title": "Flag applyAnnexJ=true expande bit 111 para LLLLVAR em ISO 1993",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 768,
+        "title": "Herança de dialeto - campo não sobreposto mantém original",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 774,
+        "title": "Herança de dialeto - Visa sobrepõe campo 60",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 781,
+        "title": "Consultar versão do dialeto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 786,
+        "title": "Consultar encoding do dialeto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 791,
+        "title": "Rejeitar combinação inválida (ISO 2021 + 4-dig ASCII_HEX MTI)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 798,
+        "title": "Dialetos pré-construídos contêm número correto de campos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 804,
+        "title": "Thread-safety - IsoDialect é imutável",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-008.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 574,
+        "title": "Carregamento básico de registry anotado",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 580,
+        "title": "Rejeição de bit fora do intervalo",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 586,
+        "title": "Rejeição de bits duplicados em múltiplas classes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 593,
+        "title": "Rejeição de maxLength <= 0",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 599,
+        "title": "Rejeição de LLVAR com maxLength > 99",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 605,
+        "title": "Rejeição de LLLVAR com maxLength > 999",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 611,
+        "title": "Rejeição de LLLLVAR com maxLength > 9999",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 617,
+        "title": "Rejeição de format-encoding inválido (N + BINARY)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 623,
+        "title": "Rejeição de format-encoding inválido (AN + BCD)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 629,
+        "title": "Validação de subParser não-instanciável",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 635,
+        "title": "Múltiplos erros de validação reportados juntos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 643,
+        "title": "Composição com RegistryBuilder",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 650,
+        "title": "Nome padrão do campo a partir do field Java",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 658,
+        "title": "Classe vazia retorna registry vazio",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 664,
+        "title": "Suporte a herança de classes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 670,
+        "title": "Fields static e transientes ignorados",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-009.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 1048,
+        "title": "Pack POJO com campos String simples",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1055,
+        "title": "Pack POJO com BigDecimal e converter",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1062,
+        "title": "Pack POJO com LocalDateTime e converter",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1068,
+        "title": "Pack POJO com campos null",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1074,
+        "title": "Pack invoca callback @PrePack",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1081,
+        "title": "Pack com @PrePack que gera STAN",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1087,
+        "title": "Unpack byte[] para classe específica",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1094,
+        "title": "Unpack com auto-detecção por MTI",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1101,
+        "title": "Unpack com MTI desconhecido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1107,
+        "title": "Unpack invoca callback @PostUnpack",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1114,
+        "title": "Unpack com @PostUnpack que lanza exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1121,
+        "title": "IsoMapper é imutável após build",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1127,
+        "title": "IsoMapper é thread-safe",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1134,
+        "title": "Registrar duas classes com mesmo MTI lanza erro",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1140,
+        "title": "Roundtrip pack → unpack",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1146,
+        "title": "Registrar classe sem @IsoMessage lanza erro",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1151,
+        "title": "Registrar classe com bit inválido lanza erro",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1156,
+        "title": "Performance pack overhead",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1161,
+        "title": "Performance unpack overhead",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1166,
+        "title": "Múltiplas classes, cada MTI distinto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1172,
+        "title": "Converter customizado registrado",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-010.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 544,
+        "title": "Converter BigDecimal para ISO (150.50)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 549,
+        "title": "Converter BigDecimal para ISO (0.01)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 554,
+        "title": "Rejeitar BigDecimal negativo",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 559,
+        "title": "Converter ISO para BigDecimal (000000015050)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 564,
+        "title": "Converter ISO para BigDecimal (000000000001)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 571,
+        "title": "Converter LocalDateTime para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 576,
+        "title": "Converter ISO para LocalDateTime",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 583,
+        "title": "Converter YearMonth para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 588,
+        "title": "Converter ISO para YearMonth",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 595,
+        "title": "Converter Currency BRL para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 600,
+        "title": "Converter Currency USD para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 605,
+        "title": "Converter ISO para Currency",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 612,
+        "title": "Converter boolean true para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 617,
+        "title": "Converter boolean false para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 622,
+        "title": "Converter ISO \"1\" para boolean",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 627,
+        "title": "Converter ISO \"0\" para boolean",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 634,
+        "title": "Converter enum com IsoEnumValue para ISO",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 639,
+        "title": "Converter ISO para enum com IsoEnumValue",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 647,
+        "title": "Converter LocalDateTime para ISO 1993 (n12)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 653,
+        "title": "Converter ISO 2021 (n14) para LocalDateTime",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 660,
+        "title": "Resolver converter para BigDecimal automaticamente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 666,
+        "title": "Resolver converter para String automaticamente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 674,
+        "title": "Converter por-campo sobrescreve global",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 680,
+        "title": "Conversor global sobrescreve auto-resolve",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 688,
+        "title": "Valor Java nulo é omitido da mensagem",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 694,
+        "title": "Campo ISO ausente resulta em null no Java",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-011.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 439,
+        "title": "Mapear DE-22 POS Data Code (ISO 2021) POSITIONAL",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 446,
+        "title": "Mapeamento de DE-43 POSITIONAL (Merchant Location)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 456,
+        "title": "Mapeamento de DE-48 TLV (Additional Data - Tags)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 467,
+        "title": "Mapeamento de DE-54 POSITIONAL com Arrays",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 478,
+        "title": "Mapeamento de DE-55 BER-TLV (ICC/EMV Data)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 493,
+        "title": "Roundtrip pack/unpack de Composite (POSITIONAL)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 499,
+        "title": "Roundtrip pack/unpack de Composite com arrays (TLV)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 505,
+        "title": "Campo composto nulo em pack",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 511,
+        "title": "Campo composto ausente em unpack",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 517,
+        "title": "Mapeamento de DE-127 BITMAPPED (Private Extended)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 529,
+        "title": "Sub-campo faltante em POSITIONAL",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 535,
+        "title": "Tag desconhecida em TLV",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-012.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 975,
+        "title": "MissingMtiException ao pack sem MTI",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 981,
+        "title": "InvalidFieldValueException para tipo incorreto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 987,
+        "title": "FieldOverflowException para campo muito longo",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 993,
+        "title": "InvalidMTIException para MTI com caracteres inválidos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 999,
+        "title": "UnexpectedEndOfMessageException ao desempacotar buffer truncado",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1006,
+        "title": "InvalidBitmapException para bitmap inválido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1012,
+        "title": "InvalidLengthPrefixException para prefixo LLVAR não numérico",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1018,
+        "title": "UnknownFieldException para bit não em registry",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1024,
+        "title": "VersionMismatchException para incompatibilidade de versão",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1030,
+        "title": "ValidationMode STRICT lança exceção ao primeiro erro",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1036,
+        "title": "ValidationMode LENIENT coleta avisos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1044,
+        "title": "ValidationResult contém informações do aviso",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1053,
+        "title": "IsoException toString inclui contexto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1062,
+        "title": "MissingMandatoryFieldException para campo obrigatório ausente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1068,
+        "title": "AnnotationValidationException para @IsoField inválido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1074,
+        "title": "UnknownMtiException ao desempacotar MTI não registrado",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1082,
+        "title": "AmbiguousMtiException para múltiplas classes com mesmo MTI",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1092,
+        "title": "PresenceType.fromCode para código válido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1097,
+        "title": "PresenceType.fromCode para código inválido",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1102,
+        "title": "FieldPresenceRule rejeita bit fora do range",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1107,
+        "title": "PackValidator STRICT lança FieldMissingException",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1114,
+        "title": "PackValidator LENIENT retorna warnings",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1122,
+        "title": "UnpackValidator aceita mensagem completa",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 1128,
+        "title": "MessageValidationRules.mandatoryBits retorna bits ordenados",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-013.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 425,
+        "title": "IsoDump de mensagem 1200 simples",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 435,
+        "title": "IsoDump mostra campos em ordem numérica",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 440,
+        "title": "IsoDump com bitmap secundário",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 447,
+        "title": "HexDump formata 16 bytes por linha",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 453,
+        "title": "HexDump inclui coluna ASCII",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 459,
+        "title": "HexDump com offset correto",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 465,
+        "title": "IsoMessageLogger SUMMARY apenas MTI",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 473,
+        "title": "IsoMessageLogger FIELDS com mascaramento de PAN",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 480,
+        "title": "IsoMessageLogger FIELDS com Track 2 mascarado",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 487,
+        "title": "IsoMessageLogger FULL inclui HexDump",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 496,
+        "title": "IsoDump com field nulo ou ausente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 501,
+        "title": "Dump de mensagem 1804 com dois bitmaps",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 509,
+        "title": "Dump com campo binário (tipo b)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 515,
+        "title": "Dump com campo variável LLLVAR",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 521,
+        "title": "HexDump com bytes all zeros",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 527,
+        "title": "IsoMessageLogger com custom mask pattern",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 533,
+        "title": "Match de mensagem request/response por STAN",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 539,
+        "title": "Rejeição de response com STAN diferente",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-014.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 778,
+        "title": "Pack/Unpack sem header (NoHeader)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 784,
+        "title": "Pack com Length Prefix de 2 bytes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 791,
+        "title": "Unpack com Length Prefix de 2 bytes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 798,
+        "title": "Pack com TPDU Header",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 805,
+        "title": "Unpack com TPDU Header",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 814,
+        "title": "Pack com ISO Protocol Header",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 820,
+        "title": "Unpack com ISO Protocol Header",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 827,
+        "title": "Pack com FixedLengthHeader de 10 bytes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 833,
+        "title": "Unpack com FixedLengthHeader de 10 bytes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 840,
+        "title": "Pack com CompositeHeader (Length + TPDU)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 847,
+        "title": "Unpack com CompositeHeader (Length + TPDU)",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 855,
+        "title": "Roundtrip com header preserva mensagem",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 861,
+        "title": "Buffer insuficiente para TPDU lança exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 868,
+        "title": "Buffer insuficiente para Length Prefix lança exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 875,
+        "title": "LengthPrefixHeader 4 bytes big-endian",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 882,
+        "title": "NoHeader é o default do DialectBuilder",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 888,
+        "title": "IsoProtocolHeader com header vazio lança exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 893,
+        "title": "FixedLengthHeader com comprimento inválido lança exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 898,
+        "title": "LengthPrefixHeader com prefixo inválido lança exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 903,
+        "title": "CompositeHeader com um único header lança exceção",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 908,
+        "title": "HeaderResult com payloadOffset negativo lança exceção",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-015.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 726,
+        "title": "Todas as variáveis seguem naming convention",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 733,
+        "title": "Nenhum magic number no código",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 739,
+        "title": "Todos os métodos têm no máximo 20 linhas",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 745,
+        "title": "Nenhuma classe excede 250 linhas",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 751,
+        "title": "Testes existentes continuam passando",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 758,
+        "title": "Cobertura não regride",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 763,
+        "title": "SRP aplicado nas classes grandes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 769,
+        "title": "OCP aplicado no IsoFormatter",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 775,
+        "title": "Utilitários hex movidos do IsoUnpacker",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 781,
+        "title": "Código duplicado eliminado",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "b8583/stories/STORY-016.md",
+    "chapter": "biblioteca",
+    "items": [
+      {
+        "line": 128,
+        "title": "Compra com cartão presente no POS, chip EMV.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 155,
+        "title": "Resposta de aprovação da autorização.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 192,
+        "title": "Compra simples com cartão de crédito, tarja magnética.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 199,
+        "title": "Resposta aprovada com código de autorização.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 205,
+        "title": "Estorno de transação aprovada anteriormente.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 212,
+        "title": "Confirmação do estorno pelo emissor.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 218,
+        "title": "Timeout na comunicação, terminal envia reversal automático.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 226,
+        "title": "Consulta de saldo disponível no ATM.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 232,
+        "title": "Resposta com saldo disponível no campo 54.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 238,
+        "title": "Health check entre terminal e host.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 244,
+        "title": "Resposta de echo confirmando a conectividade.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 250,
+        "title": "Saque no ATM com cartão de débito.",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 485,
+        "title": "README está inteiramente em português",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 493,
+        "title": "Exemplo de Autorização 1200 em ISO 1993",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 502,
+        "title": "Exemplo de Autorização 1200 em ISO 1987",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 509,
+        "title": "Exemplo de Autorização 200 em ISO 2021",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 516,
+        "title": "Exemplo de Response 1210 está presente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 524,
+        "title": "Exemplo de Estorno 1420/1430 está presente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 530,
+        "title": "Exemplo de Reversal 0400/0410 está presente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 535,
+        "title": "Exemplo de Consulta de Saldo 1100/1110 está presente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 541,
+        "title": "Exemplo de Network Management 0800/0810 está presente",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 547,
+        "title": "Tabela comparativa de MTIs existe",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 553,
+        "title": "Exemplos de campos compostos estão presentes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 559,
+        "title": "Exemplos de headers estão presentes",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 565,
+        "title": "Seção de encoding com 3 eixos",
+        "usage": "Biblioteca e engenharia"
+      },
+      {
+        "line": 571,
+        "title": "Valores brasileiros nos exemplos",
+        "usage": "Biblioteca e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-001.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 141,
+        "title": "Processamento de Echo Test com Sucesso",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 150,
+        "title": "Persistência de Logs de Auditoria",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 157,
+        "title": "Mensagem Malformada (Length Header Errado)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 165,
+        "title": "Concorrência (Múltiplos Echos)",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-002.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 150,
+        "title": "Débito Aprovado com Sucesso",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 159,
+        "title": "Débito Recusado por Saldo Insuficiente",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 166,
+        "title": "Timeout Simulado",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 172,
+        "title": "Erro de Formato no Processing Code",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-003.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 121,
+        "title": "Crédito Parcelado Aprovado (12x)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 130,
+        "title": "Crédito à Vista Aprovado",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 136,
+        "title": "Erro na Regra de Centavos (Crédito)",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-004.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 116,
+        "title": "Desfazimento (Sucesso)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 122,
+        "title": "Desfazimento de Transação Inexistente",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-005.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 100,
+        "title": "Transação de Transporte Válida (MCC 4111)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 108,
+        "title": "Transação de Transporte Válida (MCC 4789)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 115,
+        "title": "Rejeição por MCC Inválido (Varejo em Validador)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 122,
+        "title": "Transporte com Saldo Insuficiente",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-006.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 101,
+        "title": "Recuperação Total com Sucesso",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 107,
+        "title": "Recuperação Parcial",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 114,
+        "title": "Recuperação Falha (Ainda sem saldo)",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-007.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 110,
+        "title": "Voucher Aprovado com Retorno de Saldo",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 117,
+        "title": "Voucher Recusado sem Saldo",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 122,
+        "title": "Validação de Tipo de Conta",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-008.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 112,
+        "title": "Pré-Autorização com Sucesso",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 118,
+        "title": "Captura de Transação Pendente",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 124,
+        "title": "Captura de Transação Inexistente",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-009.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 139,
+        "title": "Cadastro de Novo Estabelecimento",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 145,
+        "title": "Tentativa de Duplicidade de ID",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 151,
+        "title": "Cadastro de Terminal com Timeout",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-010.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 111,
+        "title": "Débito Sub-Adquirente Valido",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 118,
+        "title": "Débito Sub-Adquirente sem Identificação do Lojista",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-011.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 94,
+        "title": "Crédito Parcelado Sub-Adquirente",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-012.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 87,
+        "title": "Voucher Alimentação em Mercado (Sucesso)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 93,
+        "title": "Voucher Refeição em Mercado (Erro PAT)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 99,
+        "title": "Voucher Refeição em Restaurante (Sucesso)",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-013.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 141,
+        "title": "Health checks respondendo",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 147,
+        "title": "CRUD completo de Merchant via Newman",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 156,
+        "title": "CRUD completo de Terminal via Newman",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 164,
+        "title": "Cenários de erro validados",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 173,
+        "title": "Script de execução funcional",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-014.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 138,
+        "title": "Echo Test via socket smoke client",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 147,
+        "title": "Compra débito aprovada via socket",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 153,
+        "title": "Compra débito negada (saldo insuficiente)",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 158,
+        "title": "Múltiplas mensagens na mesma conexão",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 164,
+        "title": "Script de execução funcional com K8s",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-015.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 167,
+        "title": "mvn verify sem Docker PostgreSQL",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 173,
+        "title": "quarkus:dev continua usando PostgreSQL",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 179,
+        "title": "Compatibilidade de tipos",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-016.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 71,
+        "title": "Kustomize build valido para todos os overlays",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 78,
+        "title": "Dev setup com Minikube",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 85,
+        "title": "Smoke tests contra K8s",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-017.md",
+    "chapter": "iso",
+    "items": [
+      {
+        "line": 222,
+        "title": "Refatoração sem regressão funcional",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 228,
+        "title": "IsoMessageHandler respeita o limite de linhas",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 234,
+        "title": "Comportamento ISO 8583 idêntico após refatoração",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 240,
+        "title": "Testabilidade isolada dos componentes extraídos",
+        "usage": "Laboratório e engenharia"
+      },
+      {
+        "line": 246,
+        "title": "Novos tipos de transação seguem OCP",
+        "usage": "Laboratório e engenharia"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-01-plataforma-base-pki-trust-anchor.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 160,
+        "title": "Serviço inicia com trust anchor válido",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 166,
+        "title": "GetTrustBundle retorna a cadeia atual",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 172,
+        "title": "Boot falha com cadeia inválida",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 178,
+        "title": "Vault selado bloqueia readiness",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 183,
+        "title": "audit_log é imutável (WORM)",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 189,
+        "title": "GetTrustBundle responde rápido",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 195,
+        "title": "Root CA nunca está acessível online",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 201,
+        "title": "Unseal exige quorum",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 206,
+        "title": "Métricas e tracing expostos",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 211,
+        "title": "Evento base com envelope CloudEvents",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-02-emissao-identidade-dispositivo.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 117,
+        "title": "Emissão automática bem-sucedida",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 125,
+        "title": "Activation Code expirado",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 130,
+        "title": "Reuso de Activation Code (one-time-use)",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 135,
+        "title": "PoP inválida",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 140,
+        "title": "Limite de devices excedido",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 145,
+        "title": "Merchant suspenso",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 151,
+        "title": "Risco força revisão manual",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 157,
+        "title": "Emissão dentro do SLA",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 163,
+        "title": "Conexão sem mTLS de bootstrap é negada",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 168,
+        "title": "Toda emissão é auditada (WORM)",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-03-rotacao-identidade.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 101,
+        "title": "Rotação bem-sucedida com nova chave",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 108,
+        "title": "Rotação de certificado revogado",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 113,
+        "title": "Rotação sem mTLS",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 118,
+        "title": "Novo CSR com PoP inválida",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 123,
+        "title": "Subject divergente é rejeitado",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 129,
+        "title": "Rotação dentro do SLA",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 135,
+        "title": "Continuidade sem downtime",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 140,
+        "title": "Auditoria de rotação",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 145,
+        "title": "Rotação preserva ca_chain",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 150,
+        "title": "Métrica de rotação incrementada",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-04-revogacao-registration-authority.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 120,
+        "title": "Revogação individual",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 126,
+        "title": "Aprovação de solicitação pendente",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 132,
+        "title": "Revogação de serial inexistente",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 137,
+        "title": "Reason inválido",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 142,
+        "title": "Revogação idempotente",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 147,
+        "title": "Rejeição de solicitação com feedback",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 153,
+        "title": "Suspensão de merchant dispara revogação em lote",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 160,
+        "title": "CheckStatus em lote",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 166,
+        "title": "Operador não autorizado é negado",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 171,
+        "title": "Auditoria de revogação (WORM)",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-05-distribuicao-crl.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 118,
+        "title": "Geração e publicação de CRL regional",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 124,
+        "title": "Trigger por evento de revogação",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 130,
+        "title": "Vault indisponível não publica CRL inválida",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 137,
+        "title": "MinIO indisponível",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 142,
+        "title": "Janitor marca expirados",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 148,
+        "title": "Propagação dentro do SLA",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 154,
+        "title": "CRL é sempre assinada",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 159,
+        "title": "Cache-Control previsível",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 164,
+        "title": "Alerta de staleness",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 169,
+        "title": "Alerta de expiração de infra crítica",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-06-workload-identity-cert-manager-issuer.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 118,
+        "title": "Emissão de identidade de workload",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 126,
+        "title": "Token inválido é rejeitado",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 131,
+        "title": "Cross-check de Subject divergente",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 136,
+        "title": "Namespace não permitido",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 142,
+        "title": "Rotação sem restart",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 148,
+        "title": "Identidade base sem alta cardinalidade",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 153,
+        "title": "Trust domain fixo",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 158,
+        "title": "Sem segredos de longa duração",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 163,
+        "title": "CRD configura conexão ao Core",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 168,
+        "title": "Auditoria de metadados",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-07-opa-policy-engine-sidecar.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 117,
+        "title": "Transação autorizada",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 123,
+        "title": "Deny por padrão",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 128,
+        "title": "Merchant suspenso",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 133,
+        "title": "Device revogado",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 138,
+        "title": "Limite excedido",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 143,
+        "title": "Workload identity inválida",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 149,
+        "title": "Decisão sub-5ms",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 155,
+        "title": "Isolamento de rede",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 160,
+        "title": "Modo offline (survival)",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 165,
+        "title": "Kill-switch por Cell",
+        "usage": "Mecanismo opcional"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-08-injecao-sidecar-mutating-webhook.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 112,
+        "title": "Injeção em Pod elegível",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 119,
+        "title": "Pod não-elegível não é mutado",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 124,
+        "title": "Injeção idempotente",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 129,
+        "title": "Falha de bootstrap do bundle",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 136,
+        "title": "Início offline com bundle cacheado",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 142,
+        "title": "Webhook responde rápido",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 148,
+        "title": "Imutabilidade do sidecar",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 153,
+        "title": "Webhook com TLS válido",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 158,
+        "title": "failurePolicy explícito",
+        "usage": "Mecanismo opcional"
+      },
+      {
+        "line": 163,
+        "title": "Versão controlada via Sindri",
+        "usage": "Mecanismo opcional"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-09-autoridade-consenso-poa.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 117,
+        "title": "Verificação de bloco válido",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 122,
+        "title": "Emissão de Validator ID",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 128,
+        "title": "Assinatura inválida",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 133,
+        "title": "Validator fora da Epoch",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 138,
+        "title": "Validator revogado",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 143,
+        "title": "Algoritmo não suportado",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 149,
+        "title": "Verificação no caminho de append",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 155,
+        "title": "Stamp comprometido não forja histórico",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 160,
+        "title": "Chave do validator é hardware-bound",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 165,
+        "title": "Revogação remove do conjunto ativo",
+        "usage": "Consenso substituído"
+      },
+      {
+        "line": 170,
+        "title": "Auditoria de verificação negada",
+        "usage": "Consenso substituído"
+      }
+    ]
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-10-auditoria-observabilidade-compliance.md",
+    "chapter": "seguranca",
+    "items": [
+      {
+        "line": 124,
+        "title": "Toda operação sensível é auditada",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 129,
+        "title": "Hash encadeado garante integridade",
+        "usage": "Mecanismo histórico"
+      },
+      {
+        "line": 135,
+        "title": "Adulteração é detectável",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 140,
+        "title": "UPDATE/DELETE bloqueado",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 145,
+        "title": "Rate limiting sob flood",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 151,
+        "title": "Auditoria não degrada o caminho crítico",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 157,
+        "title": "Multi-party witness em key ceremony",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 162,
+        "title": "Isolamento de rede",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 167,
+        "title": "Pod Security restricted",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 172,
+        "title": "Evidência PCI-DSS",
+        "usage": "Adaptar à plataforma"
+      },
+      {
+        "line": 177,
+        "title": "SLO de gap de auditoria",
+        "usage": "Adaptar à plataforma"
+      }
+    ]
+  },
+  {
+    "path": "v3/_TEMPLATE-spec.md",
+    "chapter": "acervo",
+    "items": [
+      {
+        "line": 74,
+        "title": "<nome>",
+        "usage": "Referência de planejamento"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-001-ambiente-dev-local.md",
+    "chapter": "SPEC-001",
+    "items": [
+      {
+        "line": 285,
+        "title": "Subida completa do ambiente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 292,
+        "title": "Fluxo de autorização mockado ponta-a-ponta",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 300,
+        "title": "Fallback local quando Kafka está indisponível",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 306,
+        "title": "Destruição segura do ambiente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 312,
+        "title": "Idempotência do bootstrap",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 318,
+        "title": "Pré-requisito ausente falha com mensagem clara",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 324,
+        "title": "Conflito de porta detectado no pré-check",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 330,
+        "title": "Status reporta ambiente degradado",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-002-golden-templates-engenharia.md",
+    "chapter": "SPEC-002",
+    "items": [
+      {
+        "line": 301,
+        "title": "Serviço-esqueleto Go passa o CI",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 307,
+        "title": "Serviço-esqueleto Java/Quarkus passa o CI",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 313,
+        "title": "Mensageria Kafka conforme o template",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 320,
+        "title": "Retry e DLT sem bloqueio de partição",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 326,
+        "title": "Idempotência via common lib",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 332,
+        "title": "gRPC ausente do stack-alvo",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 337,
+        "title": "Violação de arquitetura bloqueia o CI",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 343,
+        "title": "Tópico fora do catálogo canônico é rejeitado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 348,
+        "title": "Cobertura abaixo do alvo falha o CI",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-003-fundacao-iac-multicloud.md",
+    "chapter": "SPEC-003",
+    "items": [
+      {
+        "line": 248,
+        "title": "Bootstrap do state backend",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 254,
+        "title": "Stamp dev provisionável fim-a-fim por pipeline",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 262,
+        "title": "Plan obrigatório em PR",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 268,
+        "title": "Fronteira Terraform vs Crossplane respeitada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 274,
+        "title": "Camada de dados sem tecnologias removidas",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 280,
+        "title": "Lock de state impede applies concorrentes",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 286,
+        "title": "Drift detectado gera notificação",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 292,
+        "title": "Apply manual bloqueado em staging/prod",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 298,
+        "title": "Apply fora de ordem falha sem criar recursos órfãos",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-004-baseline-seguranca-plataforma.md",
+    "chapter": "SPEC-004",
+    "items": [
+      {
+        "line": 207,
+        "title": "Riscos P0/P1 com dono e spec associada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 213,
+        "title": "GAPs do Svalinn rastreados como riscos",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 219,
+        "title": "Gate de segurança bloqueia PR não conforme",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 225,
+        "title": "Novas superfícies v2 cobertas pelo threat model",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 231,
+        "title": "Imagem com CVE crítico é rejeitada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 237,
+        "title": "Exceção formal expirada volta a bloquear o merge",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 243,
+        "title": "Ferramenta do gate indisponível é fail-closed",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 249,
+        "title": "Revisão trimestral atrasada gera alerta",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-1-nucleo-iso8583/SPEC-010-b8583-engine-core.md",
+    "chapter": "SPEC-010",
+    "items": [
+      {
+        "line": 297,
+        "title": "Formatação de valor monetário (n 12)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 302,
+        "title": "Rejeição de caractere inválido para tipo n",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 307,
+        "title": "Encoding BCD para campo numérico ímpar",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 312,
+        "title": "Ativação automática de bitmap secundário",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 319,
+        "title": "Desativar campo e reverificar bitmap",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 326,
+        "title": "Rejeição de tentativa de setar Bit 1 manualmente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 332,
+        "title": "Matching de request para response",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 337,
+        "title": "Validação de MTI inválido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 343,
+        "title": "Montagem de mensagem 1200 com campos LLVAR e LLLVAR",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 350,
+        "title": "Erro ao pack com valor inválido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 356,
+        "title": "Parse de mensagem com bitmap secundário",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 363,
+        "title": "Erro de buffer truncado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 370,
+        "title": "Prefixo de comprimento excede o máximo",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 377,
+        "title": "Parsing BER-TLV do DE-55 com length multi-byte",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 383,
+        "title": "Roundtrip unpack → pack → unpack",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 390,
+        "title": "Thread-safety do packager",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 396,
+        "title": "Encoding incompatível detectado no unpack",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 403,
+        "title": "Bitmap inconsistente com o conteúdo da mensagem",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 410,
+        "title": "Bit ativo sem dados correspondentes",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 417,
+        "title": "Modo LENIENT prossegue com warning",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 424,
+        "title": "Performance de pack/unpack sob benchmark",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-1-nucleo-iso8583/SPEC-011-b8583-dialetos-configuracao.md",
+    "chapter": "SPEC-011",
+    "items": [
+      {
+        "line": 274,
+        "title": "Construção de dialeto via Builder com herança",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 281,
+        "title": "Carregamento de dialeto via JSON",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 287,
+        "title": "Carregamento de dialeto via XML compatível jPOS",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 293,
+        "title": "Validação de conflito de definição",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 299,
+        "title": "Falha rápida em configuração malformada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 305,
+        "title": "Packager imutável compartilhado entre threads",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 311,
+        "title": "Resolução de MTI genérico por versão do dialeto",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 320,
+        "title": "Matching de resposta preservado entre versões",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 326,
+        "title": "Conformidade do dialeto base ISO 8583:1993 puro",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 332,
+        "title": "ISO Dump com mascaramento de PAN",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 338,
+        "title": "Hex Dump com mascaramento de trilha",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 344,
+        "title": "Dump nunca expõe PIN block",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 349,
+        "title": "Encoding desconhecido na configuração",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 355,
+        "title": "Classe jPOS não mapeada no XML",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 361,
+        "title": "Mensagem truncada com dialeto configurado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 368,
+        "title": "Bitmap inconsistente independe da versão do dialeto",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 373,
+        "title": "Performance de carga e de serialização multi-dialeto",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-1-nucleo-iso8583/SPEC-012-b8583-dialeto-cielo.md",
+    "chapter": "SPEC-012",
+    "items": [
+      {
+        "line": 345,
+        "title": "Pack de autorização de crédito conforme golden file",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 351,
+        "title": "Unpack de resposta de crédito aprovada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 358,
+        "title": "Parse em dois níveis do BIT 61",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 365,
+        "title": "Pack de cancelamento com dados da transação original",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 372,
+        "title": "Validação de matriz de obrigatoriedade em modo STRICT",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 378,
+        "title": "Subcampo 54 encerrado pelo código 99",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 384,
+        "title": "Divergência de prefixo BCD coberta por teste",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 390,
+        "title": "Confirmação online sinalizada pelo Host",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 396,
+        "title": "Roundtrip completo por fluxo",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 401,
+        "title": "Dump mascarado de mensagem Cielo",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 407,
+        "title": "Mensagem truncada no meio de um subcampo TLLV",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 414,
+        "title": "Soma dos subcampos excede o tamanho do BIT",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 421,
+        "title": "Encoding de prefixo errado detectado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 428,
+        "title": "Definição divergente do ISO base coberta (DE-39 com 2 posições)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 434,
+        "title": "Performance com mensagem Cielo completa",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-020-simulador-socket-echo.md",
+    "chapter": "SPEC-020",
+    "items": [
+      {
+        "line": 211,
+        "title": "Processamento de Echo Test com sucesso",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 218,
+        "title": "Persistência de logs de auditoria",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 224,
+        "title": "Mensagem malformada (length header errado)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 231,
+        "title": "Concorrência sem cross-talk",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 237,
+        "title": "Conexão persistente com múltiplos echos",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 243,
+        "title": "Conexão não-persistente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 249,
+        "title": "Read timeout de frame parcial (slowloris)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 255,
+        "title": "Length header fora da faixa válida",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 262,
+        "title": "Limite de conexões simultâneas excedido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 268,
+        "title": "Echo com Function Code diferente de 831",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-021-simulador-vendas-1200.md",
+    "chapter": "SPEC-021",
+    "items": [
+      {
+        "line": 196,
+        "title": "Débito aprovado com sucesso",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 203,
+        "title": "Débito recusado por saldo insuficiente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 209,
+        "title": "Crédito parcelado aprovado (12x)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 216,
+        "title": "Crédito à vista aprovado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 222,
+        "title": "Erro de formato no Processing Code",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 227,
+        "title": "Retransmissão idempotente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 233,
+        "title": "Matriz completa de centavos",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 239,
+        "title": "Campo mandatório ausente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 246,
+        "title": "DE 48 de parcelamento malformado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 251,
+        "title": "Retransmissão idempotente concorrente",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-022-simulador-cancelamento-preauth.md",
+    "chapter": "SPEC-022",
+    "items": [
+      {
+        "line": 225,
+        "title": "Desfazimento com sucesso",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 231,
+        "title": "Desfazimento de transação inexistente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 236,
+        "title": "Desfazimento duplicado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 242,
+        "title": "Desfazimento com valor divergente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 247,
+        "title": "Pré-autorização com sucesso",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 253,
+        "title": "Captura parcial de pré-autorização",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 259,
+        "title": "Captura com valor acima do reservado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 264,
+        "title": "Dupla captura",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 269,
+        "title": "Captura de pré-autorização expirada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 275,
+        "title": "DE 90 malformado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 281,
+        "title": "Dupla captura concorrente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 288,
+        "title": "Reversal de pré-autorização pendente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 294,
+        "title": "Retransmissão idempotente do 1420",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-023-simulador-cadastro-estabelecimentos.md",
+    "chapter": "SPEC-023",
+    "items": [
+      {
+        "line": 290,
+        "title": "Cadastro de novo estabelecimento",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 295,
+        "title": "Tentativa de duplicidade de ID",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 301,
+        "title": "Documento inválido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 306,
+        "title": "Cadastro de terminal com timeout",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 312,
+        "title": "Timeout aplicado por flag no TID",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 319,
+        "title": "Precedência TID sobre MID (MID com flag, TID sem)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 326,
+        "title": "Timeout antes de qualquer outra regra",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 332,
+        "title": "Transação de estabelecimento não cadastrado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 338,
+        "title": "Seeds disponíveis após o startup",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 344,
+        "title": "DECLINE força o código configurado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 351,
+        "title": "CLOSE_CONNECTION encerra o socket sem resposta",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 357,
+        "title": "Timeout com modo CLOSE",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 362,
+        "title": "TID pertencente a outro MID",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 367,
+        "title": "Propagação de alteração de flag em até 5 segundos",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 372,
+        "title": "Criação concorrente duplicada",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-024-simulador-produtos-especiais.md",
+    "chapter": "SPEC-024",
+    "items": [
+      {
+        "line": 186,
+        "title": "Transação de transporte válida (MCC 4111)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 192,
+        "title": "Rejeição por MCC inválido em perfil transporte",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 198,
+        "title": "Recuperação total de débito",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 204,
+        "title": "Recuperação parcial de débito",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 211,
+        "title": "Recuperação falha (ainda sem saldo)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 216,
+        "title": "Voucher aprovado com retorno de saldo",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 222,
+        "title": "Voucher recusado sem saldo no DE 54",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 227,
+        "title": "Débito sub-adquirente válido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 235,
+        "title": "Sub-adquirente sem identificação do lojista",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 240,
+        "title": "Crédito parcelado sub-adquirente (multi-tag)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 246,
+        "title": "Voucher refeição em mercado (erro PAT)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 252,
+        "title": "Voucher alimentação em mercado (sucesso PAT)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 258,
+        "title": "Transporte válido com MCC 4789",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 263,
+        "title": "Transporte com saldo insuficiente",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 268,
+        "title": "Voucher refeição em restaurante (sucesso PAT)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 274,
+        "title": "Account Type não-voucher não ativa a lógica de voucher",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 279,
+        "title": "DE 48 TLV malformado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 284,
+        "title": "Ordem das tags é livre",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-030-svalinn-pki-componentes.md",
+    "chapter": "SPEC-030",
+    "items": [
+      {
+        "line": 471,
+        "title": "Emissão de certificado de dispositivo com ActivationCode válido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 479,
+        "title": "Rejeição de ActivationCode reutilizado (replay)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 485,
+        "title": "Política de emissão bloqueia merchant suspenso",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 491,
+        "title": "Renovação dentro da janela preserva identidade",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 498,
+        "title": "Renovação fora da janela é recusada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 503,
+        "title": "Bulk Revocation por suspensão de merchant",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 510,
+        "title": "Revogação emergencial propaga em menos de 60 segundos",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 517,
+        "title": "Kafka indisponível não bloqueia emissão",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 523,
+        "title": "Circuit breaker do Vault protege a plataforma",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-031-vanir-onboarding-merchants.md",
+    "chapter": "SPEC-031",
+    "items": [
+      {
+        "line": 460,
+        "title": "Onboarding PJ aprovado com Placement",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 468,
+        "title": "Onboarding PJ rejeitado por CNPJ inapto",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 475,
+        "title": "Onboarding PF rejeitado por menoridade",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 481,
+        "title": "Idempotência de solicitação duplicada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 487,
+        "title": "Broker da Receita Federal indisponível",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 494,
+        "title": "Placement degradado sem Sindri",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 500,
+        "title": "Kafka indisponível não bloqueia o onboarding",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 506,
+        "title": "Reconciliação republica HomeAssigned perdido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 512,
+        "title": "Geração de ActivationCode para merchant ativo",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md",
+    "chapter": "SPEC-032",
+    "items": [
+      {
+        "line": 409,
+        "title": "Migração dos seeds v1 para o schema v2",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 416,
+        "title": "Inicialização de terminal (Muninn)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 422,
+        "title": "Terminal atualizado não rebaixa tabelas",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 427,
+        "title": "Nova BIN range propaga ao cache do Huginn",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 433,
+        "title": "Rejeição de BIN range sobreposta",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 439,
+        "title": "CAPK expirada sai da distribuição",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 446,
+        "title": "Rotação de CAPK com overlap de índices",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 452,
+        "title": "Kafka indisponível não bloqueia a escrita de dados mestre",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 458,
+        "title": "Evento duplicado não causa reload duplo no Huginn",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-033-sindri-brokkr-crds-provisionamento.md",
+    "chapter": "SPEC-033",
+    "items": [
+      {
+        "line": 470,
+        "title": "Provisionamento de Cell a partir do HomeAssigned",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 479,
+        "title": "Imutabilidade do tenant da Cell",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 485,
+        "title": "Finalizer garante limpeza ordenada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 492,
+        "title": "Stamp atinge Ready e é anunciado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 500,
+        "title": "Stamp Capped não aceita novas Cells",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 506,
+        "title": "Reconciliação idempotente após restart do operador",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 512,
+        "title": "Kafka indisponível não bloqueia provisionamento",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 518,
+        "title": "Webhook indisponível bloqueia admissão sem afetar Cells existentes",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-034-bff-portal-operacional.md",
+    "chapter": "SPEC-034",
+    "items": [
+      {
+        "line": 308,
+        "title": "Visão de topologia agregada",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 314,
+        "title": "Falha parcial não derruba o Portal",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 321,
+        "title": "Consulta de merchant para suporte",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 327,
+        "title": "RBAC bloqueia mutação sem papel adequado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 334,
+        "title": "Banner de dados desatualizados",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 340,
+        "title": "BFF não acessa bancos das Cells",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 346,
+        "title": "Keycloak indisponível degrada com segurança",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 352,
+        "title": "Cache não serve dados de autorização",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-035-evacuacao-stamp-rehome.md",
+    "chapter": "SPEC-035",
+    "items": [
+      {
+        "line": 332,
+        "title": "Evacuação manual dentro do RTO",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 340,
+        "title": "Two-person rule rejeita aprovador repetido",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 346,
+        "title": "Master data preservado durante a evacuação (Soft Rehome)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 352,
+        "title": "Evacuação automática com guardrails satisfeitos",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 359,
+        "title": "Guardrail bloqueia evacuação em cascata",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 367,
+        "title": "Failover do dispositivo com rastreabilidade",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 373,
+        "title": "Evento de evacuação duplicado é inócuo",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 379,
+        "title": "Reversão (re-ocupação) com failback suave",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 386,
+        "title": "Restore prematuro é recusado",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 392,
+        "title": "Teste de chaos — partição do Stamp",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-040-huginn-homologacao-simulador.md",
+    "chapter": "SPEC-040",
+    "items": [
+      {
+        "line": 314,
+        "title": "Ciclo completo de 3 pernas aprovado (E2E-001)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 321,
+        "title": "Decline pela Regra dos Centavos (E2E-010)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 328,
+        "title": "Timeout por flag de TID (E2E-030)",
+        "usage": "Substituir desfazimento automático"
+      },
+      {
+        "line": 335,
+        "title": "Circuit breaker abre e fecha (E2E-032/E2E-034)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 343,
+        "title": "Desfazimento antes da confirmação (E2E-020)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 349,
+        "title": "Blind reversal com dialeto ISO 1987 (E2E-024)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 356,
+        "title": "SiP absorve indisponibilidade do PostgreSQL (E2E-040)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 363,
+        "title": "X202 resiliente a queda de conexão (E2E-033)",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-041-huginn-preauth-captura.md",
+    "chapter": "SPEC-041",
+    "items": [
+      {
+        "line": 310,
+        "title": "Pré-autorização aprovada (PA-001)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 317,
+        "title": "Captura parcial dentro da reserva (PA-002)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 324,
+        "title": "Dupla captura rejeitada (PA-003)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 329,
+        "title": "Captura acima do valor reservado (PA-004)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 334,
+        "title": "Captura de pré-auth de outro merchant (PA-005)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 339,
+        "title": "Expiração libera a reserva (PA-006)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 346,
+        "title": "Cancelamento explícito da reserva (PA-007)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 351,
+        "title": "Merchant sem a feature habilitada (PA-008)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 356,
+        "title": "Timeout da adquirente na pré-autorização (PA-009)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 362,
+        "title": "Circuit breaker aberto na captura (PA-010)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 368,
+        "title": "Pré-auth e captura bloqueadas em modo SiP (PA-011)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 373,
+        "title": "Falha persistente na liberação da reserva (PA-012)",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-042-huginn-produtos-transporte-voucher-subadquirente.md",
+    "chapter": "SPEC-042",
+    "items": [
+      {
+        "line": 282,
+        "title": "Transporte com MCC válido aprovado (PV-001)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 288,
+        "title": "Varejo bloqueado em validador de transporte (PV-002)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 293,
+        "title": "Deferred authorization TAP_IN (PV-003)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 299,
+        "title": "Recuperação de débito com aprovação parcial (PV-004)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 306,
+        "title": "Recuperação total e falha de recuperação (PV-005)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 312,
+        "title": "DE4 divergente fora de debt recovery é erro de protocolo (PV-006)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 318,
+        "title": "Voucher aprovado devolve saldo (PV-007)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 324,
+        "title": "Voucher refeição em MCC de mercado (PAT) (PV-008)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 329,
+        "title": "Facilitador com sub-merchant não cadastrado (PV-009)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 336,
+        "title": "Sub-merchant suspenso é rejeitado (PV-010)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 342,
+        "title": "Coexistência de tags no DE48 (PV-011)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 348,
+        "title": "Timeout de adquirente no tier transit (PV-012)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 354,
+        "title": "Circuit breaker aberto bloqueia a vertical sem afetar as demais (PV-013)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 360,
+        "title": "SiP com verticais (PV-014)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 366,
+        "title": "Regras de vertical resolvidas em cache (PV-015)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 372,
+        "title": "Propagação de cadastro em até 10 segundos (PV-016)",
+        "usage": "Especificação histórica"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-043-modulo-liquidacao-conciliacao.md",
+    "chapter": "SPEC-043",
+    "items": [
+      {
+        "line": 403,
+        "title": "Conciliação automática de transação paga (LC-001)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 410,
+        "title": "Divergência de valor (LC-002)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 417,
+        "title": "Vendido e não pago (LC-003)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 422,
+        "title": "Transação fantasma (LC-004)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 428,
+        "title": "Reprocessamento idempotente de arquivo (LC-005)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 433,
+        "title": "Hot path intocado com o módulo fora do ar (LC-006)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 440,
+        "title": "Arquivo corrompido não contamina a base (LC-007)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 446,
+        "title": "Retomada de job por checkpoint (LC-008)",
+        "usage": "Fora do escopo"
+      },
+      {
+        "line": 452,
+        "title": "Novos estados das SPEC-041/042 tolerados (LC-009)",
+        "usage": "Fora do escopo"
+      }
+    ]
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-044-gestao-dialetos-parametros-adquirentes.md",
+    "chapter": "SPEC-044",
+    "items": [
+      {
+        "line": 373,
+        "title": "Nova adquirente sem deploy (GA-001)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 381,
+        "title": "Troca de dialeto em runtime validada no simulador (GA-002)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 387,
+        "title": "Pacote com assinatura inválida é rejeitado (GA-003)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 394,
+        "title": "Pacote fora do schema é barrado no stage (GA-004)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 400,
+        "title": "Auto-aprovação proibida (GA-005)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 406,
+        "title": "Rollback de parâmetros (GA-006)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 412,
+        "title": "Comportamento sem X202 configurado por adquirente (GA-007)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 418,
+        "title": "Hot reload sem derrubar transações em voo (GA-008)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 425,
+        "title": "Mudança operacional preserva o circuit breaker (GA-009)",
+        "usage": "Especificação histórica"
+      },
+      {
+        "line": 431,
+        "title": "Fail-safe com control plane indisponível (GA-010)",
+        "usage": "Especificação histórica"
+      }
+    ]
+  }
+]

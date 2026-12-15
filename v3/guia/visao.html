@@ -1,0 +1,56 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>1. Visão Geral da Plataforma · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · visao</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/01-visao-geral.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>1. Visão Geral da Plataforma</h1><details class="toc"><summary>Nesta página · 3 seções</summary><a href="#h0">1.1 Pilares Arquiteturais</a><a href="#h1">1.2 Topologia Física</a><a href="#h2">1.3 Conceitos Fundamentais</a></details><p>O <strong>Bifrost</strong> é uma plataforma global de <em>Payments-as-Infrastructure</em> multi-tenant, desenhada sob uma <strong>Arquitetura Celular</strong>. Entrega infraestrutura lógica dedicada (Single-Tenant Logic) sobre um substrato físico compartilhado (Multi-Tenant Physical).</p>
+<h2 id="h0">1.1 Pilares Arquiteturais</h2><ol>
+<li><p><strong>Inteligência na Borda (Edge-First):</strong> roteamento resolvido no dispositivo pelo Muninn SDK (CSLB), guiado por mapas assinados do Heimdall. Sem load balancers centralizados como SPOF.</p>
+</li>
+<li><p><strong>Gravidade de Dados (Locality-Aware):</strong> processamento na região de domicílio do Merchant (Home Stamp). Latência sub-200ms. Conformidade nativa com LGPD/GDPR.</p>
+</li>
+<li><p><strong>Sobrevivência Autônoma (Survival Units):</strong> cada Cell processa transações localmente mesmo desconectada do backbone global (modo SiP). O SiP é gerenciado pelo <a href="huginn.html">Huginn</a> com buffer em PVC local criptografado.</p>
+</li>
+<li><p><strong>Infraestrutura Orgânica:</strong> escala via mitose em dois níveis — Cells (<a href="brokkr.html">Brokkr</a>) e Stamps (<a href="sindri.html">Sindri</a>). Decisão baseada em métricas agregadas via Thanos/Prometheus.</p>
+</li>
+</ol>
+<h2 id="h1">1.2 Topologia Física</h2><p>A plataforma opera em três camadas concêntricas:</p>
+<p><strong>Nível 1 — Borda (Edge):</strong> <a href="muninn.html">Muninn SDK</a>, <a href="heimdall.html">Heimdall</a> REST API, CRL do <a href="svalinn.html">Svalinn</a>, WAF Global. Foco em latência e resiliência de bootstrapping.</p>
+<p><strong>Nível 2 — Control Plane Global (Stamp-MGMT):</strong> <a href="vanir.html">Vanir</a>, <a href="sindri.html">Sindri</a>, <a href="heimdall.html">Heimdall</a>, <a href="svalinn.html">Svalinn</a>, Kafka Global (KRaft), PostgreSQL Global (+ PostgreSQL Reporting), Observabilidade Global. Otimizado para Consistência (CP).</p>
+<p><strong>Nível 3 — Regional Infrastructure Stamps:</strong> Vários Stamps por região, cada um com <a href="brokkr.html">Brokkr</a>, <a href="huginn.html">Huginn</a> (cada Cell com seu PostgreSQL próprio), Dragonfly (1 instância por Stamp, compartilhada entre Cells), observabilidade local. Otimizados para Disponibilidade (AP).</p>
+<figure><a href="figuras/01-visao-geral-1.svg" target="_blank" rel="noopener"><img src="figuras/01-visao-geral-1.svg" alt="1.2 Topologia Física"></a><figcaption>1.2 Topologia Física · <a target="_blank" rel="noopener" href="figuras/01-visao-geral-1.svg">Ampliar ↗</a></figcaption></figure><h2 id="h2">1.3 Conceitos Fundamentais</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Conceito</th>
+<th align="left">Definição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Stamp</strong></td>
+<td align="left">Unidade física padrão: 1 Cluster K8s + 1 VPC. Cada Cell dentro do Stamp possui seu próprio PostgreSQL (gerenciado via CloudNativePG). Cada região pode conter N Stamps.</td>
+</tr>
+<tr>
+<td align="left"><strong>Stamp-MGMT</strong></td>
+<td align="left">Stamp especial dedicado ao Control Plane Global (Vanir, Sindri, Heimdall, Svalinn, Kafka Global, PostgreSQL Global, observabilidade).</td>
+</tr>
+<tr>
+<td align="left"><strong>Cell</strong></td>
+<td align="left">Namespace lógico dentro de um Stamp que processa um subconjunto de tenants. Materializada como namespace K8s (<code>cell-&lt;tenant&gt;-&lt;n&gt;</code>).</td>
+</tr>
+<tr>
+<td align="left"><strong>Survival Unit</strong></td>
+<td align="left">Cada Cell sobrevive sozinha (modo offline/SiP) mesmo desconectada do backbone global.</td>
+</tr>
+<tr>
+<td align="left"><strong>Geo-Partitioning</strong></td>
+<td align="left">Dados fixados fisicamente na região do Merchant (Home Stamp) para conformidade e latência.</td>
+</tr>
+<tr>
+<td align="left"><strong>Append-Only Log</strong></td>
+<td align="left">Tabela <code>payment_events</code> onde transações são registradas por INSERT, sem UPDATE/DELETE. Garante auditoria e rastreabilidade (PCI-DSS).</td>
+</tr>
+<tr>
+<td align="left"><strong>SiP</strong></td>
+<td align="left"><em>Stand-in Processing</em>. Modo de contingência com transações bufferizadas em PVC criptografado quando o DB está indisponível.</td>
+</tr>
+<tr>
+<td align="left"><strong>Kafka Fallback</strong></td>
+<td align="left">Se Kafka estiver indisponível, eventos são persistidos na tabela <code>kafka_fallback</code> (PG Cell local) e drenados automaticamente quando Kafka retorna.</td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

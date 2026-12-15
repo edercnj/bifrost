@@ -1,0 +1,338 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bifrost v3 — Especificações de Implementação por Funcionalidade · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · base-v3</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/README.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Bifrost v3 — Especificações de Implementação por Funcionalidade</h1><details class="toc"><summary>Nesta página · 6 seções</summary><a href="#h0">1. Princípios</a><a href="#h1">2. Estrutura</a><a href="#h2">3. Catálogo de specs</a><a href="#h3">4. Grafo de dependências e plano de entrega</a><a href="#h4">5. Origem do conteúdo e exclusões</a><a href="#h5">6. Ciclo de vida de uma spec</a></details><blockquote>
+<p><strong>O que é o v3:</strong> o v3 <strong>não é uma terceira arquitetura</strong>. É o <strong>backlog implementável da arquitetura v2</strong> (<a href="base-v2.html">SAD v6.0.0</a>): todo o conteúdo de valor que estava fora do v2 (acervo legado <code>v1/</code> e documentos da raiz do repositório) foi transformado em <strong>specs de feature</strong> — cada uma entregável, testável e ordenada pelas dependências entre os sistemas da plataforma.</p>
+</blockquote>
+<h2 id="h0">1. Princípios</h2><ol>
+<li><strong>Alinhamento total ao v2.</strong> Todas as specs assumem os 7 serviços vigentes (Muninn, Heimdall, Svalinn, Vanir, Sindri, Brokkr, Huginn) e a stack atual: Kubernetes 1.29+, PostgreSQL 16 (CloudNativePG), Kafka 3.7 KRaft, Dragonfly (L2), Vault, Keycloak.</li>
+<li><strong>Nenhum serviço extinto ressuscita.</strong> Yggdrasil, Mimir e Forseti <strong>não voltam como serviços</strong>. Capacidades legadas de valor viram features dos serviços atuais (ver SPEC-043 e SPEC-044). Tecnologias removidas (YugabyteDB, RabbitMQ, gRPC, MinIO) aparecem apenas como &quot;legado adaptado&quot;.</li>
+<li><strong>Uma spec = uma feature com valor de entrega.</strong> Cada spec tem objetivo, valor de negócio, critérios de aceite (Gherkin) e Definition of Done próprios.</li>
+<li><strong>Dependências explícitas.</strong> O frontmatter <code>depends_on</code> de cada spec forma o grafo de entrega da plataforma.</li>
+<li><strong>Material normativo não se reescreve.</strong> A norma ISO 8583 e as especificações da Cielo estão em <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/"><code>referencias/</code></a> como material de consulta fiel; as specs apenas as referenciam.</li>
+</ol>
+<h2 id="h1">2. Estrutura</h2><pre><code>v3/
+├── README.md                      # este arquivo: índice, grafo, fases, convenções
+├── _TEMPLATE-spec.md              # template obrigatório de spec
+├── FORGE-GAP-ANALYSIS.md          # ferramental: lacunas do Forge × v3 e plano de habilitação
+├── referencias/
+│   ├── iso8583/                   # norma ISO 8583:2023 + anexos B–J (verbatim do v1)
+│   └── dialeto-cielo/             # mapa de bits e matriz de mensagens Cielo (movidos da raiz)
+├── fase-0-fundacao/               # SPEC-001..004
+├── fase-1-nucleo-iso8583/         # SPEC-010..012
+├── fase-2-simulador/              # SPEC-020..024
+├── fase-3-control-plane/          # SPEC-030..035
+└── fase-4-gateway-valor/          # SPEC-040..044</code></pre><p><strong>Convenções:</strong></p>
+<ul>
+<li>IDs <code>SPEC-NNN</code> numerados por dezena de fase (fase 0 = 00x, fase 1 = 01x, ...), deixando espaço para inserções futuras.</li>
+<li>Frontmatter YAML obrigatório: <code>id</code>, <code>title</code>, <code>phase</code>, <code>services</code>, <code>depends_on</code>, <code>status</code> (<code>proposed | ready | in-progress | done | future</code>), <code>sources</code> (fontes legadas transformadas), <code>v2_refs</code> (documentos v2 relacionados).</li>
+<li>Links relativos: v2 é sempre referenciado como <code>../../v2/...</code>, referências normativas como <code>../referencias/...</code>.</li>
+</ul>
+<h2 id="h2">3. Catálogo de specs</h2><blockquote>
+<p><strong>Status atual (2026-08-20):</strong> todas as 23 specs foram refinadas e estão em <code>status: ready</code> (DoR atendido, prontas para implementação), com exceção da <a href="SPEC-043.html">SPEC-043</a>, que permanece <code>status: future</code> por decisão de escopo (aguarda priorização de negócio).</p>
+</blockquote>
+<h3>Fase 0 — Fundação e Plataforma de Engenharia</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Spec</th>
+<th align="left">Serviços</th>
+<th align="left">Depende de</th>
+<th align="left">Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="SPEC-001.html">SPEC-001</a></td>
+<td align="left">Ambiente de Desenvolvimento Local (Stamp-in-a-Box)</td>
+<td align="left">transversal</td>
+<td align="left">—</td>
+<td align="left">Qualquer dev sobe um Stamp local completo em minutos</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-002.html">SPEC-002</a></td>
+<td align="left">Golden Templates e Padrões de Engenharia</td>
+<td align="left">transversal</td>
+<td align="left">—</td>
+<td align="left">Consistência de engenharia entre os 7 serviços</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-003.html">SPEC-003</a></td>
+<td align="left">Fundação IaC Multi-Cloud (Terraform-First)</td>
+<td align="left">transversal, sindri, brokkr</td>
+<td align="left">SPEC-002</td>
+<td align="left">Substrato reproduzível para Stamps em qualquer cloud</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-004.html">SPEC-004</a></td>
+<td align="left">Baseline de Segurança (Threat Model Consolidado)</td>
+<td align="left">transversal</td>
+<td align="left">—</td>
+<td align="left">Postura de segurança auditável (PCI-DSS) desde o início</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 1 — Núcleo ISO 8583 (biblioteca b8583)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Spec</th>
+<th align="left">Serviços</th>
+<th align="left">Depende de</th>
+<th align="left">Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="SPEC-010.html">SPEC-010</a></td>
+<td align="left">b8583 — Engine Core de Parsing/Packing</td>
+<td align="left">b8583</td>
+<td align="left">SPEC-002</td>
+<td align="left">Coração de todo o processamento ISO 8583 da plataforma</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-011.html">SPEC-011</a></td>
+<td align="left">b8583 — Dialetos Configuráveis e MTI Multi-Versão</td>
+<td align="left">b8583</td>
+<td align="left">SPEC-010</td>
+<td align="left">Múltiplas adquirentes/versões ISO sem fork da lib</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-012.html">SPEC-012</a></td>
+<td align="left">b8583 — Dialeto Cielo (TEF Dedicado)</td>
+<td align="left">b8583, huginn</td>
+<td align="left">SPEC-011</td>
+<td align="left">Primeiro dialeto real; pré-requisito de homologação Cielo</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 2 — Simulador de Autorizador ISO 8583:1993</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Spec</th>
+<th align="left">Serviços</th>
+<th align="left">Depende de</th>
+<th align="left">Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="SPEC-020.html">SPEC-020</a></td>
+<td align="left">Simulador — Socket TCP e Echo Test (1804)</td>
+<td align="left">simulador</td>
+<td align="left">SPEC-010, 011, 001</td>
+<td align="left">Primeiro executável ponta-a-ponta do ecossistema ISO</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-021.html">SPEC-021</a></td>
+<td align="left">Simulador — Vendas Financeiras 1200</td>
+<td align="left">simulador</td>
+<td align="left">SPEC-020</td>
+<td align="left">Autorizador funcional para o caso de uso nº 1 do Huginn</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-022.html">SPEC-022</a></td>
+<td align="left">Simulador — Cancelamento (1420) e Pré-Auth/Captura (1100)</td>
+<td align="left">simulador</td>
+<td align="left">SPEC-021</td>
+<td align="left">Ciclo de vida transacional completo para testes</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-023.html">SPEC-023</a></td>
+<td align="left">Simulador — Cadastro MID/TID e Regras de Comportamento</td>
+<td align="left">simulador</td>
+<td align="left">SPEC-020</td>
+<td align="left">Cenários determinísticos (timeout/decline) p/ circuit breaker e SiP</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-024.html">SPEC-024</a></td>
+<td align="left">Simulador — Transporte, Voucher e Sub-Adquirência</td>
+<td align="left">simulador</td>
+<td align="left">SPEC-021</td>
+<td align="left">Cobre as verticais de negócio futuras do Huginn</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 3 — Control Plane e Operação</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Spec</th>
+<th align="left">Serviços</th>
+<th align="left">Depende de</th>
+<th align="left">Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="SPEC-030.html">SPEC-030</a></td>
+<td align="left">Svalinn — Componentes Internos de PKI</td>
+<td align="left">svalinn</td>
+<td align="left">SPEC-001..004</td>
+<td align="left">PKI é a primeira dependência dura de todos os serviços</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-031.html">SPEC-031</a></td>
+<td align="left">Vanir — Onboarding de Merchants (PJ/PF) c/ Receita Federal</td>
+<td align="left">vanir, tools</td>
+<td align="left">SPEC-030, 002</td>
+<td align="left">Entrada de clientes reais na plataforma</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-032.html">SPEC-032</a></td>
+<td align="left">Vanir — Cargas de Dados Mestre EMV/BIN/MCC</td>
+<td align="left">vanir, huginn, muninn</td>
+<td align="left">SPEC-031</td>
+<td align="left">Sem tabelas EMV/BIN não há derivação de brand nem init de terminal</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-033.html">SPEC-033</a></td>
+<td align="left">Sindri/Brokkr — CRDs e Máquinas de Estado</td>
+<td align="left">sindri, brokkr</td>
+<td align="left">SPEC-003, 030</td>
+<td align="left">Stamp e Cell como recursos declarativos</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-034.html">SPEC-034</a></td>
+<td align="left">BFF (bifrost-api) e Portal Operacional</td>
+<td align="left">tools</td>
+<td align="left">SPEC-031, 033</td>
+<td align="left">Visibilidade operacional para SRE/ops</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-035.html">SPEC-035</a></td>
+<td align="left">Evacuação de Stamp (ReHome / DR)</td>
+<td align="left">sindri, heimdall, vanir, muninn</td>
+<td align="left">SPEC-033</td>
+<td align="left">DR de unidade física inteira — disponibilidade 24/7</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 4 — Gateway e Valor Transacional</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Spec</th>
+<th align="left">Serviços</th>
+<th align="left">Depende de</th>
+<th align="left">Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="SPEC-040.html">SPEC-040</a></td>
+<td align="left">Huginn — Homologação contra o Simulador</td>
+<td align="left">huginn, simulador</td>
+<td align="left">SPEC-012, 021, 022, 023</td>
+<td align="left">Pipeline de certificação e2e antes de adquirente real</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-041.html">SPEC-041</a></td>
+<td align="left">Huginn — Pré-Autorização e Captura</td>
+<td align="left">huginn, muninn, vanir</td>
+<td align="left">SPEC-040</td>
+<td align="left">Verticais de pré-auth: hotelaria, veículos, combustível</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-042.html">SPEC-042</a></td>
+<td align="left">Huginn — Transporte, Voucher e Sub-Adquirência</td>
+<td align="left">huginn, vanir, muninn</td>
+<td align="left">SPEC-040, 024</td>
+<td align="left">Expansão de receita: transporte urbano, benefícios, marketplaces</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-043.html">SPEC-043</a></td>
+<td align="left">Liquidação e Conciliação (Reporting Plane) — <code>future</code></td>
+<td align="left">tools</td>
+<td align="left">SPEC-040</td>
+<td align="left">Fecha o ciclo financeiro (ex-Forseti, como módulo satélite)</td>
+</tr>
+<tr>
+<td align="left"><a href="SPEC-044.html">SPEC-044</a></td>
+<td align="left">Gestão de Dialetos e Parâmetros de Adquirentes</td>
+<td align="left">vanir, huginn, b8583</td>
+<td align="left">SPEC-012, 032, 040</td>
+<td align="left">Nova adquirente sem deploy (delta do ex-Mimir)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">4. Grafo de dependências e plano de entrega</h2><figure><a href="figuras/v3-1.svg" target="_blank" rel="noopener"><img src="figuras/v3-1.svg" alt="4. Grafo de dependências e plano de entrega"></a><figcaption>4. Grafo de dependências e plano de entrega · <a target="_blank" rel="noopener" href="figuras/v3-1.svg">Ampliar ↗</a></figcaption></figure><ul>
+<li><strong>Fase 0 — Fundação:</strong> dev env, templates, IaC, segurança. Equivale ao &quot;Nível 0 — Alicerce&quot; do roadmap legado (<code>v1/IMPLEMENTATION_ROADMAP.md</code>), adaptado à stack v2.</li>
+<li><strong>Fase 1 — Núcleo ISO:</strong> a biblioteca <code>b8583</code> não depende de nenhum serviço da plataforma — é antecipada como valor testável imediato e pode rodar <strong>em paralelo com a Fase 3</strong>.</li>
+<li><strong>Fase 2 — Simulador:</strong> primeiro sistema executável e demonstrável; vira ferramenta permanente de QA/homologação. Depende só da Fase 1.</li>
+<li><strong>Fase 3 — Control Plane:</strong> ordem interna herdada do roadmap legado, adaptada (sem Yggdrasil): <strong>Svalinn (030) → Vanir (031, 032) e Sindri/Brokkr (033) → BFF/Portal (034) → Evacuação (035)</strong>. Heimdall e Muninn são implementados diretamente das specs v2 (autocontidas); a Fase 3 detalha o que o v2 referencia mas não especifica.</li>
+<li><strong>Fase 4 — Gateway e Valor:</strong> a homologação Huginn×Simulador (040) é o marco de maior valor — gateway certificável fim-a-fim. Depois: pré-auth (041), produtos especiais (042), parâmetros de adquirentes (044) e, como escopo futuro, liquidação (043).</li>
+</ul>
+<p><strong>Paralelismo permitido:</strong> F1/F2 em paralelo com F3; dentro da F2, 021 ∥ 023; dentro da F3, 031 ∥ 033 após 030.</p>
+<h2 id="h4">5. Origem do conteúdo e exclusões</h2><p>Transformações realizadas a partir do acervo não-v2:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Conteúdo de origem</th>
+<th align="left">Destino no v3</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>v1/.dev-environment/*</code></td>
+<td align="left">SPEC-001</td>
+</tr>
+<tr>
+<td align="left"><code>v1/.templates/golden-template-*.md</code>, <code>v1/Bifrost/docs/components/bifrost-core.md</code>, <code>v1/.patterns/components.md</code></td>
+<td align="left">SPEC-002</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/{bifrost-provisioning-plan,FOUNDATIONAL-ARCHITECTURE}.md</code>, <code>v1/crossplane-vs-terraform-analysis.md</code></td>
+<td align="left">SPEC-003</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/security/*</code> + <code>v1/&lt;serviço&gt;/docs/security/*</code></td>
+<td align="left">SPEC-004 (consolidado)</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/stories/BIF-000/*</code> (lib ISO)</td>
+<td align="left">SPEC-010, SPEC-011</td>
+</tr>
+<tr>
+<td align="left"><code>cielo_mapa_bits.md</code>, <code>cielo_messages.md</code> (raiz)</td>
+<td align="left"><code>referencias/dialeto-cielo/</code> + SPEC-012</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/stories/BIF-001/*</code> (simulador)</td>
+<td align="left">SPEC-020..024 e insumo das SPEC-041/042</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/iso8583/*</code> (norma)</td>
+<td align="left"><code>referencias/iso8583/</code> (verbatim)</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Svalinn/docs/*</code></td>
+<td align="left">SPEC-030</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Vanir/docs/*</code>, <code>v1/Vanir/infra/db/seeds/*.sql</code></td>
+<td align="left">SPEC-031, SPEC-032</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/components/bifrost-controller.md</code>, <code>v1/Sindri/docs/*</code>, <code>v1/Brokkr/docs/*</code></td>
+<td align="left">SPEC-033</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/components/bifrost-api.md</code></td>
+<td align="left">SPEC-034</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Bifrost/docs/flows/FLUXO-EVACUACAO-STAMP.md</code></td>
+<td align="left">SPEC-035</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Forseti/docs/*</code></td>
+<td align="left">SPEC-043 (<code>status: future</code>, módulo — não serviço)</td>
+</tr>
+<tr>
+<td align="left"><code>v1/Mimir/docs/*</code></td>
+<td align="left">SPEC-044 (apenas o delta de governança)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Excluído do v3 (com justificativa):</strong></p>
+<ul>
+<li><code>v1/.agents/</code>, <code>v1/.prompts/</code> — tooling de IA para desenvolvimento assistido, não é feature do produto; eventual migração para tooling do repositório é decisão separada.</li>
+<li><code>v1/Yggdrasil/**</code> — substituído por PostgreSQL/CloudNativePG (<a href="adrs.html">ADR-028</a>); nenhuma capacidade a resgatar que o v2 não cubra.</li>
+<li><code>v1/Bifrost/docs/spec/api/gRPC/default.proto</code> e demais contratos gRPC — gRPC removido no v2 (4.0.0).</li>
+<li><code>v1/&lt;serviço&gt;/docs/ARCHITECTURE-OVERVIEW.md</code> dos 7 serviços vigentes — o v2 é a fonte única de verdade por serviço; o v3 minera apenas fluxos/componentes que o v2 não detalha.</li>
+<li><code>v1/IMPLEMENTATION_ROADMAP.md</code>, <code>v1/README.md</code>, <code>v1/Bifrost/docs/ARCHITECTURE-OVERVIEW.md</code> — substituídos pelo plano de fases deste README (ordem preservada, sem os serviços extintos).</li>
+</ul>
+<p>O diretório <code>v1/</code> permanece no repositório como acervo histórico; sua remoção é uma decisão futura e separada.</p>
+<blockquote>
+<p><strong>Ferramental de implementação.</strong> O Bifrost será desenvolvido com o <a href="https://github.com/edercnj/forge">Forge</a>. A análise de quais elementos de arquitetura declarados nestas specs o Forge ainda não sabe representar/gerar/testar/barrar — e o plano do que precisa ser acrescentado a ele — está em <a href="lacunas-forge.html"><code>FORGE-GAP-ANALYSIS.md</code></a>. Esse documento <strong>não altera nenhuma spec</strong>: é backlog do repositório <code>forge</code>.</p>
+</blockquote>
+<h2 id="h5">6. Ciclo de vida de uma spec</h2><p><code>proposed</code> → <code>ready</code> (refinada, DoR atendido) → <code>in-progress</code> → <code>done</code>. Specs marcadas <code>future</code> (ex.: SPEC-043) aguardam priorização de negócio antes de entrar no fluxo. Toda mudança de status é feita via PR alterando o frontmatter.</p>
+<p>O refinamento <code>proposed</code> → <code>ready</code> de todas as specs foi concluído em 2026-08-20 e incluiu: contratos REST com exemplos JSON completos e códigos de status; eventos Kafka com tópico canônico, chave de partição, payload e semântica de entrega; DDL PostgreSQL com PK/FK/índices/particionamento; máquinas de estado completas (Mermaid + tabelas de transição); matrizes de bits ISO 8583 exaustivas por fluxo; runbooks operacionais com RTO; critérios de aceite Gherkin cobrindo erros e resiliência; planos de entrega em fatias (S1..Sn) com tamanho P/M/G e DoR/DoD verificáveis; e unificação de todos os nomes de tópicos ao glossário canônico (<code>bifrost.masterdata.changes</code>, <code>bifrost.security.{certs,crl,artifacts}</code>, <code>bifrost.infra.{stamps,cells}</code>, <code>bifrost.payments.transactions</code>, <code>bifrost.reconciliation</code>).</p>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

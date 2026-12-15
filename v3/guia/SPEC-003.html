@@ -1,0 +1,504 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fundação IaC Multi-Cloud (Terraform-First) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-003</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-0-fundacao/SPEC-003-fundacao-iac-multicloud.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-002.html">SPEC-002</a><br>Operações propostas · <a href="forge.html#OP09">OP09</a> · <a href="forge.html#OP11">OP11</a></div><h1>SPEC-003 — Fundação IaC Multi-Cloud (Terraform-First)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Estabelecer a fundação de Infraestrutura como Código do Bifrost para AWS, GCP e Azure, sob a máxima do legado — <em>&quot;Everything in Kubernetes: a nuvem fornece infraestrutura bruta; o resto é pod&quot;</em> — atualizada para a stack v2. Define as 7 camadas de fundação, a ordem de bootstrapping do Stamp-MGMT e dos Stamps regionais, a estrutura <code>infra/terraform/</code> com state remoto e locking, e consolida a decisão <strong>Terraform-first vs Crossplane</strong> como mini-ADR. A camada de dados legada (YugabyteDB/RabbitMQ/MinIO) é substituída por <strong>CloudNativePG + Kafka KRaft</strong>.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> o Stamp dev hoje só existe como scripts locais; sem IaC padronizada não há como provisionar ambientes Dev/Staging/Prod reprodutíveis, nem base para o Sindri automatizar a criação de Stamps (&quot;The Forge&quot;).</li>
+<li><strong>Beneficiários:</strong> SRE/Platform (provisionamento auditável por PR), Sindri/Brokkr (consomem a fronteira IaC definida aqui), segurança/compliance (<code>terraform plan</code> como trilha de auditoria), times de serviço (módulo <code>bifrost-service</code> pronto).</li>
+<li><strong>Métrica de sucesso:</strong> um Stamp dev completo (rede + cluster + dados + segurança + observabilidade) é provisionado fim-a-fim por pipeline, sem passos manuais além das aprovações.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ol>
+<li><p><strong>7 camadas de fundação</strong> (Level 0, herdadas de <code>FOUNDATIONAL-ARCHITECTURE.md</code>, dados atualizados):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Camada</th>
+<th align="left">Componentes v2</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">1</td>
+<td align="left">IaC</td>
+<td align="left">Terraform 1.6+, Crossplane (recursos dinâmicos), CAPI (lifecycle de clusters regionais)</td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left">Network &amp; CNI</td>
+<td align="left">VPC/VNet/Subnets, Cilium/Calico, NetworkPolicies, mTLS</td>
+</tr>
+<tr>
+<td align="left">3</td>
+<td align="left">Data</td>
+<td align="left"><strong>PostgreSQL 16 via CloudNativePG, Kafka 3.7 KRaft, Dragonfly</strong> (era YugabyteDB/RabbitMQ/MinIO)</td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left">Security</td>
+<td align="left">Vault, Keycloak, SPIFFE/SPIRE, OPA/Gatekeeper, cert-manager</td>
+</tr>
+<tr>
+<td align="left">5</td>
+<td align="left">Observability</td>
+<td align="left">Prometheus + Thanos, Loki, Tempo, OTel Collector, Grafana</td>
+</tr>
+<tr>
+<td align="left">6</td>
+<td align="left">Delivery</td>
+<td align="left">ArgoCD (GitOps), Harbor (registry), repositório de charts</td>
+</tr>
+<tr>
+<td align="left">7</td>
+<td align="left">DNS &amp; Ingress</td>
+<td align="left">External-DNS, cert-manager, Ingress Controller</td>
+</tr>
+</tbody></table></div>
+</li>
+<li><p><strong>Estrutura Terraform</strong> — fusão do esqueleto do <code>bifrost-provisioning-plan.md</code> com as convenções do golden template (SPEC-002):</p>
+<pre><code>infra/terraform/
+  modules/                  # biblioteca oficial (source of truth)
+    network/                # aws-vpc, gcp-vpc, azure-vnet
+    k8s-cluster/            # aws-eks, gcp-gke, azure-aks
+    postgres-cnpg/          # CloudNativePG Operator + CRDs Cluster (era yugabyte)
+    kafka/                  # Kafka KRaft StatefulSet/Strimzi + tópicos declarativos (era rabbitmq)
+    cache-dragonfly/
+    auth-keycloak/
+    pki-svalinn/            # Vault, cert-manager, issuers mTLS
+    observability/
+    dns/                    # route53, cloud-dns, azure-dns
+    state-backend/          # s3+dynamodb, gcs, azure-storage
+    bifrost-service/        # namespace, quotas, secrets, tópicos por serviço
+  envs/
+    dev/                    # global-backend, control-plane, stamp/&lt;região&gt;
+    staging/
+    prod/</code></pre><ul>
+<li>Ambientes separados <strong>por diretório e backend, nunca por workspace</strong>; state remoto com criptografia e locking (S3+DynamoDB ou equivalente por cloud); uma conta/projeto por ambiente (<code>bifrost-dev|staging|prod</code>);</li>
+<li>States independentes: <code>global-backend</code> ≠ <code>control-plane</code> ≠ <code>stamp/&lt;região&gt;</code> (evita &quot;big bang applies&quot;);</li>
+<li>Variáveis e tags obrigatórias do golden template Terraform (<code>environment</code>, <code>bounded_context</code>, <code>service_name</code>, <code>stamp</code>, <code>owner</code>, <code>cost_center</code>, <code>data_classification</code> + <code>common_tags</code>);</li>
+<li>Outputs padronizados dos módulos: <code>cluster_name</code>, <code>cluster_endpoint</code>, <code>kubeconfig</code>, <code>region</code>, <code>dns_zone</code>.</li>
+<li>O módulo <code>object-storage</code> (MinIO) do legado é <strong>removido</strong>; buckets de state/backup são recursos nativos de cloud no módulo <code>state-backend</code>/<code>postgres-cnpg</code> (backup contínuo do CloudNativePG).</li>
+<li><strong>Catálogo de módulos — inputs/outputs principais e ordem de aplicação</strong> (a &quot;ordem&quot; referencia as fases de bootstrapping do §6.2; todos os módulos recebem também as variáveis obrigatórias de tags):</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Módulo</th>
+<th align="left">Ordem (fase)</th>
+<th align="left">Inputs principais</th>
+<th align="left">Outputs principais</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>state-backend</code></td>
+<td align="left">0</td>
+<td align="left"><code>environment</code>, <code>region</code>, <code>bucket_name</code>, <code>lock_table_name</code></td>
+<td align="left"><code>state_bucket_arn</code>, <code>lock_table_name</code>, <code>kms_key_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>network</code></td>
+<td align="left">1</td>
+<td align="left"><code>environment</code>, <code>region</code>, <code>cidr_block</code>, <code>az_count</code> (≥ 3 em prod), <code>enable_nat</code></td>
+<td align="left"><code>vpc_id</code>, <code>private_subnet_ids</code>, <code>public_subnet_ids</code>, <code>nat_gateway_ips</code></td>
+</tr>
+<tr>
+<td align="left"><code>k8s-cluster</code></td>
+<td align="left">1</td>
+<td align="left"><code>cluster_name</code>, <code>vpc_id</code>, <code>subnet_ids</code>, <code>k8s_version</code> (1.29+), <code>node_pools</code> (map: tipo/min/max)</td>
+<td align="left"><code>cluster_name</code>, <code>cluster_endpoint</code>, <code>kubeconfig</code>, <code>oidc_issuer_url</code>, <code>region</code></td>
+</tr>
+<tr>
+<td align="left"><code>dns</code></td>
+<td align="left">1</td>
+<td align="left"><code>zone_name</code>, <code>environment</code>, <code>delegation_set</code></td>
+<td align="left"><code>dns_zone</code>, <code>zone_id</code>, <code>name_servers</code></td>
+</tr>
+<tr>
+<td align="left"><code>pki-svalinn</code></td>
+<td align="left">2</td>
+<td align="left"><code>cluster_endpoint</code>, <code>vault_seal_type</code> (`awskms</td>
+<td align="left">gcpckms</td>
+</tr>
+<tr>
+<td align="left"><code>auth-keycloak</code></td>
+<td align="left">2</td>
+<td align="left"><code>cluster_endpoint</code>, <code>realm_name</code>, <code>hostname</code>, <code>db_secret_ref</code></td>
+<td align="left"><code>keycloak_url</code>, <code>realm_id</code>, <code>admin_client_id</code></td>
+</tr>
+<tr>
+<td align="left"><code>observability</code></td>
+<td align="left">3</td>
+<td align="left"><code>cluster_endpoint</code>, <code>retention_days</code> (métricas 15d local + Thanos, logs 30d), <code>alert_receivers</code></td>
+<td align="left"><code>prometheus_url</code>, <code>grafana_url</code>, <code>otlp_endpoint</code></td>
+</tr>
+<tr>
+<td align="left"><code>postgres-cnpg</code></td>
+<td align="left">6</td>
+<td align="left"><code>cluster_endpoint</code>, <code>instances</code> (3 em prod), <code>storage_size</code>, <code>backup_bucket</code>, <code>sync_replicas</code> (1 no MGMT)</td>
+<td align="left"><code>rw_service</code>, <code>ro_service</code>, <code>secret_ref</code>, <code>backup_status</code></td>
+</tr>
+<tr>
+<td align="left"><code>kafka</code></td>
+<td align="left">6</td>
+<td align="left"><code>cluster_endpoint</code>, <code>broker_count</code> (3 em prod, 1 em dev), <code>topics</code> (map do catálogo canônico), <code>min_insync_replicas</code> (2 em prod)</td>
+<td align="left"><code>bootstrap_servers</code>, <code>topic_names</code>, <code>client_cert_secret_ref</code></td>
+</tr>
+<tr>
+<td align="left"><code>cache-dragonfly</code></td>
+<td align="left">6</td>
+<td align="left"><code>cluster_endpoint</code>, <code>memory_limit</code>, <code>default_ttl</code> (3600s), <code>auth_secret_ref</code></td>
+<td align="left"><code>endpoint</code>, <code>auth_secret_ref</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost-service</code></td>
+<td align="left">7</td>
+<td align="left"><code>service_name</code>, <code>bounded_context</code>, <code>namespace</code>, <code>quotas</code>, <code>topics_consumed/produced</code> (⊂ catálogo canônico), <code>db_ref</code>, <code>cache_ref</code></td>
+<td align="left"><code>namespace</code>, <code>service_account</code>, <code>secret_refs</code>, <code>topic_acls</code></td>
+</tr>
+</tbody></table></div>
+<p>Regra de dependência: um módulo só referencia outputs de módulos de fase igual ou anterior; <code>apply</code> fora de ordem falha no <code>terraform plan</code> por data source ausente (fail-fast, sem recursos órfãos).</p>
+</li>
+<li><p><strong>Mini-ADR: Terraform-first vs Crossplane</strong> (decisão consolidada — ver §6).</p>
+</li>
+<li><p><strong>Ordem de bootstrapping</strong> do Stamp-MGMT (Fases 0–7) e de Stamps regionais via Sindri (ver §6).</p>
+</li>
+<li><p><strong>Pipeline de CI/CD de IaC</strong>: <code>fmt</code> → <code>validate</code> → <code>tflint</code> → <code>plan</code> publicado no PR → <code>apply</code> somente via pipeline com plano aprovado (nunca de máquina pessoal em staging/prod).</p>
+</li>
+<li><p><strong>Perfil dev</strong>: os mesmos módulos aplicáveis com providers apontando para LocalStack/K3D (SPEC-001), validando <code>plan/validate</code> sem custo de nuvem.</p>
+</li>
+</ol>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Implementação dos Operators Sindri (&quot;The Forge&quot;) e Brokkr (&quot;Mitose&quot;) → Fase 3 (<code>v3/fase-3-control-plane/</code>); esta spec entrega apenas a fronteira IaC que eles consomem.</li>
+<li>Compositions Crossplane completas (<code>XStamp</code>, <code>XNetwork</code>, <code>XStorage</code>, <code>XDNSEntry</code>) → entregues junto ao Sindri na Fase 3; aqui apenas a instalação do Crossplane e a definição da fronteira.</li>
+<li>Hardening e threat model da fundação → <strong>SPEC-004</strong>.</li>
+<li>Templates de código e charts dos serviços → <strong>SPEC-002</strong>.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-002</td>
+<td align="left">Golden template Terraform (convenções de módulos, tags, variáveis, CI)</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-001 (não bloqueante)</td>
+<td align="left">Perfil dev/LocalStack para validação local dos módulos</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Contas cloud por ambiente, GitHub Actions</td>
+<td align="left">Execução dos pipelines de <code>plan/apply</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><h3>6.1 Mini-ADR — Terraform-first com Crossplane complementar</h3><p><strong>Decisão:</strong> Terraform é a ferramenta primária (&quot;Terraform-first&quot;) para infraestrutura bruta de nuvem e bootstrap; Crossplane cobre exclusivamente recursos dinâmicos criados pelo Sindri/Brokkr; Helm/ArgoCD cobre apps e addons dentro do K8s. (Consolida <code>crossplane-vs-terraform-analysis.md</code>.)</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Camada</th>
+<th align="left">Ferramenta</th>
+<th align="left">Recursos</th>
+<th align="left">Justificativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Infra bruta + bootstrap</td>
+<td align="left"><strong>Terraform</strong></td>
+<td align="left">VPC/VNet, EKS/GKE/AKS, IAM/KMS, DNS zones raiz, state backend, LBs de nuvem</td>
+<td align="left"><code>terraform plan</code> = review humano obrigatório (compliance IAM/KMS); state locking previne race conditions; módulos maduros; resolve o bootstrap problem (Crossplane precisa de um cluster para existir)</td>
+</tr>
+<tr>
+<td align="left">Recursos dinâmicos</td>
+<td align="left"><strong>Crossplane</strong></td>
+<td align="left">XStamp, DNS records por Cell, IAM per-workload, storage por Stamp/Cell</td>
+<td align="left">Kubernetes-native (Sindri cria CRDs, não executa <code>terraform apply</code> como subprocesso); reconciliação contínua/self-healing; XRDs abstraem multi-cloud</td>
+</tr>
+<tr>
+<td align="left">Apps e addons</td>
+<td align="left"><strong>Helm/ArgoCD</strong></td>
+<td align="left">CloudNativePG Operator, Kafka, Dragonfly, ingress, cert-manager, Prometheus, serviços Bifrost</td>
+<td align="left">GitOps com drift detection e rollback; Terraform não gerencia bem lifecycle de Helm releases em clusters ativos</td>
+</tr>
+</tbody></table></div>
+<p><strong>Trade-offs aceitos:</strong> Crossplane aplica mudanças ao reconciliar (sem etapa de plan/review) — por isso é proibido para IAM/KMS/state backend; manter duas ferramentas de IaC tem custo cognitivo, mitigado pela fronteira decisória explícita:</p>
+<figure><a href="figuras/SPEC-003-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-003-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-003-1.svg">Ampliar ↗</a></figcaption></figure><h3>6.2 Ordem de bootstrapping</h3><p><strong>Stamp-MGMT (primeiro cluster — 100% Terraform + Helm):</strong></p>
+<figure><a href="figuras/SPEC-003-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-003-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-003-2.svg">Ampliar ↗</a></figcaption></figure><p><strong>Stamp regional:</strong> criado pelo Sindri via Crossplane (infra) + CAPI (cluster) + ArgoCD ApplicationSet (addons: CNI, spire-agent, cert-manager, observabilidade, <strong>CloudNativePG por Cell, Dragonfly por Stamp</strong>, brokkr-operator); ao final, heartbeat ao Sindri e registro no Heimdall. Fluxo detalhado na Fase 3.</p>
+<p><strong>Resumo — quem cria o quê:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">O que</th>
+<th align="left">Quem</th>
+<th align="left">Ferramenta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">State backend</td>
+<td align="left">SRE (pipeline)</td>
+<td align="left">Terraform</td>
+</tr>
+<tr>
+<td align="left">Stamp-MGMT (1º cluster)</td>
+<td align="left">SRE (pipeline)</td>
+<td align="left">Terraform</td>
+</tr>
+<tr>
+<td align="left">Addons do Stamp-MGMT</td>
+<td align="left">SRE → ArgoCD</td>
+<td align="left">Helm + ArgoCD</td>
+</tr>
+<tr>
+<td align="left">Stamp regional (infra)</td>
+<td align="left">Sindri</td>
+<td align="left">Crossplane + CAPI</td>
+</tr>
+<tr>
+<td align="left">Stamp regional (addons)</td>
+<td align="left">Sindri → ArgoCD</td>
+<td align="left">Helm + ArgoCD</td>
+</tr>
+<tr>
+<td align="left">Cells dentro do Stamp</td>
+<td align="left">Brokkr</td>
+<td align="left">K8s API direta</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><p><strong>REST:</strong> N/A — IaC não expõe API; o contrato desta spec é a <strong>interface dos módulos Terraform</strong> (variáveis/outputs do catálogo do §3.2) e os CRDs instalados. Assinatura de referência (módulo <code>bifrost-service</code>):</p>
+<pre><code>module &quot;bifrost_service&quot; {
+  source              = &quot;../../modules/bifrost-service&quot;
+  service_name        = &quot;huginn&quot;            # kebab-case, obrigatório
+  bounded_context     = &quot;payments&quot;
+  environment         = var.environment      # dev | staging | prod
+  stamp               = &quot;br-south-1&quot;
+  owner               = &quot;payments-team&quot;
+  cost_center         = &quot;cc-payments&quot;
+  data_classification = &quot;restricted&quot;
+  topics_produced     = [&quot;bifrost.payments.transactions&quot;]   # ⊂ catálogo canônico
+  topics_consumed     = [&quot;bifrost.masterdata.changes&quot;]
+  db_ref              = module.postgres_cell.rw_service
+  cache_ref           = module.dragonfly.endpoint
+}
+# outputs: namespace, service_account, secret_refs, topic_acls</code></pre><p>Mudança de interface de módulo é breaking change: exige versão SemVer nova do módulo e nota de migração no PR.</p>
+</li>
+<li><p><strong>Eventos Kafka:</strong> nenhum evento é produzido por esta spec; os <strong>tópicos de plataforma são declarados</strong> no módulo <code>kafka</code> (nunca criados em runtime — regra herdada da SPEC-002), exclusivamente os canônicos:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Partições (prod)</th>
+<th align="left">Chave</th>
+<th align="left"><code>cleanup.policy</code></th>
+<th align="left">Retenção (prod)</th>
+<th align="left"><code>min.insync.replicas</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left">12</td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">delete</td>
+<td align="left">30 d</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.certs</code></td>
+<td align="left">6</td>
+<td align="left"><code>device_id</code></td>
+<td align="left">delete</td>
+<td align="left">30 d</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.crl</code></td>
+<td align="left">1</td>
+<td align="left"><code>ca_id</code></td>
+<td align="left">compact</td>
+<td align="left">— (compactado)</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.artifacts</code></td>
+<td align="left">3</td>
+<td align="left"><code>artifact_type</code></td>
+<td align="left">compact</td>
+<td align="left">— (compactado)</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.stamps</code></td>
+<td align="left">1</td>
+<td align="left"><code>stamp_id</code></td>
+<td align="left">delete</td>
+<td align="left">30 d</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.cells</code></td>
+<td align="left">6</td>
+<td align="left"><code>cell_id</code></td>
+<td align="left">delete</td>
+<td align="left">30 d</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.payments.transactions</code></td>
+<td align="left">24</td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">delete</td>
+<td align="left">7 d (já persistido no Reporting)</td>
+<td align="left">2</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.reconciliation</code></td>
+<td align="left">12</td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">delete</td>
+<td align="left">30 d</td>
+<td align="left">2</td>
+</tr>
+</tbody></table></div>
+<p>Tópicos adicionais por serviço só via módulo <code>bifrost-service</code> e somente se constarem no catálogo canônico da SPEC-002 (o CI rejeita nomes fora da lista — ex.: <code>bifrost.topology.*</code>).</p>
+</li>
+<li><p><strong>ISO 8583:</strong> N/A — nenhum componente desta spec fala ISO 8583 (Fase 1).</p>
+</li>
+</ul>
+<h2 id="h7">8. Modelo de Dados</h2><p>N/A como schema de aplicação. A camada de dados provisionada compreende: CRDs <code>Cluster</code> do CloudNativePG (PG Global + Reporting no Stamp-MGMT; PG por Cell nos Stamps) com streaming replication (primary + standby síncrono, RPO ≈ 0 no MGMT) e continuous backup; Kafka Global KRaft (3 brokers em prod, <code>min.insync.replicas=2</code>); Dragonfly 1 instância por Stamp (v2 §2.2/§2.7).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li>Pipeline <code>plan</code> de qualquer stack: &lt; 10 min; provisionamento fim-a-fim do Stamp dev (fases 0–7): &lt; 90 min.</li>
+<li>Destruição limpa (<code>destroy</code>) do Stamp dev sem recursos órfãos, validada por job semanal em dev (ciclo completo apply→smoke→destroy→auditoria de recursos remanescentes = 0).</li>
+<li>Detecção de drift: job diário de <code>plan</code> em todos os stacks de staging/prod; divergência notificada em &lt; 24 h.</li>
+<li>Qualidade estática: <code>terraform fmt -check</code>, <code>validate</code> e <code>tflint</code> com <strong>0 erros</strong> em 100% dos módulos; 100% dos recursos com as 7 tags obrigatórias.</li>
+<li>Módulos com paridade nas três clouds para as camadas 1–2 (mesmos inputs/outputs do catálogo §3.2); camadas 3–7 são cloud-agnostic (tudo em K8s).</li>
+<li>Disponibilidade do lock de state: perda do lock nunca corrompe o state (locking nativo S3+DynamoDB ou equivalente); timeout de lock configurado em 10 min.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Segredos jamais em <code>.tf</code>/<code>.tfvars</code> versionado; variáveis sensíveis com <code>sensitive = true</code>; injeção via Vault/External Secrets.</li>
+<li>Buckets de state com versionamento, criptografia e logs de acesso; roles IAM distintas para CI e humanos; toda mudança via PR revisado (auditoria por diff de <code>plan</code>).</li>
+<li>IAM/KMS/state backend fora do alcance do Crossplane (mini-ADR §6.1).</li>
+<li>Multi-party approval para applies em prod; ameaças de IaC (CRD injection, roubo de credenciais cloud do Sindri) tratadas na <strong>SPEC-004</strong> (R-06, R-08).</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Módulo <code>observability</code> provisiona a stack completa (camada 5) e regras mínimas de alerta de infra: node sem CPU/memória, disco quase cheio, targets down, health do control plane.</li>
+<li>Tags Terraform ↔ labels K8s correlacionadas (<code>Environment</code>/<code>bifrost.io/stamp</code> etc.) para dashboards por serviço/stamp e FinOps.</li>
+<li>Pipelines de IaC emitem métricas de execução (duração de plan/apply, drift detectado) e notificam divergências de state.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Bootstrap do state backend
+  Dado uma conta cloud limpa do ambiente dev
+  Quando o pipeline executa apply em envs/dev/global-backend
+  Então o bucket de state com versionamento e criptografia e a tabela de locking são criados
+  E os demais stacks conseguem inicializar seus backends remotos
+
+Cenário: Stamp dev provisionável fim-a-fim por pipeline
+  Dado o state backend provisionado
+  Quando o pipeline executa as fases 1 a 7 do bootstrapping em dev
+  Então o cluster fica Ready com Vault, Keycloak, observabilidade, ArgoCD, Crossplane e CAPI instalados
+  E o CloudNativePG reporta os clusters PG Global e Reporting em Ready
+  E o Kafka Global KRaft aceita produção e consumo em um tópico de smoke test
+  E nenhum passo manual além das aprovações de plan foi necessário
+
+Cenário: Plan obrigatório em PR
+  Dado um PR que altera um módulo Terraform
+  Quando o CI executa fmt, validate, tflint e plan
+  Então o resultado do plan é publicado no PR para review humano
+  E o apply só é liberado pelo pipeline após aprovação do plano
+
+Cenário: Fronteira Terraform vs Crossplane respeitada
+  Dado a fundação instalada
+  Quando um recurso IAM, KMS ou de state backend é declarado via Crossplane
+  Então a policy de admissão (OPA/Gatekeeper) rejeita o manifesto
+  E o guia da fronteira decisória aponta o stack Terraform correto
+
+Cenário: Camada de dados sem tecnologias removidas
+  Dado os módulos da biblioteca infra/terraform/modules
+  Quando o CI inspeciona os módulos e providers
+  Então não existem módulos ou recursos de YugabyteDB, RabbitMQ ou MinIO como stack-alvo
+  E a camada de dados usa exclusivamente postgres-cnpg, kafka e cache-dragonfly
+
+Cenário: Lock de state impede applies concorrentes
+  Dado um apply em andamento no stack envs/dev/control-plane
+  Quando um segundo apply é disparado para o mesmo stack
+  Então o segundo apply falha imediatamente com erro de lock indicando quem detém o lock
+  E o state permanece íntegro após a conclusão do primeiro apply
+
+Cenário: Drift detectado gera notificação
+  Dado um recurso alterado manualmente no console da cloud em staging
+  Quando o job diário de plan executa
+  Então o drift é reportado com o diff do recurso divergente
+  E a notificação chega ao canal de SRE em menos de 24 horas após a alteração
+
+Cenário: Apply manual bloqueado em staging/prod
+  Dado um operador com credenciais pessoais tentando terraform apply direto em staging
+  Quando o backend valida a identidade do caller
+  Então o apply é negado (role de escrita do state exclusiva do pipeline de CI)
+  E a trilha de auditoria registra a tentativa
+
+Cenário: Apply fora de ordem falha sem criar recursos órfãos
+  Dado o stack da fase 6 (camada de dados) aplicado antes da fase 1 (cluster)
+  Quando o terraform plan executa
+  Então o plan falha por outputs/data sources ausentes do stack anterior
+  E nenhum recurso parcial é criado na cloud</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left"><code>state-backend</code> + <code>envs/dev</code> (Fase 0) + pipeline CI de IaC (fmt/validate/tflint/plan publicado no PR/apply via pipeline)</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Conta cloud dev criada; repositório com branch protection</td>
+<td align="left">Cenários &quot;Bootstrap do state backend&quot; e &quot;Plan obrigatório em PR&quot; do §12 verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left">Módulos <code>network</code> + <code>k8s-cluster</code> + <code>dns</code> (AWS primeiro) → Fase 1</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">S1 mesclada; ranges CIDR por ambiente aprovados</td>
+<td align="left">Cluster dev <code>Ready</code> via pipeline; outputs do catálogo §3.2 publicados; tflint 0 erros</td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left">Segurança e observabilidade (Fases 2–3): <code>pki-svalinn</code>, <code>auth-keycloak</code>, <code>observability</code> via Helm/ArgoCD</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">S2 mesclada; seal type do Vault por ambiente decidido (matriz da SPEC-004/GAP-07)</td>
+<td align="left">Vault unsealed com KMS em dev; Prometheus/Grafana/OTLP acessíveis; alertas mínimos de infra ativos</td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left">Delivery + IaC controllers (Fases 4–5): ArgoCD, Harbor, Crossplane + providers, CAPI</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">S3 mesclada</td>
+<td align="left">ArgoCD sincroniza app de exemplo; Crossplane e CAPI instalados sem CRDs de negócio (fronteira Fase 3)</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left">Camada de dados v2 (Fase 6): <code>postgres-cnpg</code>, <code>kafka</code> (tópicos canônicos do §7), <code>cache-dragonfly</code> + smoke tests</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">S4 mesclada; catálogo de tópicos da SPEC-002 aprovado</td>
+<td align="left">Cenários &quot;Stamp dev fim-a-fim&quot; e &quot;Camada de dados sem tecnologias removidas&quot; do §12 verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S6</strong></td>
+<td align="left">Módulo <code>bifrost-service</code> + policies OPA da fronteira + paridade GCP/Azure das camadas 1–2 + ADR formal em <code>v2/adrs/</code></td>
+<td align="left"><strong>G</strong></td>
+<td align="left">S5 mesclada</td>
+<td align="left">Cenários &quot;Fronteira respeitada&quot;, &quot;Lock de state&quot;, &quot;Drift&quot; e &quot;Apply manual bloqueado&quot; do §12 verdes; runbook de bootstrapping publicado</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-002 (golden template Terraform) aprovada; contas cloud por ambiente criadas; Terraform 1.6+ e providers pinados.</li>
+<li><strong>DoD global:</strong> todos os cenários do §12 verdes; Stamp dev provisionado e destruído por pipeline em ciclo completo semanal; runbook publicado; ADR da fronteira registrado em <code>v2/adrs/</code>.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/bifrost-provisioning-plan.md"><code>v1/Bifrost/docs/bifrost-provisioning-plan.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/FOUNDATIONAL-ARCHITECTURE.md"><code>v1/Bifrost/docs/FOUNDATIONAL-ARCHITECTURE.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/crossplane-vs-terraform-analysis.md"><code>v1/crossplane-vs-terraform-analysis.md</code></a></li>
+<li>Documentos v2 relacionados: <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>, <a href="sindri.html"><code>v2/services/sindri.md</code></a>, <a href="brokkr.html"><code>v2/services/brokkr.md</code></a>, <a href="adrs.html"><code>v2/adrs/decisoes-arquiteturais.md</code></a></li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

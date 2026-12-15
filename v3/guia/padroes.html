@@ -1,0 +1,133 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>2. Padrões e Princípios Globais · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · padroes</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/02-padroes-globais.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>2. Padrões e Princípios Globais</h1><details class="toc"><summary>Nesta página · 9 seções</summary><a href="#h0">2.1 Runtime e Protocolos</a><a href="#h1">2.2 Persistência</a><a href="#h2">2.3 Segurança (Zero Trust)</a><a href="#h3">2.4 Observabilidade</a><a href="#h4">2.5 Infraestrutura (Everything on Kubernetes)</a><a href="#h5">2.6 Deployment Zero-Downtime</a><a href="#h6">2.7 Disaster Recovery (DR)</a><a href="#h7">2.8 SLIs/SLOs Globais</a><a href="#h8">2.9 Testing Strategy</a></details><p>Estes padrões se aplicam a <strong>todos</strong> os serviços da plataforma. Cada seção de serviço referencia quais padrões globais utiliza.</p>
+<h2 id="h0">2.1 Runtime e Protocolos</h2><ul>
+<li><strong>Runtime padrão:</strong> Java 21 / Quarkus 3.x para serviços core. Go 1.22 apenas para K8s Operators (<a href="sindri.html">Sindri</a>, <a href="brokkr.html">Brokkr</a>).</li>
+<li><strong>Comunicação síncrona:</strong> REST / JSON / OpenAPI 3.0. Contratos auto-documentados via Quarkus SmallRye OpenAPI.</li>
+<li><strong>Comunicação assíncrona:</strong> Apache Kafka 3.7.x (KRaft, sem ZooKeeper). Topics particionados por Stamp/Cell. DLQ via dead-letter topic.</li>
+<li><strong>Protocolo legado:</strong> ISO 8583 (1987) / TCP para compatibilidade com adquirentes.</li>
+</ul>
+<h2 id="h1">2.2 Persistência</h2><ul>
+<li><strong>Banco relacional:</strong> PostgreSQL 16+ por Cell (gerenciado via CloudNativePG Operator). Cada Cell possui sua própria instância isolada.</li>
+<li><strong>Modelo de escrita:</strong> append-only (somente INSERT). Tabela <code>payment_events</code> registra cada transação. Sem UPDATE/DELETE (RBAC no banco).</li>
+<li><strong>Centralização de dados:</strong> Huginn publica transações diretamente no Kafka Global. Consumer no Stamp-MGMT persiste no PostgreSQL Reporting. Se Kafka indisponível, fallback para tabela <code>kafka_fallback</code> no PG Cell local (mesmo padrão do SiP: buffer local + drenagem automática).</li>
+<li><strong>Auditoria:</strong> imutabilidade via RBAC. <code>idempotency_key UNIQUE</code> previne duplicação. <code>created_at TIMESTAMPTZ</code> para rastreabilidade.</li>
+<li><strong>Cache transacional (compartilhado por Stamp):</strong> Dragonfly v1.x (multi-threaded), 1 instância por Stamp. Cache puro LRU, <code>default-ttl: 3600s</code>. Compartilhado entre todas as Cells do Stamp. Protege PostgreSQL de thundering herd e concentra hot data compartilhada (ex.: contexto transacional e tabelas de suporte no hot path).</li>
+<li><strong>Justificativa (L2-only):</strong> elimina duplicação de cache por pod e reduz custo linear por escala horizontal. Mantém cache compartilhado e previsível por Stamp, com invalidação por eventos Kafka para consistência.</li>
+</ul>
+<h2 id="h2">2.3 Segurança (Zero Trust)</h2><ul>
+<li><strong>Dispositivos → Bifrost:</strong> mTLS com certificados X.509 emitidos pelo <a href="svalinn.html">Svalinn</a> (Device Identity).</li>
+<li><strong>Workloads → Workloads:</strong> mTLS via SPIFFE/SPIRE + cert-manager (Workload Identity).</li>
+<li><strong>Humanos:</strong> OIDC via Keycloak. Tokens apenas em APIs administrativas (nunca no caminho de autorização de pagamentos).</li>
+</ul>
+<h2 id="h3">2.4 Observabilidade</h2><ul>
+<li><strong>Tracing:</strong> W3C Trace Context (<code>traceparent</code>), propagado do Muninn até conectores ISO8583. OTEL Exporter + Tempo/Jaeger.</li>
+<li><strong>Logs:</strong> JSON estruturado com correlação por <code>trace_id</code>, <code>merchant_id</code>, <code>device_id</code>, <code>stamp_id</code>. Quarkus <code>quarkus-logging-json</code>.</li>
+<li><strong>Métricas:</strong> RED Method — Rate (TPS por Cell/Stamp/região), Errors (4xx/5xx por rota/adquirente), Duration (p50/p95/p99). Prometheus + Thanos.</li>
+</ul>
+<h2 id="h4">2.5 Infraestrutura (Everything on Kubernetes)</h2><ul>
+<li>Todo serviço roda em Pods (Stamp-MGMT para globais, Stamps regionais para transacionais).</li>
+<li>Cargas stateful (PostgreSQL via CloudNativePG, Kafka, Vault) como StatefulSets com Local PV.</li>
+<li>Dependências de cloud encapsuladas via Operators ou Crossplane.</li>
+<li>Dev/CI usa LocalStack para mocks de APIs AWS.</li>
+</ul>
+<h2 id="h5">2.6 Deployment Zero-Downtime</h2><ul>
+<li>Deployment canário + feature flags + shift gradual via Heimdall (alterando pesos de Cells no mapa de topologia).</li>
+<li>Versionamento de mapas (<code>version</code>, <code>ttl_seconds</code>) com rollback via API.</li>
+<li>Upgrades de serviços globais no Stamp-MGMT com janelas planejadas, sem impacto transacional (cache + SiP absorvem).</li>
+</ul>
+<h2 id="h6">2.7 Disaster Recovery (DR)</h2><ul>
+<li><strong>Stamp-MGMT:</strong> PostgreSQL Global com streaming replication (primary + standby síncrono). RPO ≈ 0, RTO &lt; 15 min.</li>
+<li><strong>Stamps regionais:</strong> podem ser recriados a partir de estado no Sindri + metadados no Vanir. Backups gerenciados pelo CloudNativePG (continuous backup). RTO dependente de provisionamento de infraestrutura (ordem de horas).</li>
+<li><strong>Dados transacionais:</strong> publicados no Kafka Global pelo Huginn, consumidos por writer no Stamp-MGMT para PostgreSQL Reporting. RPO depende do lag do consumer (segundos em operação normal). Se Kafka indisponível, <code>kafka_fallback</code> no PG Cell local garante zero perda.</li>
+</ul>
+<h2 id="h7">2.8 SLIs/SLOs Globais</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO Target</th>
+<th align="left">Observação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>p99_latency_authorize</code></td>
+<td align="left">&lt; 200ms por região</td>
+<td align="left">Caminho crítico de pagamento</td>
+</tr>
+<tr>
+<td align="left"><code>availability_transaction_path</code></td>
+<td align="left">≥ 99.95% mensal</td>
+<td align="left">Endpoint <code>/api/v1/authorize</code></td>
+</tr>
+<tr>
+<td align="left"><code>kafka_consumer_lag</code></td>
+<td align="left">&lt; 5s</td>
+<td align="left">Lag do consumer Kafka → PG Reporting no Stamp-MGMT</td>
+</tr>
+<tr>
+<td align="left"><code>heimdall_map_update_latency</code></td>
+<td align="left">&lt; 5s após evento crítico</td>
+<td align="left"><code>CellUp</code>/<code>HomeAssigned</code></td>
+</tr>
+<tr>
+<td align="left"><code>signature_integrity</code></td>
+<td align="left">99.99%</td>
+<td align="left">Nenhum mapa inválido aceito pelo SDK</td>
+</tr>
+<tr>
+<td align="left"><code>sip_data_loss</code></td>
+<td align="left">0 transações perdidas</td>
+<td align="left">Validado por chaos engineering</td>
+</tr>
+</tbody></table></div>
+<h2 id="h8">2.9 Testing Strategy</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Nível</th>
+<th align="left">O Que Testa</th>
+<th align="left">Ferramentas</th>
+<th align="left">Cobertura Alvo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Unitário</strong></td>
+<td align="left">Lógica de domínio (regras de pagamento, state machine, validações)</td>
+<td align="left">JUnit 5 + Mockito + AssertJ</td>
+<td align="left">≥ 80% do domínio</td>
+</tr>
+<tr>
+<td align="left"><strong>Integração</strong></td>
+<td align="left">Serviço ↔ PostgreSQL, Dragonfly, Kafka</td>
+<td align="left">Quarkus @QuarkusTest + Testcontainers</td>
+<td align="left">Todos os adapters</td>
+</tr>
+<tr>
+<td align="left"><strong>Contrato</strong></td>
+<td align="left">Contratos REST entre serviços</td>
+<td align="left">Pact (Consumer-Driven Contracts)</td>
+<td align="left">Todos os pares de serviço</td>
+</tr>
+<tr>
+<td align="left"><strong>E2E</strong></td>
+<td align="left">Fluxo completo: Muninn → Ingress → Huginn → DB → resposta</td>
+<td align="left">Staging + k6/Gatling</td>
+<td align="left">authorize, confirm, undo, refund, reverse</td>
+</tr>
+<tr>
+<td align="left"><strong>Performance</strong></td>
+<td align="left">SLAs: p99 &lt; 200ms, TPS por Cell</td>
+<td align="left">k6/Gatling com carga sustentada</td>
+<td align="left">baseline + stress + soak</td>
+</tr>
+<tr>
+<td align="left"><strong>Chaos</strong></td>
+<td align="left">Resiliência: kill DB, kill Kafka, network partition</td>
+<td align="left">Chaos Mesh (K8s native)</td>
+<td align="left">SiP, failover, kafka_fallback drain</td>
+</tr>
+<tr>
+<td align="left"><strong>Segurança</strong></td>
+<td align="left">mTLS, certificados, injeção, OWASP Top 10</td>
+<td align="left">OWASP ZAP + Trivy + Snyk</td>
+<td align="left">Pipeline CI/CD</td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

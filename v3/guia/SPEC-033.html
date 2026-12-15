@@ -1,0 +1,618 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sindri/Brokkr — CRDs e Máquinas de Estado de Provisionamento · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-033</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-3-control-plane/SPEC-033-sindri-brokkr-crds-provisionamento.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-003.html">SPEC-003</a>, <a href="SPEC-030.html">SPEC-030</a><br>Operações propostas · <a href="forge.html#OP11">OP11</a> · <a href="forge.html#OP12">OP12</a> · <a href="forge.html#OP13">OP13</a></div><h1>SPEC-033 — Sindri/Brokkr — CRDs e Máquinas de Estado de Provisionamento</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Especificar os Custom Resource Definitions (<code>Stamp</code> e <code>Cell</code>), suas máquinas de estado e os loops de reconciliação dos dois operadores Kubernetes da plataforma — <strong>Sindri</strong> (escopo global, provisiona Stamps a partir do Stamp-MGMT) e <strong>Brokkr</strong> (escopo local, materializa Cells dentro de cada Stamp). Define o Cell Template (namespace + PostgreSQL via CloudNativePG + quotas + NetworkPolicies) e os eventos <code>StampReady</code>/<code>CellUp</code> no Kafka Global que fecham o passo 3–4 do fluxo 11.2 do <a href="fluxos.html">SAD v2</a>.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> os documentos v2 de <a href="sindri.html">Sindri</a> e <a href="brokkr.html">Brokkr</a> declaram responsabilidades e CRDs, mas não especificam schemas, estados, finalizers nem o conteúdo do Cell Template. Sem isso, cada Cell seria montada manualmente — quebrando a premissa de Arquitetura Celular reprodutível.</li>
+<li><strong>Beneficiários:</strong> SRE/plataforma (provisionamento declarativo e auditável), Vanir (capacidade consultável para Placement), Heimdall (topologia alimentada por eventos), merchants (Cell pronta em minutos após onboarding).</li>
+<li><strong>Métrica de sucesso:</strong> Cell nova <code>Running</code> em &lt; 5 min (P95) a partir do CR aplicado; drift de infraestrutura detectado e reconciliado em &lt; 6h; zero Cells sem NetworkPolicy de isolamento.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>CRD <code>Stamp</code></strong> (<code>sindri.bifrost.io/v1</code>): spec (região, provider, size, capacidade alvo), máquina de estados e reconciler do Sindri via Crossplane + CAPI.</li>
+<li><strong>CRD <code>Cell</code></strong> (<code>brokkr.bifrost.io/v1</code>): spec (tenant/tier/recursos), máquina de estados, finalizers, admission webhooks (validating + mutating) e reconciler do Brokkr.</li>
+<li><strong>Cell Template:</strong> namespace <code>cell-&lt;tenant&gt;-&lt;n&gt;</code>, cluster PostgreSQL 16 (CloudNativePG, 2 réplicas), Deployment do <code>huginn-core</code>, HPA, PDB, ResourceQuota/LimitRange, NetworkPolicies (default-deny + exceções), ConfigMaps/Secrets.</li>
+<li><strong>Eventos de ciclo de vida</strong> no Kafka Global: <code>StampReady</code>/<code>StampDegraded</code> em <code>bifrost.infra.stamps</code> (Sindri) e <code>CellUp</code>/<code>CellDown</code> em <code>bifrost.infra.cells</code> (Brokkr), consumidos por Vanir e Heimdall.</li>
+<li><strong>API REST do Sindri</strong> para capacidade e provisionamento (contrato do <a href="sindri.html">v2</a>, jobs assíncronos).</li>
+<li>Ambos os operadores em <strong>Go 1.22 / controller-runtime</strong>, estruturados sobre o golden template da SPEC-002 (observabilidade, health, build).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Evacuação/drain de Stamp (estados <code>Draining</code> são declarados aqui; o fluxo completo está na <a href="SPEC-035.html">SPEC-035</a>).</li>
+<li>Emissão do Validator ID do Stamp no boot — o gatilho é daqui, o fluxo criptográfico é da <a href="SPEC-030.html">SPEC-030</a>.</li>
+<li>Cell Splitting automático (isolar tenant ruidoso) — spec futura de capacity management; o CRD já reserva o campo <code>tier</code> para suportá-lo.</li>
+<li>Terraform/módulos de nuvem em si (VPC/EKS/GKE/AKS) — o plano multi-cloud do v1 (<code>bifrost-provisioning-plan.md</code>) permanece como blueprint de IaC; esta spec cobre a <strong>orquestração</strong> via operadores.</li>
+<li>Portal/CLI de operação — <a href="SPEC-034.html">SPEC-034</a>.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-003</td>
+<td align="left">Infra base: Kafka Global, PostgreSQL Global (state store do Sindri), cluster K8s de referência.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-030</td>
+<td align="left">Solicitação de identidades (Validator ID do Stamp, workload certs via Svalinn Issuer).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">CloudNativePG Operator</td>
+<td align="left">PostgreSQL por Cell (ADR-028 do <a href="base-v2.html">SAD</a>).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Crossplane + CAPI</td>
+<td align="left">Materialização multi-cloud de Stamps.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Thanos/Prometheus</td>
+<td align="left">Métricas agregadas para decisão de escala (soft).</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>Re-mapeamento do v1: o <code>bifrost-controller</code> global e o <code>sindri-controller</code> do v1 são consolidados no <strong>Sindri</strong> (operador global no Stamp-MGMT); os controllers do v1 <code>brokkr-*</code> permanecem no <strong>Brokkr</strong> (um por Stamp, namespace <code>bifrost-system</code>). Comunicação por <strong>REST + eventos Kafka</strong> (sem gRPC); estado durável do Sindri em <strong>PostgreSQL Global</strong> (sem banco distribuído próprio como no v1).</p>
+<figure><a href="figuras/SPEC-033-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-033-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-033-1.svg">Ampliar ↗</a></figcaption></figure><h3>6.1 CRD <code>Stamp</code> (Sindri — global)</h3><p>Manifest completo (spec + status + conditions):</p>
+<pre><code>apiVersion: sindri.bifrost.io/v1
+kind: Stamp
+metadata:
+  name: stamp-br-south-1
+  labels:
+    bifrost.io/region: br-south-1
+  finalizers:
+    - stamp.sindri.bifrost.io/finalizer     # impede destroy sem drain aprovado
+spec:
+  region: br-south-1                        # imutável (validating webhook)
+  provider: aws                             # aws | gcp | azure — imutável
+  size: large                               # small | medium | large — perfil de node pools
+  minCells: 1                               # &gt;= 0
+  maxCells: 40                              # &gt;= minCells; base do cálculo de capacidade
+  capacityCapPct: 85                        # acima disso → phase Capped
+  network:
+    cidr: &quot;10.40.0.0/16&quot;                    # default mutado a partir do provider profile
+  bootstrap:
+    brokkrVersion: &quot;3.0.0&quot;                  # versões dos componentes base instalados no bootstrap
+    dragonfly: true
+    observabilityStack: true                # prometheus agent + otel collector
+  paused: false                             # true suspende reconciliação (break-glass)
+status:
+  phase: Ready                              # Provisioning | Bootstrapping | Ready | Capped | Draining | Failed | Terminated
+  observedGeneration: 7
+  clusterRef: &quot;capi/stamp-br-south-1&quot;       # referência ao Cluster CAPI materializado
+  validatorId: &quot;spiffe://bifrost.io/stamp/stamp-br-south-1/validator&quot;
+  capacity:
+    cells: 17
+    maxCells: 40
+    usedPct: 42
+  lastHeartbeatAt: &quot;2026-08-20T14:00:00Z&quot;   # heartbeat do Brokkr (Watchdog, SPEC-035)
+  conditions:
+    - type: Ready                           # Stamp aceita novas Cells
+      status: &quot;True&quot;
+      reason: BootstrapComplete
+      message: &quot;Base instalada; Validator ID emitido.&quot;
+      lastTransitionTime: &quot;2026-08-20T10:12:00Z&quot;
+    - type: Progressing                     # provisioning/bootstrap/upgrade em andamento
+      status: &quot;False&quot;
+      reason: Stable
+      lastTransitionTime: &quot;2026-08-20T10:12:00Z&quot;
+    - type: Degraded                        # componentes base com falha (não implica evacuação)
+      status: &quot;False&quot;
+      reason: AllComponentsHealthy
+      lastTransitionTime: &quot;2026-08-20T10:12:00Z&quot;
+    - type: CapacityAvailable               # False quando usedPct &gt;= capacityCapPct
+      status: &quot;True&quot;
+      reason: BelowCap
+      lastTransitionTime: &quot;2026-08-20T10:12:00Z&quot;</code></pre><p><strong>Máquina de estados do Stamp</strong> (herdada do <code>sindri-controller</code> v1, com bootstrap adaptado à stack v2 — CloudNativePG/Kafka):</p>
+<figure><a href="figuras/SPEC-033-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-033-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-033-2.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De</th>
+<th align="left">Para</th>
+<th align="left">Gatilho</th>
+<th align="left">Ações do reconciler</th>
+<th align="left">Evento Kafka</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">—</td>
+<td align="left">Provisioning</td>
+<td align="left">CR <code>Stamp</code> criado (<code>POST /stamps/provision</code>)</td>
+<td align="left">Cria claims Crossplane + Cluster CAPI; job <code>STAMP_CREATE</code> RUNNING</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Provisioning</td>
+<td align="left">Bootstrapping</td>
+<td align="left">Cluster CAPI <code>ControlPlaneReady</code></td>
+<td align="left">Instala base via Flux/Helm: Brokkr, Dragonfly, ingress, cert-manager + Svalinn Issuer, observabilidade</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Bootstrapping</td>
+<td align="left">Ready</td>
+<td align="left">Componentes base saudáveis + Validator ID emitido (<a href="SPEC-030.html">SPEC-030</a>)</td>
+<td align="left">UPSERT <code>stamp_registry</code> (READY); job SUCCEEDED; <code>CapacityAvailable=True</code></td>
+<td align="left"><code>StampReady</code></td>
+</tr>
+<tr>
+<td align="left">Ready</td>
+<td align="left">Capped</td>
+<td align="left"><code>usedPct &gt;= capacityCapPct</code></td>
+<td align="left"><code>CapacityAvailable=False</code>; Vanir deixa de indicar o Stamp em novos placements</td>
+<td align="left"><code>StampDegraded</code> (<code>reason: CAPACITY_CAP</code>)</td>
+</tr>
+<tr>
+<td align="left">Capped</td>
+<td align="left">Ready</td>
+<td align="left"><code>usedPct &lt; capacityCapPct</code></td>
+<td align="left"><code>CapacityAvailable=True</code></td>
+<td align="left"><code>StampReady</code> (<code>reason: CAPACITY_RESTORED</code>)</td>
+</tr>
+<tr>
+<td align="left">Ready/Capped</td>
+<td align="left">Draining</td>
+<td align="left"><code>POST /stamps/{id}/drain</code> ou evacuação (<a href="SPEC-035.html">SPEC-035</a>)</td>
+<td align="left">Taint nos nodes; recusa novas Cells</td>
+<td align="left"><code>StampDraining</code></td>
+</tr>
+<tr>
+<td align="left">Draining</td>
+<td align="left">Ready</td>
+<td align="left">Restore aprovado (SPEC-035)</td>
+<td align="left">Remove taints; reintegra capacidade</td>
+<td align="left"><code>StampReady</code></td>
+</tr>
+<tr>
+<td align="left">Draining</td>
+<td align="left">Terminated</td>
+<td align="left">Zero Cells ativas + destroy aprovado (two-person)</td>
+<td align="left">Finalizer: destrói claims Crossplane; job <code>STAMP_DESTROY</code></td>
+<td align="left"><code>StampTerminated</code></td>
+</tr>
+<tr>
+<td align="left">Provisioning/Bootstrapping</td>
+<td align="left">Failed</td>
+<td align="left">Erro de IaC / timeout 90 min</td>
+<td align="left">Job FAILED com detalhe; alerta P2</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Failed</td>
+<td align="left">Provisioning</td>
+<td align="left">Retry automático (backoff 1m→32m, máx. 6) ou manual</td>
+<td align="left">Reaplica claims idempotentemente</td>
+<td align="left">—</td>
+</tr>
+</tbody></table></div>
+<p>Ao atingir <code>Ready</code>, o Sindri publica <code>StampReady</code> e registra o Stamp no catálogo (PostgreSQL Global) consultado pelo Vanir para Placement. <strong>Leader election</strong> do Sindri usa Leases do K8s no Stamp-MGMT; lock durável adicional em PG (<code>sindri_leader_lease</code>, <code>SELECT ... FOR UPDATE</code>, heartbeat 5s / takeover 15s) para operações destrutivas multi-cluster (herdado do v1).</p>
+<h3>6.2 CRD <code>Cell</code> (Brokkr — local)</h3><p>Manifest completo (spec + status + conditions):</p>
+<pre><code>apiVersion: brokkr.bifrost.io/v1
+kind: Cell
+metadata:
+  name: cell-m123-01
+  namespace: bifrost-system                 # CRs de Cell vivem no namespace do operador
+  labels:
+    bifrost.io/tenant: merchant-123
+    bifrost.io/tier: gold
+  finalizers:
+    - cell.brokkr.bifrost.io/finalizer
+spec:
+  tenant: merchant-123                      # imutável (validating webhook)
+  tier: gold                                # gold | silver — dimensiona quotas (catálogo no StampConfig)
+  version: &quot;3.0.0&quot;                          # versão do Cell Template/imagens
+  expectedTps: 500                          # entrada do cálculo de quotas (CPU = TPS×0.002; RAM = TPS×5MB)
+  resources:                                # defaults mutados a partir do StampConfig por tier
+    replicas: 3                             # gerido pelo HPA após criação (SSA field ownership)
+    huginn:
+      cpu: &quot;1000m&quot;
+      memory: &quot;2Gi&quot;
+  database:
+    instances: 2                            # CloudNativePG
+    storage: 50Gi
+    storageClass: nvme-local
+  network:
+    allowedAcquirerEndpoints:               # egress permitido além do baseline do template
+      - acquirer-a.example.net:8583
+  paused: false
+status:
+  phase: Running                            # Pending | Provisioning | Running | Degraded | Failed | Terminating
+  observedGeneration: 12
+  endpoints:
+    http: &quot;cell-m123-01.stamp-br-south-1.bifrost.internal&quot;
+  database:
+    clusterName: &quot;cell-m123-01-pg&quot;
+    readyInstances: 2
+  conditions:
+    - type: Ready                           # Deployment ready + CNPG healthy + NetworkPolicy aplicada
+      status: &quot;True&quot;
+      reason: AllComponentsReady
+      message: &quot;3/3 pods ready; CNPG cluster healthy.&quot;
+      lastTransitionTime: &quot;2026-08-20T12:07:30Z&quot;
+    - type: Progressing
+      status: &quot;False&quot;
+      reason: Stable
+      lastTransitionTime: &quot;2026-08-20T12:07:30Z&quot;
+    - type: Degraded                        # ex.: 1 réplica CNPG fora, pods em crash loop
+      status: &quot;False&quot;
+      reason: Healthy
+      lastTransitionTime: &quot;2026-08-20T12:07:30Z&quot;
+    - type: NetworkIsolated                 # NetworkPolicy default-deny presente (obrigatória p/ Ready)
+      status: &quot;True&quot;
+      reason: DefaultDenyApplied
+      lastTransitionTime: &quot;2026-08-20T12:05:00Z&quot;</code></pre><p><strong>Máquina de estados da Cell:</strong></p>
+<figure><a href="figuras/SPEC-033-3.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-033-3.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-033-3.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De</th>
+<th align="left">Para</th>
+<th align="left">Gatilho</th>
+<th align="left">Ações do reconciler</th>
+<th align="left">Evento Kafka</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">—</td>
+<td align="left">Pending</td>
+<td align="left">CR criado; validating webhook aprovou (tenant/tier/quota)</td>
+<td align="left">Mutating webhook aplica defaults do <code>StampConfig</code></td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Pending</td>
+<td align="left">Provisioning</td>
+<td align="left">Reconciler faz claim</td>
+<td align="left">Adiciona finalizer; renderiza template <code>F(spec, template)</code>; aplica via SSA</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Provisioning</td>
+<td align="left">Running</td>
+<td align="left">Deployment ready + CNPG <code>healthy</code> + <code>NetworkIsolated=True</code></td>
+<td align="left">Atualiza <code>status.endpoints</code>; <code>Ready=True</code></td>
+<td align="left"><code>CellUp</code></td>
+</tr>
+<tr>
+<td align="left">Running</td>
+<td align="left">Degraded</td>
+<td align="left">Probe/CNPG parcialmente fora</td>
+<td align="left"><code>Degraded=True</code> com reason; alerta P1 se &gt; 5 min</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Degraded</td>
+<td align="left">Running</td>
+<td align="left">Saúde restabelecida</td>
+<td align="left"><code>Degraded=False</code></td>
+<td align="left">— (sem <code>CellUp</code> duplicado: só na transição de não-Running→Running após <code>CellDown</code>)</td>
+</tr>
+<tr>
+<td align="left">Degraded</td>
+<td align="left">Failed</td>
+<td align="left">&gt; 30 min degradada</td>
+<td align="left">Alerta P1; mantém recursos para diagnóstico</td>
+<td align="left"><code>CellDown</code> (<code>reason: FAILED</code>)</td>
+</tr>
+<tr>
+<td align="left">Provisioning</td>
+<td align="left">Failed</td>
+<td align="left">Timeout 10 min / erro terminal</td>
+<td align="left">Requeue com backoff</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Failed</td>
+<td align="left">Provisioning</td>
+<td align="left">Retry automático ou <code>spec</code> corrigido</td>
+<td align="left">Reaplica manifests idempotentemente</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">Running/Degraded</td>
+<td align="left">Terminating</td>
+<td align="left"><code>kubectl delete cell</code> / offboard</td>
+<td align="left">Finalizer: drena ingress → backup final CNPG → remove targets de monitoramento → publica <code>CellDown</code> → remove namespace → remove finalizer</td>
+<td align="left"><code>CellDown</code> (<code>reason: DELETED</code>)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Loop de reconciliação do Brokkr</strong> (level-triggered, idempotente, herdado do <code>brokkr-controller</code> v1):</p>
+<ol>
+<li>Busca CR; se marcado para deleção → executa finalizer (ordem da tabela acima) e remove o finalizer.</li>
+<li>Caso contrário: <code>Brokkr Core</code> calcula manifests como função pura <code>F(spec, template)</code> — quotas derivadas do tier (<code>CPU = TPS×0.002 core</code>, <code>RAM = TPS×5MB</code>, com LimitRange do namespace).</li>
+<li>Aplica via <strong>Server-Side Apply</strong> (field ownership — HPA pode gerir <code>replicas</code> sem conflito).</li>
+<li>Verifica prontidão (Deployment ready + Cluster CNPG <code>healthy</code> + NetworkPolicy presente); atualiza <code>status</code> e, na transição para <code>Running</code>, publica <code>CellUp</code>.</li>
+</ol>
+<p><strong>Admission Webhooks</strong> (herdados do <code>brokkr-api</code> v1; TLS via cert-manager + Svalinn Issuer): <em>validating</em> — imutabilidade de <code>tenant</code> e <code>tier</code> do catálogo, checagem de quota do Stamp (recusa se <code>CapacityAvailable=False</code>); <em>mutating</em> — defaults de recursos a partir do <code>StampConfig</code> por tier. <code>failurePolicy: Fail</code> (Cell inválida nunca entra no etcd); indisponibilidade do webhook bloqueia admissão de <code>Cell</code> (alerta P1), sem afetar Cells existentes.</p>
+<h3>6.3 Cell Template</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Recurso</th>
+<th align="left">Conteúdo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Namespace</td>
+<td align="left"><code>cell-&lt;tenant&gt;-&lt;n&gt;</code>, labels <code>bifrost.io/cell</code>, <code>bifrost.io/tenant</code>.</td>
+</tr>
+<tr>
+<td align="left">PostgreSQL</td>
+<td align="left">CR <code>Cluster</code> (CloudNativePG): PostgreSQL 16, <code>instances: 2</code>, storage NVMe, backup agendado para Object Storage, superuser desabilitado.</td>
+</tr>
+<tr>
+<td align="left">Workload</td>
+<td align="left">Deployment <code>huginn-core</code> + Service ClusterIP + HPA (CPU/TPS, min=<code>spec.resources.replicas</code>, max=3×) + PDB (<code>minAvailable: 1</code>).</td>
+</tr>
+<tr>
+<td align="left">Quotas</td>
+<td align="left">ResourceQuota + LimitRange por tier (gold: 2× os valores calculados; silver: 1×).</td>
+</tr>
+<tr>
+<td align="left">Rede</td>
+<td align="left">NetworkPolicies default-deny; permitido: ingress do gateway da Cell, egress para Dragonfly do Stamp, PG da própria Cell, Kafka Global e endpoints de adquirente em <code>spec.network.allowedAcquirerEndpoints</code>. Proibido: tráfego cross-Cell.</td>
+</tr>
+<tr>
+<td align="left">Config</td>
+<td align="left">ConfigMaps (dialect, timeouts) e Secrets via Vault (CSI/agent); certificados de workload via cert-manager + Svalinn Issuer.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (Sindri, OpenAPI 3.0)</h3><p>Contrato do <a href="sindri.html">v2</a>, com jobs assíncronos (provisionar leva minutos). mTLS de workload; operações destrutivas exigem two-person rule. Erros em Problem Details (RFC 7807).</p>
+<h4>GET <code>/api/v1/stamps</code></h4><p>Códigos: <code>200</code>.</p>
+<pre><code>// Response 200
+{
+  &quot;items&quot;: [
+    { &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;region&quot;: &quot;br-south-1&quot;, &quot;provider&quot;: &quot;aws&quot;, &quot;phase&quot;: &quot;Ready&quot;, &quot;capacity&quot;: { &quot;cells&quot;: 17, &quot;max_cells&quot;: 40, &quot;used_pct&quot;: 42 }, &quot;updated_at&quot;: &quot;2026-08-20T14:00:00Z&quot; },
+    { &quot;stamp_id&quot;: &quot;stamp-br-southeast-1&quot;, &quot;region&quot;: &quot;br-southeast-1&quot;, &quot;provider&quot;: &quot;gcp&quot;, &quot;phase&quot;: &quot;Capped&quot;, &quot;capacity&quot;: { &quot;cells&quot;: 38, &quot;max_cells&quot;: 40, &quot;used_pct&quot;: 95 }, &quot;updated_at&quot;: &quot;2026-08-20T14:00:00Z&quot; }
+  ]
+}</code></pre><h4>GET <code>/api/v1/stamps/{id}/capacity</code></h4><p>Consumido pelo Vanir (Placement). Códigos: <code>200</code> · <code>404</code>.</p>
+<pre><code>// Response 200
+{ &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;phase&quot;: &quot;Ready&quot;, &quot;accepting_cells&quot;: true, &quot;cells&quot;: 17, &quot;max_cells&quot;: 40, &quot;used_pct&quot;: 42, &quot;as_of&quot;: &quot;2026-08-20T14:00:00Z&quot; }</code></pre><h4>POST <code>/api/v1/stamps/provision</code></h4><p>Códigos: <code>202</code> job aceito · <code>409 STAMP_ALREADY_EXISTS</code> · <code>422</code> validação (região/provider/size) · <code>403</code> sem aprovação dupla.</p>
+<pre><code>// Request
+{ &quot;region&quot;: &quot;br-northeast-1&quot;, &quot;provider&quot;: &quot;aws&quot;, &quot;size&quot;: &quot;large&quot;, &quot;min_cells&quot;: 1, &quot;max_cells&quot;: 40, &quot;approvals&quot;: [&quot;op-ana&quot;, &quot;op-bruno&quot;] }</code></pre><pre><code>// Response 202
+{ &quot;job_id&quot;: &quot;9e8d7c6b-5a49-4382-9170-fedcba098765&quot;, &quot;kind&quot;: &quot;STAMP_CREATE&quot;, &quot;state&quot;: &quot;PENDING&quot;, &quot;stamp_id&quot;: &quot;stamp-br-northeast-1&quot;, &quot;status_url&quot;: &quot;/api/v1/jobs/9e8d7c6b-5a49-4382-9170-fedcba098765&quot; }</code></pre><h4>POST <code>/api/v1/stamps/{id}/drain</code></h4><p>Inicia Draining (fluxo completo na <a href="SPEC-035.html">SPEC-035</a>). Códigos: <code>202</code> · <code>404</code> · <code>409 INVALID_PHASE</code> (não está Ready/Capped) · <code>403</code> two-person rule.</p>
+<h4>GET <code>/api/v1/jobs/{job_id}</code></h4><p>Códigos: <code>200</code> · <code>404</code>.</p>
+<pre><code>// Response 200
+{ &quot;job_id&quot;: &quot;9e8d7c6b-...&quot;, &quot;kind&quot;: &quot;STAMP_CREATE&quot;, &quot;state&quot;: &quot;RUNNING&quot;, &quot;stamp_id&quot;: &quot;stamp-br-northeast-1&quot;, &quot;detail&quot;: { &quot;step&quot;: &quot;Bootstrapping&quot;, &quot;progress_pct&quot;: 60 }, &quot;created_at&quot;: &quot;2026-08-20T13:00:00Z&quot;, &quot;finished_at&quot;: null }</code></pre><h3>7.2 Eventos Kafka (AsyncAPI)</h3><p><strong>Semântica: at-least-once.</strong> Operadores publicam com o padrão publish + fallback: em falha do Kafka, o Sindri usa a tabela <code>kafka_fallback</code> (PG Global) e o Brokkr um buffer local persistido em ConfigMap/CR <code>status</code> com drenagem na reconexão; consumidores deduplicam por <code>event_id</code>. Ordering por chave de partição.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Chave</th>
+<th align="left">Evento</th>
+<th align="left">Publicador → Consumidores</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.infra.stamps</code></td>
+<td align="left"><code>stamp_id</code></td>
+<td align="left"><code>StampReady</code>, <code>StampDegraded</code>, <code>StampDraining</code>, <code>StampTerminated</code></td>
+<td align="left">Sindri → Vanir (catálogo), Heimdall, Portal</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.cells</code></td>
+<td align="left"><code>cell_id</code></td>
+<td align="left"><code>CellUp</code>, <code>CellDown</code></td>
+<td align="left">Brokkr → Vanir, Heimdall (fluxo 11.2 passo 4)</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left"><code>HomeAssigned</code> (<a href="SPEC-031.html">SPEC-031</a>)</td>
+<td align="left">Vanir → Brokkr (gatilho de criação/reutilização de Cell)</td>
+</tr>
+</tbody></table></div>
+<pre><code>// bifrost.infra.stamps — StampReady (chave: &quot;stamp-br-south-1&quot;)
+{
+  &quot;event_id&quot;: &quot;a0b1c2d3-e4f5-4678-90ab-cdef01234567&quot;,
+  &quot;event_type&quot;: &quot;StampReady&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T10:12:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-9988aabb7766-cc55-01&quot;,
+  &quot;data&quot;: { &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;region&quot;: &quot;br-south-1&quot;, &quot;provider&quot;: &quot;aws&quot;, &quot;capacity&quot;: { &quot;cells&quot;: 0, &quot;max_cells&quot;: 40, &quot;used_pct&quot;: 0 }, &quot;validator_id&quot;: &quot;spiffe://bifrost.io/stamp/stamp-br-south-1/validator&quot;, &quot;reason&quot;: &quot;BOOTSTRAP_COMPLETE&quot; }
+}</code></pre><pre><code>// bifrost.infra.cells — CellUp (chave: &quot;cell-m123-01&quot;)
+{
+  &quot;event_id&quot;: &quot;b1c2d3e4-f5a6-4789-01bc-def012345678&quot;,
+  &quot;event_type&quot;: &quot;CellUp&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T12:07:30Z&quot;,
+  &quot;trace_id&quot;: &quot;00-7766ccdd5544-ee33-01&quot;,
+  &quot;data&quot;: { &quot;cell_id&quot;: &quot;cell-m123-01&quot;, &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;tenant&quot;: &quot;merchant-123&quot;, &quot;tier&quot;: &quot;gold&quot;, &quot;phase&quot;: &quot;Running&quot;, &quot;endpoints&quot;: { &quot;http&quot;: &quot;cell-m123-01.stamp-br-south-1.bifrost.internal&quot; }, &quot;version&quot;: &quot;3.0.0&quot; }
+}</code></pre><pre><code>// bifrost.infra.cells — CellDown (chave: &quot;cell-m123-01&quot;)
+{
+  &quot;event_id&quot;: &quot;c2d3e4f5-a6b7-489a-12cd-ef0123456789&quot;,
+  &quot;event_type&quot;: &quot;CellDown&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T18:40:00Z&quot;,
+  &quot;trace_id&quot;: &quot;00-5544eeff3322-aa11-01&quot;,
+  &quot;data&quot;: { &quot;cell_id&quot;: &quot;cell-m123-01&quot;, &quot;stamp_id&quot;: &quot;stamp-br-south-1&quot;, &quot;tenant&quot;: &quot;merchant-123&quot;, &quot;phase&quot;: &quot;Terminating&quot;, &quot;reason&quot;: &quot;DELETED&quot; }
+}</code></pre><p>O Vanir permanece fonte de verdade do catálogo: ao consumir <code>CellUp</code>, materializa a topologia e emite <code>MasterDataChanged</code> quando aplicável.</p>
+<h3>7.3 ISO 8583</h3><p>N/A — provisionamento de infraestrutura.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>Estado primário vive nos <strong>CRs (etcd)</strong>; o Sindri mantém registro durável no PostgreSQL Global (migrations Flyway <code>V033x__</code>):</p>
+<pre><code>CREATE TABLE stamp_registry (
+    stamp_id     VARCHAR(36) PRIMARY KEY,
+    region       VARCHAR(24) NOT NULL,
+    provider     VARCHAR(12) NOT NULL,
+    phase        VARCHAR(16) NOT NULL,      -- espelho do status.phase
+    capacity_pct SMALLINT,
+    cells_count  INTEGER NOT NULL DEFAULT 0,
+    max_cells    INTEGER NOT NULL DEFAULT 40,
+    validator_id VARCHAR(512),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_stamp_phase CHECK (phase IN ('PROVISIONING','BOOTSTRAPPING','READY','CAPPED','DRAINING','FAILED','TERMINATED'))
+);
+CREATE INDEX idx_stamp_registry_phase ON stamp_registry (phase);
+
+CREATE TABLE provisioning_jobs (
+    job_id     UUID PRIMARY KEY,
+    kind       VARCHAR(16) NOT NULL,        -- STAMP_CREATE | STAMP_DRAIN | STAMP_DESTROY
+    stamp_id   VARCHAR(36),
+    state      VARCHAR(16) NOT NULL,        -- PENDING | RUNNING | SUCCEEDED | FAILED
+    approvals  JSONB,                       -- two-person rule (operadores distintos)
+    detail     JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
+    CONSTRAINT ck_job_state CHECK (state IN ('PENDING','RUNNING','SUCCEEDED','FAILED'))
+);
+CREATE INDEX idx_jobs_stamp ON provisioning_jobs (stamp_id, created_at DESC);
+CREATE INDEX idx_jobs_active ON provisioning_jobs (created_at) WHERE state IN ('PENDING','RUNNING');
+
+CREATE TABLE sindri_leader_lease (
+    lock_name  VARCHAR(40) PRIMARY KEY,
+    holder     VARCHAR(64) NOT NULL,
+    heartbeat  TIMESTAMPTZ NOT NULL         -- renovação a cada 5s; takeover após 15s
+);
+
+-- kafka_fallback: mesma estrutura da SPEC-030 (topic, key, payload, sent_at), schema sindri.</code></pre><p>Retenção: <code>provisioning_jobs</code> 1 ano (auditoria de mudanças de infraestrutura); <code>stamp_registry</code> é estado vivo.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Cell <code>Running</code> a partir do CR (P95)</td>
+<td align="left">&lt; 5 min</td>
+</tr>
+<tr>
+<td align="left">Stamp <code>Ready</code> a partir do provision (P95)</td>
+<td align="left">&lt; 60 min</td>
+</tr>
+<tr>
+<td align="left">Reconcile latency (evento → ação) P99</td>
+<td align="left">&lt; 30s</td>
+</tr>
+<tr>
+<td align="left">Latência de admission webhook (P99)</td>
+<td align="left">&lt; 200ms</td>
+</tr>
+<tr>
+<td align="left">Detecção/correção de drift</td>
+<td align="left">ciclo de 6h (herdado do v1)</td>
+</tr>
+<tr>
+<td align="left">Disponibilidade da API de capacidade</td>
+<td align="left">99.9% (Vanir degrada para cache 5 min)</td>
+</tr>
+<tr>
+<td align="left">Propagação <code>CellUp</code> → Heimdall (P99)</td>
+<td align="left">&lt; 5s</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>RBAC K8s mínimo:</strong> Sindri com ClusterRole restrita a <code>sindri.bifrost.io/*</code>, Crossplane claims e leitura de nodes; Brokkr restrito a namespaces <code>cell-*</code> + seus CRDs; nenhum operador lê Secrets de outra Cell.</li>
+<li><strong>Webhooks com TLS</strong> emitido via cert-manager/Svalinn Issuer (<a href="SPEC-030.html">SPEC-030</a>); <code>failurePolicy: Fail</code>.</li>
+<li><strong>Isolamento de tenant:</strong> NetworkPolicy default-deny é parte obrigatória do template — Cell sem policy não atinge <code>Running</code> (condition <code>NetworkIsolated</code> exigida pelo reconciler).</li>
+<li><strong>Two-person rule</strong> para operações destrutivas (<code>drain</code>, <code>destroy</code>): exigem <code>approvals</code> com dois operadores distintos registrados no job, conforme modelo de ameaças da SPEC-004.</li>
+<li>Credenciais de nuvem do Crossplane no Vault; nunca em CRs ou ConfigMaps.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>sindri_active_stamps{region,phase}</code>, <code>sindri_global_capacity_pct</code>, <code>sindri_provision_duration_seconds</code>, <code>sindri_drift_events_total</code>, <code>sindri_job_failures_total</code>, <code>brokkr_cells{phase}</code>, <code>brokkr_reconcile_total{result}</code>, <code>brokkr_reconcile_duration_seconds</code>, <code>brokkr_render_duration_ms</code>, <code>brokkr_webhook_denials_total{rule}</code>, <code>cnpg_cluster_status</code> (por Cell).</li>
+<li><strong>Alertas:</strong> reconcile em erro contínuo &gt; 15 min (P2); Cell <code>Failed</code>/<code>Degraded</code> &gt; 5 min (P1); Stamp <code>Bootstrapping</code> &gt; 90 min (P2); drift não corrigido (P2); webhook indisponível (P1 — bloqueia admissão).</li>
+<li><strong>Eventos K8s</strong> padrão (<code>SyncSuccess</code>/<code>SyncFailed</code>) + logs JSON com <code>stamp_id</code>/<code>cell_id</code>/<code>trace_id</code>; dashboards <strong>Bifrost Global</strong> e <strong>Capacity Planning</strong> (<a href="paineis.html"><code>v2/operations/dashboards.md</code></a>).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Provisionamento de Cell a partir do HomeAssigned
+  Dado um Stamp em phase Ready com capacidade disponível
+  Quando o evento HomeAssigned do merchant &quot;M-123&quot; é consumido pelo Brokkr em bifrost.masterdata.changes
+  Então um CR Cell &quot;cell-m123-01&quot; é criado com o Cell Template
+  E o namespace contém Deployment huginn-core, Cluster CloudNativePG com 2 instâncias,
+    HPA, PDB, ResourceQuota e NetworkPolicies default-deny
+  E a Cell atinge phase Running em menos de 5 minutos
+  E o evento CellUp é publicado em bifrost.infra.cells com chave &quot;cell-m123-01&quot;
+
+Cenário: Imutabilidade do tenant da Cell
+  Dado uma Cell Running com spec.tenant &quot;merchant-123&quot;
+  Quando um operador tenta alterar spec.tenant para &quot;merchant-999&quot;
+  Então o validating webhook rejeita a alteração
+  E o contador brokkr_webhook_denials_total é incrementado
+
+Cenário: Finalizer garante limpeza ordenada
+  Dado uma Cell Running com tráfego ativo
+  Quando o CR Cell é deletado
+  Então o finalizer drena o tráfego, dispara backup final do PostgreSQL
+    e publica CellDown em bifrost.infra.cells antes da remoção do namespace
+  E nenhum recurso órfão permanece no Stamp
+
+Cenário: Stamp atinge Ready e é anunciado
+  Dado um POST /api/v1/stamps/provision aceito com job_id e dois aprovadores
+  Quando o cluster é criado e o bootstrap (Brokkr, Dragonfly, ingress, Svalinn Issuer) conclui
+  E o Validator ID do Stamp é emitido pelo Svalinn
+  Então o Stamp transita Provisioning → Bootstrapping → Ready
+  E o evento StampReady é publicado em bifrost.infra.stamps
+  E GET /api/v1/stamps/{id}/capacity passa a responder accepting_cells=true para o Vanir
+
+Cenário: Stamp Capped não aceita novas Cells
+  Dado um Stamp com capacidade acima do limite (phase Capped, CapacityAvailable=False)
+  Quando o Brokkr recebe HomeAssigned apontando para esse Stamp
+  Então a criação da Cell é recusada e o evento é reencaminhado ao Vanir para replacement
+  E nenhum CR Cell é criado no Stamp Capped
+
+Cenário: Reconciliação idempotente após restart do operador
+  Dado 10 Cells Running e o pod do Brokkr reiniciado
+  Quando o operador reassume via leader election
+  Então a reconciliação completa não gera nenhuma mudança (no-op)
+  E nenhum evento CellUp duplicado é publicado
+
+Cenário: Kafka indisponível não bloqueia provisionamento
+  Dado que o Kafka Global está indisponível
+  Quando uma Cell atinge phase Running
+  Então o CellUp é retido no buffer local do Brokkr
+  E é publicado na reconexão com o mesmo event_id, sendo deduplicado pelos consumidores
+
+Cenário: Webhook indisponível bloqueia admissão sem afetar Cells existentes
+  Dado o webhook do Brokkr fora do ar (failurePolicy: Fail)
+  Quando um novo CR Cell é submetido
+  Então a admissão é rejeitada pelo API server e o alerta P1 de webhook dispara
+  E as Cells Running existentes continuam servindo tráfego normalmente</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Tamanho</th>
+<th align="left">Conteúdo</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — CRD Cell + Brokkr mínimo</strong></td>
+<td align="left">G</td>
+<td align="left">CRD <code>Cell</code>, reconciler com template parcial (namespace + Deployment + quotas), status/conditions, finalizer básico</td>
+<td align="left">SPEC-003 (cluster K8s de referência); esqueleto de operador Go (SPEC-002)</td>
+<td align="left">CR → namespace+Deployment reconciliados em envtest; conditions Ready/Progressing corretas; delete limpa recursos</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Cell Template completo</strong></td>
+<td align="left">G</td>
+<td align="left">CloudNativePG, NetworkPolicies default-deny, HPA/PDB, finalizer completo (backup final), webhooks validating/mutating</td>
+<td align="left">S1 concluída; CloudNativePG instalado no cluster de referência</td>
+<td align="left">Cell Running &lt; 5 min em cluster efêmero de CI; <code>NetworkIsolated</code> obrigatória testada; imutabilidade de tenant testada</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Eventos</strong></td>
+<td align="left">M</td>
+<td align="left"><code>CellUp</code>/<code>CellDown</code> em <code>bifrost.infra.cells</code> + consumo de <code>HomeAssigned</code> de <code>bifrost.masterdata.changes</code>; buffer local + dedupe</td>
+<td align="left">S2 em staging; tópicos criados; Vanir publicando <code>HomeAssigned</code> (SPEC-031 S4)</td>
+<td align="left">Fluxo HomeAssigned→Cell→CellUp→Heimdall demonstrado em staging; cenário kafka-down automatizado</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — CRD Stamp + Sindri</strong></td>
+<td align="left">G</td>
+<td align="left">CRD <code>Stamp</code>, reconciler com Crossplane/CAPI (dev: cluster kind/k3d como &quot;cloud&quot;), máquina de estados, <code>StampReady</code> em <code>bifrost.infra.stamps</code>, registro em PG</td>
+<td align="left">SPEC-003; Crossplane instalado; Validator ID emissível (SPEC-030 S5)</td>
+<td align="left">Provisioning→Bootstrapping→Ready demonstrado com kind; <code>stamp_registry</code> espelhando phases; leader lease PG testado</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — API REST do Sindri</strong></td>
+<td align="left">M</td>
+<td align="left">Capacidade, provision/drain com jobs assíncronos, two-person rule</td>
+<td align="left">S4 concluída</td>
+<td align="left">202/409/403 testados; <code>GET /capacity</code> integrado ao Placement do Vanir em staging; jobs auditáveis por 1 ano</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-003 entregue (K8s + Kafka + PG Global); golden template Go (SPEC-002) com esqueleto de operador; CloudNativePG instalado no cluster de referência.</li>
+<li><strong>DoD global:</strong> cenários Gherkin automatizados (envtest + cluster efêmero em CI); fluxo 11.2 passos 3–4 demonstrado ponta a ponta; RBAC revisado; dashboards e alertas publicados.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li><strong>Fontes v1:</strong> <code>v1/Bifrost/docs/components/bifrost-controller.md</code> (CRDs, conditions, máquina de manutenção) · <code>v1/Sindri/docs/components/</code> (<code>sindri-controller.md</code> — estados do Stamp e leader lease; <code>sindri-core.md</code> — camadas Intent/Translation/Execution e drift; <code>sindri-api.md</code> — jobs assíncronos) · <code>v1/Brokkr/docs/components/</code> (<code>brokkr-controller.md</code> — CRD Cell, finalizers, SSA; <code>brokkr-core.md</code> — cálculo de quotas e Cell Stamp; <code>brokkr-api.md</code> — webhooks) · <code>v1/Bifrost/docs/bifrost-provisioning-plan.md</code> (blueprint multi-cloud).</li>
+<li><strong>Documentos v2:</strong> <a href="sindri.html"><code>v2/services/sindri.md</code></a> · <a href="brokkr.html"><code>v2/services/brokkr.md</code></a> · <a href="fluxos.html"><code>v2/flows/fluxos-cross-service.md</code></a> (§11.2) · <a href="paineis.html"><code>v2/operations/dashboards.md</code></a> · <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

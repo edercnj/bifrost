@@ -1,0 +1,273 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Muninn — Client SDK · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · muninn</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/muninn.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Muninn — Client SDK</h1><details class="toc"><summary>Nesta página · 13 seções</summary><a href="#h0">Objetivo</a><a href="#h1">Responsabilidades</a><a href="#h2">Stack Tecnológico</a><a href="#h3">Padrões Arquiteturais</a><a href="#h4">Interfaces</a><a href="#h5">Timeout do SDK</a><a href="#h6">Fluxo Principal (CSLB + Failover)</a><a href="#h7">Fluxo de Leitura EMV (CHIPEMV)</a><a href="#h8">Fluxo de Leitura Contactless (CONTACTLESSEMV)</a><a href="#h9">Seleção de Produto (BIN MULTIPLE)</a><a href="#h10">Carga de Tabelas EMV (Inicialização do Terminal)</a><a href="#h11">Dependências</a><a href="#h12">Localização</a></details><h2 id="h0">Objetivo</h2><p>SDK inteligente que roda no dispositivo do cliente (terminal POS, app mobile). Responsável por roteamento client-side (CSLB), validação de mapas de topologia assinados, e estabelecimento de mTLS.</p>
+<h2 id="h1">Responsabilidades</h2><ul>
+<li>Client-Side Load Balancing (CSLB) — resolve o destino da transação no dispositivo.</li>
+<li>Consulta e cache local de mapas de topologia do <a href="heimdall.html">Heimdall</a>.</li>
+<li>Validação de assinatura dos mapas (ES256, chave pública do <a href="svalinn.html">Svalinn</a> embarcada).</li>
+<li>Estabelecimento de mTLS com o Home Cell (certificado emitido pelo <a href="svalinn.html">Svalinn</a>).</li>
+<li>Failover automático da Home Cell para Spare Cells (header <code>x-failover-origin</code>).</li>
+<li>Coleta de dados de telemetria (geo, device, network) para enriquecimento.</li>
+<li>Fallback: se Heimdall indisponível, usa último mapa cacheado localmente. Se TTL expirou, tenta Anycast DNS.</li>
+</ul>
+<h2 id="h2">Stack Tecnológico</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Tecnologia</th>
+<th align="left">Detalhes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Plataformas</strong></td>
+<td align="left">Kotlin (Android), Swift (iOS), C++ (embedded), Node.js (web)</td>
+<td align="left">Cobertura multi-plataforma</td>
+</tr>
+<tr>
+<td align="left"><strong>Segurança</strong></td>
+<td align="left">mTLS + Secure Enclave</td>
+<td align="left">Par de chaves gerado no Secure Enclave do dispositivo</td>
+</tr>
+<tr>
+<td align="left"><strong>Cache local</strong></td>
+<td align="left">Storage nativo do dispositivo</td>
+<td align="left">Mapas de topologia cacheados com TTL</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">Padrões Arquiteturais</h2><blockquote>
+<p>Referência: <a href="padroes.html">Padrões Globais</a></p>
+</blockquote>
+<ul>
+<li><strong>Edge-First:</strong> toda inteligência de roteamento está no SDK, não em load balancers centralizados.</li>
+<li><strong>CSLB (Client-Side Load Balancing):</strong> SDK decide para qual Cell enviar a transação.</li>
+<li><strong>Failover automático:</strong> se Home Cell não responde, SDK redireciona para Spare Cells.</li>
+</ul>
+<h2 id="h4">Interfaces</h2><h3>Expõe (Provides)</h3><p>Nada (é um SDK client-side).</p>
+<h3>Consome (Requires)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Origem</th>
+<th align="left">Endpoint</th>
+<th align="left">Protocolo</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="heimdall.html">Heimdall</a></td>
+<td align="left"><code>GET /api/v1/topology/merchants/{id}</code></td>
+<td align="left">HTTPS GET</td>
+<td align="left">Mapa de topologia assinado</td>
+</tr>
+<tr>
+<td align="left"><a href="svalinn.html">Svalinn</a></td>
+<td align="left">Certificado X.509 (ativação do dispositivo)</td>
+<td align="left">mTLS</td>
+<td align="left">Device Identity</td>
+</tr>
+<tr>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left"><code>POST /api/v1/{credit|debit|voucher}/authorize</code></td>
+<td align="left">HTTPS+mTLS</td>
+<td align="left">Autorização de pagamento (por produto)</td>
+</tr>
+<tr>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left"><code>POST /api/v1/{undo|refund|reverse}</code></td>
+<td align="left">HTTPS+mTLS</td>
+<td align="left">Operações pós-autorização (desfazimento, estorno, blind reversal)</td>
+</tr>
+<tr>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left"><code>GET /api/v1/tables/{version|aids|capks|bins}</code></td>
+<td align="left">HTTPS</td>
+<td align="left">Carga de tabelas EMV (inicialização)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">Timeout do SDK</h2><p>O Muninn não possui timeout hardcoded. O valor do SDK Timeout é recebido como parte da configuração de inicialização distribuída pelo <a href="vanir.html">Vanir</a> (campo <code>sdk_timeout_seconds</code> no contexto do merchant/device) e respeita a <strong>cadeia de timeouts</strong> definida no <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/huginn.md#31-timeouts--circuit-breakers">Huginn — seção 3.1</a>:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Parâmetro</th>
+<th align="left">Origem</th>
+<th align="left">Valor Default</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>sdk_timeout_seconds</code></td>
+<td align="left"><a href="vanir.html">Vanir</a> (configuração do merchant/device)</td>
+<td align="left">35s</td>
+<td align="left">Tempo máximo que o SDK aguarda resposta do Huginn antes de considerar timeout</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Regra da cadeia:</strong> O SDK Timeout (35s default) é sempre maior que o Context Deadline do Huginn (32s default), que por sua vez é maior que o Socket Timeout do Huginn com a adquirente (30s default). Isso garante que o Muninn sempre receba uma resposta adequada do Huginn (aprovação, recusa, ou 504 timeout) antes de estourar seu próprio timer. Ver detalhes em <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/huginn.md#31-timeouts--circuit-breakers">Huginn — Timeout Cascade</a>.</p>
+</blockquote>
+<p><strong>Comportamento em caso de timeout do SDK:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Cenário</th>
+<th align="left">Ação do Muninn</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Resposta recebida dentro do <code>sdk_timeout_seconds</code></td>
+<td align="left">Processa normalmente (aprovação, recusa, erro)</td>
+</tr>
+<tr>
+<td align="left">Timeout do SDK excedido sem resposta</td>
+<td align="left">Exibe erro ao operador. Pode retentar com mesma <code>idempotency_key</code></td>
+</tr>
+<tr>
+<td align="left">Timeout do SDK excedido + failover configurado</td>
+<td align="left">Redireciona para Spare Cell com <code>x-failover-origin</code> (ver jornada 5.12 do <a href="huginn.html">Huginn</a>)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">Fluxo Principal (CSLB + Failover)</h2><ol>
+<li>SDK consulta <a href="heimdall.html">Heimdall</a> → recebe mapa de topologia (Home Cell + Spare Cells, assinado ES256).</li>
+<li>SDK valida assinatura com chave pública embarcada.</li>
+<li>SDK envia transação para Home Cell via mTLS.</li>
+<li>Se Home Cell falha ou SDK Timeout excedido → failover para Spare Cells com <code>x-failover-origin</code>.</li>
+<li>Se Heimdall indisponível → usa mapa cacheado (respeitando TTL) → último recurso: Anycast DNS.</li>
+</ol>
+<hr>
+<h2 id="h7">Fluxo de Leitura EMV (CHIP_EMV)</h2><p>Quando o terminal opera com chip contact (input_mode <code>CHIP_EMV</code>), o SDK/terminal executa o fluxo EMV completo antes de enviar os dados ao <a href="huginn.html">Huginn</a>.</p>
+<figure><a href="figuras/muninn-1.svg" target="_blank" rel="noopener"><img src="figuras/muninn-1.svg" alt="Fluxo de Leitura EMV (CHIPEMV)"></a><figcaption>Fluxo de Leitura EMV (CHIPEMV) · <a target="_blank" rel="noopener" href="figuras/muninn-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Etapas do fluxo EMV:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Etapa</th>
+<th align="left">Comando APDU</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Application Selection</td>
+<td align="left">SELECT</td>
+<td align="left">Terminal seleciona AID com base na tabela de AIDs carregada. Cartão retorna FCI (File Control Information)</td>
+</tr>
+<tr>
+<td align="left">Get Processing Options</td>
+<td align="left">GPO</td>
+<td align="left">Cartão retorna AIP (capacidades) e AFL (lista de registros a ler)</td>
+</tr>
+<tr>
+<td align="left">Read Application Data</td>
+<td align="left">READ RECORD</td>
+<td align="left">Terminal lê dados do cartão (PAN, expiry, Track2 equivalent, CVM List)</td>
+</tr>
+<tr>
+<td align="left">Offline Data Authentication</td>
+<td align="left">—</td>
+<td align="left">Terminal verifica certificados do cartão usando CAPKs (SDA/DDA/CDA)</td>
+</tr>
+<tr>
+<td align="left">Cardholder Verification</td>
+<td align="left">—</td>
+<td align="left">Verificação do portador: Online PIN, Offline PIN, Assinatura, ou No CVM</td>
+</tr>
+<tr>
+<td align="left">Terminal Risk Management</td>
+<td align="left">—</td>
+<td align="left">Floor limit check, random selection, velocity checking</td>
+</tr>
+<tr>
+<td align="left">1st Generate AC</td>
+<td align="left">GENERATE AC</td>
+<td align="left">Terminal solicita ARQC (go online), TC (offline approve), ou AAC (offline decline)</td>
+</tr>
+<tr>
+<td align="left">Online Authorization</td>
+<td align="left">—</td>
+<td align="left">Terminal empacota EMV tags em TLV e envia ao Huginn</td>
+</tr>
+<tr>
+<td align="left">External Authenticate</td>
+<td align="left">EXTERNAL AUTH</td>
+<td align="left">Terminal envia ARPC (tag 91) do emissor ao cartão</td>
+</tr>
+<tr>
+<td align="left">Issuer Scripts</td>
+<td align="left">—</td>
+<td align="left">Terminal executa scripts do emissor (tags 71, 72) se presentes</td>
+</tr>
+<tr>
+<td align="left">2nd Generate AC</td>
+<td align="left">GENERATE AC</td>
+<td align="left">Cartão gera TC (aprovado final) ou AAC (recusado final)</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h8">Fluxo de Leitura Contactless (CONTACTLESS_EMV)</h2><p>O fluxo contactless é uma versão simplificada e mais rápida do EMV contact:</p>
+<ol>
+<li><strong>Tap:</strong> terminal detecta cartão no campo NFC.</li>
+<li><strong>Kernel Selection:</strong> baseado no AID, seleciona kernel contactless apropriado (qVSDC para Visa, MChip para Mastercard, ExpressPay para Amex).</li>
+<li><strong>Application Selection + GPO + Read Records</strong> — tudo em uma única interação rápida (otimizado para latência &lt; 500ms).</li>
+<li><strong>Generate AC:</strong> chip gera ARQC/TC/AAC.</li>
+<li><strong>Dados empacotados:</strong> terminal monta TLV com tags EMV reduzidas.</li>
+<li><strong>Envio ao Huginn:</strong> mesmo fluxo REST — <code>POST /api/v1/{product}/authorize</code>.</li>
+</ol>
+<blockquote>
+<p><strong>Nota:</strong> Em transações contactless de baixo valor (abaixo do <code>contactless_cvm_limit</code> do AID), o chip pode gerar TC diretamente (offline approval) sem ir online e sem CVM. O Huginn deve tratar ambos os cenários (online e offline).</p>
+</blockquote>
+<hr>
+<h2 id="h9">Seleção de Produto (BIN MULTIPLE)</h2><p>Quando o cartão suporta múltiplos produtos (ex: crédito + débito — <code>product_type: MULTIPLE</code> na tabela de BINs), o SDK é responsável por apresentar a tela de seleção ao portador:</p>
+<ol>
+<li>Terminal lê BIN do cartão durante Application Selection.</li>
+<li>SDK consulta tabela de BINs local (carregada durante inicialização).</li>
+<li>Se <code>product_type</code> = <code>MULTIPLE</code>, SDK exibe opções ao portador: &quot;Crédito&quot; ou &quot;Débito&quot;.</li>
+<li>Portador seleciona o produto.</li>
+<li>SDK chama o endpoint correto: <code>/api/v1/credit/authorize</code> ou <code>/api/v1/debit/authorize</code>.</li>
+</ol>
+<blockquote>
+<p><strong>Nota:</strong> A seleção de produto é responsabilidade do SDK (Muninn), não do Huginn. O Huginn valida que o endpoint chamado é compatível com o BIN (<code>PRODUCT_MISMATCH</code> se incompatível).</p>
+</blockquote>
+<hr>
+<h2 id="h10">Carga de Tabelas EMV (Inicialização do Terminal)</h2><p>Antes de processar transações EMV, o terminal precisa ser inicializado com 3 conjuntos de tabelas gerenciadas pelo <a href="vanir.html">Vanir</a> (Control Plane / Master Data):</p>
+<ul>
+<li><strong>AIDs</strong> — Application Identifiers (definem quais aplicações de pagamento o terminal suporta). Ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabela-de-aids-application-identifiers">Vanir — Tabela de AIDs</a>.</li>
+<li><strong>CAPKs</strong> — Certificate Authority Public Keys (chaves para Offline Data Authentication). Ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabela-de-capks-certificate-authority-public-keys">Vanir — Tabela de CAPKs</a>.</li>
+<li><strong>BINs</strong> — Bank Identification Numbers (mapeamento de ranges para bandeira/produto). Ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md#tabela-de-bins-bank-identification-numbers">Vanir — Tabela de BINs</a>.</li>
+</ul>
+<h3>Fluxo de Inicialização</h3><figure><a href="figuras/muninn-2.svg" target="_blank" rel="noopener"><img src="figuras/muninn-2.svg" alt="Carga de Tabelas EMV (Inicialização do Terminal)"></a><figcaption>Carga de Tabelas EMV (Inicialização do Terminal) · <a target="_blank" rel="noopener" href="figuras/muninn-2.svg">Ampliar ↗</a></figcaption></figure><h3>Regras de Inicialização</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Regra</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Verificação por hash</strong></td>
+<td align="left">Terminal compara hashes locais vs remotos. Só faz download se diferente (economia de banda)</td>
+</tr>
+<tr>
+<td align="left"><strong>PP_DownloadTables</strong></td>
+<td align="left">AIDs e CAPKs são carregados na biblioteca compartilhada do PinPad via <code>PP_DownloadTables()</code></td>
+</tr>
+<tr>
+<td align="left"><strong>BINs no SDK</strong></td>
+<td align="left">A tabela de BINs fica armazenada no SDK (não no PinPad) — usada para seleção de produto e validação</td>
+</tr>
+<tr>
+<td align="left"><strong>Boot obrigatório</strong></td>
+<td align="left">Terminal não processa transações EMV sem tabelas carregadas</td>
+</tr>
+<tr>
+<td align="left"><strong>Atualização periódica</strong></td>
+<td align="left">Terminal verifica versão das tabelas a cada boot e periodicamente (configurável, default: 24h)</td>
+</tr>
+<tr>
+<td align="left"><strong>Fallback</strong></td>
+<td align="left">Se Vanir indisponível no boot, terminal usa tabelas da última inicialização bem-sucedida</td>
+</tr>
+</tbody></table></div>
+<h2 id="h11">Dependências</h2><h3>Hard (Obrigatórias)</h3><ul>
+<li><a href="heimdall.html">Heimdall</a> (descoberta de topologia)</li>
+<li><a href="svalinn.html">Svalinn</a> (certificado para mTLS)</li>
+<li><a href="vanir.html">Vanir</a> (tabelas EMV — AID, CAPK, BIN para inicialização do terminal)</li>
+</ul>
+<h3>Soft (Degradáveis)</h3><ul>
+<li><a href="heimdall.html">Heimdall</a> (usa cache local de mapas)</li>
+<li><a href="vanir.html">Vanir</a> (usa tabelas da última inicialização bem-sucedida se Vanir indisponível)</li>
+</ul>
+<h2 id="h12">Localização</h2><p>No <strong>dispositivo do cliente</strong> (terminal POS, app mobile, web). Não roda em infraestrutura Bifrost.</p>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

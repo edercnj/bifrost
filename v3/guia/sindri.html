@@ -1,0 +1,118 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sindri — Operador de Infraestrutura Global · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · sindri</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/sindri.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Sindri — Operador de Infraestrutura Global</h1><details class="toc"><summary>Nesta página · 7 seções</summary><a href="#h0">Objetivo</a><a href="#h1">Responsabilidades</a><a href="#h2">Stack Tecnológico</a><a href="#h3">Interfaces</a><a href="#h4">Regras de Escala</a><a href="#h5">Dependências</a><a href="#h6">Localização</a></details><h2 id="h0">Objetivo</h2><p>Operador Global que provisiona Infrastructure Stamps (Clusters K8s + DB + VPC) quando a capacidade regional se esgota. Gerencia o ciclo de vida de Stamps a partir do Stamp-MGMT.</p>
+<h2 id="h1">Responsabilidades</h2><ul>
+<li>Provisionamento de novos Stamps (Cluster K8s + VPC) via Crossplane + CAPI.</li>
+<li>Monitoramento de capacidade agregada via Thanos/Prometheus.</li>
+<li>Rotação de Stamps (Blue/Green de clusters).</li>
+<li>Drenagem e destruição de Stamps subutilizados.</li>
+<li>Exposição de métricas de capacidade para <a href="vanir.html">Vanir</a> (Placement).</li>
+</ul>
+<h2 id="h2">Stack Tecnológico</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Tecnologia</th>
+<th align="left">Detalhes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Runtime</strong></td>
+<td align="left">Go 1.22 (K8s Operator)</td>
+<td align="left">Custom Resource Definitions (CRDs) para Stamps.</td>
+</tr>
+<tr>
+<td align="left"><strong>IaC</strong></td>
+<td align="left">Crossplane + CAPI</td>
+<td align="left">Provisionamento multi-cloud de infraestrutura.</td>
+</tr>
+<tr>
+<td align="left"><strong>State Store</strong></td>
+<td align="left">PostgreSQL Global</td>
+<td align="left">Backend de estado no Stamp-MGMT.</td>
+</tr>
+<tr>
+<td align="left"><strong>Observabilidade</strong></td>
+<td align="left">Thanos/Prometheus</td>
+<td align="left">Métricas agregadas de todos os Stamps para decisão de escala.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">Interfaces</h2><h3>Expõe (REST/JSON)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/stamps</code></td>
+<td align="left">GET</td>
+<td align="left">Lista de Stamps e status</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/stamps/{id}/capacity</code></td>
+<td align="left">GET</td>
+<td align="left">Capacidade do Stamp</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/stamps/provision</code></td>
+<td align="left">POST</td>
+<td align="left">Provisionamento de novo Stamp</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/stamps/{id}/drain</code></td>
+<td align="left">POST</td>
+<td align="left">Drenagem de Stamp</td>
+</tr>
+</tbody></table></div>
+<h3>Consome (Requires)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Origem</th>
+<th align="left">Interface</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Thanos/Prometheus</td>
+<td align="left">PromQL queries</td>
+<td align="left">Métricas de capacidade agregadas</td>
+</tr>
+<tr>
+<td align="left">Crossplane/CAPI</td>
+<td align="left">K8s CRDs</td>
+<td align="left">Provisionamento de infraestrutura</td>
+</tr>
+</tbody></table></div>
+<h2 id="h4">Regras de Escala</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Regra</th>
+<th align="left">Threshold</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Criar novo Stamp</td>
+<td align="left">Stamp &gt; 80% capacidade por 7 dias</td>
+<td align="left">Sindri provisiona novo Stamp</td>
+</tr>
+<tr>
+<td align="left">NÃO criar Stamp</td>
+<td align="left">Capacidade resolvida via HPA</td>
+<td align="left"><a href="brokkr.html">Brokkr</a> escala Cells primeiro (mais barato)</td>
+</tr>
+<tr>
+<td align="left">Drenar Stamp</td>
+<td align="left">Stamp &lt; 20% utilização por 30 dias</td>
+<td align="left">Migrar tenants, drenar, destruir</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">Dependências</h2><h3>Hard (Obrigatórias)</h3><ul>
+<li>PostgreSQL Global (state store)</li>
+<li>Crossplane/CAPI (provisionamento)</li>
+</ul>
+<h3>Soft (Degradáveis)</h3><ul>
+<li>Thanos/Prometheus (métricas para decisão)</li>
+</ul>
+<h2 id="h6">Localização</h2><p><strong>Stamp-MGMT</strong> (Nível 2 — Control Plane Global).</p>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>
