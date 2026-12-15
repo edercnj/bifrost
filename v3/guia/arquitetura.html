@@ -1,0 +1,95 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapa da arquitetura · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a aria-current="page" href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　06　MAPA DA ARQUITETURA</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 06　/　 BIFROST V3</div><h1>Onde uma falha deve parar</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Três níveis, dois caminhos</a><a href="#h1">Quem responde por quê</a><a href="#h2">O que fica ao redor</a><a href="#h3">A fronteira é tão forte quanto o recurso compartilhado</a></details><p>A loja tem um endereço preferencial. O sistema integrado recebe uma lista curta de destinos permitidos e usa o primeiro saudável que possa atender àquela operação. Dentro do destino, várias cópias do gateway podem repartir o trabalho.</p>
+<h2 id="h0">Três níveis, dois caminhos</h2><figure><a href="figuras/arquitetura-1.svg" target="_blank" rel="noopener"><img src="figuras/arquitetura-1.svg" alt="Três níveis, dois caminhos"></a><figcaption>Três níveis, dois caminhos · <a target="_blank" rel="noopener" href="figuras/arquitetura-1.svg">Ampliar ↗</a></figcaption></figure><p>A linha forte acompanha uma compra. As linhas pontilhadas representam preparação ou propagação. Uma loja já ativada deve continuar usando configuração válida enquanto a gestão estiver fora. Inscrever uma nova loja, mudar o destino ou recuperar dados vencidos exige outro caminho.</p>
+<p><strong>Cell</strong> é a unidade de processamento com seu banco. <strong>Stamp</strong> é o conjunto físico que compartilha rede, cluster e parte dos serviços. Um segundo Stamp oferece uma reserva para falha desse conjunto. A separação só vale para recursos efetivamente independentes.</p>
+<h2 id="h1">Quem responde por quê</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Componente e lugar</th>
+<th>Entrada → saída</th>
+<th>Estado próprio e limite de responsabilidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="muninn.html">Muninn</a> · integração</td>
+<td>Identidade, mapa e pedido → requisição autenticada</td>
+<td>Guarda referência e mapa válido. Escolhe entre destinos permitidos. Não escolhe adquirente.</td>
+</tr>
+<tr>
+<td><a href="heimdall.html">Heimdall</a> · gestão</td>
+<td>Destinos e saúde → mapa assinado com validade</td>
+<td>Mantém cópia descartável do mapa. Não altera o cadastro.</td>
+</tr>
+<tr>
+<td><a href="vanir.html">Vanir</a> · gestão</td>
+<td>Cadastro e capacidade → vínculo do estabelecimento, regras e versões</td>
+<td>Dono de lojas, terminais, produtos, tabelas e residência. Não participa de cada autorização.</td>
+</tr>
+<tr>
+<td><a href="svalinn.html">Svalinn</a> · gestão e emissor regional</td>
+<td>Pedido de identidade ou assinatura → certificado, lista de revogações ou assinatura</td>
+<td>Administra confiança com Vault. Não decide política comercial.</td>
+</tr>
+<tr>
+<td><a href="sindri.html">Sindri</a> · gestão</td>
+<td>Necessidade regional → Stamp preparado ou drenado</td>
+<td>Reconcilia infraestrutura física, capacidade e saúde. Não move o histórico de vendas.</td>
+</tr>
+<tr>
+<td><a href="brokkr.html">Brokkr</a> · Stamp</td>
+<td>Modelo de Cell → ambiente pronto e observado</td>
+<td>Cria namespace, quotas, rede, PostgreSQL e Huginn. Informa prontidão. Vanir autoriza o vínculo.</td>
+</tr>
+<tr>
+<td><a href="huginn.html">Huginn</a> · Cell</td>
+<td>Pedido da loja → resultado e eventos</td>
+<td>Mantém intenção, ciclo da venda, comunicação com adquirente e pendências. Não calcula repasse bancário.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Como a pilha se encaixa.</strong> A base prevê Java 21 com Quarkus nos serviços, Go nos dois operadores e SDKs por plataforma. REST/JSON com OpenAPI cobre a administração e a borda. O conector do Huginn usa b8583 sobre TCP. PostgreSQL com CloudNativePG guarda fatos. Dragonfly é cache compartilhado no Stamp. Kafka distribui mudanças e alimenta relatórios. <a href="padroes.html">Padrões da base</a>.</p>
+<h2 id="h2">O que fica ao redor</h2><ul>
+<li><strong>b8583 e simulador.</strong> A <a href="SPEC-010.html">biblioteca</a> interpreta mensagens conforme o dialeto. O <a href="SPEC-020.html">simulador</a> faz o papel da adquirente em teste. Rodar o simulador em produção não faz parte do desenho.</li>
+<li><strong>Portal, BFF e CLI.</strong> O <a href="SPEC-034.html">Portal</a> lê uma visão consolidada pelo backend de interface. A linha de comando inicia operações auditadas usando as mesmas autoridades. Nenhum dos dois grava diretamente no banco de vendas.</li>
+<li><strong>Relatórios.</strong> O consumidor central projeta eventos por identificador e versão. Ele informa sua defasagem. A ausência de um evento no relatório não prova que uma compra falhou.</li>
+<li><strong>O que ficou no passado.</strong> Yggdrasil cedeu lugar ao armazenamento por Cell. O protocolo de Mimir entra no Huginn. Liquidação e repasse de Forseti ficam fora do escopo. <a href="adrs.html">Histórico de decisões</a>.</li>
+</ul>
+<h2 id="h3">A fronteira é tão forte quanto o recurso compartilhado</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Falha provocada</th>
+<th>Impacto que se quer limitar</th>
+<th>O que pode atravessar a fronteira</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cliente dispara requisições</td>
+<td>Só sua fila e sua cota</td>
+<td>Pool, conexões, CPU e cache sem orçamento individual</td>
+</tr>
+<tr>
+<td>Banco de A1 para</td>
+<td>Lojas de A1</td>
+<td>Corrida para a mesma reserva, ou dependência síncrona de A1 em A2</td>
+</tr>
+<tr>
+<td>Dragonfly satura</td>
+<td>Stamp A</td>
+<td>Aumento simultâneo de consultas a todos os bancos locais</td>
+</tr>
+<tr>
+<td>Cluster A perde rede</td>
+<td>Stamp A</td>
+<td>Mesma zona, saída de rede ou provedor de acesso no Stamp B</td>
+</tr>
+<tr>
+<td>Uma adquirente fica lenta</td>
+<td>Operações daquela rota</td>
+<td>Filas, threads ou conexões comuns a todas as rotas</td>
+</tr>
+<tr>
+<td>Mapa global incorreto</td>
+<td>Lote que recebeu a mudança</td>
+<td>Uma publicação única que alcança todas as integrações</td>
+</tr>
+</tbody></table></div>
+<p><strong>Proposta de redução de risco.</strong> Publicar mudanças por grupo de lojas, limitar concorrência por cliente e parceiro, testar com cache frio e parar a expansão se a loja de controle piorar. Isolamento de banco sozinho não satisfaz esse teste.</p>
+<footer><a href="venda.html">← Recuperar e desfazer</a><a href="infra.html">Provisão automática →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

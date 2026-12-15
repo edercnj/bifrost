@@ -1,0 +1,60 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Capacidade e operação · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a aria-current="page" href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　12　CAPACIDADE E OPERAÇÃO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 12　/　 BIFROST V3</div><h1>Quanto cabe na reserva?</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Faça a conta da Aurora</a><a href="#h1">Critérios que precisam de medição</a><a href="#h2">Como dimensionar e quando dividir</a><a href="#h3">Cinco visões para o operador</a></details><p>Uma reserva que só fica pronta depois do incidente ajuda na reconstrução. Para mudar uma loja rapidamente, a equipe precisa saber antes se há espaço, dados atualizados, acesso ao parceiro e autoridade para receber novas vendas.</p>
+<p><a id="capacidade"></a></p>
+<h2 id="h0">Faça a conta da Aurora</h2><section class="lab" id="calc"><b>Simulador de capacidade · cenário fictício</b><p>Altere os volumes em vendas por segundo. A margem já considera a folga operacional escolhida para o ensaio.</p><label>Limite seguro da reserva <output></output><input type="range" min="100" max="2000" value="1000" step="50"></label><label>Tráfego já atendido <output></output><input type="range" min="0" max="1500" value="400" step="50"></label><label>Espaço prometido a outras lojas <output></output><input type="range" min="0" max="1000" value="200" step="50"></label><label>Pico da Aurora <output></output><input type="range" min="50" max="1500" value="350" step="50"></label><div role="status"></div></section>
+
+<p>Use o menor limite observado entre conexões, processamento, banco, rede e adquirente para a mistura real de produtos. A conta simplificada acima usa vendas por segundo. No ensaio, refaça o orçamento para consultas, gravações e confirmações. Não some números de naturezas diferentes. Uma rajada de consultas pode esgotar o banco mesmo com poucas vendas.</p>
+<h2 id="h1">Critérios que precisam de medição</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Origem e alvo documental</th>
+<th>Como evitar uma conclusão falsa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latência da autorização</td>
+<td><a href="padroes.html">Padrões</a> · p99 regional abaixo de 200 ms</td>
+<td>Publicar tempos do gateway e da jornada completa com adquirente. Separar recusas rápidas, erros, canal e carga.</td>
+</tr>
+<tr>
+<td>Disponibilidade</td>
+<td>Caminho transacional ≥ 99,95% ao mês</td>
+<td>Definir tentativas válidas, falhas técnicas e recusas comerciais. Não contar “em conferência” como venda concluída.</td>
+</tr>
+<tr>
+<td>Propagação do mapa</td>
+<td>Mudança crítica em menos de 5 s no Heimdall</td>
+<td>Medir também quando o último cliente passa a usar o destino correto.</td>
+</tr>
+<tr>
+<td>Visão central</td>
+<td>Atraso de consumo abaixo de 5 s</td>
+<td>Exibir a idade do último dado por origem. Relatório atrasado não responde consulta financeira negativa.</td>
+</tr>
+<tr>
+<td>Cell pronta</td>
+<td><a href="SPEC-033.html">SPEC-033</a> · p95 abaixo de 5 min</td>
+<td>Medir até transação sintética válida, além da criação do ambiente.</td>
+</tr>
+<tr>
+<td>Isolamento</td>
+<td>Proposta de ensaio com um controle saudável</td>
+<td>Fixar antes o volume, janela, margem aceitável e amostra. Comparar p99, taxa de falhas e volume atendido de Ipê durante a rajada.</td>
+</tr>
+<tr>
+<td>Preservação</td>
+<td>Regra de produto</td>
+<td>Para cada caso sintético, contar cobranças externas, comprovantes recuperados, pedidos pendentes e desfazimentos sem solicitação. Duplicidade ou desfazimento indevido bloqueia a entrega.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h2">Como dimensionar e quando dividir</h2><p>Aumentar réplicas se a pressão for do processamento. Dividir a Cell se um cliente domina o conjunto. Criar Stamp se o limite físico ou o contrato exigir. A <a href="custos.html">estimativa histórica</a> usa ocupação acima de 80% por sete dias para expandir e abaixo de 20% por trinta dias para avaliar drenagem. Esses limiares não resolvem uma rajada hoje.</p>
+<p>O modelo antigo cita custo mensal de US$ 1.420, mas os itens com preço explícito somam US$ 770 e o banco varia por Cell. Os US$ 650 restantes carecem de composição. Recalcular por região incluindo gestão, armazenamento, rede, reserva ociosa e quarentena. Dividir o custo pelo número de transações no mesmo período e na mesma moeda. Publicar também custo por venda efetivada. Não usar a estimativa como orçamento.</p>
+<h2 id="h3">Cinco visões para o operador</h2><ol>
+<li><strong>Global.</strong> Saúde dos Stamps, tráfego migrado, atraso de eventos e restrições ainda não confirmadas.</li>
+<li><strong>Stamp.</strong> Vendas e consultas por Cell, filas, banco, acertos de cache e saturação por adquirente.</li>
+<li><strong>Venda.</strong> Referência, origem, canal, última evidência externa, conclusão, comprovante e ação pendente.</li>
+<li><strong>Contingência.</strong> Idade da pendência mais antiga, volume ocupado, ritmo de drenagem e falhas de recuperação.</li>
+<li><strong>Capacidade.</strong> Limite ensaiado, carga atual, compromissos, margem e quais perdas simultâneas a reserva suporta.</li>
+</ol>
+<p>Partir dos <a href="paineis.html">painéis históricos</a>. Usar dimensões limitadas nas métricas e referências de correlação em registros de acesso restrito. Excluir dados brutos do cartão e comprovantes dos registros de diagnóstico.</p>
+<footer><a href="incidentes.html">← Falhas e retorno</a><a href="iso.html">ISO 8583 e adquirentes →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

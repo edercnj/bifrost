@@ -1,0 +1,634 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huginn — Homologação contra o Simulador (Adquirente de Teste) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-040</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-4-gateway-valor/SPEC-040-huginn-homologacao-simulador.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-012.html">SPEC-012</a>, <a href="SPEC-021.html">SPEC-021</a>, <a href="SPEC-022.html">SPEC-022</a>, <a href="SPEC-023.html">SPEC-023</a><br>Operações propostas · <a href="forge.html#OP05">OP05</a> · <a href="forge.html#OP06">OP06</a> · <a href="forge.html#OP07">OP07</a> · <a href="forge.html#OP08">OP08</a> · <a href="forge.html#OP15">OP15</a> · <a href="forge.html#OP16">OP16</a></div><h1>SPEC-040 — Huginn — Homologação contra o Simulador (Adquirente de Teste)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Registrar o Simulador (fases 1–2) como <strong>adquirente de teste</strong> no ecossistema, conectado ao Huginn via ISO 8583/TCP com dialeto configurável (1987 ou 1993), e construir uma <strong>suíte de homologação end-to-end</strong> que exercita o ciclo transacional completo do gateway: 3 pernas (X200 → X210 → X202), desfazimento (X420), blind reversal (X400) e echo test (X800) no pool de conexões. O resultado é um pipeline de certificação executável no ambiente de desenvolvimento (SPEC-001) e no CI, antes de qualquer homologação com adquirente real.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> hoje não existe forma de validar o comportamento do Huginn contra uma contraparte ISO 8583 real (state machine, pool TCP, circuit breaker, SiP) sem agendar janela de certificação com uma adquirente — processo caro, lento e não repetível.</li>
+<li><strong>Beneficiários:</strong> desenvolvedores (feedback em minutos no CI), SRE (validação de resiliência reproduzível), negócio (homologação com adquirente real vira formalidade, não descoberta).</li>
+<li><strong>Métrica de sucesso:</strong> suíte e2e verde no CI cobrindo 100% das jornadas transacionais da <a href="huginn.html">seção 5 do Huginn</a> (5.1–5.2, 5.4, 5.6, 5.9–5.12; as jornadas 5.3, 5.5, 5.7–5.8 entram pela SPEC-042); cenários de falha (timeout, decline, circuit breaker aberto, SiP) reproduzíveis com um comando (<code>make e2e-homolog</code> ou job do CI).</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>Cadastro do simulador como adquirente <code>SIMULADOR</code> no Vanir, roteável via Routing Rules (<code>ROUTING</code> estática apontando merchants de teste para <code>SIMULADOR</code>).</li>
+<li>Conector ISO 8583 do Huginn falando com o simulador via <strong>pool TCP persistente</strong> (parâmetros da <a href="huginn.html">seção 3.10</a>: <code>min_idle: 2</code>, <code>max_active: 50</code>, <code>max_wait: 500ms</code>, <code>idle_timeout: 300s</code>, <code>validation_interval: 30s</code>), com dialeto b8583 configurável por ambiente: <strong>ISO 1993 (1xxx)</strong> como default do simulador e <strong>ISO 1987 (0xxx)</strong> como variante de regressão do dialeto.</li>
+<li>Suíte e2e (seção 7.4 — tabela de casos) cobrindo:<ul>
+<li><strong>3 pernas:</strong> X200 → X210 → X202 (authorize + confirmação), incluindo store-and-forward da X202 (<code>pending_confirmations</code>);</li>
+<li><strong>Desfazimento:</strong> X420/X430 antes da confirmação (APPROVED → UNDONE);</li>
+<li><strong>Estorno:</strong> X200 com DE3 <code>200000</code> pós-confirmação (CONFIRMED → REFUNDED);</li>
+<li><strong>Blind reversal:</strong> X400/X410 com header <code>x-failover-origin</code> (cenário cross-cell);</li>
+<li><strong>Echo:</strong> X800/X810 como health probe do pool (<code>validation_interval</code>) e no warmup de startup.</li>
+</ul>
+</li>
+<li>Cenários de erro dirigidos pelas regras do simulador (épico <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/BIF-001.md">BIF-001</a>):<ul>
+<li><strong>RULE-001 (Regra dos Centavos):</strong> <code>xx,00</code> → aprovada (<code>00</code>), <code>xx,51</code> → saldo insuficiente (<code>51</code>), <code>xx,05</code> → erro genérico (<code>05</code>);</li>
+<li><strong>RULE-002 (Flag TIMEOUT por TID/MID):</strong> sleep de 35s (ou drop de conexão) forçando o timeout tiered do Huginn (card-present 12s / CNP 30s / transit 5s) e, em sequência, a abertura do <strong>circuit breaker</strong> por adquirente (sliding window COUNT_BASED de 20 chamadas, 50% failure — <a href="huginn-gap-analysis.html">GAP-HUG-002</a>); precedência TID &gt; MID validada conforme SPEC-023;</li>
+<li><strong>SiP:</strong> derrubada controlada do PostgreSQL da Cell no dev env para validar o ciclo HEALTHY → DEGRADED → DRAINING → HEALTHY com drenagem idempotente pós-recuperação.</li>
+</ul>
+</li>
+<li>Execução da suíte no dev env (SPEC-001, Docker Compose/K8s local) e como job obrigatório no CI (gate de merge para mudanças no <code>huginn-core</code> e no conector ISO 8583).</li>
+<li>Relatório de homologação gerado pela suíte (matriz jornada × dialeto × resultado), persistido na tabela <code>homologation_run</code>/<code>homologation_case_result</code> (seção 8) e publicado como artifact do CI.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Fluxos de pré-autorização/captura X100 — cobertos pela SPEC-041.</li>
+<li>Produtos transporte, voucher e sub-adquirência contra o simulador — cobertos pela SPEC-042 (que depende da SPEC-024).</li>
+<li>Dialetos proprietários de adquirentes reais (ex.: Cielo) — a gestão de dialetos/parâmetros é a SPEC-044; a certificação com adquirente real fica fora do v3 fase 4.</li>
+<li>Testes de carga/performance (a suíte é funcional; benchmark é iniciativa separada).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-012</td>
+<td align="left">Dialetos ISO 1987/1993 na b8583 (pack/unpack usado pelos dois lados)</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-021, SPEC-022, SPEC-023</td>
+<td align="left">Simulador operacional: socket/echo, fluxos financeiros 1200/1210, cancelamento/desfazimento 1420, API de cadastro MID/TID com flags</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-001</td>
+<td align="left">Dev env com Huginn + simulador + PostgreSQL 16 + Dragonfly + Kafka 3.7 (KRaft)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Cadastro do adquirente de teste e rota default dos merchants de homologação</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="svalinn.html">Svalinn</a></td>
+<td align="left">Assinatura ES256 das Routing Rules usadas na suíte</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>O simulador é tratado pelo Huginn como <strong>uma adquirente qualquer</strong>: mesma configuração de pool, circuit breaker, bulkhead e timeout override. Nenhum code path especial de teste dentro do gateway — a suíte valida o código de produção.</p>
+<figure><a href="figuras/SPEC-040-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-040-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-040-1.svg">Ampliar ↗</a></figcaption></figure><p>Decisões de design:</p>
+<ul>
+<li><strong>Dialeto por configuração, não por build:</strong> o par Huginn↔simulador roda a suíte duas vezes (matriz <code>dialect: [iso1993, iso1987]</code>), provando que a X-notation da state machine é de fato agnóstica à versão ISO.</li>
+<li><strong>Flags de comportamento no simulador via cadastro de MID/TID</strong> (STORY-009 do épico / SPEC-023): a suíte provisiona MIDs/TIDs com flag <code>TIMEOUT</code> para os cenários de resiliência, sem alterar payloads.</li>
+<li><strong>Asserts em três planos:</strong> resposta REST (contrato da seção 4.8 do Huginn), estado em <code>payment_events</code> (state machine §2.1) e persistência no banco do simulador (100% das requests/responses salvas — DoD global do BIF-001).</li>
+<li><strong>Timeout reduzido por override de adquirente nos cenários de resiliência em massa:</strong> para preencher a sliding window do circuit breaker sem esperar 20 × 12s, a suíte cadastra a variante <code>SIMULADOR_FAST</code> (mesmo host/porta, <code>socket_timeout_override: 3s</code>). Pelo menos um caso (E2E-030) valida o tier real de card-present (12s) contra o <code>SIMULADOR</code> padrão.</li>
+<li><strong>Determinismo assíncrono:</strong> todo assert sobre efeito assíncrono (X202, outbox, drenagem SiP, transição de circuit breaker) usa polling com deadline explícito (default 30s, passo 500ms) — nunca sleep fixo.</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST — endpoints consumidos (nenhum endpoint novo)</h3><p>A suíte consome os endpoints existentes do Huginn e a API de cadastro do simulador (SPEC-023). Contratos de referência: <a href="huginn.html">Huginn §4.8/§8</a>.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Uso na suíte</th>
+<th align="left">Códigos esperados</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/credit/authorize</code></td>
+<td align="left">POST</td>
+<td align="left">3 pernas, regra dos centavos, parcelado</td>
+<td align="left">200 (<code>APPROVED</code>/<code>DECLINED</code>), 504 (<code>TIMEOUT</code>), 502 (CB aberto), 503 (SiP backpressure)</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/debit/authorize</code></td>
+<td align="left">POST</td>
+<td align="left">3 pernas débito</td>
+<td align="left">idem</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/voucher/authorize</code></td>
+<td align="left">POST</td>
+<td align="left">3 pernas voucher</td>
+<td align="left">idem</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/undo</code></td>
+<td align="left">POST</td>
+<td align="left">X420 antes da confirmação</td>
+<td align="left">200 (<code>UNDONE</code>), 400 <code>INVALID_STATE_TRANSITION</code>, 404 <code>TRANSACTION_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/refund</code></td>
+<td align="left">POST</td>
+<td align="left">X200 estorno pós-confirmação</td>
+<td align="left">200 (<code>REFUNDED</code>/<code>DECLINED</code>), 400, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/reverse</code></td>
+<td align="left">POST</td>
+<td align="left">Blind reversal com <code>x-failover-origin</code></td>
+<td align="left">200 (<code>REVERSED</code>), 400 <code>MISSING_REQUIRED_FIELD</code>, 401</td>
+</tr>
+<tr>
+<td align="left"><code>POST /v1/merchants</code> (simulador)</td>
+<td align="left">POST</td>
+<td align="left">Provisiona MID (com/sem flag)</td>
+<td align="left">201, 400, 409</td>
+</tr>
+<tr>
+<td align="left"><code>POST /v1/merchants/{mid}/terminals</code> (simulador)</td>
+<td align="left">POST</td>
+<td align="left">Provisiona TID (com/sem flag <code>TIMEOUT</code>)</td>
+<td align="left">201, 400, 404, 409</td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo — request da suíte (<code>POST /api/v1/credit/authorize</code>, header <code>X-Bifrost-Idempotency-Key: 7f9b2c3e-...</code>):</strong></p>
+<pre><code>{
+  &quot;merchant_id&quot;: &quot;MER-HML-0001&quot;,
+  &quot;device_id&quot;: &quot;DEV-HML-0001&quot;,
+  &quot;amount&quot;: 10000,
+  &quot;currency&quot;: &quot;BRL&quot;,
+  &quot;card_data&quot;: {
+    &quot;input_mode&quot;: &quot;CHIP_EMV&quot;,
+    &quot;pan_token&quot;: &quot;tok_hml_4000000000000010&quot;,
+    &quot;expiration_date&quot;: &quot;1230&quot;,
+    &quot;pan_sequence_number&quot;: &quot;001&quot;,
+    &quot;emv_data&quot;: &quot;9F2608AABBCCDDEEFF00119F2701809F100706010A03A0A000...&quot;,
+    &quot;pin_block&quot;: {
+      &quot;encrypted_pin_block&quot;: &quot;A1B2C3D4E5F60718&quot;,
+      &quot;encryption_type&quot;: &quot;DUKPT_AES&quot;,
+      &quot;ksn&quot;: &quot;FFFF9876543210E00001&quot;
+    }
+  },
+  &quot;terminal_info&quot;: {
+    &quot;terminal_id&quot;: &quot;HMLT0001&quot;,
+    &quot;serial_number&quot;: &quot;SN-HML-0001&quot;,
+    &quot;physical_characteristics&quot;: &quot;PINPAD_CHIP_CONTACTLESS&quot;,
+    &quot;authentication_method&quot;: &quot;ONLINE_PIN&quot;
+  }
+}</code></pre><p><strong>Exemplo — response esperado (200, caso E2E-001):</strong></p>
+<pre><code>{
+  &quot;status&quot;: &quot;APPROVED&quot;,
+  &quot;authorization_code&quot;: &quot;A1B2C3&quot;,
+  &quot;response_code&quot;: &quot;00&quot;,
+  &quot;response_message&quot;: &quot;Aprovada&quot;,
+  &quot;nsu_acquirer&quot;: &quot;000000123456&quot;,
+  &quot;nsu_terminal&quot;: &quot;000042&quot;,
+  &quot;idempotency_key&quot;: &quot;7f9b2c3e-9a1f-4c1e-b2aa-1f4d1c9e0001&quot;,
+  &quot;trace_id&quot;: &quot;4bf92f3577b34da6a3ce929d0e0e4736&quot;,
+  &quot;brand&quot;: &quot;VISA&quot;,
+  &quot;product&quot;: &quot;credit&quot;,
+  &quot;input_mode&quot;: &quot;CHIP_EMV&quot;,
+  &quot;acquirer_id&quot;: &quot;SIMULADOR&quot;,
+  &quot;emv_response&quot;: {
+    &quot;issuer_authentication_data&quot;: &quot;8A2B00003030&quot;,
+    &quot;authorization_response_code&quot;: &quot;3030&quot;
+  }
+}</code></pre><h3>7.2 Eventos Kafka — nenhum tópico novo (nomes canônicos)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Papel da suíte</th>
+<th align="left">Chave</th>
+<th align="left">Evento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.payments.transactions</code></td>
+<td align="left">consumer (asserts do outbox)</td>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left">registro de <code>payment_events</code> publicado pelo Outbox Publisher</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.reconciliation</code></td>
+<td align="left">consumer (asserts de falha)</td>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left"><code>ConfirmationFailed</code>, eventos de reconciliação cross-cell</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left">consumer passivo (aguarda propagação da Routing Rule/merchant de teste)</td>
+<td align="left"><code>entity_id</code></td>
+<td align="left"><code>MasterDataChanged</code>, <code>MerchantCreated</code></td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo — payload consumido em <code>bifrost.payments.transactions</code> (key = <code>idempotency_key</code>):</strong></p>
+<pre><code>{
+  &quot;event_type&quot;: &quot;PaymentEvent&quot;,
+  &quot;idempotency_key&quot;: &quot;7f9b2c3e-9a1f-4c1e-b2aa-1f4d1c9e0001&quot;,
+  &quot;operation&quot;: &quot;authorize&quot;,
+  &quot;status&quot;: &quot;CONFIRMED&quot;,
+  &quot;merchant_id&quot;: &quot;MER-HML-0001&quot;,
+  &quot;device_id&quot;: &quot;DEV-HML-0001&quot;,
+  &quot;stamp_id&quot;: &quot;stamp-dev-01&quot;,
+  &quot;amount&quot;: 10000,
+  &quot;currency&quot;: &quot;BRL&quot;,
+  &quot;product&quot;: &quot;credit&quot;,
+  &quot;brand&quot;: &quot;VISA&quot;,
+  &quot;acquirer_id&quot;: &quot;SIMULADOR&quot;,
+  &quot;authorization_code&quot;: &quot;A1B2C3&quot;,
+  &quot;nsu_acquirer&quot;: &quot;000000123456&quot;,
+  &quot;nsu_terminal&quot;: &quot;000042&quot;,
+  &quot;response_code&quot;: &quot;00&quot;,
+  &quot;created_at&quot;: &quot;2026-08-20T14:31:02.412Z&quot;
+}</code></pre><p><strong>Exemplo — <code>ConfirmationFailed</code> em <code>bifrost.reconciliation</code> (key = <code>idempotency_key</code>, caso E2E-033):</strong></p>
+<pre><code>{
+  &quot;event_type&quot;: &quot;ConfirmationFailed&quot;,
+  &quot;idempotency_key&quot;: &quot;7f9b2c3e-9a1f-4c1e-b2aa-1f4d1c9e0033&quot;,
+  &quot;acquirer_id&quot;: &quot;SIMULADOR&quot;,
+  &quot;attempts&quot;: 10,
+  &quot;last_error&quot;: &quot;connection_reset&quot;,
+  &quot;failed_at&quot;: &quot;2026-08-20T14:52:10.000Z&quot;
+}</code></pre><h3>7.3 ISO 8583 — MTIs exercitados por dialeto</h3><p>MTIs em X-notation (ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/">referências ISO 8583</a>, Annex E/F):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">MTI genérico</th>
+<th align="left">ISO 1987</th>
+<th align="left">ISO 1993</th>
+<th align="left">Fluxo validado</th>
+<th align="left">DEs verificados pela suíte (dump do simulador)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">X200/X210</td>
+<td align="left">0200/0210</td>
+<td align="left">1200/1210</td>
+<td align="left">authorize (crédito à vista/parcelado, débito, voucher, refund)</td>
+<td align="left">DE3 (<code>003000</code>/<code>003800</code>/<code>003900</code>/<code>002000</code>/<code>200000</code>), DE4, DE11, DE22, DE38, DE39, DE41, DE42, DE49, DE55</td>
+</tr>
+<tr>
+<td align="left">X202</td>
+<td align="left">0202</td>
+<td align="left">1202</td>
+<td align="left">confirmação (advice, store-and-forward)</td>
+<td align="left">DE3/DE4/DE11/DE37/DE38 = eco da X200 original</td>
+</tr>
+<tr>
+<td align="left">X420/X430</td>
+<td align="left">0420/0430</td>
+<td align="left">1420/1430</td>
+<td align="left">desfazimento pré-confirmação</td>
+<td align="left">DE4 = valor original, DE37, DE38</td>
+</tr>
+<tr>
+<td align="left">X400/X410</td>
+<td align="left">0400/0410</td>
+<td align="left">1400/1410</td>
+<td align="left">blind reversal cross-cell</td>
+<td align="left">DE3 original; DE38 pode estar ausente (blind)</td>
+</tr>
+<tr>
+<td align="left">X800/X810</td>
+<td align="left">0800/0810</td>
+<td align="left">1800/1810</td>
+<td align="left">echo test (health probe do pool + warmup)</td>
+<td align="left">DE7, DE11; DE39 <code>00</code> no X810</td>
+</tr>
+</tbody></table></div>
+<h3>7.4 Suíte e2e — tabela de casos de teste</h3><p>Todos os casos executam nas duas variantes de dialeto (<code>iso1993</code>, <code>iso1987</code>), exceto onde indicado. Flags são provisionadas via API de cadastro do simulador (SPEC-023). &quot;Estado final&quot; = valor de <code>status</code> em <code>payment_events</code>.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">ID</th>
+<th align="left">Cenário</th>
+<th align="left">MTI (X-notation)</th>
+<th align="left">Flags MID/TID</th>
+<th align="left">Valor</th>
+<th align="left">Resultado esperado no Huginn (HTTP / body / estado final)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">E2E-001</td>
+<td align="left">Crédito à vista, 3 pernas completas</td>
+<td align="left">X200→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">200 <code>APPROVED</code> (DE39 <code>00</code>) → após sinal de conclusão, estado <code>CONFIRMED</code>; evento no outbox</td>
+</tr>
+<tr>
+<td align="left">E2E-002</td>
+<td align="left">Crédito parcelado lojista (6x)</td>
+<td align="left">X200→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">600,00</td>
+<td align="left">200 <code>APPROVED</code>, DE3 <code>003800</code>; estado <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-003</td>
+<td align="left">Crédito parcelado emissor (10x)</td>
+<td align="left">X200→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">1000,00</td>
+<td align="left">200 <code>APPROVED</code>, DE3 <code>003900</code>; estado <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-004</td>
+<td align="left">Débito à vista, 3 pernas</td>
+<td align="left">X200→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">80,00</td>
+<td align="left">200 <code>APPROVED</code>, DE3 <code>002000</code>; estado <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-005</td>
+<td align="left">Voucher, 3 pernas</td>
+<td align="left">X200→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">35,00</td>
+<td align="left">200 <code>APPROVED</code>, DE3 <code>002000</code>; estado <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-010</td>
+<td align="left">Decline por saldo (RULE-001)</td>
+<td align="left">X200→X210</td>
+<td align="left">sem flag</td>
+<td align="left">50,51</td>
+<td align="left">200 <code>DECLINED</code>, <code>response_code: &quot;51&quot;</code>; estado <code>DECLINED</code>; <strong>sem</strong> X202</td>
+</tr>
+<tr>
+<td align="left">E2E-011</td>
+<td align="left">Decline por erro genérico (RULE-001)</td>
+<td align="left">X200→X210</td>
+<td align="left">sem flag</td>
+<td align="left">50,05</td>
+<td align="left">200 <code>DECLINED</code>, <code>response_code: &quot;05&quot;</code>; estado <code>DECLINED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-012</td>
+<td align="left">Idempotência — replay do authorize</td>
+<td align="left">X200 (não reenviado)</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">200 com body original cacheado; <strong>uma única</strong> 1200 no banco do simulador</td>
+</tr>
+<tr>
+<td align="left">E2E-013</td>
+<td align="left">mTLS cert binding negativo</td>
+<td align="left">—</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">401 <code>CERT_MISMATCH</code>; <strong>nenhuma</strong> mensagem ISO enviada; nenhum registro em <code>payment_events</code></td>
+</tr>
+<tr>
+<td align="left">E2E-020</td>
+<td align="left">Desfazimento antes da X202</td>
+<td align="left">X200→X210, X420→X430</td>
+<td align="left">sem flag</td>
+<td align="left">120,00</td>
+<td align="left">undo 200; estado <code>UNDONE</code>; <code>pending_confirmations.confirmed_at</code> permanece NULL e registro é cancelado</td>
+</tr>
+<tr>
+<td align="left">E2E-021</td>
+<td align="left">Undo de transação já confirmada</td>
+<td align="left">X420 (não enviado)</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">400 <code>INVALID_STATE_TRANSITION</code>; estado permanece <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-022</td>
+<td align="left">Estorno pós-confirmação (total)</td>
+<td align="left">X200(DE3=200000)→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">refund 200 <code>REFUNDED</code>; estado <code>REFUNDED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-023</td>
+<td align="left">Estorno parcial</td>
+<td align="left">X200(DE3=200000)→X210→X202</td>
+<td align="left">sem flag</td>
+<td align="left">40,00 de 100,00</td>
+<td align="left">200 <code>REFUNDED</code> com <code>amount: 4000</code>; original permanece <code>CONFIRMED</code> + evento refund</td>
+</tr>
+<tr>
+<td align="left">E2E-024</td>
+<td align="left">Blind reversal cross-cell</td>
+<td align="left">X400→X410</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">reverse com <code>x-failover-origin: cell-01</code> → 200 <code>REVERSED</code>; estado <code>REVERSED</code>; evento em <code>bifrost.reconciliation</code></td>
+</tr>
+<tr>
+<td align="left">E2E-025</td>
+<td align="left">Blind reversal sem header</td>
+<td align="left">—</td>
+<td align="left">sem flag</td>
+<td align="left">100,00</td>
+<td align="left">400 <code>MISSING_REQUIRED_FIELD</code>; nenhuma X400 enviada</td>
+</tr>
+<tr>
+<td align="left">E2E-030</td>
+<td align="left">Timeout tier card-present real (RULE-002)</td>
+<td align="left">X200→(sleep 35s)</td>
+<td align="left">TID com flag <code>TIMEOUT</code></td>
+<td align="left">100,00</td>
+<td align="left">504 <code>TIMEOUT</code> em ~14s (context deadline); estado <code>TIMEOUT</code>; X420 de desfazimento automático observado no simulador</td>
+</tr>
+<tr>
+<td align="left">E2E-031</td>
+<td align="left">Precedência de flag: MID <code>TIMEOUT</code>, TID sem flag</td>
+<td align="left">X200→X210</td>
+<td align="left">MID <code>TIMEOUT</code>, TID limpo</td>
+<td align="left">100,00</td>
+<td align="left">200 <code>APPROVED</code> — timeout <strong>não</strong> aplicado (precedência TID &gt; MID, SPEC-023); estado <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-032</td>
+<td align="left">Circuit breaker abre por falhas</td>
+<td align="left">X200×20 (via <code>SIMULADOR_FAST</code>, 3s)</td>
+<td align="left">TID com flag <code>TIMEOUT</code></td>
+<td align="left">100,00 ×20</td>
+<td align="left">≥ 50% de falha na janela de 20 → <code>huginn_circuit_breaker_state{acquirer=&quot;SIMULADOR_FAST&quot;}</code> = OPEN; próxima chamada falha &lt; 100ms com 502 sem I/O ISO</td>
+</tr>
+<tr>
+<td align="left">E2E-033</td>
+<td align="left">X202 store-and-forward com queda de conexão</td>
+<td align="left">X202 (retransmitida)</td>
+<td align="left">flag <code>DROP_AFTER_RESPONSE</code> no TID</td>
+<td align="left">100,00</td>
+<td align="left">X210 ok → 200 <code>APPROVED</code>; 1ª X202 perde conexão; scheduler retransmite (backoff 5s/10s/...) e estado termina <code>CONFIRMED</code> em &lt; 60s</td>
+</tr>
+<tr>
+<td align="left">E2E-034</td>
+<td align="left">Circuit breaker fecha via HALF_OPEN</td>
+<td align="left">X200×5</td>
+<td align="left">TID saudável (flag removida)</td>
+<td align="left">100,00 ×5</td>
+<td align="left">após <code>wait_duration</code> 30s, 5 chamadas HALF_OPEN aprovadas → estado do circuito <code>CLOSED</code>; transações <code>CONFIRMED</code></td>
+</tr>
+<tr>
+<td align="left">E2E-035</td>
+<td align="left">Echo test no warmup e no health probe</td>
+<td align="left">X800→X810</td>
+<td align="left">n/a</td>
+<td align="left">—</td>
+<td align="left">readiness do pod só após <code>min_idle: 2</code> conexões com X810 <code>00</code>; ≥ 1 X800 periódica observada em conexão idle em 60s</td>
+</tr>
+<tr>
+<td align="left">E2E-040</td>
+<td align="left">SiP absorve queda do PostgreSQL</td>
+<td align="left">X200→X210 (DB down)</td>
+<td align="left">sem flag</td>
+<td align="left">50,00 (≤ <code>sip_max_amount</code>)</td>
+<td align="left">200 aprovado em SiP (<code>huginn_sip_active</code> = 1); registro no buffer criptografado; após DB voltar, drenagem sem duplicata (uma linha por <code>idempotency_key</code>) e estado <code>HEALTHY</code></td>
+</tr>
+<tr>
+<td align="left">E2E-041</td>
+<td align="left">SiP rejeita valor acima do limite</td>
+<td align="left">— (DB down)</td>
+<td align="left">sem flag</td>
+<td align="left">15000,00 (&gt; <code>sip_max_amount</code>)</td>
+<td align="left">200 <code>DECLINED</code> (política conservadora) sem gravação no buffer</td>
+</tr>
+<tr>
+<td align="left">E2E-042</td>
+<td align="left">Backpressure do SiP</td>
+<td align="left">— (DB down, buffer ≥ 90%)</td>
+<td align="left">sem flag</td>
+<td align="left">50,00</td>
+<td align="left">503 fail-fast; contador <code>huginn_sip_rejected_total{reason=&quot;backpressure&quot;}</code> incrementado</td>
+</tr>
+</tbody></table></div>
+<p><strong>Relatório:</strong> ao final de cada execução, a suíte grava <code>homologation_run</code> + um <code>homologation_case_result</code> por (caso × dialeto) e publica o resumo (matriz jornada × dialeto × resultado) como artifact do CI.</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>Nenhuma tabela nova no <strong>hot path</strong>. A suíte valida as tabelas existentes do Huginn (<code>payment_events</code> particionada, <code>pending_confirmations</code>, <code>cross_cell_reconciliation</code> — DDL na <a href="huginn.html">§3.5/§3.6/§3.15 do Huginn</a>) e usa o banco do simulador (PostgreSQL 16) como fonte de asserts.</p>
+<p>Tabelas novas <strong>apenas no schema <code>homolog</code> do banco do simulador (ambientes não-produtivos)</strong>, para o relatório de homologação:</p>
+<pre><code>CREATE SCHEMA IF NOT EXISTS homolog;
+
+CREATE TABLE homolog.homologation_run (
+    run_id          UUID PRIMARY KEY,
+    started_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at     TIMESTAMPTZ,
+    git_sha         VARCHAR(40) NOT NULL,
+    ci_job_url      TEXT,
+    dialects        TEXT[] NOT NULL,           -- {'iso1993','iso1987'}
+    result          VARCHAR(10) NOT NULL DEFAULT 'RUNNING'
+                    CHECK (result IN ('RUNNING','PASSED','FAILED'))
+);
+
+CREATE TABLE homolog.homologation_case_result (
+    run_id          UUID NOT NULL REFERENCES homolog.homologation_run (run_id) ON DELETE CASCADE,
+    case_id         VARCHAR(12) NOT NULL,      -- ex.: 'E2E-032'
+    dialect         VARCHAR(10) NOT NULL CHECK (dialect IN ('iso1993','iso1987')),
+    result          VARCHAR(10) NOT NULL CHECK (result IN ('PASSED','FAILED','SKIPPED')),
+    duration_ms     INTEGER NOT NULL,
+    final_state     VARCHAR(20),               -- estado observado em payment_events
+    trace_id        VARCHAR(32),
+    failure_detail  JSONB,
+    PRIMARY KEY (run_id, case_id, dialect)
+);
+
+CREATE INDEX idx_case_result_case ON homolog.homologation_case_result (case_id, result);</code></pre><p>Retenção: 90 dias (job de limpeza no próprio simulador). Nada disso existe em Stamps produtivos.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html">padrões globais</a>. Deltas:</p>
+<ul>
+<li><strong>Duração:</strong> suíte completa (2 dialetos × todos os casos da §7.4) executa em <strong>&lt; 10 min</strong> no CI. Cenários de resiliência em massa usam o adquirente <code>SIMULADOR_FAST</code> (override de socket timeout de 3s); somente E2E-030 espera o tier real (12s/14s).</li>
+<li><strong>Flakiness &lt; 1%</strong> medido sobre janela móvel de 100 execuções do CI (métrica do relatório); asserts assíncronos com polling + deadline (30s default), nunca sleeps fixos.</li>
+<li><strong>Isolamento:</strong> cada execução usa MIDs/TIDs próprios (prefixo por <code>run_id</code>) — execuções concorrentes no mesmo dev env não colidem.</li>
+<li><strong>Reprodutibilidade local:</strong> <code>make e2e-homolog DIALECT=iso1987 CASE=E2E-032</code> executa qualquer caso isolado em &lt; 2 min.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>mTLS entre suíte e Huginn com certificados de teste emitidos pela cadeia de dev do Svalinn (SPEC-004); cert binding <code>merchant_id</code> validado inclusive nos cenários negativos (E2E-013, <code>CERT_MISMATCH</code>).</li>
+<li>PANs de teste (BIN ranges reservados de homologação) — nunca PANs reais; <code>pan_token</code> de teste gerado pelo fluxo padrão.</li>
+<li>O adquirente <code>SIMULADOR</code> (e a variante <code>SIMULADOR_FAST</code>) só existe em ambientes não-produtivos: regra de validação no Vanir impede seu cadastro em Stamps de produção (erro <code>ACQUIRER_NOT_ALLOWED_IN_PROD</code> no approve).</li>
+<li>Dumps hex das mensagens ISO no artifact do CI passam por máscara de PAN (mesma política de logs do §3.7 do Huginn).</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>A suíte verifica as métricas do próprio Huginn como parte dos asserts: <code>huginn_circuit_breaker_state{acquirer}</code> (CLOSED→OPEN→HALF_OPEN→CLOSED), <code>huginn_acquirer_pool_active/idle</code>, <code>huginn_sip_active</code>, <code>huginn_sip_rejected_total{reason}</code>, <code>huginn_x202_failed_total</code>, <code>huginn_outbox_lag_ms</code>.</li>
+<li>Dashboard &quot;Homologação Simulador&quot; no Grafana de dev: matriz de jornadas × resultado da última execução (fonte: <code>homolog.homologation_case_result</code>), com link para o trace (W3C <code>trace_id</code> retornado no response).</li>
+<li>Logs da suíte publicados como artifact do CI (inclui dump hex mascarado das mensagens ISO trocadas, via log do simulador).</li>
+<li>Métrica da própria suíte: <code>homolog_suite_duration_seconds</code>, <code>homolog_suite_flaky_total{case_id}</code>.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Ciclo completo de 3 pernas aprovado (E2E-001)
+  Dado um merchant de teste roteado para a adquirente SIMULADOR com dialeto ISO 1993
+  Quando envio um authorize de crédito com valor &quot;100,00&quot; e sinalizo a conclusão
+  Então o Huginn recebe X210 com response_code &quot;00&quot; e responde 200 APPROVED
+  E envia a X202 e a transação termina no estado CONFIRMED
+  E o evento é publicado no tópico bifrost.payments.transactions com chave igual à idempotency_key
+
+Cenário: Decline pela Regra dos Centavos (E2E-010)
+  Dado o mesmo merchant de teste
+  Quando envio um authorize com valor &quot;50,51&quot;
+  Então o simulador responde X210 com DE39 &quot;51&quot;
+  E o Huginn responde 200 DECLINED e registra o estado DECLINED
+  E nenhuma X202 é enviada
+
+Cenário: Timeout por flag de TID (E2E-030)
+  Dado um TID cadastrado no simulador com a flag TIMEOUT
+  Quando envio um authorize card-present
+  Então o Huginn responde 504 TIMEOUT em no máximo 14 segundos (context deadline)
+  E o estado da transação é TIMEOUT
+  E um X420 de desfazimento automático chega ao simulador
+
+Cenário: Circuit breaker abre e fecha (E2E-032/E2E-034)
+  Dado o adquirente SIMULADOR_FAST com socket timeout de 3s e um TID com flag TIMEOUT
+  Quando envio 20 transações e mais de 50% falham na sliding window
+  Então o circuit breaker da adquirente transiciona para OPEN
+  E a próxima transação falha em menos de 100ms com 502, sem consumir retries nem enviar ISO
+  E após o wait_duration de 30s o circuito passa por HALF_OPEN com 5 chamadas de teste
+  E fecha (CLOSED) quando as chamadas com TID saudável são aprovadas
+
+Cenário: Desfazimento antes da confirmação (E2E-020)
+  Dado uma transação no estado APPROVED cuja X202 ainda não foi enviada
+  Quando envio POST /api/v1/undo com a mesma idempotency_key
+  Então o Huginn envia X420 e recebe X430
+  E a transação termina no estado UNDONE
+
+Cenário: Blind reversal com dialeto ISO 1987 (E2E-024)
+  Dado a suíte executando na variante de dialeto ISO 1987
+  Quando envio POST /api/v1/reverse com header &quot;x-failover-origin: cell-01&quot;
+  Então o Huginn envia 0400 e recebe 0410
+  E a transação é registrada como REVERSED
+  E um evento de reconciliação cross-cell é publicado em bifrost.reconciliation
+
+Cenário: SiP absorve indisponibilidade do PostgreSQL (E2E-040)
+  Dado o PostgreSQL da Cell derrubado pelo cenário de caos do dev env
+  Quando envio um authorize dentro do sip_max_amount do merchant
+  Então a transação é aprovada em modo SiP e persistida no buffer criptografado
+  E quando o PostgreSQL retorna, o buffer é drenado sem duplicatas (idempotency_key)
+  E o ciclo HEALTHY → DEGRADED → DRAINING → HEALTHY é observado na métrica huginn_sip_active
+
+Cenário: X202 resiliente a queda de conexão (E2E-033)
+  Dado uma transação APPROVED cujo primeiro envio de X202 perde a conexão TCP
+  Quando o scheduler de pending_confirmations executa os retries com backoff
+  Então a X202 é entregue e a transação termina CONFIRMED em menos de 60 segundos
+  E nenhum evento ConfirmationFailed é publicado</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Adquirente de teste plugado</strong></td>
+<td align="left">Cadastro <code>SIMULADOR</code>/<code>SIMULADOR_FAST</code> no Vanir + Routing Rule assinada + conectividade Huginn→simulador com pool e warmup X800 (dialeto ISO 1993)</td>
+<td align="left">M</td>
+<td align="left">E2E-035 verde manualmente no dev env</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Núcleo financeiro</strong></td>
+<td align="left">Casos E2E-001..005, E2E-010..013 (3 pernas, centavos, idempotência, mTLS negativo)</td>
+<td align="left">M</td>
+<td align="left">casos verdes nas 2 variantes de dialeto</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Pós-autorização</strong></td>
+<td align="left">Casos E2E-020..025 (undo, refund total/parcial, blind reversal) + matriz de dialeto ISO 1987 completa</td>
+<td align="left">M</td>
+<td align="left">casos verdes nas 2 variantes</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Resiliência</strong></td>
+<td align="left">Casos E2E-030..034 (timeout tiered, precedência de flags, circuit breaker, X202 store-and-forward) e E2E-040..042 (SiP + caos de PostgreSQL)</td>
+<td align="left">G</td>
+<td align="left">casos verdes; métricas assertadas</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — CI e relatório</strong></td>
+<td align="left">Job obrigatório no CI (gate de merge de <code>huginn-core</code>/conector ISO), tabelas <code>homolog.*</code>, relatório-matriz como artifact, dashboard Grafana</td>
+<td align="left">P</td>
+<td align="left">pipeline bloqueia merge com caso vermelho; artifact publicado</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável):</strong> SPEC-012 e SPEC-021/022/023 com status <code>done</code>; <code>make dev-up</code> (SPEC-001) sobe Huginn + simulador + PG16 + Dragonfly + Kafka em um comando; API de cadastro do simulador responde <code>201</code> para MID/TID com flag.</li>
+<li><strong>DoD (verificável):</strong> 100% dos casos da §7.4 automatizados e verdes no CI nas duas variantes de dialeto; relatório de homologação publicado como artifact e persistido em <code>homolog.*</code>; flakiness &lt; 1% em 100 execuções; documentação de execução local no README da fase 4.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-001/BIF-001.md"><code>v1/Bifrost/docs/stories/BIF-001/BIF-001.md</code></a> (regras RULE-001/RULE-002 e DoD do simulador).</li>
+<li>Documentos v2 relacionados: <a href="huginn.html"><code>v2/services/huginn.md</code></a> (state machine §2.1, pool §3.10, circuit breaker §3.11, SiP §3.4, X202 §3.5, jornadas §5), <a href="huginn-gap-analysis.html"><code>v2/huginn-gap-analysis.md</code></a> (GAP-HUG-001, GAP-HUG-002, GAP-HUG-004, GAP-HUG-005), <a href="vanir.html"><code>v2/services/vanir.md</code></a>, <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+<li>Referências ISO: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a> (Annex E — message classes; Annex F — matching).</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

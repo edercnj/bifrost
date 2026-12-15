@@ -1,0 +1,104 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Requisitos e aceite · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a aria-current="page" href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　17　REQUISITOS E ACEITE</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 17　/　 BIFROST V3</div><h1>O que precisa ser verdade</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Quem participa das decisões</a><a href="#h1">Requisitos funcionais e aceite</a><a href="#h2">Qualidade exigida por cenário</a><a href="#h3">Quando o trabalho pode avançar</a></details><p>O resultado esperado é uma compra explicável de ponta a ponta e uma falha de cliente que se consegue conter. Os requisitos abaixo valem para mais de uma jornada. Cada ficha detalha o comportamento e o teste correspondente.</p>
+<h2 id="h0">Quem participa das decisões</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Interessado</th>
+<th>Necessidade</th>
+<th>Evidência e responsabilidade proposta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Comprador e loja</td>
+<td>Sem cobrança indevida, com via recuperável</td>
+<td>Produto valida linguagem e desfecho nos três canais. Lojista indica como finaliza.</td>
+</tr>
+<tr>
+<td>Integradora e fabricante do canal</td>
+<td>Contrato estável e recuperável após reinício</td>
+<td>Integradora prova persistência da referência e reenvio correto por versão.</td>
+</tr>
+<tr>
+<td>Adquirente, bandeira e emissor</td>
+<td>Mensagens e vínculos compreendidos</td>
+<td>Homologação registra regras de cada produto junto à adquirente, inclusive silêncio e consulta.</td>
+</tr>
+<tr>
+<td>Operação e suporte financeiro</td>
+<td>Descobrir origem, estado e pendência</td>
+<td>Plantão demonstra caso com resposta tardia e encaminhamento para conferência.</td>
+</tr>
+<tr>
+<td>Risco, segurança e privacidade</td>
+<td>Limitar acesso e exposição, reagir a fraude</td>
+<td>Responsáveis validam permissões, vigência, revogação e trilha.</td>
+</tr>
+<tr>
+<td>Plataforma e custos</td>
+<td>Mudar destino e dimensionar reserva</td>
+<td>Engenharia comprova independência, uso, folga e retorno. Comercial delimita a garantia vendida.</td>
+</tr>
+<tr>
+<td>Engenharia e qualidade</td>
+<td>Entregar incrementos verificáveis</td>
+<td>Autoria entrega testes e versões. Revisão independente confronta resultados com a jornada.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h1">Requisitos funcionais e aceite</h2><div class="scroll"><table><thead><tr><th>Requisito</th><th>Aceite na jornada ou fluxo</th><th>Operações</th><th>Qualidade</th></tr></thead><tbody><tr><td><b>RF01</b> · Ativar só o vínculo aprovado, com produto e destino prontos.</td><td><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J02">J02</a></td><td><a href="forge.html#OP10">OP10</a> · <a href="forge.html#OP12">OP12</a></td><td>RNF05 RNF06</td></tr><tr><td><b>RF02</b> · Separar autorização e confirmação explícita do cliente.</td><td><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J07">J07</a></td><td><a href="forge.html#OP01">OP01</a> · <a href="forge.html#OP05">OP05</a> · <a href="forge.html#OP06">OP06</a></td><td>RNF01 RNF08</td></tr><tr><td><b>RF03</b> · Recuperar resultado e comprovante nos canais integrados.</td><td><a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J07">J07</a></td><td><a href="forge.html#OP01">OP01</a> · <a href="forge.html#OP07">OP07</a> · <a href="forge.html#OP08">OP08</a></td><td>RNF01 RNF08</td></tr><tr><td><b>RF04</b> · Arbitrar o desfazimento e verificar compensações incertas.</td><td><a href="jornadas.html#J05">J05</a> · <a href="jornadas.html#J06">J06</a></td><td><a href="forge.html#OP01">OP01</a> · <a href="forge.html#OP06">OP06</a> · <a href="forge.html#OP07">OP07</a></td><td>RNF01 RNF03</td></tr><tr><td><b>RF05</b> · Devolver um valor dentro do saldo e preservar a ligação com a venda.</td><td><a href="jornadas.html#J08">J08</a></td><td><a href="forge.html#OP07">OP07</a> · <a href="forge.html#OP12">OP12</a> · <a href="forge.html#OP16">OP16</a></td><td>RNF01 RNF03</td></tr><tr><td><b>RF06</b> · Conter excesso por filial e por integradora mantendo vendas.</td><td><a href="jornadas.html#J09">J09</a> · <a href="jornadas.html#J10">J10</a></td><td><a href="forge.html#OP11">OP11</a> · <a href="forge.html#OP12">OP12</a> · <a href="forge.html#OP13">OP13</a></td><td>RNF02 RNF04</td></tr><tr><td><b>RF07</b> · Bloquear e isolar por fraude, com revisão para liberar.</td><td><a href="jornadas.html#J11">J11</a> · <a href="jornadas.html#J12">J12</a></td><td><a href="forge.html#OP09">OP09</a> · <a href="forge.html#OP13">OP13</a></td><td>RNF02 RNF06</td></tr><tr><td><b>RF08</b> · Alocar e mudar destino com continuidade de consulta.</td><td><a href="jornadas.html#J13">J13</a> · <a href="jornadas.html#J14">J14</a></td><td><a href="forge.html#OP11">OP11</a> · <a href="forge.html#OP12">OP12</a> · <a href="forge.html#OP14">OP14</a></td><td>RNF03 RNF05</td></tr><tr><td><b>RF09</b> · Provisionar e reconciliar infraestrutura sob demanda.</td><td><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J13">J13</a> · <a href="jornadas.html#J14">J14</a></td><td><a href="forge.html#OP02">OP02</a> · <a href="forge.html#OP11">OP11</a></td><td>RNF03 RNF09</td></tr><tr><td><b>RF10</b> · Distinguir falha de registro e falha de publicação.</td><td><a href="jornadas.html#J15">J15</a></td><td><a href="forge.html#OP05">OP05</a> · <a href="forge.html#OP15">OP15</a></td><td>RNF01 RNF05 RNF08</td></tr><tr><td><b>RF11</b> · Versionar dialetos, tabelas e regras por parceiro.</td><td><a href="jornadas.html#J02">J02</a> · <a href="jornadas.html#J16">J16</a></td><td><a href="forge.html#OP03">OP03</a> · <a href="forge.html#OP10">OP10</a> · <a href="forge.html#OP16">OP16</a></td><td>RNF05 RNF07</td></tr><tr><td><b>RF12</b> · Emitir, renovar, revogar e auditar identidades de cada canal.</td><td><a href="jornadas.html#J02">J02</a> · <a href="jornadas.html#J11">J11</a></td><td><a href="forge.html#OP09">OP09</a> · <a href="forge.html#OP12">OP12</a></td><td>RNF06</td></tr><tr><td><b>RF13</b> · Validar protocolos e simular falhas repetíveis.</td><td><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J16">J16</a></td><td><a href="forge.html#OP02">OP02</a> · <a href="forge.html#OP03">OP03</a> · <a href="forge.html#OP04">OP04</a></td><td>RNF07 RNF09</td></tr><tr><td><b>RF14</b> · Tratar pré-autorização, expiração e captura vinculada.</td><td><a href="jornadas.html#J17">J17</a></td><td><a href="forge.html#OP17">OP17</a></td><td>RNF01 RNF07</td></tr><tr><td><b>RF15</b> · Qualificar transporte, benefícios e facilitadores separadamente.</td><td><a href="trilhas.html#F071">F071</a> · <a href="trilhas.html#F072">F072</a> · <a href="trilhas.html#F073">F073</a> · <a href="trilhas.html#F074">F074</a> · <a href="trilhas.html#F075">F075</a></td><td><a href="forge.html#OP18">OP18</a></td><td>RNF01 RNF07</td></tr><tr><td><b>RF16</b> · Acompanhar no console o estado e a idade de cada pendência.</td><td><a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J15">J15</a></td><td><a href="forge.html#OP14">OP14</a> · <a href="forge.html#OP15">OP15</a></td><td>RNF05 RNF08</td></tr></tbody></table></div>
+<h2 id="h2">Qualidade exigida por cenário</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Requisito e medida</th>
+<th>Situação de prova</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RNF01</td>
+<td>Integridade da compra. Zero segunda cobrança ou desfazimento não solicitado pelo gateway nos ensaios de recuperação.</td>
+<td>Repetir pedido no mesmo segundo, após reinício e em outro ambiente. Contar efeitos externos e conferir o comprovante.</td>
+</tr>
+<tr>
+<td>RNF02</td>
+<td>Isolamento. A fila de consulta de um grupo não consome a capacidade de venda dos demais.</td>
+<td>Comparar controle saudável sob quatro rajadas. Fixar carga, p99 e margem aceitável antes do ensaio.</td>
+</tr>
+<tr>
+<td>RNF03</td>
+<td>Recuperação. Um dono de escrita por vínculo, origem histórica preservada e objetivo de retirada de Stamp da SPEC-035.</td>
+<td>Cortar comunicação, conferir gerações e demonstrar devolução da compra anterior.</td>
+</tr>
+<tr>
+<td>RNF04</td>
+<td>Desempenho. Publicar percentis regional e por parceiro, erros e volume.</td>
+<td>Metas históricas p95 do Huginn abaixo de 150 ms e p99 regional abaixo de 200 ms. Fixar fronteiras e carga de referência antes de adotar como compromisso.</td>
+</tr>
+<tr>
+<td>RNF05</td>
+<td>Atualidade. Medir tempo de propagação e idade real do dado em cada destino.</td>
+<td>Interromper eventos e medir atraso de mapa, cadastro e relatório. Meta histórica abaixo de 5 s para mapa crítico e atraso de consumo.</td>
+</tr>
+<tr>
+<td>RNF06</td>
+<td>Confiança e privacidade. Vínculo verificado, acesso mínimo e operação sensível auditável.</td>
+<td>Revogar durante troca de rota, conferir propagação, negar acesso cruzado e revisar registros filtrados.</td>
+</tr>
+<tr>
+<td>RNF07</td>
+<td>Evolução de protocolo. Preservar versão e conteúdo das operações abertas.</td>
+<td>Comparar bytes com vetor independente, atualizar perfil e confirmar compra antiga.</td>
+</tr>
+<tr>
+<td>RNF08</td>
+<td>Operabilidade. Toda pendência tem origem, idade, responsável e próxima ação.</td>
+<td>Reconstituir A17 entre canais, filas, histórico e comprovante com o relatório atrasado.</td>
+</tr>
+<tr>
+<td>RNF09</td>
+<td>Reprodutibilidade. Provar a mesma revisão de ponta a ponta.</td>
+<td>Ambiente limpo, contrato versionado, parâmetros fixados, execução e retorno documentados.</td>
+</tr>
+</tbody></table></div>
+<p>Os limites de capacidade por cliente, a duração de retenção da via e as janelas por adquirente não foram fixados nesta conversa. Usar os números de demonstração para experimento, nunca como compromisso contratado.</p>
+<h2 id="h3">Quando o trabalho pode avançar</h2><p>Para entrar em desenvolvimento, o objetivo precisa de ator, cenário, estado de partida, interfaces, regras de exceção, dados de teste e responsável pelo aceite. Deixar a parte materialmente indefinida em refinamento. Para encerrar, comprovar caminhos positivo e negativo, concorrência e retorno quando aplicáveis. Juntar versões, testes executados, falhas, itens ignorados, revisão, CI e evidência do comportamento visível.</p>
+<p>A <a href="cobertura.html">matriz de navegação</a> conserva as fontes. O <a href="plano.html">plano de implementação</a> ordena dependências. Os <a href="forge.html">pacotes de trabalho</a> detalham tarefas e saídas.</p>
+<footer><a href="decisoes.html">← Incompatibilidades</a><a href="plano.html">Ordem de implementação →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

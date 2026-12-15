@@ -1,0 +1,4313 @@
+[
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "cf8a476f06ece8c3f1379e4650a7b0351af48f329e4667bec4b43ce11bf43424",
+    "title": "🌈 Bifrost",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 837
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/FOUNDATIONAL-ARCHITECTURE.md",
+    "sha256": "3178527a5bf305960a616f0aa3b32132e5be322a13647f0630c9ef8e387c1852",
+    "title": "Arquitetura Fundacional (Level 0)",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 740
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/bifrost-provisioning-plan.md",
+    "sha256": "65eb6cafde7dfdc0c750eed54a1595da0bf1ddd17ee026b31fd400e8686d8f7b",
+    "title": "Plano de Provisionamento Multi‑Cloud do Bifrost",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 711
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/components/bifrost-api.md",
+    "sha256": "1cb777ce85322db841231c8cbca5d4d8cef58d60a55b84e80833ff85a351506b",
+    "title": "Bifrost API (BFF)",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 338
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/components/bifrost-controller.md",
+    "sha256": "799ca857f06e0952708c00af2be0ed5151596d78e41411522a68bca93e93d3fe",
+    "title": "Bifrost Controller",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 250
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/components/bifrost-core.md",
+    "sha256": "1453bb8e3a6dc8a4e314cbb4f717e65255491363048578fd988a36c9b4575f0b",
+    "title": "Bifrost Core & Common Libs",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 241
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/flows/FLUXO-EVACUACAO-STAMP.md",
+    "sha256": "3307cdab18bf78d3c9ed1598f3b09a862e9e240cc8927a41c185e8a9897ec0c5",
+    "title": "Fluxo de Evacuação de Stamp (ReHome)",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 230
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_B_Symbols_and_Abbreviated_Terms.md",
+    "sha256": "fd74399ebdfe327cd3509f09d5444480e068fa3ea7c9dc8a00b01afcff4f731a",
+    "title": "ISO/DIS 8583:2021(E)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 75
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md",
+    "sha256": "f04a38d4550a10612a4d51d6631a0100be2b36a3aebeeb40097240bb746656ec",
+    "title": "Annex C (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2555
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_D_Code_Listings.md",
+    "sha256": "aca0a7307c52c9db5a9939438a67b56c581962845967cbbe0eb23412282d3f6b",
+    "title": "Account reference codes (bit 51)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1456
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_E_Message_Class_Definitions.md",
+    "sha256": "e13252dac3a5058a29d8bbeccc068d39f6723ef8caf9900d7dcd059411802376",
+    "title": "Annex E (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2146
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md",
+    "sha256": "4c6209349e29a88cd74b9e44bce20a9be6e2f91ed98b0f3254a53847992850c6",
+    "title": "Annex F (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 59
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "sha256": "80e0ad064c2e6d0f1f40ccc51811db7746922d86fa65b73918c45ba64fed13ee",
+    "title": "ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 533
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "sha256": "554e9839572251459087dbccd8a5a9aa158afd2f4522a7a92669d8835a47e2c0",
+    "title": "ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 239
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_I_Data_Transparency.md",
+    "sha256": "8b2f850ab6a7db4ffd505893cee4b8209384769be4d45649819f7eee229c3a0d",
+    "title": "Protocols that transmit data using seven data bits and odd parity",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 129
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2021_Annex_J_Prior_Versions_of_ISO_8583.md",
+    "sha256": "86f2e63be9350a89e7eef3a66f54e34ed7248d069359cb30cf14f5f12547f8a1",
+    "title": "Annex J (Informative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 603
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/iso8583/ISO_8583_2023_Main_Document.md",
+    "sha256": "cfdd877c197e5cfb71f0cd46ad11d2d6ad6d3fd2a32ae4363fc0940826794f23",
+    "title": "INTERNATIONAL STANDARD",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1311
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/security/Bifrost_MITRE_Matrix.md",
+    "sha256": "07df5c1cf2634071fb4ebc63631ac3c2619f962b2571dc7048858c2cc8491b38",
+    "title": "MITRE ATT&CK Matrix – Bifrost Platform",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 113
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/security/Bifrost_Risk_Register.md",
+    "sha256": "775ce7580fccb2f9e5cdeba40e31c47ae42c5e44121b2fbfe19464e6d9857ea1",
+    "title": "Bifrost Risk Register – PCI-DSS / ISO 27001  ",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 13
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/security/Bifrost_Security_Checklist.md",
+    "sha256": "755fb23d2e8ac0e795e342575d087b4c8ad86cb35e77b23f8c17ca960cc9e3fd",
+    "title": "Bifrost Security Checklist – Technical Hardening  ",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 42
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/security/Bifrost_Threat_Matrix.md",
+    "sha256": "cd97e27a3f8b71068930a90f5b5ea00d0987ba859e3f0d106f8e58aab7045976",
+    "title": "Bifrost Threat Matrix  ",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 13
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/security/Bifrost_Threat_Model.md",
+    "sha256": "e4410856c389a1c19ecaaa4346fa79435d3aec6b9c44a4cb9c22e977ba9df751",
+    "title": "🛡️ Bifrost Threat Model – Modelagem Completa de Ameaças",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 433
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/BIF-000.md",
+    "sha256": "daff61bc8caa5cc71a054124b41db785dfa15f56ced7857e5333f8651eff74aa",
+    "title": "Épico: Biblioteca de Parsing e Montagem ISO 8583 (Engine ISO)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 64
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-001.md",
+    "sha256": "2afa6058d4b7fad2ee905da6860dd5f0850e59b3634b5e44749421c527a6a896",
+    "title": "História: Camada de Tipos e Formatação de Primitivos ISO",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 9,
+    "lines": 428
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-002.md",
+    "sha256": "47589373a720c9b3c2953df02d0cb1a9deb0101aa1e994b2b0a45de3f5dfae87",
+    "title": "História: Engine de Gestão de Bitmaps Primary/Secondary",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 9,
+    "lines": 305
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-003.md",
+    "sha256": "d64ad523d5d7c3f4074f273bb86d25f6509a207fe5fb3680930ef5067c54f5bb",
+    "title": "História: Dicionário de Data Elements (Registro dos Bits)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 16,
+    "lines": 790
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-004.md",
+    "sha256": "b032a4120d909e0a23cb1a20d2707aa46e5adf174a33a6e89f3b48fefda02225",
+    "title": "História: Processador de MTI e Lógica de Mensagens",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 11,
+    "lines": 382
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-005.md",
+    "sha256": "fe125ba53ee4caf932fb9a4d2a458baf33b4b00e409d91570c323c980b66e278",
+    "title": "História: Implementação do Packer (Serializador ISO)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 10,
+    "lines": 465
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-000/STORY-006.md",
+    "sha256": "200dec2f4a2230c64e5e1d106373573f170d0ae67b614f03d818c5b25e619897",
+    "title": "História: Implementação do Unpacker (Deserializador/Parser ISO)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 12,
+    "lines": 615
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/BIF-001.md",
+    "sha256": "2766426e883b0d850c19859e03c47598a4be67289636cbc939b5542db37187b6",
+    "title": "Épico: Simulador Transacional ISO8583:1993 Full-Stack (Parser, Rules & Socket)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 66
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-001.md",
+    "sha256": "877d0bb16157761102bb00e99f880010b1fcd62643a3721661d7d94b03e57d28",
+    "title": "História: Infraestrutura Socket e Echo Test (1804)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 4,
+    "lines": 179
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-002.md",
+    "sha256": "db599ea6c1a46d11bb1441ba14a26c107d76d22abb8b277d30c6bb33c49b04ad",
+    "title": "História: Venda Financeira Débito (1200)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 4,
+    "lines": 184
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-003.md",
+    "sha256": "644907b65f112c8e338467857c35ea89efae4d3f4331ec61bda23f8678af5378",
+    "title": "História: Venda Crédito e Parcelado (1200)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 144
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-004.md",
+    "sha256": "aa39812c42c76fc97083cfa3b42ccee4473cd6edb27742df40839919a29b0e28",
+    "title": "História: Cancelamento e Desfazimento (1420)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 2,
+    "lines": 133
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-005.md",
+    "sha256": "47986af841f4f50d49e6486be8939b02636e1b4aa251ed96de582e6ad76e6116",
+    "title": "História: Transações de Transporte (MTT/KFT)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 4,
+    "lines": 133
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-006.md",
+    "sha256": "68b188a928ffd32ab22d6d3fbf1bfdbd15e80a3785a40f3fb0a8e005efe0cb9f",
+    "title": "História: Recuperação de Débito em Transporte (Debit Recovery)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 124
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-007.md",
+    "sha256": "df9bbab4e7d42d58ac6cd57372775962196728f335c3cc50f5a844706d350182",
+    "title": "História: Transações de Voucher (Benefício)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 131
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-008.md",
+    "sha256": "1320d544023dd68f0e9f4654c923ea19ff6fa4f37f901fad02945e3ac652ae6f",
+    "title": "História: Pré-Auth (1100) e Captura (1200)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 134
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-009.md",
+    "sha256": "f4ef18b3953d7c6962eef8d36d1b653f0ba402162bb72b5b03acf4a0d6bc1b12",
+    "title": "História: API de Cadastro de Estabelecimentos e Terminais",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 166
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-010.md",
+    "sha256": "7f6a4f2b86209dbfcf23784742b56181936f8612f2aa5740778522ef97c2db5e",
+    "title": "História: Venda Débito Sub-Adquirente (1200)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 2,
+    "lines": 128
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-011.md",
+    "sha256": "6059b6357465d21e0986d762894a64b901560809b4adf8ed86a4d5819c91a663",
+    "title": "História: Venda Crédito Sub-Adquirente (1200)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 1,
+    "lines": 104
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/docs/stories/BIF-001/STORY-012.md",
+    "sha256": "6151b988d478cc7e394270a87a58aadab49a10c6f3a3384abeb6c39e7b1f5be5",
+    "title": "História: Venda Voucher Sub-Adquirente (1200)",
+    "status": "História incorporada às specs",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 107
+  },
+  {
+    "path": "bifrost-old/v1/Bifrost/src/web/index.html",
+    "sha256": "c492cc410e783ec4fbcb12f4d4f23ffc408c3c48a645ac20e53e1ac1ab29b949",
+    "title": "index.html",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 64
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "02a08ce6679fc6c43046e2a4874c40bbaedc6de9e9df546296b17970752b645c",
+    "title": "🔨 Brokkr",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 854
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/components/brokkr-api.md",
+    "sha256": "ca53159f2eeb1c75e74a100f9f6bdc60fa259a93e6693b80c5c05c4b39d988e5",
+    "title": "Brokkr API (Webhooks)",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 73
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/components/brokkr-controller.md",
+    "sha256": "9f3403f14e3511ab3071d6dae1416f2bd0c8c6d5583df618f6247210ee9588e0",
+    "title": "Brokkr Controller (Manager)",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 151
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/components/brokkr-core.md",
+    "sha256": "1e2441e575a8e954b32ad4dabdf29cf864787a3663f0f51e39f15906d3b6312d",
+    "title": "Brokkr Core (Cell Engine)",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 87
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/security/MITRE_Matrix.md",
+    "sha256": "a61bf9b93ad88e12e7969b96d62f3b783605ccd956e6f3b8151776f507d58c9b",
+    "title": "🎯 Brokkr MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/security/Risk_Register.md",
+    "sha256": "a745d3bb1d4c7a4e0ea2f3725e80a07ff48d833d1711017afe163e69d74d0936",
+    "title": "📋 Brokkr Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/security/Security_Checklist.md",
+    "sha256": "a4a57d53b052725d0ba83de49af557063c07615e6eed625a565e099b985c39ee",
+    "title": "✅ Brokkr Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 29
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/security/Threat_Matrix.md",
+    "sha256": "bd4a651555799c5223ae75c008db4347445120dbcf69cdd390ff95621d9dd226",
+    "title": "⚔️ Brokkr Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/security/Threat_Model.md",
+    "sha256": "3e6be302a4a183febd3a82a1adcc7208ce29916bfc2dafe8b052094b00258ab9",
+    "title": "🛡️ Brokkr Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 48
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Brokkr/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "1ba01f5340860e55b93c8142d25c08fbcddc381179153b798c7ae2bb5bef5a03",
+    "title": "⚖️ Forseti",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 792
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/components/forseti-api.md",
+    "sha256": "5ba6950e6dedc5285b01d68a0fd88c4a27388caa11b81bcdcbcc9cf76615f442",
+    "title": "Forseti API (Financial Gateway)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 81
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/components/forseti-controller.md",
+    "sha256": "c6ca5249ebdfb681a74581f4ea0719236e13c11b2ea1f4ae9721be2d9378b9f8",
+    "title": "forseti-controller.md",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 109
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/components/forseti-core.md",
+    "sha256": "e662588bfc1d7e159b862ec75821140d594069cf2cab746611b6201660bf7b61",
+    "title": "Forseti Core (Settlement Engine)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 67
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/security/MITRE_Matrix.md",
+    "sha256": "d780fa855f674684c39e206873ff0f22f812a67b601f76cdaec1c30277597655",
+    "title": "🎯 Forseti MITRE ATT&CK Matrix",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/security/Risk_Register.md",
+    "sha256": "ec8efcaaa3c00d78f26f63ef43b05c106f7e95e7acf3b91d7a61c5dace004f0e",
+    "title": "📋 Forseti Risk Register",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/security/Security_Checklist.md",
+    "sha256": "999b390715d809947461f4c0f078a461d31186ff7e9fa5296acf3e561f80386e",
+    "title": "✅ Forseti Security Checklist",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 28
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/security/Threat_Matrix.md",
+    "sha256": "15bade2293ee61769d5b960769475f5b49f495313e34f06aa3320ba317d16862",
+    "title": "⚔️ Forseti Threat Matrix",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 15
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/security/Threat_Model.md",
+    "sha256": "138c25d17192e984b11b4ec13f9205023472aacc85e1c859ba0eee9eac23fa03",
+    "title": "🛡️ Forseti Threat Model",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Forseti/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "ca9850719a80b6e2c9be9a2b56d74e537c3da6982b5fd86a483404fe8e4ec387",
+    "title": "🦅 Heimdall",
+    "status": "Histórico a reconciliar",
+    "chapter": "alocacao",
+    "scenarios": 0,
+    "lines": 830
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/components/heimdall-api.md",
+    "sha256": "9c47aebdbd6623e9c69f57e0335e010b36a2f0f86719b9e24d39e77b970c7998",
+    "title": "Heimdall API (Management)",
+    "status": "Histórico a reconciliar",
+    "chapter": "alocacao",
+    "scenarios": 0,
+    "lines": 125
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/components/heimdall-controller.md",
+    "sha256": "9e931affc6a688c054c2dd83af02f7802f3e30e501c8ac820784cc4ba1adfc22",
+    "title": "heimdall-controller.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "alocacao",
+    "scenarios": 0,
+    "lines": 104
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/components/heimdall-core.md",
+    "sha256": "4523957e122e19ca3c23d65822f8f24ad3b53cf0d0cbe39a58fee6a032a7f7d8",
+    "title": "Heimdall Core (Publisher)",
+    "status": "Histórico a reconciliar",
+    "chapter": "alocacao",
+    "scenarios": 0,
+    "lines": 138
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/security/MITRE_Matrix.md",
+    "sha256": "c0c3a65f95d1d4bb5d1123c345ed58d29316bd6cf29b415b64325861f7660dbe",
+    "title": "🎯 Heimdall MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 93
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/security/Risk_Register.md",
+    "sha256": "723b980767d60b2ccc0aba66dda74e87ed35870a93515b17fb42fcb93a299a81",
+    "title": "📋 Heimdall Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 53
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/security/Security_Checklist.md",
+    "sha256": "80a830aa0f9261e0861526b22c285245afb6093e6e5ec6c6bc2a421d0afca267",
+    "title": "✅ Heimdall Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 70
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/security/Threat_Matrix.md",
+    "sha256": "beacd447b162e34cf7eae1a81084bdfb96a43d4bf84af06c070a1dbc925f5297",
+    "title": "⚔️ Heimdall Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 43
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/security/Threat_Model.md",
+    "sha256": "7013785b2fbb0c0d7f9d2747844e5c74a959d03765b71a00f8846c18332af0be",
+    "title": "🛡️ Heimdall Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 148
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Heimdall/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "bf271be630e3f872733cd31a324d4d79e392bd9e4e628136c77bb793ec4cb41f",
+    "title": "ARCHITECTURE-OVERVIEW.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "venda",
+    "scenarios": 0,
+    "lines": 1031
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/components/huginn-api.md",
+    "sha256": "6f47750731182a680dc6402202ce7ebadab12909e11f80ca1451d324a8bf6325",
+    "title": "huginn-api.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "venda",
+    "scenarios": 0,
+    "lines": 89
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/components/huginn-controller.md",
+    "sha256": "d36ad011948ea2a390d799cc0c322a8d076f3d8d6e87f476ca4484c9b4b0996f",
+    "title": "huginn-controller.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "venda",
+    "scenarios": 0,
+    "lines": 77
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/components/huginn-core.md",
+    "sha256": "a8dc96e52ea71c7eda604beeae9f36550d46fd1487a6ec43dba1578ec0dee41e",
+    "title": "huginn-core.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "venda",
+    "scenarios": 0,
+    "lines": 79
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/security/MITRE_Matrix.md",
+    "sha256": "ebef30a4c5b34b0418d461df10437de017bf0f4b9e7b05fd5b3e7efdd81d8345",
+    "title": "🎯 Huginn MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 20
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/security/Risk_Register.md",
+    "sha256": "35e24191516fe5648da5af423a74cefffc7dfe877c1344bc4329a96b219356e2",
+    "title": "📋 Huginn Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/security/Security_Checklist.md",
+    "sha256": "d013f6ad4eac2b3edea65fa2013df8597db1702c65375693e34e60396806b87a",
+    "title": "✅ Huginn Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 36
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/security/Threat_Matrix.md",
+    "sha256": "c0de2d62021c5a8461fa2e0582658b39ca89bd194c34ac1580d16e40bd9c0610",
+    "title": "⚔️ Huginn Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/security/Threat_Model.md",
+    "sha256": "0bf6a99c02689bb1cfcb9dda76b280bd173ccf0a4b518ce0d712a6c8343699d6",
+    "title": "🛡️ Huginn Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 99
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/spec/api/Rest/openapi.yaml",
+    "sha256": "f2ab78cb3a436be7462cf27e88693c0d14b74675fe69ea0fb240123aa09aaf85",
+    "title": "openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 84
+  },
+  {
+    "path": "bifrost-old/v1/Huginn/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/IMPLEMENTATION_ROADMAP.md",
+    "sha256": "da16c28a9876c337e23a70fb1263877fc71a1c252717d309f425d5d45975724d",
+    "title": "Roteiro de Implementação e Dependências do Bifrost",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 110
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "43ad2d8dd2634f09b4fa7a881d2c68dfbbb1bf2ff80cd3df4608b4f3a72ddbd8",
+    "title": "ARCHITECTURE-OVERVIEW.md",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 655
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/components/mimir-api.md",
+    "sha256": "166c76562e36339f7312899370dd379015735810b3a60400c4dd3171067ae84e",
+    "title": "mimir-api.md",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 90
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/components/mimir-controller.md",
+    "sha256": "c6ac105ed1b18dbe196ba074ed1da7f77726c934b0faab1d3d156ed63436210c",
+    "title": "mimir-controller.md",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 87
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/components/mimir-core.md",
+    "sha256": "8623ff500a4cd04d4945c2f6e84a2717d4dc3369f2b85b861068216744ad92a2",
+    "title": "Mimir Core (Config Engine)",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 75
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/security/MITRE_Matrix.md",
+    "sha256": "7809628de6257c41f578a111ae9d5df3dde03f8703ff8da8fc61408ff8734961",
+    "title": "🎯 Mimir MITRE ATT&CK Matrix",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 15
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/security/Risk_Register.md",
+    "sha256": "af1e198bb00820abc252c44478111c05faad6bed19793d11c214f77500b2d9f0",
+    "title": "📋 Mimir Risk Register",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/security/Security_Checklist.md",
+    "sha256": "4619cb41daefc6786d9d3a3a44cd505451706c21b7e0dc3edab0abfba7318475",
+    "title": "✅ Mimir Security Checklist",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 28
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/security/Threat_Matrix.md",
+    "sha256": "06187fe6bd27962e194597587ec8117e5a57b33494bfbc8fc1967d5c6e36a8c7",
+    "title": "⚔️ Mimir Threat Matrix",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 15
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/security/Threat_Model.md",
+    "sha256": "73984d9e2a04167c1b919b32e0035eea6c4b86be56ed0926b810cfea312f908e",
+    "title": "🛡️ Mimir Threat Model",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 48
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Mimir/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Repartido entre Vanir e Huginn",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "75be5426d1978605e3d9a0a94a39a192d8d5dbf911ef4c89034a53c70c27020a",
+    "title": "ARCHITECTURE-OVERVIEW.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 1031
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/components/muninn-api.md",
+    "sha256": "1a11d268949ab51044bf542b0c3fb6fdd9fb589bae0d8841e4322ba98f032f5b",
+    "title": "Muninn API (Interface)",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 154
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/components/muninn-controller.md",
+    "sha256": "af8279e8707a04750c1c7640df36954b88883fafce9d408823be8c65ac0f2b2c",
+    "title": "muninn-controller.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 122
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/components/muninn-core.md",
+    "sha256": "ffb6a9a21e21f58e63afb6dddf406f6e3792d4f7e622a8d668d56fd42f724d52",
+    "title": "Muninn Core (SDK Engine)",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 118
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/security/MITRE_Matrix.md",
+    "sha256": "cbeae6ade881209061adfedd2a6b0c6c5f87e6354aced8b2fec791acd1de08d9",
+    "title": "🎯 Muninn MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/security/Risk_Register.md",
+    "sha256": "8abf536546e02674d400070b5791f2210946790c58d229209e139768a94f3927",
+    "title": "📋 Muninn Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/security/Security_Checklist.md",
+    "sha256": "5665f5685b6493f9bb387b006a6db3315524a430bcafc24d753d14ca61b241f4",
+    "title": "✅ Muninn Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 28
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/security/Threat_Matrix.md",
+    "sha256": "e13192d1320cf752a7509813ea04b9f388cbd6d7bc8f5fa4cc68c105fa0d2263",
+    "title": "⚔️ Muninn Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/security/Threat_Model.md",
+    "sha256": "d8053c4396ae9526355799273571427391580f09bc6ddc6a83803f2ebb273a3a",
+    "title": "🛡️ Muninn Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 58
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/spec/api/Rest/openapi.yaml",
+    "sha256": "2f841572dac161145b3de145ebd4c024d616325207354fde8a45a2ca0570e1e7",
+    "title": "openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 104
+  },
+  {
+    "path": "bifrost-old/v1/Muninn/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/README.md",
+    "sha256": "28a64b52f9cca5344430e1167db4b2f7fef67db49e3d64b1766359c8fbba4b3f",
+    "title": "Bifrost",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 106
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "a951bb2124f6e6002c31f6ddc2afd3936b75a155e687c7fc10bfbc67b766dafa",
+    "title": "Exemplo: StampSpec agnóstica de cloud",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 1019
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/components/sindri-api.md",
+    "sha256": "1d032610f2d87629d959bade0369eee6c8a94a0709dea9b07f30d16935aad3b1",
+    "title": "Sindri API (Provisioner)",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 96
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/components/sindri-controller.md",
+    "sha256": "3245aa7adc7169b4d428ba039b27ec817e92eb1913474eadf92a3fd7ac69f652",
+    "title": "sindri-controller.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 110
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/components/sindri-core.md",
+    "sha256": "a5a95a2e48a4780653d2034e13b0ec0c7f76351a58ee33a2647fd5c81386c10d",
+    "title": "Sindri Core (Infra Engine)",
+    "status": "Histórico a reconciliar",
+    "chapter": "infra",
+    "scenarios": 0,
+    "lines": 83
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/security/MITRE_Matrix.md",
+    "sha256": "b90a01494f7ad2ad1fcac1a75b40d6512433840987f096307e69c480c228d1c5",
+    "title": "🎯 Sindri MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/security/Risk_Register.md",
+    "sha256": "db35047939c93ebfc48b58ee7ad59ccf9d5dc2f71fbe9cb2a4eb8409774b53cf",
+    "title": "📋 Sindri Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/security/Security_Checklist.md",
+    "sha256": "765db527397f5c392e0a755275f8a90b974a493b963855136a467b1fb9d0fcb2",
+    "title": "✅ Sindri Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 28
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/security/Threat_Matrix.md",
+    "sha256": "c6c3b8ccdd3508dbb82b843854ef5b6b79c0539a2de49b8cd618865e471ff55e",
+    "title": "⚔️ Sindri Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/security/Threat_Model.md",
+    "sha256": "e0ea0e25779913d943e2e13bf4128c1e6ed64da8e35660913a01e7336fa67439",
+    "title": "🛡️ Sindri Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Sindri/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "2c3c8babae5f64bb5d9c7332d8fa31805aeb4087fbbbccb29e5a72a983cbbe11",
+    "title": "Operador 1",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 691
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/components/svalinn-api.md",
+    "sha256": "1e673b7be6906de45552edbcfcf0ce82cd6f6177b8b4f471e1b256aaefd57e42",
+    "title": "Svalinn API (PKI Interface)",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 83
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/components/svalinn-controller.md",
+    "sha256": "7aa117f01be10d55e6a194f0fec1a673e24c225b2835ee3a9693097c2fd3c0ff",
+    "title": "Svalinn Controller (CRL Distributor)",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 77
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/components/svalinn-core.md",
+    "sha256": "749a3b4575f3e76410e512898a61df894d24a10dda9f31f82d08cb022e4dd229",
+    "title": "Svalinn Core (Trust Broker)",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 78
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/components/svalinn-crl-distributor.md",
+    "sha256": "570f43ffe6bb25058178362371f30f7e324c7d845e164551df262c06d7d2e1e7",
+    "title": "svalinn-crl-distributor.md",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 107
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/components/svalinn-issuer.md",
+    "sha256": "333090b72c70af7641160eae6f8decb038121beb7431b1e6d481811de2390e21",
+    "title": "svalinn-issuer.md",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 164
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/components/svalinn-opa.md",
+    "sha256": "3933f3b3a25ee296c7fcb6e1e484156b70e80d45fe5c832c2c43db1b08fa9880",
+    "title": "Bloqueio padrão (Deny by Default)",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 194
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/security/MITRE_Matrix.md",
+    "sha256": "f92eb81aa5e3e893d044c42d48e53ab7dafd9f5459b3d7b210e84101f526d952",
+    "title": "🎯 Svalinn MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/security/Risk_Register.md",
+    "sha256": "80b49d7749fa0f26bc5588d5c46696e10a6e1430b87b52036f38a6c4f8c4b5d8",
+    "title": "📋 Svalinn Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/security/Security_Checklist.md",
+    "sha256": "2eb1d1cab7d80a0192be23058795f22bd585078a7dff8ceb045b636880a017ae",
+    "title": "✅ Svalinn Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 29
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/security/Threat_Matrix.md",
+    "sha256": "45373771d60b42c864f755ce1ec814cbbc1d49e3a2a931d0ab9016f8e8d62ea8",
+    "title": "⚔️ Svalinn Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/security/Threat_Model.md",
+    "sha256": "4b66351abc9bc9c4058d59edffecfe3c8f3b17bd2629a5e2a0783a53bd325d7e",
+    "title": "🛡️ Svalinn Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 69
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/spec/api/RabbitMQ/svalinn-asyncapi.yaml",
+    "sha256": "959ccbc102d45d9f9ddacfb166329b04e260ea6c2a826888efb6c860b3562d9d",
+    "title": "svalinn-asyncapi.yaml",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 94
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/spec/api/Rest/openapi.yaml",
+    "sha256": "910e34c0f56be1425df75c42060b12f41f79f5df0117604aed13dc597f3f28b2",
+    "title": "openapi.yaml",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 84
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/spec/api/Rest/svalinn-openapi.yaml",
+    "sha256": "fa0346b55040c3f867a74e25beaa4541b84f2c6f7ab7ff1bc30213bde288fbb8",
+    "title": "svalinn-openapi.yaml",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 266
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/spec/api/gRPC/svalinn.proto",
+    "sha256": "48e6d05d596c26c7c80646310c08d1fcf38becbfcc7eb5c210dcd0bab4c36ed2",
+    "title": "svalinn.proto",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 118
+  },
+  {
+    "path": "bifrost-old/v1/Svalinn/docs/spec/k8s/svalinn-injection-spec.md",
+    "sha256": "9ed8d6e23bb1031b544ffed2ab5dcfcfb5ff0d37e71981c6f71de069ec36c2c5",
+    "title": "svalinn-injection-spec.md",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 128
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "88a6983e0ae3e977c50c0f31c79fd7c7fe81f3fb611526187a91ebe662e94d2b",
+    "title": "ARCHITECTURE-OVERVIEW.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 752
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/components/vanir-api.md",
+    "sha256": "69e33b873ea86fcfa0456ab25fe008764377ef4410509ed6457e26a86936527b",
+    "title": "vanir-api.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 158
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/components/vanir-controller.md",
+    "sha256": "69ce96f4e5b96563234a908fa46354a1d1680b7d149fbe88fded542723690594",
+    "title": "vanir-controller.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 129
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/components/vanir-core.md",
+    "sha256": "ddf02b1f95ac932b4b6f55e171d77efdef535c59f076dca81d4e39a8d0a5abbe",
+    "title": "vanir-core.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 172
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/flows.md",
+    "sha256": "29f5007b76c618e17e9722349bc4d94b9387b489b0a7f513f70ae1f69cbdb43b",
+    "title": "flows.md",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 193
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/security/MITRE_Matrix.md",
+    "sha256": "4fbef65201366c45643d4001bcb5f7cfd93a046826f2822e0c443e798f78c6ba",
+    "title": "🎯 Vanir MITRE ATT&CK Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/security/Risk_Register.md",
+    "sha256": "1b9653bd65a6c4349378943cf4d9f1c123c9116bc278cda77e641e097da9c379",
+    "title": "📋 Vanir Risk Register",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/security/Security_Checklist.md",
+    "sha256": "6c050ca2bc8dc865c9503ffd1b5fdc06a554ca0d04ed508d7b589a77bf1fc9c9",
+    "title": "✅ Vanir Security Checklist",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 28
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/security/Threat_Matrix.md",
+    "sha256": "260db221e1bbdc0c072c9714bbe875abc6d793525063cd0f90382c5f203cb0ad",
+    "title": "⚔️ Vanir Threat Matrix",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/security/Threat_Model.md",
+    "sha256": "dadb28358d8f5625d78e9a01eb47325411df809d4179a44305d18473d78b8afd",
+    "title": "🛡️ Vanir Threat Model",
+    "status": "Reconciliar controles históricos",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/spec/api/RabbitMQ/vanir-asyncapi.yaml",
+    "sha256": "3fe723b0d03f153bcab6faa38b94e2c9054d2a124deff11c3a10854075b6595c",
+    "title": "vanir-asyncapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 118
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/spec/api/Rest/openapi.yaml",
+    "sha256": "4c0988a36da19083e975b7959c8bf79cd8cb76d0423aabbf9d7c69025321c849",
+    "title": "openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 58
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/spec/api/Rest/vanir-openapi.yaml",
+    "sha256": "79ff50e46ac568f7ad77b009397b367966b65afcc78d441e11ae01494b3b2ec6",
+    "title": "vanir-openapi.yaml",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 338
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/docs/spec/api/gRPC/placement.proto",
+    "sha256": "82660435368035f6b15c7b804e1e83b09f142781326fe8684260fcc76ca215a1",
+    "title": "placement.proto",
+    "status": "Contrato histórico para comparar",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 57
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/infra/db/seeds/001_emv_tags_seed.sql",
+    "sha256": "30f7e5ec909d1a4a589b6009bed60d28eb5eae7faa47f9d283b7beb649a64169",
+    "title": "001_emv_tags_seed.sql",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 61
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/infra/db/seeds/002_mcc_codes_seed.sql",
+    "sha256": "b81de4bcc8586764fb142ee0259dba273b9633053508373d0b231166ef032abd",
+    "title": "002_mcc_codes_seed.sql",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 277
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/infra/db/seeds/003_card_brands_seed.sql",
+    "sha256": "d3a5677a020ef9e9c9a6b9c81eb90859fbe71d19d0336c2f0321df42f3fcbf21",
+    "title": "003_card_brands_seed.sql",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 102
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/infra/db/seeds/004_card_bins_seed.sql",
+    "sha256": "dc5b99ed64d8b978f92a052e8f7734efa94defb7e0a4f39c4aa7f769a48401b3",
+    "title": "004_card_bins_seed.sql",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 235
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/infra/db/seeds/005_emv_aids_seed.sql",
+    "sha256": "af8e90099c8b6278bae13f43cb1d6120f90240b6377d49b1a763617ae06d7539",
+    "title": "005_emv_aids_seed.sql",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 204
+  },
+  {
+    "path": "bifrost-old/v1/Vanir/infra/db/seeds/006_emv_capks_seed.sql",
+    "sha256": "70ca9b1326cf6cd80db2b2854fece3e8ad60b56d5bf662edca034a88776f55be",
+    "title": "006_emv_capks_seed.sql",
+    "status": "Histórico a reconciliar",
+    "chapter": "entrada",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "ec7851a1f870ad5be4e938f4783928e9be680d01026892113d45398d44699086",
+    "title": "ARCHITECTURE-OVERVIEW.md",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 716
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-api.md",
+    "sha256": "8bcdf2009304e25d78a82dad5dd4f42824081c1b7a19ac4b8362861b4c8b0da9",
+    "title": "Yggdrasil API (Sidecar Interface)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 97
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-cache.md",
+    "sha256": "36cea1325ec51ec1759f7f982741ebf5028f7aa7fa80951039f58e68e92600b3",
+    "title": "Yggdrasil Cache (In-Memory Data Grid)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 186
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-controller.md",
+    "sha256": "b284a425729f3e53d96c57fd249ab53f285ee9b014a2ad3f12aa42e465375b2c",
+    "title": "Yggdrasil Controller (Consensus Orchestrator)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 90
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-core.md",
+    "sha256": "02321955dac0c179ae2aea93f88675e19d14eb16e7cefbbf85dd2513e498e6ed",
+    "title": "Yggdrasil Core (Ledger Protocol)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 72
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-sidecar.md",
+    "sha256": "ab8170002430017c4a99943bac29665ea2d57c8c7f47ee6a5479abbed88b589d",
+    "title": "Yggdrasil Sidecar (Data Plane)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 521
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-store.md",
+    "sha256": "cac256ea7f842471eb8fd2bb4651fd8061f84aaac6080ba61d540d3d574326a1",
+    "title": "Yggdrasil Store (Distributed Database)",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 912
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-streamer.md",
+    "sha256": "b516cac95a9655e1a735cf2d64aa64620acb23cac2fa9b582b3165663a545527",
+    "title": "yggdrasil-streamer.md",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 361
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/components/yggdrasil-topology.md",
+    "sha256": "c704eaaa72280ddcb7a2aa20144946a9c5673b5877d13b169180be1af99c3b35",
+    "title": "🌊 Yggdrasil Topology",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 228
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/security/MITRE_Matrix.md",
+    "sha256": "4a4d7187cdc27f92e0d9f77b4df2fcc7ac8c6633a4d76f7477fa9ce3a9b7af4d",
+    "title": "🎯 Yggdrasil MITRE ATT&CK Matrix",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/security/Risk_Register.md",
+    "sha256": "b4e5087871589f84cc6d20343e321e9e8992e9209d608b2a30025d5e7eb3ada9",
+    "title": "📋 Yggdrasil Risk Register",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/security/Security_Checklist.md",
+    "sha256": "0f197b3225d943b02cf6f761cba2988112671f3ab023b61613544bd00de213ed",
+    "title": "✅ Yggdrasil Security Checklist",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 29
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/security/Threat_Matrix.md",
+    "sha256": "c2f08077d46b275e1542242d41a03259a30b7606d0db397787a60142a41fbf0b",
+    "title": "⚔️ Yggdrasil Threat Matrix",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/security/Threat_Model.md",
+    "sha256": "b5f40d58b6e1abd4de38d5d71d4472c206c4ea624d45233df829ff408f3b0d32",
+    "title": "🛡️ Yggdrasil Threat Model",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 57
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/spec/api/RabbitMQ/default-asyncapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-asyncapi.yaml",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/spec/api/Rest/default-openapi.yaml",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default-openapi.yaml",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/spec/api/Rest/openapi.yaml",
+    "sha256": "fede479ff4164133263dc2b113b9ce08a2a67a35de1be07ade5cabbe5def3b0e",
+    "title": "openapi.yaml",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 47
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/spec/api/gRPC/default.proto",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "default.proto",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 0
+  },
+  {
+    "path": "bifrost-old/v1/Yggdrasil/docs/spec/k8s/yggdrasil-sidecar-injection.md",
+    "sha256": "024c52bd185e593332b2e54393503715313c2045750d5143b5988c41071a92ca",
+    "title": "yggdrasil-sidecar-injection.md",
+    "status": "Fora do escopo",
+    "chapter": "decisoes",
+    "scenarios": 0,
+    "lines": 119
+  },
+  {
+    "path": "bifrost-old/v1/crossplane-vs-terraform-analysis.md",
+    "sha256": "7b8522cc7bac62b2df0617ebdde177b7fd40bbd7800bec3216875c9eb2c2b25c",
+    "title": "Análise: Crossplane vs Terraform no Bifrost",
+    "status": "Histórico a reconciliar",
+    "chapter": "arquitetura",
+    "scenarios": 0,
+    "lines": 212
+  },
+  {
+    "path": "bifrost-old/cielo_mapa_bits.md",
+    "sha256": "bc7a01afd99761375d59d1f4307530e8a516cd2ae02eae9e8f01ae014fe5be8e",
+    "title": "Descrição dos BITs – Formatação das Mensagens (Cielo TEF Dedicado)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 461
+  },
+  {
+    "path": "bifrost-old/cielo_messages.md",
+    "sha256": "3195b6a69f4ce509a1d8bbca55b4404180ece57acdd971fd3896549a484764f1",
+    "title": "Transações de Autorização (Financeiras e Consultas)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 119
+  },
+  {
+    "path": "b8583/CHANGELOG.md",
+    "sha256": "3a724cddb22f840f5388fdbc3dc1432b9131aca7657e8144a539fc75b9d72f9a",
+    "title": "Changelog",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 53
+  },
+  {
+    "path": "b8583/CLAUDE.md",
+    "sha256": "5ce60971433a3bd80ebb7c75497325d8caafe21c1b7b6508bd61ff457506e55d",
+    "title": "CLAUDE.md",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 172
+  },
+  {
+    "path": "b8583/CONTRIBUTING.md",
+    "sha256": "162ab89c543e6c9304cce904f7b71493995df5e4e9a1012492db5ce6798e79cf",
+    "title": "Contributing to b8583",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 53
+  },
+  {
+    "path": "b8583/README.md",
+    "sha256": "1e78f1f574e2f4d81d5b1167941404987f9c5774d2895821387517a52d2709f3",
+    "title": "B8583 — Biblioteca ISO 8583 para Java 21",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 2,
+    "lines": 2134
+  },
+  {
+    "path": "b8583/SECURITY.md",
+    "sha256": "3be48b9c5f49f05b904632f50240ec6abda1ab6becd07811199848e4f30e34a2",
+    "title": "Security Policy",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 32
+  },
+  {
+    "path": "b8583/docs/GUIDELINES.md",
+    "sha256": "808b4320e5a2c56e77f855dfa8dc2024b5c9451c7437dc8a54f72b25c0262417",
+    "title": "Diretrizes de Desenvolvimento — b8583",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 264
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_B_Symbols_and_Abbreviated_Terms.md",
+    "sha256": "fd74399ebdfe327cd3509f09d5444480e068fa3ea7c9dc8a00b01afcff4f731a",
+    "title": "ISO/DIS 8583:2021(E)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 75
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_C_Data_Element_Definitions.md",
+    "sha256": "f04a38d4550a10612a4d51d6631a0100be2b36a3aebeeb40097240bb746656ec",
+    "title": "Annex C (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2555
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_D_Code_Listings.md",
+    "sha256": "aca0a7307c52c9db5a9939438a67b56c581962845967cbbe0eb23412282d3f6b",
+    "title": "Account reference codes (bit 51)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1456
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_E_Message_Class_Definitions.md",
+    "sha256": "e13252dac3a5058a29d8bbeccc068d39f6723ef8caf9900d7dcd059411802376",
+    "title": "Annex E (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2146
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md",
+    "sha256": "4c6209349e29a88cd74b9e44bce20a9be6e2f91ed98b0f3254a53847992850c6",
+    "title": "Annex F (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 59
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "sha256": "80e0ad064c2e6d0f1f40ccc51811db7746922d86fa65b73918c45ba64fed13ee",
+    "title": "ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 533
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "sha256": "554e9839572251459087dbccd8a5a9aa158afd2f4522a7a92669d8835a47e2c0",
+    "title": "ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 239
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_I_Data_Transparency.md",
+    "sha256": "8b2f850ab6a7db4ffd505893cee4b8209384769be4d45649819f7eee229c3a0d",
+    "title": "Protocols that transmit data using seven data bits and odd parity",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 129
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2021_Annex_J_Prior_Versions_of_ISO_8583.md",
+    "sha256": "52b0563456d92dbf959623665e626694b348fd3d8a924cfa4fe4e2a571b9ed86",
+    "title": "Annex J (Informative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 546
+  },
+  {
+    "path": "b8583/docs/ISO_8583_2023_Main_Document.md",
+    "sha256": "cfdd877c197e5cfb71f0cd46ad11d2d6ad6d3fd2a32ae4363fc0940826794f23",
+    "title": "INTERNATIONAL STANDARD",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1311
+  },
+  {
+    "path": "b8583/docs/adr/ADR-001-java21-minimal-deps.md",
+    "sha256": "9debf72fe96bfc95f1806a6f372e073d2c27bca7f810621304a401e82e132386",
+    "title": "ADR-001: Java 21 e Dependências Mínimas",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 122
+  },
+  {
+    "path": "b8583/docs/adr/ADR-002-annotation-driven-serialization.md",
+    "sha256": "39246a7244429aa3789ae4c1094a2aca9f09f2127f4e270050f7204a530837e2",
+    "title": "ADR-002: Serialização via Reflexão e Anotações",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 173
+  },
+  {
+    "path": "b8583/docs/adr/ADR-003-multi-version-dialects.md",
+    "sha256": "d54e8dfa60205d2c4fb190f0624815309453111eddd28c7cb2babf91a6403d66",
+    "title": "ADR-003: Suporte Multi-Versão ISO via Dialetos",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 203
+  },
+  {
+    "path": "b8583/docs/adr/ADR-004-error-handling.md",
+    "sha256": "3e3b2d89a3a2aa69519f45aa9c1897fa60c422ebc21ef4e1ca6b51d222c07584",
+    "title": "ADR-004: Estratégia de Tratamento de Erros",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 143
+  },
+  {
+    "path": "b8583/docs/adr/ADR-005-thread-safety-immutability.md",
+    "sha256": "b376aed66f0680a8f90f92ccfd8124fb1243aadc97c93a8a4b513bd991c24402",
+    "title": "ADR-005: Thread-Safety e Imutabilidade",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 142
+  },
+  {
+    "path": "b8583/docs/adr/ADR-006-testing-strategy.md",
+    "sha256": "5d30e77cf53556498b48dba478e07bf05518301ba06bfcfcc6e5766ec7561317",
+    "title": "ADR-006: Estratégia de Testes",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 231
+  },
+  {
+    "path": "b8583/docs/adr/ADR-007-package-structure.md",
+    "sha256": "419e6a03f4c8a422fdfd0ace68fe922887f1403f2c7e6af81c72879067de4a3e",
+    "title": "ADR-007: Estrutura de Pacotes e Organização",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 316
+  },
+  {
+    "path": "b8583/docs/adr/ADR-008-encoding-wire-format.md",
+    "sha256": "97f789dbc912bdc486fe480a1b3f17fde4f2dac52a15f2777ddfe9bda2e116b5",
+    "title": "ADR-008: Estratégia de Encoding e Wire Format",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 186
+  },
+  {
+    "path": "b8583/docs/adr/ADR-009-pojo-mapping-annotations.md",
+    "sha256": "52bcf0ca34906ee1137b3db2f07595b54c997d49a7c20ca6790ca0193f088e11",
+    "title": "ADR-009: POJO Mapping via Annotations",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 326
+  },
+  {
+    "path": "b8583/docs/adr/ADR-010-type-converters.md",
+    "sha256": "15bf4778c6ac5a67fbd015d54bffa8c04f30bf4910cd19a8e3bf834a9cd65335",
+    "title": "ADR-010: Type Converters and Field Transformations",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 567
+  },
+  {
+    "path": "b8583/docs/adr/ADR-011-message-validation-framework.md",
+    "sha256": "1e3c77855b518d4cd2607cc9e147c31bace9e7cc1c7f7e29e99b75cdf8466076",
+    "title": "ADR-011: Message Validation Framework",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 670
+  },
+  {
+    "path": "b8583/docs/adr/ADR-012-api-internal-separation.md",
+    "sha256": "c25411e2a957b9c7598a79db5d76e06796d336d4a07eca57949c7e962edda5e8",
+    "title": "ADR-012: Separação API Pública vs Implementação Interna (JPMS)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 106
+  },
+  {
+    "path": "b8583/docs/adr/ADR-013-maven-central-release.md",
+    "sha256": "d15d63bb3a7c09ecae03feb592d6ef3a38fc6314b00781f6e15dd4d171ab1e4f",
+    "title": "ADR-013: Publicação no Maven Central e Compatibilidade Binária",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 84
+  },
+  {
+    "path": "b8583/stories/EPIC-000.md",
+    "sha256": "1f45fd35621ded617df36ce507ab8586606386cb4e3e123eb1ea76a8d6e49ec0",
+    "title": "Épico: Biblioteca de Parsing e Montagem ISO 8583 (Engine ISO)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 211
+  },
+  {
+    "path": "b8583/stories/IMPLEMENTATION-MAP.md",
+    "sha256": "9baecc84a7b3a8d176e334da65b5ad79ccb3280998a2e89a69d30dc42d9fcfdc",
+    "title": "IMPLEMENTATION-MAP.md",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 0,
+    "lines": 262
+  },
+  {
+    "path": "b8583/stories/STORY-000.md",
+    "sha256": "45d5c5c9f40c61305e9fe2090c6cdfe0c9a7fa2555a209d62c6afb75c3b4ce25",
+    "title": "História: Setup do Projeto e Estrutura de Pacotes",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 7,
+    "lines": 546
+  },
+  {
+    "path": "b8583/stories/STORY-001.md",
+    "sha256": "933483ed680bc9cf64828b24adb9d7fc47fabab7b4d027e19e018926dc92b78f",
+    "title": "História: Camada de Tipos e Formatação de Primitivos ISO",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 9,
+    "lines": 521
+  },
+  {
+    "path": "b8583/stories/STORY-002.md",
+    "sha256": "a9de65c8d4dd601f43c98f30c15b99d1747617d6382c7d03bee17a3df59c606e",
+    "title": "História: Engine de Gestão de Bitmaps Primary/Secondary",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 9,
+    "lines": 270
+  },
+  {
+    "path": "b8583/stories/STORY-003.md",
+    "sha256": "5a4bd37d888d32fd8d393541f18573175895a4007b92e875b5607e2c55d5e2e2",
+    "title": "História: Dicionário de Data Elements (Registro dos Bits)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 16,
+    "lines": 978
+  },
+  {
+    "path": "b8583/stories/STORY-004.md",
+    "sha256": "b6b1a420fbb2839e7e24b82d69ef62263bc73ee9830feb47639a56a88cb7bfcd",
+    "title": "História: Processador de MTI e Lógica de Mensagens",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 15,
+    "lines": 502
+  },
+  {
+    "path": "b8583/stories/STORY-005.md",
+    "sha256": "ae0517301812e318535a680630a1d3690fb1b556c05696028282a9d97c6c896c",
+    "title": "História: Implementação do Packer (Serializador ISO)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 10,
+    "lines": 364
+  },
+  {
+    "path": "b8583/stories/STORY-006.md",
+    "sha256": "ec61adf75853b281b39a613f83f39efb8976cf18e09fec3cdb0ce94b3d64ec69",
+    "title": "História: Implementação do Unpacker (Deserializador/Parser ISO)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 14,
+    "lines": 545
+  },
+  {
+    "path": "b8583/stories/STORY-007.md",
+    "sha256": "5d38a3eb141fd47c9dd00cbd1b5b6ad92f6f83b9667731951c1750cd1a092447",
+    "title": "STORY-007: IsoDialect, IsoVersion e Gestão de Dialetos",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 11,
+    "lines": 873
+  },
+  {
+    "path": "b8583/stories/STORY-008.md",
+    "sha256": "d0d3141905ced53f0923dfde33d11956bbbef0c478bfb0e677953d494d61cb11",
+    "title": "História: Carregamento de Registry via Anotações",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 16,
+    "lines": 716
+  },
+  {
+    "path": "b8583/stories/STORY-009.md",
+    "sha256": "59ebca8779935866d29f99c18b251bf9fbd3c9f5c69f505734636ce190739cec",
+    "title": "História: IsoMapper — Mapeamento POJO ↔ Mensagem ISO",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 21,
+    "lines": 1213
+  },
+  {
+    "path": "b8583/stories/STORY-010.md",
+    "sha256": "69ab36826fd6f03b6c12357e29cd2a2fa9d8526fc358997158c9e7ceb45b65f9",
+    "title": "História: Conversores de Tipos (Java ↔ ISO)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 26,
+    "lines": 746
+  },
+  {
+    "path": "b8583/stories/STORY-011.md",
+    "sha256": "bea0468c620ef6117f7278e2b133e4fe0c422f3c9c2c9814d187eb6bc4c66f58",
+    "title": "História: Mapeamento de Campos Compostos via POJO Aninhado",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 12,
+    "lines": 564
+  },
+  {
+    "path": "b8583/stories/STORY-012.md",
+    "sha256": "f1770ea9ebdff55199ce6d8be14ecf9692b752650a21321ab28bac5c7a3f227c",
+    "title": "História: Hierarquia de Exceções e ValidationMode",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 24,
+    "lines": 1182
+  },
+  {
+    "path": "b8583/stories/STORY-013.md",
+    "sha256": "9cef261f4925b8ee9848d3ad483adae9fc1ac457ba9564a94c820af061fb74ba",
+    "title": "História: Debug Utilities (ISO Dump / Hex Dump)",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 18,
+    "lines": 581
+  },
+  {
+    "path": "b8583/stories/STORY-014.md",
+    "sha256": "b4be2eb9ac4df0c177f33fb847f7c8979b8914ff2bfc25999039491a3b7e81c6",
+    "title": "História: Message Header Plugável",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 21,
+    "lines": 955
+  },
+  {
+    "path": "b8583/stories/STORY-015.md",
+    "sha256": "4ebf4a0b86f1d4ff5eb590d14a8d0c9ba135b3364c432e849712ed7beb1d4006",
+    "title": "História: Refatoração Clean Code e SOLID da Code Base",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 10,
+    "lines": 874
+  },
+  {
+    "path": "b8583/stories/STORY-016.md",
+    "sha256": "879552763ff8732ef98369d713df2d456442c74cd776f65818e3e2a3fb02c3aa",
+    "title": "História: Documentação README.md em Português com Exemplos Reais",
+    "status": "Biblioteca e engenharia",
+    "chapter": "biblioteca",
+    "scenarios": 26,
+    "lines": 711
+  },
+  {
+    "path": "authorizer-simulator/CLAUDE.md",
+    "sha256": "245302eabc81f7f19a9b6fe2af0a98b66dda72eba4d294252f04094b60a6bb3f",
+    "title": "authorizer-simulator",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 47
+  },
+  {
+    "path": "authorizer-simulator/PLAN.md",
+    "sha256": "d409cdca4c642c98320acb89587c7830ae9b2cfcc44294f1c446242c66bc9439",
+    "title": "STORY-010: Venda Debito Sub-Adquirente (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 144
+  },
+  {
+    "path": "authorizer-simulator/README.md",
+    "sha256": "02e011da9fd0d17a38c94ee67a5ed27d42ea44e0954bf9c5d92ac38a338246e9",
+    "title": "Authorizer Simulator",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 607
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_B_Symbols_and_Abbreviated_Terms.md",
+    "sha256": "fd74399ebdfe327cd3509f09d5444480e068fa3ea7c9dc8a00b01afcff4f731a",
+    "title": "ISO/DIS 8583:2021(E)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 75
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md",
+    "sha256": "f04a38d4550a10612a4d51d6631a0100be2b36a3aebeeb40097240bb746656ec",
+    "title": "Annex C (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2555
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_D_Code_Listings.md",
+    "sha256": "aca0a7307c52c9db5a9939438a67b56c581962845967cbbe0eb23412282d3f6b",
+    "title": "Account reference codes (bit 51)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1456
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_E_Message_Class_Definitions.md",
+    "sha256": "e13252dac3a5058a29d8bbeccc068d39f6723ef8caf9900d7dcd059411802376",
+    "title": "Annex E (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2146
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md",
+    "sha256": "4c6209349e29a88cd74b9e44bce20a9be6e2f91ed98b0f3254a53847992850c6",
+    "title": "Annex F (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 59
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "sha256": "80e0ad064c2e6d0f1f40ccc51811db7746922d86fa65b73918c45ba64fed13ee",
+    "title": "ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 533
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "sha256": "554e9839572251459087dbccd8a5a9aa158afd2f4522a7a92669d8835a47e2c0",
+    "title": "ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 239
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_I_Data_Transparency.md",
+    "sha256": "8b2f850ab6a7db4ffd505893cee4b8209384769be4d45649819f7eee229c3a0d",
+    "title": "Protocols that transmit data using seven data bits and odd parity",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 129
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2021_Annex_J_Prior_Versions_of_ISO_8583.md",
+    "sha256": "52b0563456d92dbf959623665e626694b348fd3d8a924cfa4fe4e2a571b9ed86",
+    "title": "Annex J (Informative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 546
+  },
+  {
+    "path": "authorizer-simulator/docs/ISO8583/ISO_8583_2023_Main_Document.md",
+    "sha256": "cfdd877c197e5cfb71f0cd46ad11d2d6ad6d3fd2a32ae4363fc0940826794f23",
+    "title": "INTERNATIONAL STANDARD",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1311
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-001-quarkus-framework.md",
+    "sha256": "7795a6396694c58839ec7babe404b0fda5f30e78c449049e5d96ac76d5e67306",
+    "title": "ADR-001: Quarkus como Framework de Aplicação",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 51
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-002-postgresql-database.md",
+    "sha256": "1e26d719330933843fd672ec4e25b641360e664d98d376fd0d6982af378bd82e",
+    "title": "ADR-002: PostgreSQL como Banco de Dados",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-003-kubernetes-deployment.md",
+    "sha256": "0b51e94c014f5aa7b3f85b4335ae55f2d4745a2bfa3d47ffd16756acda0e13ae",
+    "title": "ADR-003: Deploy Kubernetes-Native",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 54
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-004-cloud-agnostic-architecture.md",
+    "sha256": "baddd25df823e813aa79780725061c88add1278b95910aa9b2c2819b3f01f5d0",
+    "title": "ADR-004: Arquitetura Cloud-Agnostic",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 43
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-005-hexagonal-architecture.md",
+    "sha256": "5aa6f95c3a6fe25cb0fabdfee34207bcd5b56380c1bac86f7c862cf524c38ad3",
+    "title": "ADR-005: Arquitetura Hexagonal (Ports & Adapters)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-006-vertx-tcp-socket.md",
+    "sha256": "02a65d7076c7e3af058048cada9cf8a3c9913787a9a6c97fb8deaaf24cadd047",
+    "title": "ADR-006: Vert.x/Netty para TCP Socket ISO 8583",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 53
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-007-b8583-library.md",
+    "sha256": "57d1381557a4d8fac2eece6ec59097a73213e34cfdd46f81f164cf0e9ff20bd1",
+    "title": "ADR-007: Biblioteca b8583 para ISO 8583",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 55
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-008-flyway-migrations.md",
+    "sha256": "1f375b51600f1806ef616b24796c59e9244f9cc8377a4744b4f368baffd96530",
+    "title": "ADR-008: Flyway para Migrações de Banco",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 54
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-009-observability.md",
+    "sha256": "d882ea3221afdfd433c86a44ebca191a58101e254a0a5d8fb022013305c15ef3",
+    "title": "ADR-009: Observabilidade (Health, Metrics, Logging)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 63
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-010-decision-engine.md",
+    "sha256": "7d02bcbd37d8e815c596af85f87c64ed55d9e503a2fdbb791ee7598731ea4f2e",
+    "title": "ADR-010: Engine de Decisão Baseado em Centavos",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 63
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-011-hibernate-orm-panache.md",
+    "sha256": "047f6cde8ff0d1b371a42123cb748cb92e78ef092e6097823794cb57aaa586bc",
+    "title": "ADR-011: Hibernate ORM com Panache (Repository Pattern)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 58
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-012-rest-api.md",
+    "sha256": "2b6705512406c2e8a75d0c7c7a9a597b40ef86e62f5f12058c1f9e658311b06a",
+    "title": "ADR-012: REST API para Gerenciamento",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 59
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-013-quarkus-native-build.md",
+    "sha256": "5c63545d05c733a7b0f5c06ddc873e79e2ee1757d3799e291a2141ef7a5567ba",
+    "title": "ADR-013: Build Nativo com Quarkus (GraalVM/Mandrel)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 68
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-014-opentelemetry-observability.md",
+    "sha256": "cf9d056a8b2b1872b6d9a7ff675197a9053122438b886a24b6504056135d3e6e",
+    "title": "ADR-014: OpenTelemetry para Observabilidade",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 117
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-015-multi-version-iso8583.md",
+    "sha256": "704753112bd07a70a345e7a11b616dad1103859411c3a1e7227e969e4508272f",
+    "title": "ADR-015: Suporte Multi-Versão ISO 8583 (1987, 1993, 2021)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 101
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-016-profile-configuration-configmapping.md",
+    "sha256": "2be9f6bd461b609902509e2d711606166b73e50e3a127fa4c079b45cc8f489de",
+    "title": "ADR-016: Configuração por Perfil com SmallRye ConfigMapping",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 83
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-017-h2-postgresql-mode-tests.md",
+    "sha256": "98900f844813d600e7f874cc0b13a3ea9ea772e5fb1729d6c31d13f0aa420493",
+    "title": "ADR-017: H2 MODE=PostgreSQL para Testes de Integração",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 81
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-018-rest-error-handling-rfc7807.md",
+    "sha256": "f80af7bb1e8bc46b9a86548f2452dad8bbb8dd2cbc160e7490c1358a8bfd614e",
+    "title": "ADR-018: Tratamento de Erros REST com RFC 7807 e ExceptionMappers",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 93
+  },
+  {
+    "path": "authorizer-simulator/docs/adr/ADR-019-mapper-pattern-layer-conversion.md",
+    "sha256": "63930d22c6b93585d2077eefa80b3a0baf33663d5b565688556b3ecf2717e49d",
+    "title": "ADR-019: Mapper Pattern e Convenções de Conversão entre Camadas",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 105
+  },
+  {
+    "path": "authorizer-simulator/docs/common-mistakes.md",
+    "sha256": "0a860208ac97fc002d2247d99048a196a5f1eab0ff1ccba8fa56245ef4da243c",
+    "title": "Erros Recorrentes — Memória Institucional",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 265
+  },
+  {
+    "path": "authorizer-simulator/docs/developer-cheatsheet.md",
+    "sha256": "8c4ad8c434195a7bd0fd9f02af6ecfb62c3b07f3e80ced7299769fb1346462e5",
+    "title": "Developer Cheatsheet — Referência Rápida",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 146
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/README.md",
+    "sha256": "f9e6886b1d2d4be52dd6114006d42fcda2821866e2972f50f546ad15eaa24ed7",
+    "title": "Planos de Implementação",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 71
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-006-plan.md",
+    "sha256": "8ae23c1d9e652b72f0bd71756157d4f6e8277616e1f88d9449687094bb6707e4",
+    "title": "Plano de Implementacao -- STORY-006: Recuperacao de Debito em Transporte",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 334
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-006-tests.md",
+    "sha256": "630c9d041489bab560335b0c3a78008d1949bbf51ba79bb14f6e7387c1e20646",
+    "title": "Test Plan -- STORY-006: Recuperacao de Debito em Transporte",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 74
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-011-plan.md",
+    "sha256": "312e6d733a59984838ea46b989a07ee0e97bad439e6f7b149b757072d4bf645b",
+    "title": "Plano de Implementacao -- STORY-011: Venda Crédito Sub-Adquirente",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 439
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-011-tests.md",
+    "sha256": "26d79fdb7f2ad9ecfefed63af6ff9c56741f8d9782142be0be938f37c538c11d",
+    "title": "Test Plan -- STORY-011: Venda Crédito Sub-Adquirente",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 117
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-012-plan.md",
+    "sha256": "85c159c3f9b09df191b809d6a71757a6fb73698f74761ee204a618b010fea57f",
+    "title": "Plano de Implementacao -- STORY-012: Venda Voucher Sub-Adquirente",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 264
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-012-tests.md",
+    "sha256": "efad65ed9ae1f083975f38e8dd1b40a504c5e8cc5168e3300ddb59d09aef8815",
+    "title": "Plano de Testes -- STORY-012: Venda Voucher Sub-Adquirente",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 98
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-017-plan.md",
+    "sha256": "6c30902aa61bdb7721cde249b8d169f70e3c9db421dcab581e66d498f70a7c4c",
+    "title": "Plano de Implementacao -- STORY-017",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 226
+  },
+  {
+    "path": "authorizer-simulator/docs/plans/STORY-017-tests.md",
+    "sha256": "e79169df29599303674f26e18acf4d893bcafb5627596b32bb1584bf462dfcc0",
+    "title": "Plano de Testes -- STORY-017",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 103
+  },
+  {
+    "path": "authorizer-simulator/docs/proposals/PROPOSAL-complexity-adaptive-agents.md",
+    "sha256": "4472fab7d00921c4189eb162af831ead6aee0c10bc652c24095ae41c44d9dc9d",
+    "title": "Proposal: Layer-Based Adaptive Agent Assignment with Parallelism",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1157
+  },
+  {
+    "path": "authorizer-simulator/docs/reports/STORY-004-coverage.md",
+    "sha256": "f18b20d8ca9ce8224f82d118d94294ce68ceeb3b41b0568941255aeac44b5ce1",
+    "title": "STORY-004 Coverage Report: Reversal/Undo Transaction (1420)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 67
+  },
+  {
+    "path": "authorizer-simulator/docs/reports/STORY-005-coverage.md",
+    "sha256": "aeea248d3c2f2b6c40b4f32671e2778d282b1214dc62ca359ddc23970e83e94b",
+    "title": "Coverage Report — STORY-005: Transport Transactions (MTT/KFT)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 26
+  },
+  {
+    "path": "authorizer-simulator/docs/reports/STORY-006-coverage.md",
+    "sha256": "d5440791e0371faeb29bdb01aaa186717e3261094f535fcf16b342dc83d33132",
+    "title": "Coverage Report — STORY-006: Debit Recovery in Transport",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 27
+  },
+  {
+    "path": "authorizer-simulator/docs/reports/STORY-011-coverage.md",
+    "sha256": "334e15ac0bc426e4b7726f1c8ed999eb33c7169c10616be14d881ab7fb3d5dbe",
+    "title": "Coverage Report — STORY-011 (Sub-Acquirer Credit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 24
+  },
+  {
+    "path": "authorizer-simulator/docs/reports/STORY-012-coverage.md",
+    "sha256": "d7178df2cdb5c31e2852fa5792aee2d4c9c8050da50b61e3335bfa3d8363d487",
+    "title": "Coverage Report — STORY-012 (Sub-Acquirer Voucher Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 25
+  },
+  {
+    "path": "authorizer-simulator/docs/reports/STORY-017-coverage.md",
+    "sha256": "b839302538281e7311c56b774d4ec4e31b0626ad0234566166eb78da5205adff",
+    "title": "Coverage Report -- STORY-017",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-database.md",
+    "sha256": "7be0ce5a87e603cb014a0f71695df18c3da29f2bc52a1ef5232d77e50e0c5838",
+    "title": "Database Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 39
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-devops.md",
+    "sha256": "7192a6f97d34d1c52afa330b7c5d92a1f91b763e5f6829b7766d7ca8eb8521f4",
+    "title": "DevOps Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 45
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-observability.md",
+    "sha256": "a5e69c35026494a0ef3916041d53ab903535d0cca450c030a3f66e4a059f52f1",
+    "title": "Observability Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 44
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-performance.md",
+    "sha256": "82ae4dcbbb005e0864785b1a9f6f626f401ae83a13d83b36d5eee4f409ccfaee",
+    "title": "Performance Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 58
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-qa.md",
+    "sha256": "62cf2a1aae4adf108f0855cbe12fd74537fec8400d65697ca042145a7a10a029",
+    "title": "QA Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 56
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-security.md",
+    "sha256": "e36623d7a0d379fa6bc083ecaef786ca05031a8cdc56b6b541274bffcb853178",
+    "title": "Security Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 47
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-004-tech-lead.md",
+    "sha256": "fcc11580e2cd4647aa6ba3d8868b7b041e4ff792623d382c0d058b8abc7df2dc",
+    "title": "Tech Lead Review -- STORY-004",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 66
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-database.md",
+    "sha256": "217b7b6379b54ae7f77390c6778563c539075ea1b9b3f08136e0b18f1d546658",
+    "title": "Database Review — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 15
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-devops.md",
+    "sha256": "1a49c18ae1c9e9e2b96367ccd56b5868b759e8e890b997ceb6b499b47509ee0e",
+    "title": "DevOps Review — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-observability.md",
+    "sha256": "129f0f94b5990d1d602ef41ed1b8fb9521dadc7678782d9084172091621e9f36",
+    "title": "Observability Review — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-performance.md",
+    "sha256": "e7be9a3c98c5281285248d7358647a12c06f9212eea0b178346a01e9adc8d4ff",
+    "title": "Performance Review — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-qa.md",
+    "sha256": "9fb47895b696bbb9c5e34f39458f314698b060a9c9e8dda63a45ba70261a1531",
+    "title": "QA Review — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 22
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-security.md",
+    "sha256": "44835e6cbeb5be450da78d99b85ed4b096c4d2d908ec7021d3dc1a1207a5df0b",
+    "title": "Security Review — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-005-tech-lead.md",
+    "sha256": "9d57ea0da5420466292c1e016f82a41a9aa7b78d59c063056e8f7371cc2a9d97",
+    "title": "Tech Lead Validation — STORY-005",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 30
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-database.md",
+    "sha256": "0b227f43fde88cee0285ae514316e610a6fc046dd89febb2b919cb76245e2ffb",
+    "title": "Database Review — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-devops.md",
+    "sha256": "e752165ac06bf570e8d845537c76f42818df672668b1285e353ed4ce49fe0c91",
+    "title": "DevOps Review — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-observability.md",
+    "sha256": "6c779bd4a8f7e009405fd2ab319cae30073b1451b906a2588e2ffb84d0446ce7",
+    "title": "Observability Review — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-performance.md",
+    "sha256": "d23324ad613f54b82d27a30a131a711aacbf9bd0c74f9526fc6d37e57c447bf4",
+    "title": "Performance Review — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-qa.md",
+    "sha256": "82cec075e089989cbf74112154105d33b1a9d160329347480b45182f3ab5205a",
+    "title": "QA Review — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 23
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-security.md",
+    "sha256": "bc475c6881ed10d61b30bde8c99631a4f3d8f107b550b799cb9e505c72fb57eb",
+    "title": "Security Review — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 18
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-006-tech-lead.md",
+    "sha256": "a5d282e94fddacdba868cb90b79ce3080bf8f11017ec9dabb5e5b25ded9def59",
+    "title": "Tech Lead Validation — STORY-006",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 139
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-api.md",
+    "sha256": "aa663e2f1455982d8d16bd7b6372afa59ed4ee5d215cc114d357a4526b491d13",
+    "title": "API Design Review — STORY-010 (Sub-Acquirer Debit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 554
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-database.md",
+    "sha256": "9075f4c9fb3ccee1d369f66c51aee9279c3e5c24ed73edf1598bf69bb00f2f32",
+    "title": "Database Review — STORY-010 (Sub-Acquirer Debit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 382
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-devops.md",
+    "sha256": "6302bc076d34ff386baa3b5f4e9418128a4924c2e10670df328c32c4ab5d20ef",
+    "title": "DevOps Review — STORY-010 (Sub-Acquirer Debit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 283
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-observability.md",
+    "sha256": "6a9de9a0039adb365dab996b855feb49ef27a0f4bc650251565afcfcc55233a7",
+    "title": "Observability Review — STORY-010 (Sub-Acquirer Debit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 430
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-performance.md",
+    "sha256": "98754567c557dcfd072deb217cfcf5e3515ab4ff813a21b9e90b4d4dc3eaaef1",
+    "title": "Performance Review — STORY-010 (Sub-Acquirer Debit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 455
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-qa.md",
+    "sha256": "17908e4af5de1f19443e087c2a04d467912aaf658b2f46e8bcb78529df908a7b",
+    "title": "QA Review — STORY-010",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 556
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-010-security.md",
+    "sha256": "4bdd6999c261a33cda719201571e1e693035d48d0ac5ba751bd65f3eeb56acbe",
+    "title": "Security Review — STORY-010 (Sub-Acquirer Debit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 356
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-database.md",
+    "sha256": "3815891b113b320fad38ec3a42e4e77f2b8965d29696405100834a1c9988bb46",
+    "title": "Database Review — STORY-011",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 309
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-devops.md",
+    "sha256": "330b81a51f986afdc3069c16a2fc6f3d7c873a17bc9da36503f391b06cde5d46",
+    "title": "DevOps Review — STORY-011",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 504
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-observability.md",
+    "sha256": "a454fa4a39ef24bb5871e6ecad61f418ad0f660249a4f9cbcaf9d16c82e8bbab",
+    "title": "Observability Review — STORY-011",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 664
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-performance.md",
+    "sha256": "dcb6ac8e210ec17ad52f1b9e5d7115d496de8775fa6a40055784c88c638d856b",
+    "title": "Performance Review — STORY-011",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 407
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-qa.md",
+    "sha256": "d387e94510e0fb464a709a10f25d36a88d9781ac1080d194344a3a6685481720",
+    "title": "QA Review — STORY-011 (Sub-Acquirer Credit Sale)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 209
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-security.md",
+    "sha256": "e6079340a99c311de23cf7c67bfce79795a4344b43839a2f4e378e70d488bda7",
+    "title": "Security Review — STORY-011",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 290
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-011-tech-lead.md",
+    "sha256": "c2e0dc2b66b3e3cec331b828ec88bfa1d2b82a3f9ba50e40a5c9503b0b541a54",
+    "title": "STORY-011-tech-lead.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 252
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-database.md",
+    "sha256": "56f5fc02425e7f96779af32cd175df9b8f2ad9b3b931ccdd9c8b830c4869c389",
+    "title": "Database Review — STORY-012",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 72
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-devops.md",
+    "sha256": "65d32913c32225896338fd09c6e068f3d79cb672c14d8c6afeb887fbab527938",
+    "title": "DevOps Review — STORY-012",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 91
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-observability.md",
+    "sha256": "20b2ca484c93fb98915084f92093ebff36cdc8eb8fa12a79f2e36702d3d794c5",
+    "title": "Observability Review — STORY-012",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 107
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-performance.md",
+    "sha256": "5594128e5bee16448bcb913fa4d4219aedf33e6029783ac80883878db8252377",
+    "title": "Performance Review — STORY-012",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 102
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-qa.md",
+    "sha256": "9ffc1410322ad399b5abf2694f9cabd4612bfb15a6ef0a24461b0938662d9a2e",
+    "title": "QA Review — STORY-012",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 101
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-security.md",
+    "sha256": "c343b32a1e2da75332a0ff4649a014e1d8beb2efde647d386b753f9ae30b9f5b",
+    "title": "Security Review — STORY-012",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 81
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-012-tech-lead.md",
+    "sha256": "b5df6d146c9f225ab12f9a1df77918170a70700fa8e5d2ae34b63a5c4d77776f",
+    "title": "Tech Lead Review -- STORY-012 (PR #26)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 128
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-database.md",
+    "sha256": "9c19d7e09ad1e6b878a41028ee32f146fc28d759ebaaec28a569c8e74a2a24d5",
+    "title": "STORY-017-database.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 29
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-devops.md",
+    "sha256": "fed58e23bb44b0871fef26baaa544eb8142aeab05c2ac6529868a27b816c6b35",
+    "title": "STORY-017-devops.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 46
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-observability.md",
+    "sha256": "1b393016ca3ec267a52516de39855cd801631e89dd299c4506baa13d50d799e8",
+    "title": "STORY-017-observability.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 44
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-performance.md",
+    "sha256": "a46cc6ae34a364a1d9c3965dac89777ee17f97606a90b19e665bf87edaa242aa",
+    "title": "STORY-017-performance.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 49
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-qa.md",
+    "sha256": "02aaa237034dc3e10edacbeea98f026f9d63427f3d9298341545f38cd956618a",
+    "title": "STORY-017-qa.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 49
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-security.md",
+    "sha256": "a790cc55c9b004b41b1379b74a37466054c49f57df746b121baa5e4f4a136ca5",
+    "title": "STORY-017-security.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 47
+  },
+  {
+    "path": "authorizer-simulator/docs/reviews/STORY-017-tech-lead.md",
+    "sha256": "c2656cf91298570c7e82f02fb4bbc817e2c669e964e8ae30483a8be24ae0550f",
+    "title": "STORY-017-tech-lead.md",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 53
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/EPIC-001.md",
+    "sha256": "cf0b611546c013bafbcf87f499a1a6e6238655801381615a2c276bb7ff3873d0",
+    "title": "Épico: Simulador Transacional ISO8583:1993 Full-Stack (Parser, Rules & Socket)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 68
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/IMPLEMENTATION-MAP.md",
+    "sha256": "2823343f837b37d40090f912a573c4d5c9db08ccb0176524f884a521a8aab82a",
+    "title": "Mapa de Implementação — Authorizer Simulator",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 435
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-001.md",
+    "sha256": "0c8ee49c2956e3e69eae4772a942ac0e830a4b67d9e5ee209b9eda4993b038fa",
+    "title": "História: Infraestrutura Socket e Echo Test (1804)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 4,
+    "lines": 181
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-002.md",
+    "sha256": "9f490e9a951e4c9b56cdbced3398312798e71d15a7a75def3134a54ee0d19e2a",
+    "title": "História: Venda Financeira Débito (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 4,
+    "lines": 186
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-003.md",
+    "sha256": "92eb73fe9b8fb0d07cd959627a76ae1b0fd95bdedbc122f7c96235149c345e18",
+    "title": "História: Venda Crédito e Parcelado (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 146
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-004.md",
+    "sha256": "68fee1a29c0c5fe01d83818b0c0b32068cd89c5bbd1fd2906095207791a71911",
+    "title": "História: Cancelamento e Desfazimento (1420)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 2,
+    "lines": 135
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-005.md",
+    "sha256": "809b1869ace7d7dea433dc5fa354ae0170371448321d42c774c24b786c650175",
+    "title": "História: Transações de Transporte (MTT/KFT)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 4,
+    "lines": 135
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-006.md",
+    "sha256": "7dd7e4ac01a3225b12d1c7e6853667262268bc2e8892ab976e72ee6fd124dde5",
+    "title": "História: Recuperação de Débito em Transporte (Debit Recovery)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 126
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-007.md",
+    "sha256": "363357a6d883fa294f3862dea9732a6ed626a2b8348e29ec15b602459f9170ad",
+    "title": "História: Transações de Voucher (Benefício)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 174
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-008.md",
+    "sha256": "86cc13c6af18b79c5d2d13d1debf393b272194eea0f63bd958a0449a2eac9c69",
+    "title": "História: Pré-Auth (1100) e Captura (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 136
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-009.md",
+    "sha256": "381461b42e46bc5dbdbed0823e638aaac57bf8662df288a46e0e05f2705e2081",
+    "title": "História: API de Cadastro de Estabelecimentos e Terminais",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 168
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-010.md",
+    "sha256": "1dc53eb601cfa251e5235dea8c70f44aff2695657f3eb852df84af3f4ed3999c",
+    "title": "História: Venda Débito Sub-Adquirente (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 2,
+    "lines": 130
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-011.md",
+    "sha256": "9c89c67fa6efba25538c43a9c14ce3ce745439522999a4e0a86e963710d80480",
+    "title": "História: Venda Crédito Sub-Adquirente (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 1,
+    "lines": 106
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-012.md",
+    "sha256": "6458be8076bf8d396210177aabdc493e96a22077169b424e52547e5614ef1c5d",
+    "title": "História: Venda Voucher Sub-Adquirente (1200)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 109
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-013.md",
+    "sha256": "a3a80ed8d68a26998ac48a4a76c8369d95fe1713e104f2f319ba7e2b0208da59",
+    "title": "História: Smoke Tests REST API com Newman",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 5,
+    "lines": 192
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-014.md",
+    "sha256": "63afdf42d9966cca468b2beb1be14ab308e3806f207f493e1db5d7a1d36eacf7",
+    "title": "História: Smoke Tests Socket ISO 8583 (Client)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 5,
+    "lines": 190
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-015.md",
+    "sha256": "4b8731d6a2d3d85117591e678bc3aba996c3e9bad1c1e0622a0203e54616b035",
+    "title": "Historia: Migrar Testes para H2 com Modo PostgreSQL",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 198
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-016.md",
+    "sha256": "a51236c46a422dc84317b530331a2a88743ad3e5553ac6c338b71377ea4db022",
+    "title": "Historia: Infraestrutura Kubernetes + Ambiente de Dev Local",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 3,
+    "lines": 102
+  },
+  {
+    "path": "authorizer-simulator/docs/stories/STORY-017.md",
+    "sha256": "4cd78da9c47719388bdc2b110fb13cb4af8104cf904192445dcebf02f3183bf2",
+    "title": "História: Refatoração do IsoMessageHandler (God Object)",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 5,
+    "lines": 266
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/configmap.yaml",
+    "sha256": "9d5d1af2df525ce2cc64cc05934969a74a9481b352395d8fd5ee749991d8c93c",
+    "title": "configmap.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/deployment.yaml",
+    "sha256": "ac50bee5e9679e7dccdeda9a6b12c829086e48301e864e5189b6ff284250d35d",
+    "title": "deployment.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 98
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/ghcr-secret.yaml",
+    "sha256": "66f5c782b00543711b09c15ba6c41298c839b0fc0ba9229d826501707a2bc28e",
+    "title": "ghcr-secret.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/hpa.yaml",
+    "sha256": "e4558586b537950a79889e184b3b01d4a22fa30f1cbff7c94ef387714bfa68d6",
+    "title": "hpa.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 21
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/networkpolicy.yaml",
+    "sha256": "452d571c008c385edb8898a7d091d0439f7beb2afb065f5768480b396e58b027",
+    "title": "networkpolicy.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 44
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/pdb.yaml",
+    "sha256": "3efaecf666fb5225782e65da2c55b473783d8d80c9a064a31ec9a5f799702279",
+    "title": "pdb.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 13
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/secret.yaml",
+    "sha256": "373f0907e65124d072ded354d689dc3eba9def94cfd9e07cdd639f796cb56cba",
+    "title": "secret.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 12
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/service.yaml",
+    "sha256": "71c4299815b6c9055cf505d53af0b4398ed8941a1e8c7f1743b2662283e8fe4d",
+    "title": "service.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 21
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/app/serviceaccount.yaml",
+    "sha256": "62c9bef426cd96a1b981c4a2039068c2fcec58740e386c9ccc142210e9eb016f",
+    "title": "serviceaccount.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 8
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/database/configmap.yaml",
+    "sha256": "1f1d956c91314ce545eb77d35ed5775a7750120725b107fe3749dc1bb60e34b5",
+    "title": "configmap.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/database/secret.yaml",
+    "sha256": "721f3b309b88d060d9d79e2f159da0cbaf13c1bbb184a3b9afebe898e91deeb8",
+    "title": "secret.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 12
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/database/service.yaml",
+    "sha256": "be9fb24bd8b8e2744be094a6671e62eac899dcdfd02affe636902a8b9cacd816",
+    "title": "service.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 18
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/database/statefulset.yaml",
+    "sha256": "97d7f2aaa523f5b8930f4f5cd506fce0e495bd836c696ccbb558ebc7b49f55fa",
+    "title": "statefulset.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 95
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/kustomization.yaml",
+    "sha256": "1b033f434d1a1455b47bd08a1f99b27d3078038b1e6e438c3e73474c3eb470cc",
+    "title": "kustomization.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 32
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/namespace.yaml",
+    "sha256": "ba444baa7e80207c9b76e099ad2c2e752739d2fafdb4a3c9841d90412c83a9df",
+    "title": "namespace.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 7
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/observability/otel-collector-configmap.yaml",
+    "sha256": "8bfc5937828f6cea482900d05d6dbb81002385fead617b09eb0eaa57f76e3c5a",
+    "title": "otel-collector-configmap.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 46
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/observability/otel-collector-deployment.yaml",
+    "sha256": "a43ea36c099c8d69ea7bad9888029083f1f2852806cec41825cf34c9af4acf2a",
+    "title": "otel-collector-deployment.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 63
+  },
+  {
+    "path": "authorizer-simulator/k8s/base/observability/otel-collector-service.yaml",
+    "sha256": "07c956883c722eb033163d6cbf8fa06ca26cafbd0a9d705167fb1f970ee4cb9f",
+    "title": "otel-collector-service.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 25
+  },
+  {
+    "path": "authorizer-simulator/k8s/overlays/dev/kustomization.yaml",
+    "sha256": "1e53c5dac201db8930c52bf11acdc8a3613da86c7d794a05debfe07f2e5d741b",
+    "title": "kustomization.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 86
+  },
+  {
+    "path": "authorizer-simulator/k8s/overlays/prod/kustomization.yaml",
+    "sha256": "7497ab4d57cbc76246a8ebd5592680bb0641ca9749f9254cd4c609a080af1ef5",
+    "title": "kustomization.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 63
+  },
+  {
+    "path": "authorizer-simulator/k8s/overlays/staging/kustomization.yaml",
+    "sha256": "a65d53221c23f4c596b2cdc9a2343097ff6909cca3a1144820f2c979f941a208",
+    "title": "kustomization.yaml",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 45
+  },
+  {
+    "path": "authorizer-simulator/src/main/resources/db/migration/V1__create_schema_and_iso_logs_table.sql",
+    "sha256": "6414a6a1efe16faa61823fe2f069d228ba79320f5b489278712ddba5e64cfde4",
+    "title": "V1__create_schema_and_iso_logs_table.sql",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 34
+  },
+  {
+    "path": "authorizer-simulator/src/main/resources/db/migration/V2__create_merchants_and_terminals_tables.sql",
+    "sha256": "391219b615c181bb24bd5ee97445382d356a553f0b5a6de2f1a55f04d42de71f",
+    "title": "V2__create_merchants_and_terminals_tables.sql",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 57
+  },
+  {
+    "path": "authorizer-simulator/src/main/resources/db/migration/V3__create_transactions_table.sql",
+    "sha256": "7f84604b101c7923de2c6bc6b14db11d0faf95c9535285b3ec06d23bf02204db",
+    "title": "V3__create_transactions_table.sql",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 54
+  },
+  {
+    "path": "authorizer-simulator/src/main/resources/db/migration/V4__fix_transactions_status_default.sql",
+    "sha256": "967bbe021025f2246837e9a6e0953fe73131b090e90f965310a1a38d647b249f",
+    "title": "V4__fix_transactions_status_default.sql",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 15
+  },
+  {
+    "path": "authorizer-simulator/src/main/resources/db/migration/V5__add_auth_code_status_index.sql",
+    "sha256": "2af20c46eca72eda69dbacc0233cd051be69ee725ccca74694a810bfa28ef0d2",
+    "title": "V5__add_auth_code_status_index.sql",
+    "status": "Laboratório e engenharia",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 10
+  },
+  {
+    "path": "svalinn/docs/ARCHITECTURE-OVERVIEW.md",
+    "sha256": "2c3c8babae5f64bb5d9c7332d8fa31805aeb4087fbbbccb29e5a72a983cbbe11",
+    "title": "Operador 1",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 691
+  },
+  {
+    "path": "svalinn/docs/components/svalinn-api.md",
+    "sha256": "1e673b7be6906de45552edbcfcf0ce82cd6f6177b8b4f471e1b256aaefd57e42",
+    "title": "Svalinn API (PKI Interface)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 83
+  },
+  {
+    "path": "svalinn/docs/components/svalinn-controller.md",
+    "sha256": "7aa117f01be10d55e6a194f0fec1a673e24c225b2835ee3a9693097c2fd3c0ff",
+    "title": "Svalinn Controller (CRL Distributor)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 77
+  },
+  {
+    "path": "svalinn/docs/components/svalinn-core.md",
+    "sha256": "749a3b4575f3e76410e512898a61df894d24a10dda9f31f82d08cb022e4dd229",
+    "title": "Svalinn Core (Trust Broker)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 78
+  },
+  {
+    "path": "svalinn/docs/components/svalinn-crl-distributor.md",
+    "sha256": "570f43ffe6bb25058178362371f30f7e324c7d845e164551df262c06d7d2e1e7",
+    "title": "svalinn-crl-distributor.md",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 107
+  },
+  {
+    "path": "svalinn/docs/components/svalinn-issuer.md",
+    "sha256": "333090b72c70af7641160eae6f8decb038121beb7431b1e6d481811de2390e21",
+    "title": "svalinn-issuer.md",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 164
+  },
+  {
+    "path": "svalinn/docs/components/svalinn-opa.md",
+    "sha256": "3933f3b3a25ee296c7fcb6e1e484156b70e80d45fe5c832c2c43db1b08fa9880",
+    "title": "Bloqueio padrão (Deny by Default)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 194
+  },
+  {
+    "path": "svalinn/docs/security/MITRE_Matrix.md",
+    "sha256": "f92eb81aa5e3e893d044c42d48e53ab7dafd9f5459b3d7b210e84101f526d952",
+    "title": "🎯 Svalinn MITRE ATT&CK Matrix",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "svalinn/docs/security/Risk_Register.md",
+    "sha256": "80b49d7749fa0f26bc5588d5c46696e10a6e1430b87b52036f38a6c4f8c4b5d8",
+    "title": "📋 Svalinn Risk Register",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 17
+  },
+  {
+    "path": "svalinn/docs/security/Security_Checklist.md",
+    "sha256": "2eb1d1cab7d80a0192be23058795f22bd585078a7dff8ceb045b636880a017ae",
+    "title": "✅ Svalinn Security Checklist",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 29
+  },
+  {
+    "path": "svalinn/docs/security/Threat_Matrix.md",
+    "sha256": "45373771d60b42c864f755ce1ec814cbbc1d49e3a2a931d0ab9016f8e8d62ea8",
+    "title": "⚔️ Svalinn Threat Matrix",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 16
+  },
+  {
+    "path": "svalinn/docs/security/Threat_Model.md",
+    "sha256": "4b66351abc9bc9c4058d59edffecfe3c8f3b17bd2629a5e2a0783a53bd325d7e",
+    "title": "🛡️ Svalinn Threat Model",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 69
+  },
+  {
+    "path": "svalinn/docs/spec/api/RabbitMQ/svalinn-asyncapi.yaml",
+    "sha256": "959ccbc102d45d9f9ddacfb166329b04e260ea6c2a826888efb6c860b3562d9d",
+    "title": "svalinn-asyncapi.yaml",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 94
+  },
+  {
+    "path": "svalinn/docs/spec/api/Rest/openapi.yaml",
+    "sha256": "910e34c0f56be1425df75c42060b12f41f79f5df0117604aed13dc597f3f28b2",
+    "title": "openapi.yaml",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 84
+  },
+  {
+    "path": "svalinn/docs/spec/api/Rest/svalinn-openapi.yaml",
+    "sha256": "fa0346b55040c3f867a74e25beaa4541b84f2c6f7ab7ff1bc30213bde288fbb8",
+    "title": "svalinn-openapi.yaml",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 266
+  },
+  {
+    "path": "svalinn/docs/spec/api/gRPC/svalinn.proto",
+    "sha256": "48e6d05d596c26c7c80646310c08d1fcf38becbfcc7eb5c210dcd0bab4c36ed2",
+    "title": "svalinn.proto",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 118
+  },
+  {
+    "path": "svalinn/docs/spec/k8s/svalinn-injection-spec.md",
+    "sha256": "9ed8d6e23bb1031b544ffed2ab5dcfcfb5ff0d37e71981c6f71de069ec36c2c5",
+    "title": "svalinn-injection-spec.md",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 128
+  },
+  {
+    "path": "svalinn/docs/specs/FEATURE-IMPLEMENTATION-MAP.md",
+    "sha256": "0d19cfd1eef2269b9f8c48a35fc0bd591572149b634286aedaf441efb0a8581c",
+    "title": "Mapa de Implementação de Features — Svalinn (Security / PKI / PoA)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 305
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-00-BACKLOG.md",
+    "sha256": "de00dc45e22471934a34734ba330defc907389947e95982b66888bd2307ec000",
+    "title": "🛡️ Svalinn — Backlog de Features",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 0,
+    "lines": 139
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-01-plataforma-base-pki-trust-anchor.md",
+    "sha256": "82c5a594cfbce946c7a742e6f08416766465292a2bf393e9ca5bf4b0ea2f59fa",
+    "title": "Feature F01 — Plataforma Base & PKI Trust Anchor (Foundation)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 250
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-02-emissao-identidade-dispositivo.md",
+    "sha256": "8df9d29ac01f0382548a93e61e997f009c4d307a3bc68108192c4215a1c8ae21",
+    "title": "Feature F02 — Emissão de Identidade de Dispositivo",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 207
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-03-rotacao-identidade.md",
+    "sha256": "d2d462afedaff14199c32ae768494d66ad4994f34e1865857ebc6fcf3e1cbe86",
+    "title": "Feature F03 — Rotação de Identidade (Renewal)",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 184
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-04-revogacao-registration-authority.md",
+    "sha256": "ff71dee817e05f8d3132cc364c771b98b59ecc78f8bd891219604ea1ba8814c5",
+    "title": "Feature F04 — Revogação & Registration Authority",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 208
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-05-distribuicao-crl.md",
+    "sha256": "a190d051e5245c4635540270687b4f45685c3c18a9e2b4c1f690526d5f44e733",
+    "title": "Feature F05 — Distribuição de CRL",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 206
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-06-workload-identity-cert-manager-issuer.md",
+    "sha256": "594e9a250b32bebab615b3926e9cd06a4a2acccaa78efa72ed979d53101626e3",
+    "title": "Feature F06 — Workload Identity & cert-manager External Issuer",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 202
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-07-opa-policy-engine-sidecar.md",
+    "sha256": "a5e7f65e312e7342ff66b1681fd8f83ec9f4dec07b2a766d3d603f93bb62f466",
+    "title": "Feature F07 — OPA Policy Engine Sidecar (PDP Local)",
+    "status": "Mecanismo opcional",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 202
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-08-injecao-sidecar-mutating-webhook.md",
+    "sha256": "ff0a39c9b253708f94a4c96b90d6a184613399b24abb3e66cdb01a9509c43d7b",
+    "title": "Feature F08 — Injeção Automática de Sidecar (Mutating Admission Webhook)",
+    "status": "Mecanismo opcional",
+    "chapter": "seguranca",
+    "scenarios": 10,
+    "lines": 197
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-09-autoridade-consenso-poa.md",
+    "sha256": "4f0ce6910d92e9567c8ded32d9914a52af5f643c7fefc1e4934c7657278492fc",
+    "title": "Feature F09 — Autoridade de Consenso PoA",
+    "status": "Consenso substituído",
+    "chapter": "seguranca",
+    "scenarios": 11,
+    "lines": 206
+  },
+  {
+    "path": "svalinn/docs/specs/SPEC-svalinn-10-auditoria-observabilidade-compliance.md",
+    "sha256": "5926be485a5a756c8e5d20ce74b844bc199c821cbcad7eb6c7e107794d7bbe9a",
+    "title": "Feature F10 — Auditoria, Observabilidade & Compliance",
+    "status": "Adaptar à plataforma",
+    "chapter": "seguranca",
+    "scenarios": 11,
+    "lines": 213
+  },
+  {
+    "path": "v2/01-visao-geral.md",
+    "sha256": "e2d5bfeb21d6c2b30323458fc9a99aff22570c2ebbb646ca5b8408793d16cf27",
+    "title": "1. Visão Geral da Plataforma",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 79
+  },
+  {
+    "path": "v2/02-padroes-globais.md",
+    "sha256": "060fe386c8c88d927f74f7e13a7390a83355dbbf669dca7c9f98cc022e02a83a",
+    "title": "2. Padrões e Princípios Globais",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 78
+  },
+  {
+    "path": "v2/ARCHITECTURE-OVERVIEW.legacy.md",
+    "sha256": "4ae6f58edfeca553b6238294c2d4f6424cac01ca5caed06ee304a6e5b65ac285",
+    "title": "Bifrost — Documento de Arquitetura de Solução (SAD)",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 890
+  },
+  {
+    "path": "v2/README.md",
+    "sha256": "4c8db46dd3e0604f469e4a76d1ccfc6f15597c7116589fa336ada74269a345de",
+    "title": "Bifrost — Documento de Arquitetura de Solução (SAD)",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 151
+  },
+  {
+    "path": "v2/adrs/decisoes-arquiteturais.md",
+    "sha256": "c4bf909b9a5fc354d66a588dbeaf9aca98906d9a430bdab7536d8711701de2a7",
+    "title": "14. Registros de Decisão Arquitetural (ADRs)",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 35
+  },
+  {
+    "path": "v2/flows/fluxos-cross-service.md",
+    "sha256": "15d0b1fed46e2a739e32214febcacff7e89472010237c71a93b6c4e8ffeaadc5",
+    "title": "11. Fluxos Cross-Service",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 67
+  },
+  {
+    "path": "v2/huginn-gap-analysis.md",
+    "sha256": "1696e853860012b55a385ffec397d5fe6987621403014a5f42779312bdfa6733",
+    "title": "Huginn — Gap Analysis & Plano de Melhoria",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 628
+  },
+  {
+    "path": "v2/operations/cost-model.md",
+    "sha256": "818fba608253395367d1b2d2d49e2c59361ea7d211a667618627e820dca89f8e",
+    "title": "12. Cost Model",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 39
+  },
+  {
+    "path": "v2/operations/dashboards.md",
+    "sha256": "3b112084ac522289be49b2efc467e5d1f6f1bc038099ee610d615f95a341bd4d",
+    "title": "13. Dashboards Obrigatórios",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 14
+  },
+  {
+    "path": "v2/services/_TEMPLATE.md",
+    "sha256": "b243197e7e6f399768bc768d226ffca88c533c9abbd2e545b5e91eee8a2310e0",
+    "title": "<Nome> — <Subtítulo Descritivo>",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 392
+  },
+  {
+    "path": "v2/services/brokkr.md",
+    "sha256": "191629a05f7faa546f405e20fdb5e526e2f894505213466067ed386f1e170fd1",
+    "title": "Brokkr — Operador de Cells Local",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 63
+  },
+  {
+    "path": "v2/services/heimdall.md",
+    "sha256": "de151995fe8b2db5bb92548097dd833dcc0a1b9b9a763d349f1bb8f6adb39003",
+    "title": "Heimdall — Discovery Service",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 79
+  },
+  {
+    "path": "v2/services/huginn.md",
+    "sha256": "b86c08bb644d279fad2a9c0e61d7b0e71d005d93df48b84aba50fa7d6e0ff1b4",
+    "title": "Huginn — Gateway de Pagamentos",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 1594
+  },
+  {
+    "path": "v2/services/muninn.md",
+    "sha256": "eb645d64767012a0812aaf6bd6e12e157a785a1f04d0bf7b3c4e97e0120becb5",
+    "title": "Muninn — Client SDK",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 223
+  },
+  {
+    "path": "v2/services/sindri.md",
+    "sha256": "0c3e44f699bb94d2ec1dfbfe81ebad11f16a0f92fb6197043cf1a56664cf6122",
+    "title": "Sindri — Operador de Infraestrutura Global",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 71
+  },
+  {
+    "path": "v2/services/svalinn.md",
+    "sha256": "388f39dd2d2a4beb6acb4723a7902d1ff8c514ccbc35ff8cc76b0b35b5ef05e7",
+    "title": "Svalinn — PKI & Identity Authority",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 1054
+  },
+  {
+    "path": "v2/services/vanir.md",
+    "sha256": "c747bc4aab8835cd4a8f91b0487c6d375b4d006e449665e57916addbc8946d32",
+    "title": "Vanir — Control Plane / Master Data",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 208
+  },
+  {
+    "path": "v2/svalinn-gap-analysis.md",
+    "sha256": "bd7636bd2b9d37206932ac591cab1468d31b00bf01e6efe35407c00fde722e8f",
+    "title": "Svalinn — Gap Analysis & Plano de Melhoria",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 520
+  },
+  {
+    "path": "v2/tools/ferramentas.md",
+    "sha256": "8a83cb9cc442d6396709120961c2d9412e6bf7ac1c0a0d715b99aeb817017edc",
+    "title": "10. Ferramentas e Suporte",
+    "status": "Base de arquitetura",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 12
+  },
+  {
+    "path": "v3/FORGE-GAP-ANALYSIS.md",
+    "sha256": "47bcbc18db3116e22903b12ce05b7edafd20dbcad7b46f2ce4898f00179bf4cb",
+    "title": "Forge × Bifrost v3 — Análise de Lacunas de Arquitetura e Plano de Habilitação",
+    "status": "Referência de planejamento",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 442
+  },
+  {
+    "path": "v3/README.md",
+    "sha256": "6a6205a9bc2563d9f014d0f0077abe66eca95f7c651e1d5df8b89ecae80e102c",
+    "title": "Bifrost v3 — Especificações de Implementação por Funcionalidade",
+    "status": "Referência de planejamento",
+    "chapter": "acervo",
+    "scenarios": 0,
+    "lines": 145
+  },
+  {
+    "path": "v3/_TEMPLATE-spec.md",
+    "sha256": "c17354f8ce24a92a98fede6977d3b0a2c7afa142c4231bfcb94db52443597170",
+    "title": "SPEC-NNN — <Título>",
+    "status": "Referência de planejamento",
+    "chapter": "acervo",
+    "scenarios": 1,
+    "lines": 89
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-001-ambiente-dev-local.md",
+    "sha256": "2fe5bde8e83bffe68ef732e512ed5914c53ca1d268f1f8a8931c93030076ac26",
+    "title": "SPEC-001 — Ambiente de Desenvolvimento Local (Stamp-in-a-Box)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-001",
+    "scenarios": 8,
+    "lines": 353
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-002-golden-templates-engenharia.md",
+    "sha256": "d7934335e3313eb5ff1e3604768c6e8824bdc84b0346204a843130322da998cc",
+    "title": "SPEC-002 — Golden Templates e Padrões de Engenharia",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-002",
+    "scenarios": 9,
+    "lines": 371
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-003-fundacao-iac-multicloud.md",
+    "sha256": "78eb60892afabaa3587f4cee8d251ab9a3b489417d373c565bf3078352af8863",
+    "title": "SPEC-003 — Fundação IaC Multi-Cloud (Terraform-First)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-003",
+    "scenarios": 9,
+    "lines": 322
+  },
+  {
+    "path": "v3/fase-0-fundacao/SPEC-004-baseline-seguranca-plataforma.md",
+    "sha256": "b37087fc846704bc12a365dedd52babc1a8411626628cde687db4733975d975a",
+    "title": "SPEC-004 — Baseline de Segurança da Plataforma (Threat Model Consolidado)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-004",
+    "scenarios": 8,
+    "lines": 272
+  },
+  {
+    "path": "v3/fase-1-nucleo-iso8583/SPEC-010-b8583-engine-core.md",
+    "sha256": "c25a5df658ce3608f6cb96a2e362dbbbaa19ffd11a1943fd5dbcf0306124ad16",
+    "title": "SPEC-010 — b8583 — Engine Core de Parsing/Packing ISO 8583",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-010",
+    "scenarios": 21,
+    "lines": 469
+  },
+  {
+    "path": "v3/fase-1-nucleo-iso8583/SPEC-011-b8583-dialetos-configuracao.md",
+    "sha256": "5507f0cce3e5b615f982372bea458e790d85f1dbdf7e14bd8833f70ff232635a",
+    "title": "SPEC-011 — b8583 — Dialetos Configuráveis, MTI Multi-Versão e Utilitários",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-011",
+    "scenarios": 17,
+    "lines": 409
+  },
+  {
+    "path": "v3/fase-1-nucleo-iso8583/SPEC-012-b8583-dialeto-cielo.md",
+    "sha256": "4c5a0c5dd5a9584d6e4a66a16bed0b8f01f53b62d6489acf1b32f40145f713e0",
+    "title": "SPEC-012 — b8583 — Dialeto Cielo (TEF Dedicado)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-012",
+    "scenarios": 15,
+    "lines": 468
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-020-simulador-socket-echo.md",
+    "sha256": "ab13eb5484e341c9895a6c26926172a6beec1397d632fb1d1426d82256431399",
+    "title": "SPEC-020 — Simulador — Infraestrutura Socket TCP e Echo Test (1804)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-020",
+    "scenarios": 10,
+    "lines": 302
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-021-simulador-vendas-1200.md",
+    "sha256": "17acc5fc89eab67739f52abf0a8ff7aa4245c894401e7f9f2ba96996c3568771",
+    "title": "SPEC-021 — Simulador — Vendas Financeiras 1200 (Débito, Crédito, Parcelado)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-021",
+    "scenarios": 10,
+    "lines": 283
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-022-simulador-cancelamento-preauth.md",
+    "sha256": "3a7ab77f1492b411b5509fea64c3dd1dac04df58bbf1f97ee1f09de3671300ba",
+    "title": "SPEC-022 — Simulador — Cancelamento/Desfazimento (1420) e Pré-Autorização/Captura (1100/1200)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-022",
+    "scenarios": 13,
+    "lines": 326
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-023-simulador-cadastro-estabelecimentos.md",
+    "sha256": "9f7deadb391898b02f7d2dcad45475aaa7b636cc886966d07a3195ed8da4a1ec",
+    "title": "SPEC-023 — Simulador — Cadastro de Estabelecimentos/Terminais e Regras de Comportamento",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-023",
+    "scenarios": 15,
+    "lines": 405
+  },
+  {
+    "path": "v3/fase-2-simulador/SPEC-024-simulador-produtos-especiais.md",
+    "sha256": "0e73c40667e6efd68681a556ee28face9abdf105cf5d3e617dd8d5b4d302173a",
+    "title": "SPEC-024 — Simulador — Produtos Especiais (Transporte, Voucher, Sub-Adquirência)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-024",
+    "scenarios": 18,
+    "lines": 318
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-030-svalinn-pki-componentes.md",
+    "sha256": "b25c120e1b574d39a834ce1f089609579b637004cd34fc85f553c1c60d525d9a",
+    "title": "SPEC-030 — Svalinn — Componentes Internos de PKI (Issuer, CRL, Políticas)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-030",
+    "scenarios": 9,
+    "lines": 546
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-031-vanir-onboarding-merchants.md",
+    "sha256": "62985ebc7e8cdf899f0bfaa7ba4b8ce6830349cb3711cb9a37186a2a656a72bd",
+    "title": "SPEC-031 — Vanir — Onboarding de Merchants (PJ/PF) com Validação Receita Federal",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-031",
+    "scenarios": 9,
+    "lines": 535
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md",
+    "sha256": "cb7909713d74b9f6096e3e0c755cf9a9a10e6e75b0cad1671eaa4b293adcb83b",
+    "title": "SPEC-032 — Vanir — Cargas de Dados Mestre EMV/BIN/MCC",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-032",
+    "scenarios": 9,
+    "lines": 482
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-033-sindri-brokkr-crds-provisionamento.md",
+    "sha256": "0af1ef7bb99a46d0f054a585232714ce8749e69ddd2a784f3e3bd09de27f9293",
+    "title": "SPEC-033 — Sindri/Brokkr — CRDs e Máquinas de Estado de Provisionamento",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-033",
+    "scenarios": 8,
+    "lines": 541
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-034-bff-portal-operacional.md",
+    "sha256": "8f52db76568bc9d135e405f589fef006091f8d1a1d0749cb3d0af9ec4e668438",
+    "title": "SPEC-034 — BFF (bifrost-api) e Portal Operacional",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-034",
+    "scenarios": 8,
+    "lines": 375
+  },
+  {
+    "path": "v3/fase-3-control-plane/SPEC-035-evacuacao-stamp-rehome.md",
+    "sha256": "16ff6af6440ddb3d9ba896ffc82b5d34b684dfa56d81e46c077674d2420da6d3",
+    "title": "SPEC-035 — Evacuação de Stamp (ReHome / Disaster Recovery)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-035",
+    "scenarios": 10,
+    "lines": 416
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-040-huginn-homologacao-simulador.md",
+    "sha256": "6280f2350c699c207515a57f80e43fccedf229cbd9ec4a74f287a587c8852f96",
+    "title": "SPEC-040 — Huginn — Homologação contra o Simulador (Adquirente de Teste)",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-040",
+    "scenarios": 8,
+    "lines": 387
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-041-huginn-preauth-captura.md",
+    "sha256": "039f3dafee3f4fddea7d4864438a6de32de5a8c40f3f6d6f59c5dd95ce41abe4",
+    "title": "SPEC-041 — Huginn — Pré-Autorização e Captura",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-041",
+    "scenarios": 12,
+    "lines": 396
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-042-huginn-produtos-transporte-voucher-subadquirente.md",
+    "sha256": "8c71c440f7777b212d7c8ae924ac97074b0011d200ce40578f72fe71ee87d076",
+    "title": "SPEC-042 — Huginn — Produtos Transporte, Voucher e Sub-Adquirência",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-042",
+    "scenarios": 16,
+    "lines": 395
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-043-modulo-liquidacao-conciliacao.md",
+    "sha256": "8d04f35b2dcf50ca8914f2371746bf991dd856170e21bb0a6d1438694548fa43",
+    "title": "SPEC-043 — Módulo de Liquidação e Conciliação (Reporting Plane)",
+    "status": "Fora do escopo",
+    "chapter": "SPEC-043",
+    "scenarios": 9,
+    "lines": 475
+  },
+  {
+    "path": "v3/fase-4-gateway-valor/SPEC-044-gestao-dialetos-parametros-adquirentes.md",
+    "sha256": "b2e733151c7c39691d67e3a4548eb937325ef5abc08ff84830b60022ca125be0",
+    "title": "SPEC-044 — Gestão de Dialetos e Parâmetros de Adquirentes",
+    "status": "Especificação histórica",
+    "chapter": "SPEC-044",
+    "scenarios": 10,
+    "lines": 456
+  },
+  {
+    "path": "v3/referencias/dialeto-cielo/cielo-mapa-bits.md",
+    "sha256": "bc7a01afd99761375d59d1f4307530e8a516cd2ae02eae9e8f01ae014fe5be8e",
+    "title": "Descrição dos BITs – Formatação das Mensagens (Cielo TEF Dedicado)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 461
+  },
+  {
+    "path": "v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md",
+    "sha256": "3195b6a69f4ce509a1d8bbca55b4404180ece57acdd971fd3896549a484764f1",
+    "title": "Transações de Autorização (Financeiras e Consultas)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 119
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_B_Symbols_and_Abbreviated_Terms.md",
+    "sha256": "fd74399ebdfe327cd3509f09d5444480e068fa3ea7c9dc8a00b01afcff4f731a",
+    "title": "ISO/DIS 8583:2021(E)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 75
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md",
+    "sha256": "f04a38d4550a10612a4d51d6631a0100be2b36a3aebeeb40097240bb746656ec",
+    "title": "Annex C (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2555
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_D_Code_Listings.md",
+    "sha256": "aca0a7307c52c9db5a9939438a67b56c581962845967cbbe0eb23412282d3f6b",
+    "title": "Account reference codes (bit 51)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1456
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_E_Message_Class_Definitions.md",
+    "sha256": "e13252dac3a5058a29d8bbeccc068d39f6723ef8caf9900d7dcd059411802376",
+    "title": "Annex E (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 2146
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md",
+    "sha256": "4c6209349e29a88cd74b9e44bce20a9be6e2f91ed98b0f3254a53847992850c6",
+    "title": "Annex F (normative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 59
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "sha256": "80e0ad064c2e6d0f1f40ccc51811db7746922d86fa65b73918c45ba64fed13ee",
+    "title": "ISO_8583_2021_Annex_G_Examples_of_Batch_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 533
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "sha256": "554e9839572251459087dbccd8a5a9aa158afd2f4522a7a92669d8835a47e2c0",
+    "title": "ISO_8583_2021_Annex_H_Examples_of_File_Transfer.md",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 239
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_I_Data_Transparency.md",
+    "sha256": "8b2f850ab6a7db4ffd505893cee4b8209384769be4d45649819f7eee229c3a0d",
+    "title": "Protocols that transmit data using seven data bits and odd parity",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 129
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2021_Annex_J_Prior_Versions_of_ISO_8583.md",
+    "sha256": "86f2e63be9350a89e7eef3a66f54e34ed7248d069359cb30cf14f5f12547f8a1",
+    "title": "Annex J (Informative)",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 603
+  },
+  {
+    "path": "v3/referencias/iso8583/ISO_8583_2023_Main_Document.md",
+    "sha256": "cfdd877c197e5cfb71f0cd46ad11d2d6ad6d3fd2a32ae4363fc0940826794f23",
+    "title": "INTERNATIONAL STANDARD",
+    "status": "Referência do protocolo",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": 1311
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex B_Normative_Symbols and Abbreviated Terms.docx",
+    "sha256": "c996e9a836718ce7adbbbb98f3b4aa859af87863247015b5aea9911a8a3117ba",
+    "title": "ISO_8583_2021_Annex B_Normative_Symbols and Abbreviated Terms",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex D_Normative_Code Listings.docx",
+    "sha256": "87852d485c5dc22290a99684279478e78cb89b9d0dc8b51fdcbd859b010f45f8",
+    "title": "ISO_8583_2021_Annex D_Normative_Code Listings",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex F_Normative_Message and Transaction Matching.docx",
+    "sha256": "fa4230fad724785ac15106eb0bbbf9898c2b070770017134fd78a570d5754485",
+    "title": "ISO_8583_2021_Annex F_Normative_Message and Transaction Matching",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex G_Informative_Examples of Batch Transfer.docx",
+    "sha256": "6cd80f272d524b5528f66905b35b8ddc761337c5fa3e0efc34dec3c64c1d8d67",
+    "title": "ISO_8583_2021_Annex G_Informative_Examples of Batch Transfer",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex H_Informative_Examples of File Transfer.docx",
+    "sha256": "39fa3802b6a76296a0200c25209585beebf3f13c4bb4b18068ac5773607b2b63",
+    "title": "ISO_8583_2021_Annex H_Informative_Examples of File Transfer",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex I_Informative_Data Transparency.docx",
+    "sha256": "d40bfe2b535167cfca787b8f4abd8b385d8f5140e9f48d559b8ced65e2840d05",
+    "title": "ISO_8583_2021_Annex I_Informative_Data Transparency",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2021_Annex J_Informative_Prior Versions of ISO 8583.docx",
+    "sha256": "76ede3c8996fea9c57854891d9c035fa5021a559507908426bbca076bfd5d91b",
+    "title": "ISO_8583_2021_Annex J_Informative_Prior Versions of ISO 8583",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  },
+  {
+    "path": "EMV/ISO_8583_2023(en).epub",
+    "sha256": "f1bb4fc572060542a91f7eb733f9359f84311928ad350f5c031ffa5366cf59ec",
+    "title": "ISO_8583_2023(en)",
+    "status": "Original fornecido",
+    "chapter": "iso",
+    "scenarios": 0,
+    "lines": null
+  }
+]

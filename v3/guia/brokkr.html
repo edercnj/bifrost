@@ -1,0 +1,63 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brokkr — Operador de Cells Local · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · brokkr</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/brokkr.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Brokkr — Operador de Cells Local</h1><details class="toc"><summary>Nesta página · 7 seções</summary><a href="#h0">Objetivo</a><a href="#h1">Responsabilidades</a><a href="#h2">Stack Tecnológico</a><a href="#h3">Padrões Arquiteturais</a><a href="#h4">Interfaces</a><a href="#h5">Dependências</a><a href="#h6">Localização</a></details><h2 id="h0">Objetivo</h2><p>Operador Local (por Stamp) que gerencia o ciclo de vida lógico das Cells dentro de um Stamp. Materializa namespaces, aplica templates e escala horizontalmente.</p>
+<h2 id="h1">Responsabilidades</h2><ul>
+<li>Criação de Cells (namespace K8s <code>cell-&lt;tenant&gt;-&lt;n&gt;</code>) a partir de Cell Templates.</li>
+<li>Escala horizontal de Cells via HPA (baseado em métricas de CPU/TPS).</li>
+<li>Cell Splitting — isolar tenants ruidosos em novas Cells.</li>
+<li>Aplicação de ConfigMaps, Secrets e Services de entrada por Cell.</li>
+<li>Deployment de <code>huginn-core</code> dentro de cada Cell.</li>
+</ul>
+<h2 id="h2">Stack Tecnológico</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Tecnologia</th>
+<th align="left">Detalhes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Runtime</strong></td>
+<td align="left">Go 1.22 (K8s Operator)</td>
+<td align="left">CRDs para Cells. Um Brokkr por Stamp.</td>
+</tr>
+<tr>
+<td align="left"><strong>K8s API</strong></td>
+<td align="left">Kubernetes API (client-go)</td>
+<td align="left">Cria namespaces, deployments, HPA, services.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">Padrões Arquiteturais</h2><blockquote>
+<p>Referência: <a href="padroes.html">Padrões Globais</a></p>
+</blockquote>
+<ul>
+<li><strong>Operator Pattern:</strong> Brokkr é um K8s Operator que reconcilia o estado desejado das Cells.</li>
+<li><strong>Cell Template:</strong> template padrão que define a composição de uma Cell (<a href="huginn.html">huginn-core</a>, configmaps, secrets, services).</li>
+<li><strong>Cell Splitting:</strong> quando um tenant gera carga excessiva, Brokkr cria uma Cell dedicada e migra o tenant.</li>
+</ul>
+<h2 id="h4">Interfaces</h2><h3>Expõe (Provides)</h3><p>CRDs do Kubernetes (Custom Resources: <code>Cell</code>, <code>CellTemplate</code>).</p>
+<h3>Consome (Requires)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Origem</th>
+<th align="left">Interface</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Eventos Kafka</td>
+<td align="left"><code>CellUp</code>/<code>CellDown</code> triggers</td>
+</tr>
+<tr>
+<td align="left">K8s</td>
+<td align="left">Kubernetes API</td>
+<td align="left">Gestão de recursos</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">Dependências</h2><h3>Hard (Obrigatórias)</h3><ul>
+<li>Kubernetes API</li>
+</ul>
+<h3>Soft (Degradáveis)</h3><ul>
+<li><a href="vanir.html">Vanir</a> (eventos de placement via Kafka)</li>
+</ul>
+<h2 id="h6">Localização</h2><p>Dentro de cada <strong>Stamp Regional</strong> (Nível 3). Um Brokkr por Stamp, no namespace <code>bifrost-system</code>.</p>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

@@ -1,0 +1,72 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizar e confirmar · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a aria-current="page" href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　04　AUTORIZAR E CONFIRMAR</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 04　/　 BIFROST V3</div><h1>Autorizou. A loja terminou?</h1><details class="toc"><summary>Nesta página · 6 seções</summary><a href="#h0">Uma compra vista pelos dois lados</a><a href="#h1">Por que uma API ainda precisa da segunda requisição?</a><a href="#h2">Quatro falhas com consequências diferentes</a><a href="#h3">O silêncio não tem um significado universal</a><a href="#h4">Contrato candidato para o Forge</a><a href="#h5">Prova mínima</a></details><p>A autorização responde ao pedido de pagamento. A confirmação é a segunda requisição do sistema cliente. Ela diz que a última etapa da venda deu certo. O Bifrost precisa guardar essas duas informações separadamente.</p>
+<h2 id="h0">Uma compra vista pelos dois lados</h2><figure><a href="figuras/confirmacao-1.svg" target="_blank" rel="noopener"><img src="figuras/confirmacao-1.svg" alt="Uma compra vista pelos dois lados"></a><figcaption>Uma compra vista pelos dois lados · <a target="_blank" rel="noopener" href="figuras/confirmacao-1.svg">Ampliar ↗</a></figcaption></figure><p>No caixa, finalizar pode significar emitir o documento fiscal e imprimir a via do cartão. No celular, pode ser concluir o pedido e enviar um SMS. No comércio eletrônico, pode ser registrar a compra e disponibilizar a via digital. O que vale é <strong>a declaração do sistema integrado de que terminou</strong>. O Bifrost não observa a entrega física.</p>
+<h2 id="h1">Por que uma API ainda precisa da segunda requisição?</h2><p>Imagine que o caixa recebeu a resposta de autorização e, um segundo depois, o programa fechou antes de emitir a nota fiscal. A comunicação funcionou. A loja ainda não terminou. É por isso que o Bifrost precisa ouvir o sistema da loja uma segunda vez.</p>
+<p>No histórico das integrações relatado pelo especialista, não se podia contar com a rede para provar a conclusão da venda. Há uma distinção técnica importante. A <a href="https://www.itu.int/rec/dologin_pub.asp?id=T-REC-X.25-199303-S%21%21PDF-E&amp;lang=e&amp;type=items#page=48">recomendação X.25, seção 4.3.3</a> já previa um mecanismo opcional de reconhecimento de entrega, o bit D. Seu uso dependia da rede e da chamada. Assim como o <a href="https://www.rfc-editor.org/rfc/rfc9293.html">reconhecimento do TCP</a>, ele não atesta a conclusão da aplicação. ISO 8583 descreve as mensagens de pagamento. A regra de negócio continua sendo necessária independentemente do transporte.</p>
+<h2 id="h2">Quatro falhas com consequências diferentes</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Cena</th>
+<th>O que se sabe</th>
+<th>Conduta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A resposta da autorização sumiu</td>
+<td>O banco pode ter autorizado.</td>
+<td><a href="venda.html#incerta">Consultar a mesma venda</a>. Recuperar os dados para concluir se ainda estiver autorizada. Se já efetivada, devolver comprovante.</td>
+</tr>
+<tr>
+<td>O documento fiscal falhou antes da conclusão</td>
+<td>A autorização chegou, a loja não terminou.</td>
+<td>A loja pode recuperar a etapa ou pedir desfazimento se necessário. Nenhum temporizador confirma em nome dela.</td>
+</tr>
+<tr>
+<td>A loja terminou, mas a confirmação se perdeu a caminho do Bifrost</td>
+<td>O cliente sabe que terminou. O gateway pode não saber.</td>
+<td>Proposta de consulta e reenvio idempotente da mesma confirmação dentro da janela aceita. Nunca enviar outra autorização.</td>
+</tr>
+<tr>
+<td>Bifrost recebeu a confirmação, mas a comunicação com a adquirente falhou</td>
+<td>Existe prova da conclusão local. O efeito no parceiro é incerto.</td>
+<td>Preservar o pedido e verificar o resultado conforme o parceiro. Distinguir “recebida” de “efetivada”. Se a resposta ao cliente se perdeu, a consulta recupera o estado persistido.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">O silêncio não tem um significado universal</h2><p><strong>Regra confirmada pelo responsável do produto.</strong> Algumas adquirentes confirmam na ausência da mensagem. Outras desfazem ao fim do período de liquidação. Por isso, a falta de confirmação não obriga o cliente a enviar um desfazimento e não permite concluir o resultado apenas pelo relógio.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Política cadastrada no momento da compra</th>
+<th>Como simular</th>
+<th>O que o Bifrost pode afirmar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Confirma na ausência</td>
+<td>O simulador efetiva A17 quando a janela termina.</td>
+<td>Após verificar o resultado, devolver o comprovante. Registrar que a efetivação ocorreu por regra do parceiro.</td>
+</tr>
+<tr>
+<td>Desfaz na ausência</td>
+<td>O simulador desfaz A17 no marco definido pelo parceiro.</td>
+<td>Após comprovação, informar “desfeita”. Não enviar confirmação tardia às cegas.</td>
+</tr>
+<tr>
+<td>Ainda sem regra comprovada</td>
+<td>O simulador não dá resposta conclusiva.</td>
+<td>Preservar a pendência. Bloquear habilitação desse perfil em produção até homologar o comportamento.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Fronteira.</strong> O gateway acompanha o desfecho da transação. Transferência de recursos ao lojista, cálculo de repasses e liquidação financeira, a Base 2, ficam fora do sistema. O encerramento do período é um marco externo informado pela adquirente.</p>
+<h2 id="h4">Contrato candidato para o Forge</h2><p>A base chama a mensagem ao parceiro de <code>X202</code> e a mantém interna no Huginn. É compatível com receber uma segunda requisição da aplicação. Falta definir essa entrada pública. A proposta abaixo preserva a abstração do parceiro.</p>
+<pre><code>POST /api/v1/sales/A17/confirmations
+X-Bifrost-Idempotency-Key: confirm-A17-01
+Content-Type: application/json
+
+{&quot;client_completion_id&quot;:&quot;fim-17&quot;,&quot;completed_at&quot;:&quot;2026-12-15T18:02:00-03:00&quot;}</code></pre><ul>
+<li>Localizar A17 pelo vínculo autenticado, mesmo que a loja tenha mudado de ambiente. Validar que existe autorização apta. Registrar o comando e a ação de saída na mesma transação.</li>
+<li>Distinguir <code>WAITING_CLIENT</code>, <code>RECEIVED</code>, <code>DISPATCH_UNKNOWN</code> e <code>RESOLVED</code> no acompanhamento do comando. Guardar à parte o resultado financeiro e a prova que o sustenta. O processo automático só pode enviar uma confirmação autorizada pelo cliente.</li>
+<li>Devolver <code>202</code> com referência consultável enquanto pendente e <code>200</code> com o estado conhecido para conclusão comprovada. Repetição idêntica retorna o estado do mesmo comando. Reuso com conteúdo diferente gera <code>409</code>. Disputas entre confirmar e desfazer são serializadas por versão da venda.</li>
+<li>Fixar na autorização o perfil da adquirente, versão, regra de silêncio, janela e fuso, modo de consulta, condição de confirmação e tratamento de mensagem tardia. A mera escrita no canal de comunicação não assegura desfecho financeiro. Uma mudança posterior de configuração não pode mudar as condições de A17.</li>
+</ul>
+<h2 id="h5">Prova mínima</h2><p>Use um relógio controlado e duas adquirentes sintéticas com regras opostas. Execute aprovação sem conclusão local, conclusão com confirmação perdida, confirmação duplicada, pedido de desfazimento concorrente e aviso tardio. Compare o que a loja viu, o que o gateway registrou e o que cada parceiro efetivou. A mesma ausência deve produzir desfechos diferentes nos dois perfis, sem gerar nova cobrança.</p>
+<footer><a href="perguntas.html">← Regras e perguntas</a><a href="venda.html">Recuperar e desfazer →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

@@ -1,0 +1,508 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vanir — Cargas de Dados Mestre EMV/BIN/MCC · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-032</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-031.html">SPEC-031</a><br>Operações propostas · <a href="forge.html#OP10">OP10</a></div><h1>SPEC-032 — Vanir — Cargas de Dados Mestre EMV/BIN/MCC</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Migrar os seis seeds de dados mestre do Vanir v1 (EMV Tags, MCC, Bandeiras, BIN ranges, AIDs, CAPKs) para o schema v2 em PostgreSQL 16, especificar o pipeline de carga e versionamento (incluindo controle de expiração de CAPK), as APIs de distribuição consumidas pelo Muninn (inicialização de terminal) e pelo Huginn (cache Dragonfly L2), e o processo operacional de atualização contínua (novas BIN ranges, rotação de CAPK).</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> o <a href="vanir.html">documento v2 do Vanir</a> define as tabelas EMV/AID/CAPK/BIN como responsabilidade do serviço, mas não especifica de onde vêm os dados nem como são versionados e distribuídos. Sem carga inicial, nenhum terminal inicializa (sem AIDs/CAPKs não há leitura de chip) e o Huginn não deriva bandeira/produto (sem BINs).</li>
+<li><strong>Beneficiários:</strong> Muninn (terminais funcionais desde o primeiro boot), Huginn (roteamento e validação de produto), operações (atualização de BIN/CAPK sem release), certificação EMV (dados rastreáveis por versão).</li>
+<li><strong>Métrica de sucesso:</strong> terminal novo completa a carga de tabelas em &lt; 10s; alteração de BIN range propagada ao cache L2 do Huginn em &lt; 30s; zero CAPKs expiradas servidas a terminais.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>Migrations (Flyway) criando o schema v2 das 6 tabelas: <code>emv_tags</code>, <code>mcc_codes</code>, <code>card_brands</code>, <code>card_bins</code>, <code>emv_aids</code>, <code>emv_capks</code>.</li>
+<li>Conversão dos seeds v1 (<code>v1/Vanir/infra/db/seeds/</code>) para o novo schema, com normalização de nomes de campos para o contrato do <a href="vanir.html">v2</a> (mapa de-para completo no §8.1).</li>
+<li>Pipeline de carga e versionamento: toda escrita gera nova versão do catálogo (<code>table_versions</code> com hash por tabela) e evento <code>MasterDataChanged</code>.</li>
+<li>Controle de ciclo de vida de CAPK: <code>expiration_date</code>, job diário de expiração, bloqueio de distribuição de chaves expiradas.</li>
+<li>APIs de distribuição: <code>GET /api/v1/tables/{version|aids|capks|bins|mcc}</code> (init do Muninn); warm-up e invalidação do cache Dragonfly L2 consumido pelo Huginn.</li>
+<li>Processo operacional: inclusão de nova BIN range, rotação de CAPK (overlap por índice), atualização de MCC — via API autenticada + auditoria.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Onboarding de merchants — <a href="SPEC-031.html">SPEC-031</a> (o MCC do merchant referencia <code>mcc_codes</code> desta spec).</li>
+<li>Lógica EMV do terminal (Application Selection, SDA/DDA/CDA) — documentada no <a href="muninn.html">Muninn v2</a>; aqui tratamos apenas os <strong>dados</strong>.</li>
+<li>Uso transacional da tabela de BINs pelo Huginn (derivação de brand no authorize) — specs da fase 4 (gateway); aqui entregamos a carga e a distribuição.</li>
+<li>Ingestão automática de arquivos das bandeiras (Visa/Mastercard bulletins) — processo futuro; nesta fase a atualização é via API operacional.</li>
+<li>CAPKs de produção: <strong>chaves reais nunca são versionadas em Git</strong> (regra herdada do seed v1); somente chaves de teste nos seeds.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-031</td>
+<td align="left">Serviço Vanir operacional (API, PG Global, eventos Kafka, auditoria).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL Global</td>
+<td align="left">Persistência das tabelas de dados mestre.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Kafka Global</td>
+<td align="left">Evento <code>MasterDataChanged</code> em <code>bifrost.masterdata.changes</code> (invalidação de caches).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Dragonfly (por Stamp)</td>
+<td align="left">Cache L2 consumido pelo <a href="huginn.html">Huginn</a>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>O Vanir permanece <strong>source of truth</strong>; consumidores recebem dados derivados:</p>
+<figure><a href="figuras/SPEC-032-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-032-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-032-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Decisões de design:</strong></p>
+<ol>
+<li><strong>Versionamento por hash + época:</strong> tabela <code>table_versions</code> guarda, por tabela lógica, <code>version</code> (monotônica), <code>content_hash</code> (SHA-256 do conteúdo canônico: linhas ordenadas por PK, serialização JSON estável) e <code>published_at</code>. O Muninn compara hashes via <code>GET /api/v1/tables/version</code> e só baixa o que mudou (contrato já previsto no <a href="vanir.html">v2</a>).</li>
+<li><strong>Escrita transacional:</strong> alterações de dados mestre + bump de versão + registro em <code>vanir_audit_log</code> ocorrem na mesma transação PG; o evento <code>MasterDataChanged</code> (com <code>table</code>, <code>version</code>, <code>content_hash</code>) é publicado em seguida (Kafka publish + fallback, <a href="SPEC-031.html">SPEC-031</a>).</li>
+<li><strong>Cache L2 do Huginn:</strong> chaves <code>bins:{version}</code> no Dragonfly; ao consumir <code>MasterDataChanged(table=card_bins)</code>, o Huginn carrega a nova versão do Vanir, popula o L2 e troca o ponteiro <code>bins:current</code> — invalidação atômica, sem janela de cache vazio.</li>
+<li><strong>Expiração de CAPK:</strong> job diário (02:00 UTC) marca <code>status=EXPIRED</code> quando <code>expiration_date &lt; NOW()</code>; CAPKs expiradas saem da resposta de <code>/tables/capks</code> (mas permanecem no histórico). Alerta antecipado em 90/30/7 dias.</li>
+<li><strong>Sem CDN/armazenamento de objetos para tabelas:</strong> distribuição é REST direto do Vanir (volumes baixos: 20–30 CAPKs, 6–12 AIDs, milhares de BIN ranges), com ETag/<code>If-None-Match</code> para economizar banda de terminal.</li>
+</ol>
+<h3>6.1 Fluxo de atualização operacional (ex.: nova BIN range)</h3><figure><a href="figuras/SPEC-032-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-032-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-032-2.svg">Ampliar ↗</a></figcaption></figure><h3>6.2 Ciclo de vida da CAPK</h3><p><strong>Rotação:</strong> a nova chave entra com <strong>novo índice</strong> (<code>capk_index</code>) e convive com a anterior (overlap — cartões indicam o índice via tag 8F); a antiga expira por <code>expiration_date</code> ou é revogada manualmente. Nunca há substituição in-place de módulo/expoente de um índice publicado (imutabilidade — <code>409</code> na API).</p>
+<figure><a href="figuras/SPEC-032-3.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-032-3.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-032-3.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">De</th>
+<th align="left">Para</th>
+<th align="left">Gatilho</th>
+<th align="left">Efeito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">—</td>
+<td align="left">ACTIVE</td>
+<td align="left"><code>POST /tables/capks</code> (validações: checksum SHA-1 confere, índice inédito para o RID)</td>
+<td align="left">Entra em <code>/tables/capks</code>; versão <code>capks</code> +1; <code>MasterDataChanged</code></td>
+</tr>
+<tr>
+<td align="left">ACTIVE</td>
+<td align="left">EXPIRED</td>
+<td align="left">Job diário de expiração</td>
+<td align="left">Sai de <code>/tables/capks</code>; versão +1; <code>MasterDataChanged</code>; alerta se era a única do RID</td>
+</tr>
+<tr>
+<td align="left">ACTIVE</td>
+<td align="left">REVOKED</td>
+<td align="left"><code>DELETE</code> com role <code>masterdata:admin</code></td>
+<td align="left">Sai de <code>/tables/capks</code>; versão +1; <code>MasterDataChanged</code>; audit com motivo</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (OpenAPI 3.0)</h3><p>Prefixo <code>/api/v1</code>. Leitura: mTLS de serviço/dispositivo. Escrita: OIDC role <code>masterdata:editor</code> (DELETE de CAPK: <code>masterdata:admin</code>). Erros em Problem Details (RFC 7807).</p>
+<h4>GET <code>/api/v1/tables/version</code></h4><p>Códigos: <code>200</code>.</p>
+<pre><code>// Response 200
+{
+  &quot;tags&quot;:   { &quot;version&quot;: 3,  &quot;content_hash&quot;: &quot;9c2f8e...64hex&quot;, &quot;published_at&quot;: &quot;2026-08-01T10:00:00Z&quot; },
+  &quot;mcc&quot;:    { &quot;version&quot;: 2,  &quot;content_hash&quot;: &quot;1ab2cd...64hex&quot;, &quot;published_at&quot;: &quot;2026-07-15T09:00:00Z&quot; },
+  &quot;brands&quot;: { &quot;version&quot;: 1,  &quot;content_hash&quot;: &quot;77aa88...64hex&quot;, &quot;published_at&quot;: &quot;2026-06-01T08:00:00Z&quot; },
+  &quot;bins&quot;:   { &quot;version&quot;: 41, &quot;content_hash&quot;: &quot;f0e1d2...64hex&quot;, &quot;published_at&quot;: &quot;2026-08-20T14:02:11Z&quot; },
+  &quot;aids&quot;:   { &quot;version&quot;: 5,  &quot;content_hash&quot;: &quot;3c4d5e...64hex&quot;, &quot;published_at&quot;: &quot;2026-08-10T11:00:00Z&quot; },
+  &quot;capks&quot;:  { &quot;version&quot;: 8,  &quot;content_hash&quot;: &quot;b6a7c8...64hex&quot;, &quot;published_at&quot;: &quot;2026-08-18T02:00:05Z&quot; }
+}</code></pre><h4>GET <code>/api/v1/tables/aids</code></h4><p>Códigos: <code>200</code> (headers <code>ETag: &quot;aids-v5&quot;</code>, <code>X-Content-Hash</code>) · <code>304</code> (If-None-Match).</p>
+<pre><code>// Response 200 (excerto)
+{
+  &quot;version&quot;: 5,
+  &quot;content_hash&quot;: &quot;3c4d5e...64hex&quot;,
+  &quot;items&quot;: [
+    {
+      &quot;aid&quot;: &quot;A0000000031010&quot;, &quot;application_label&quot;: &quot;Visa Credit&quot;, &quot;application_version_number&quot;: &quot;008C&quot;,
+      &quot;tac_default&quot;: &quot;DC4000A800&quot;, &quot;tac_denial&quot;: &quot;0010000000&quot;, &quot;tac_online&quot;: &quot;DC4004F800&quot;,
+      &quot;cless_tac_default&quot;: &quot;DC4000A800&quot;, &quot;cless_tac_denial&quot;: &quot;0010000000&quot;, &quot;cless_tac_online&quot;: &quot;DC4004F800&quot;,
+      &quot;terminal_floor_limit&quot;: 5000, &quot;threshold_value&quot;: 20000,
+      &quot;target_percentage&quot;: 0, &quot;max_target_percentage&quot;: 20,
+      &quot;contactless_floor_limit&quot;: 10000, &quot;contactless_cvm_limit&quot;: 20000, &quot;contactless_transaction_limit&quot;: 50000,
+      &quot;partial_aid_selection&quot;: true, &quot;ddol&quot;: &quot;9F3704&quot;, &quot;tdol&quot;: &quot;9F6304&quot;,
+      &quot;allow_online_pin&quot;: true, &quot;allow_offline_pin&quot;: true, &quot;allow_contactless&quot;: true
+    }
+  ]
+}</code></pre><h4>GET <code>/api/v1/tables/capks</code></h4><p>Somente CAPKs <code>ACTIVE</code> (não expiradas/revogadas). Códigos: <code>200</code> · <code>304</code>.</p>
+<pre><code>// Response 200 (excerto)
+{
+  &quot;version&quot;: 8,
+  &quot;content_hash&quot;: &quot;b6a7c8...64hex&quot;,
+  &quot;items&quot;: [
+    { &quot;rid&quot;: &quot;A000000003&quot;, &quot;capk_index&quot;: &quot;52&quot;, &quot;modulus&quot;: &quot;C94383D680...hex&quot;, &quot;exponent&quot;: &quot;03&quot;, &quot;sha1_checksum&quot;: &quot;d83135b54acc9c336592285153291585973e4453&quot;, &quot;expiration_date&quot;: &quot;2030-12-31&quot;, &quot;hash_algorithm&quot;: &quot;SHA1&quot;, &quot;pk_algorithm&quot;: &quot;RSA&quot; }
+  ]
+}</code></pre><h4>GET <code>/api/v1/tables/bins</code></h4><p>Códigos: <code>200</code> · <code>304</code>. Payload completo &lt; 2MB (milhares de ranges).</p>
+<pre><code>// Response 200 (excerto)
+{
+  &quot;version&quot;: 41,
+  &quot;content_hash&quot;: &quot;f0e1d2...64hex&quot;,
+  &quot;items&quot;: [
+    { &quot;bin_range_start&quot;: &quot;40000000&quot;, &quot;bin_range_end&quot;: &quot;40099999&quot;, &quot;brand&quot;: &quot;Visa&quot;, &quot;product_type&quot;: &quot;CREDIT&quot;, &quot;issuer_id&quot;: null, &quot;issuer_name&quot;: &quot;Bradesco&quot;, &quot;emv_supported&quot;: true, &quot;contactless_supported&quot;: true, &quot;international&quot;: false, &quot;country_code&quot;: &quot;BRA&quot; }
+  ]
+}</code></pre><h4>GET <code>/api/v1/tables/mcc</code></h4><p>Códigos: <code>200</code> · <code>304</code>.</p>
+<pre><code>// Response 200 (excerto)
+{ &quot;version&quot;: 2, &quot;content_hash&quot;: &quot;1ab2cd...64hex&quot;, &quot;items&quot;: [ { &quot;mcc_code&quot;: &quot;5462&quot;, &quot;description&quot;: &quot;Bakeries&quot;, &quot;category_type&quot;: &quot;Retail&quot; } ] }</code></pre><h4>POST <code>/api/v1/tables/bins</code> — inclusão de BIN range</h4><p>Códigos: <code>201</code> · <code>404 BRAND_NOT_FOUND</code> · <code>422 BIN_RANGE_OVERLAP</code> / <code>BIN_RANGE_INVALID</code> · <code>403</code> sem role.</p>
+<pre><code>// Request
+{ &quot;bin_range_start&quot;: &quot;40620000&quot;, &quot;bin_range_end&quot;: &quot;40629999&quot;, &quot;brand&quot;: &quot;Visa&quot;, &quot;product_type&quot;: &quot;CREDIT&quot;, &quot;issuer_name&quot;: &quot;Banco Novo&quot;, &quot;emv_supported&quot;: true, &quot;contactless_supported&quot;: true, &quot;international&quot;: false, &quot;country_code&quot;: &quot;BRA&quot; }</code></pre><pre><code>// Response 201
+{ &quot;id&quot;: 4302, &quot;table&quot;: &quot;bins&quot;, &quot;version&quot;: 42, &quot;content_hash&quot;: &quot;aa12bb...64hex&quot; }</code></pre><pre><code>// Response 422 (Problem Details)
+{ &quot;type&quot;: &quot;https://bifrost.io/problems/bin-range-overlap&quot;, &quot;title&quot;: &quot;BIN range sobreposta&quot;, &quot;status&quot;: 422, &quot;code&quot;: &quot;BIN_RANGE_OVERLAP&quot;, &quot;detail&quot;: &quot;Range 40050000-40060000 conflita com 40000000-40099999 (Visa/CREDIT).&quot;, &quot;conflicting_range&quot;: { &quot;bin_range_start&quot;: &quot;40000000&quot;, &quot;bin_range_end&quot;: &quot;40099999&quot; }, &quot;trace_id&quot;: &quot;00-1122...-01&quot; }</code></pre><h4>POST <code>/api/v1/tables/capks</code> — nova CAPK</h4><p>Códigos: <code>201</code> · <code>409 CAPK_INDEX_IMMUTABLE</code> (tentativa de alterar modulus/exponent de índice publicado) · <code>422 CAPK_CHECKSUM_MISMATCH</code> · <code>403</code>.</p>
+<h4>PUT <code>/api/v1/tables/{aids|mcc}</code> — atualização versionada</h4><p>Códigos: <code>200</code> (nova versão) · <code>422</code> validação · <code>403</code>. AIDs: atualização de parâmetros (TACs, limites) é permitida — o AID em si é PK imutável.</p>
+<h4>DELETE <code>/api/v1/tables/capks/{rid}/{index}</code> — revogação manual</h4><p>Role <code>masterdata:admin</code>. Códigos: <code>200</code> (marca <code>REVOKED</code>, versiona) · <code>404</code> · <code>410</code> já revogada/expirada (idempotência informativa).</p>
+<pre><code>// Request
+{ &quot;reason&quot;: &quot;KEY_COMPROMISE&quot; }
+// Response 200
+{ &quot;rid&quot;: &quot;A000000003&quot;, &quot;capk_index&quot;: &quot;52&quot;, &quot;status&quot;: &quot;REVOKED&quot;, &quot;table&quot;: &quot;capks&quot;, &quot;version&quot;: 9 }</code></pre><h3>7.2 Eventos Kafka (AsyncAPI)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Chave de partição</th>
+<th align="left">Evento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left"><code>table_name</code> (ordem por tabela lógica)</td>
+<td align="left"><code>MasterDataChanged</code></td>
+</tr>
+</tbody></table></div>
+<p><strong>Semântica: at-least-once</strong> (publish pós-commit + <code>kafka_fallback</code>); consumidores deduplicam por <code>event_id</code> e, adicionalmente, ignoram versões ≤ à corrente (<code>version</code> monotônica torna o consumo naturalmente idempotente).</p>
+<pre><code>// bifrost.masterdata.changes — MasterDataChanged (chave: &quot;card_bins&quot;)
+{
+  &quot;event_id&quot;: &quot;c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f&quot;,
+  &quot;event_type&quot;: &quot;MasterDataChanged&quot;,
+  &quot;timestamp&quot;: &quot;2026-08-20T14:02:11Z&quot;,
+  &quot;trace_id&quot;: &quot;00-1122aabb3344-cc55-01&quot;,
+  &quot;data&quot;: {
+    &quot;table&quot;: &quot;card_bins&quot;,
+    &quot;version&quot;: 42,
+    &quot;content_hash&quot;: &quot;aa12bb...64hex&quot;,
+    &quot;changed_keys&quot;: [&quot;40620000-40629999&quot;],
+    &quot;published_at&quot;: &quot;2026-08-20T14:02:11Z&quot;
+  }
+}</code></pre><p>Consumidores: Huginn (invalidação L2 de BINs), Reporting DB, Portal (<a href="SPEC-034.html">SPEC-034</a>). O Muninn <strong>não</strong> consome Kafka — detecta mudanças por polling de <code>/tables/version</code>.</p>
+<h3>7.3 ISO 8583</h3><p>Os dados desta spec alimentam a montagem/validação de DEs no gateway (ex.: DE 2 → BIN lookup; DE 18 → MCC; DE 55 → tags EMV do dicionário <code>emv_tags</code>). Referência: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a>.</p>
+<h2 id="h7">8. Modelo de Dados</h2><h3>8.1 Mapa de-para seeds v1 → schema v2</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tabela</th>
+<th align="left">Campo v1 (seed)</th>
+<th align="left">Campo v2</th>
+<th align="left">Transformação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>emv_tags</code></td>
+<td align="left">todos</td>
+<td align="left">idênticos</td>
+<td align="left">Cópia direta (remover linhas duplicadas do seed — <code>9F26</code>/<code>9F10</code> aparecem 2×; PK deduplica)</td>
+</tr>
+<tr>
+<td align="left"><code>mcc_codes</code></td>
+<td align="left">todos</td>
+<td align="left">idênticos</td>
+<td align="left">Cópia direta</td>
+</tr>
+<tr>
+<td align="left"><code>card_brands</code></td>
+<td align="left"><code>logo_url</code></td>
+<td align="left">— (removido)</td>
+<td align="left">Descartado; adicionado <code>active BOOLEAN DEFAULT TRUE</code></td>
+</tr>
+<tr>
+<td align="left"><code>card_bins</code></td>
+<td align="left"><code>type</code></td>
+<td align="left"><code>product_type</code></td>
+<td align="left">Rename; domínio ampliado (<code>MULTIPLE</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>card_bins</code></td>
+<td align="left"><code>issuer_code</code></td>
+<td align="left"><code>issuer_name</code></td>
+<td align="left">Rename (v1 guardava o nome); <code>issuer_id</code> novo (nullable)</td>
+</tr>
+<tr>
+<td align="left"><code>card_bins</code></td>
+<td align="left">ranges de 6 dígitos</td>
+<td align="left">ranges de 8 dígitos</td>
+<td align="left">Padding: start + <code>&quot;00&quot;</code>, end + <code>&quot;99&quot;</code> (ex.: <code>400000</code>→<code>40000000</code>, <code>400999</code>→<code>40099999</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>card_bins</code></td>
+<td align="left">—</td>
+<td align="left"><code>emv_supported</code>, <code>contactless_supported</code>, <code>international</code></td>
+<td align="left">Novos; default <code>TRUE/TRUE/FALSE</code> na migração</td>
+</tr>
+<tr>
+<td align="left"><code>emv_aids</code></td>
+<td align="left"><code>label</code></td>
+<td align="left"><code>application_label</code></td>
+<td align="left">Rename</td>
+</tr>
+<tr>
+<td align="left"><code>emv_aids</code></td>
+<td align="left"><code>floor_limit</code></td>
+<td align="left"><code>terminal_floor_limit</code></td>
+<td align="left">Rename</td>
+</tr>
+<tr>
+<td align="left"><code>emv_aids</code></td>
+<td align="left"><code>cless_floor_limit</code>, <code>cless_cvm_limit</code>, <code>cless_transaction_limit</code></td>
+<td align="left"><code>contactless_floor_limit</code>, <code>contactless_cvm_limit</code>, <code>contactless_transaction_limit</code></td>
+<td align="left">Rename (TACs contactless mantêm prefixo <code>cless_tac_*</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>emv_aids</code></td>
+<td align="left">—</td>
+<td align="left"><code>target_percentage</code>, <code>partial_aid_selection</code></td>
+<td align="left">Novos; default <code>0</code> / <code>TRUE</code></td>
+</tr>
+<tr>
+<td align="left"><code>emv_capks</code></td>
+<td align="left"><code>key_index</code></td>
+<td align="left"><code>capk_index</code></td>
+<td align="left">Rename</td>
+</tr>
+<tr>
+<td align="left"><code>emv_capks</code></td>
+<td align="left"><code>checksum</code></td>
+<td align="left"><code>sha1_checksum</code></td>
+<td align="left">Rename</td>
+</tr>
+<tr>
+<td align="left"><code>emv_capks</code></td>
+<td align="left"><code>expiry_date</code></td>
+<td align="left"><code>expiration_date</code></td>
+<td align="left">Rename</td>
+</tr>
+<tr>
+<td align="left"><code>emv_capks</code></td>
+<td align="left"><code>hash_algorithm INT (1)</code></td>
+<td align="left"><code>hash_algorithm VARCHAR (&#39;SHA1&#39;)</code></td>
+<td align="left">Decodificação de enum</td>
+</tr>
+<tr>
+<td align="left"><code>emv_capks</code></td>
+<td align="left"><code>public_key_algorithm INT (1)</code></td>
+<td align="left"><code>pk_algorithm VARCHAR (&#39;RSA&#39;)</code></td>
+<td align="left">Decodificação de enum</td>
+</tr>
+<tr>
+<td align="left"><code>emv_capks</code></td>
+<td align="left">—</td>
+<td align="left"><code>status</code></td>
+<td align="left">Novo (<code>ACTIVE</code> na carga; ciclo §6.2)</td>
+</tr>
+</tbody></table></div>
+<h3>8.2 DDL</h3><p>PostgreSQL 16, schema <code>vanir</code> (migrations Flyway <code>V032x__</code>; seeds convertidos como <code>R__seed_masterdata_*.sql</code> idempotentes):</p>
+<pre><code>CREATE TABLE emv_tags (            -- seed 001 (dicionário EMV Books 3/4, ISO 7816-4)
+    tag VARCHAR(4) PRIMARY KEY, name VARCHAR(120) NOT NULL, description TEXT,
+    format VARCHAR(10) NOT NULL,   -- BCD | BINARY | ASCII
+    source VARCHAR(10) NOT NULL,   -- EMV | ISO
+    min_length SMALLINT, max_length SMALLINT, is_constructed BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE mcc_codes (           -- seed 002 (ISO 18245)
+    mcc_code VARCHAR(4) PRIMARY KEY, description VARCHAR(120) NOT NULL,
+    category_type VARCHAR(30) NOT NULL   -- Retail | Airline | Hotel | Service | ...
+);
+
+CREATE TABLE card_brands (         -- seed 003
+    brand_id UUID PRIMARY KEY, name VARCHAR(40) NOT NULL UNIQUE,
+    type VARCHAR(20) NOT NULL,     -- CREDIT | CREDIT_DEBIT | VOUCHER
+    active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE card_bins (           -- seed 004 (ranges normalizados para 8 dígitos)
+    id BIGSERIAL PRIMARY KEY,
+    bin_range_start VARCHAR(8) NOT NULL, bin_range_end VARCHAR(8) NOT NULL,
+    brand_id UUID NOT NULL REFERENCES card_brands(brand_id),
+    product_type VARCHAR(10) NOT NULL, -- CREDIT | DEBIT | PREPAID | VOUCHER | MULTIPLE
+    issuer_id VARCHAR(11), issuer_name VARCHAR(30),
+    emv_supported BOOLEAN NOT NULL DEFAULT TRUE,
+    contactless_supported BOOLEAN NOT NULL DEFAULT TRUE,
+    international BOOLEAN NOT NULL DEFAULT FALSE, country_code VARCHAR(3),
+    CONSTRAINT uq_bin_range UNIQUE (bin_range_start, bin_range_end),
+    CONSTRAINT ck_bin_range CHECK (bin_range_end &gt;= bin_range_start),
+    CONSTRAINT ck_bin_digits CHECK (bin_range_start ~ '^[0-9]{8}$' AND bin_range_end ~ '^[0-9]{8}$')
+);
+CREATE INDEX idx_card_bins_lookup ON card_bins (bin_range_start, bin_range_end);
+-- Anti-overlap declarativo (além da validação de aplicação):
+-- ALTER TABLE card_bins ADD CONSTRAINT excl_bin_overlap EXCLUDE USING gist
+--   (int8range(bin_range_start::bigint, bin_range_end::bigint, '[]') WITH &amp;&amp;);  -- requer btree_gist
+
+CREATE TABLE emv_aids (            -- seed 005 (perfil &quot;High Trust&quot;)
+    aid VARCHAR(32) PRIMARY KEY, application_label VARCHAR(16) NOT NULL,
+    application_version_number VARCHAR(4),
+    tac_default VARCHAR(10) NOT NULL, tac_denial VARCHAR(10) NOT NULL, tac_online VARCHAR(10) NOT NULL,
+    cless_tac_default VARCHAR(10), cless_tac_denial VARCHAR(10), cless_tac_online VARCHAR(10),
+    terminal_floor_limit BIGINT NOT NULL, threshold_value BIGINT,
+    target_percentage SMALLINT NOT NULL DEFAULT 0, max_target_percentage SMALLINT,
+    contactless_floor_limit BIGINT, contactless_cvm_limit BIGINT, contactless_transaction_limit BIGINT,
+    partial_aid_selection BOOLEAN NOT NULL DEFAULT TRUE,
+    ddol VARCHAR(64), tdol VARCHAR(64),
+    allow_online_pin BOOLEAN NOT NULL DEFAULT TRUE, allow_offline_pin BOOLEAN NOT NULL DEFAULT TRUE,
+    allow_contactless BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE emv_capks (           -- seed 006 (somente chaves de TESTE em Git)
+    rid VARCHAR(10) NOT NULL, capk_index VARCHAR(2) NOT NULL,
+    modulus TEXT NOT NULL, exponent VARCHAR(6) NOT NULL,
+    sha1_checksum VARCHAR(40) NOT NULL,
+    expiration_date DATE NOT NULL,
+    hash_algorithm VARCHAR(6) NOT NULL DEFAULT 'SHA1',
+    pk_algorithm VARCHAR(6) NOT NULL DEFAULT 'RSA',
+    status VARCHAR(10) NOT NULL DEFAULT 'ACTIVE',  -- ACTIVE | EXPIRED | REVOKED
+    PRIMARY KEY (rid, capk_index),
+    CONSTRAINT ck_capk_status CHECK (status IN ('ACTIVE','EXPIRED','REVOKED'))
+);
+CREATE INDEX idx_capks_active ON emv_capks (expiration_date) WHERE status = 'ACTIVE';
+
+CREATE TABLE table_versions (
+    table_name VARCHAR(20) PRIMARY KEY,           -- tags | mcc | brands | bins | aids | capks
+    version BIGINT NOT NULL, content_hash VARCHAR(64) NOT NULL,
+    published_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Carga inicial: uma linha por tabela com version = 1 e hash calculado pós-seed.</code></pre><p><strong>Retenção:</strong> dados mestre não são apagados — alterações são versionadas e auditadas em <code>vanir_audit_log</code> (<a href="SPEC-031.html">SPEC-031</a>); CAPKs expiradas/revogadas permanecem para trilha de certificação.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">SLI</th>
+<th align="left">SLO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Latência <code>GET /tables/*</code> (P95)</td>
+<td align="left">&lt; 100ms (payload completo de BINs &lt; 2MB)</td>
+</tr>
+<tr>
+<td align="left">Latência <code>GET /tables/version</code> (P95)</td>
+<td align="left">&lt; 30ms</td>
+</tr>
+<tr>
+<td align="left">Carga completa de tabelas no terminal (P95)</td>
+<td align="left">&lt; 10s</td>
+</tr>
+<tr>
+<td align="left">Propagação de mudança até L2 do Huginn (P99)</td>
+<td align="left">&lt; 30s</td>
+</tr>
+<tr>
+<td align="left">Disponibilidade das APIs de tabelas</td>
+<td align="left">99.9% / 30 dias (leitura degrada para cache local do terminal)</td>
+</tr>
+<tr>
+<td align="left">Taxa de 304 em terminais atualizados</td>
+<td align="left">&gt; 95% das chamadas de verificação</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>Escrita</strong> somente com mTLS de serviço ou OIDC com role <code>masterdata:editor</code> (segregada de <code>merchant:*</code>); DELETE de CAPK exige role <code>masterdata:admin</code>. Toda escrita auditada (actor, diff, trace_id) em <code>vanir_audit_log</code>.</li>
+<li><strong>CAPKs de produção</strong> carregadas exclusivamente via API a partir de fonte segura (cerimônia operacional com dois operadores), nunca via seed em Git — o repositório contém apenas chaves de teste dos guias das bandeiras (regra herdada do seed v1).</li>
+<li><strong>Integridade na distribuição:</strong> respostas com <code>content_hash</code> (SHA-256); terminal valida o hash após download e valida <code>sha1_checksum</code> de cada CAPK (mitiga corrupção/MITM residual sob mTLS). Ameaças conforme SPEC-004.</li>
+<li>Sem dados pessoais nestas tabelas — LGPD N/A (apenas dados técnicos públicos das bandeiras).</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>vanir_tables_version{table}</code> (gauge), <code>vanir_tables_requests_total{table,status}</code>, <code>vanir_tables_payload_bytes{table}</code>, <code>vanir_capk_days_to_expiry</code> (gauge, mínimo entre ativas), <code>vanir_masterdata_changes_total{table}</code>, <code>huginn_bins_cache_version</code> (para detectar drift Vanir↔L2).</li>
+<li><strong>Alertas:</strong> CAPK ativa expirando em &lt; 30 dias (P2) e &lt; 7 dias (P1); drift entre <code>vanir_tables_version{bins}</code> e <code>huginn_bins_cache_version</code> por &gt; 5 min (P2); falha de carga de terminal &gt; 1% (P2); RID sem nenhuma CAPK ativa (P1 — quebra ODA da bandeira).</li>
+<li><strong>Dashboard:</strong> versão corrente por tabela, idade da última publicação, mapa de adoção de versão pelos terminais (via métricas do Muninn).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Migração dos seeds v1 para o schema v2
+  Dado as migrations Flyway aplicadas em um banco vazio
+  Quando os seeds convertidos são executados
+  Então emv_tags, mcc_codes, card_brands, card_bins, emv_aids e emv_capks contêm os dados do v1
+    com os renames do mapa de-para (capk_index, sha1_checksum, product_type, ranges de 8 dígitos)
+  E table_versions registra versão 1 e content_hash para cada tabela
+
+Cenário: Inicialização de terminal (Muninn)
+  Dado um terminal sem tabelas locais
+  Quando o SDK chama GET /api/v1/tables/version e baixa aids, capks e bins
+  Então cada resposta traz ETag e content_hash consistentes com table_versions
+  E o terminal valida o content_hash localmente e conclui a carga em menos de 10 segundos
+
+Cenário: Terminal atualizado não rebaixa tabelas
+  Dado um terminal com as versões correntes das tabelas
+  Quando o SDK chama GET /api/v1/tables/aids com If-None-Match do ETag atual
+  Então a resposta é 304 Not Modified
+
+Cenário: Nova BIN range propaga ao cache do Huginn
+  Dado o Huginn com bins:current apontando para a versão N no Dragonfly L2
+  Quando o operador cadastra uma nova BIN range via POST /api/v1/tables/bins
+  Então a versão de card_bins vira N+1 e MasterDataChanged é publicado com chave &quot;card_bins&quot;
+  E o Huginn materializa bins:{N+1} e troca bins:current em menos de 30 segundos
+
+Cenário: Rejeição de BIN range sobreposta
+  Dado uma BIN range existente 40000000–40099999 para Visa
+  Quando o operador tenta cadastrar a range 40050000–40060000
+  Então a resposta é 422 BIN_RANGE_OVERLAP com a range conflitante no corpo
+  E nenhuma versão nova é publicada
+
+Cenário: CAPK expirada sai da distribuição
+  Dado uma CAPK com expiration_date anterior à data atual
+  Quando o job diário de expiração executa
+  Então a CAPK transita para EXPIRED
+  E GET /api/v1/tables/capks não a retorna mais
+  E a versão de capks é incrementada com evento MasterDataChanged
+
+Cenário: Rotação de CAPK com overlap de índices
+  Dado a CAPK ativa (rid A000000003, index 52)
+  Quando o operador cadastra nova CAPK (rid A000000003, index 53)
+  Então ambas aparecem em GET /api/v1/tables/capks até a expiração da antiga
+  E é rejeitada com 409 CAPK_INDEX_IMMUTABLE qualquer tentativa de alterar modulus/exponent do index 52
+
+Cenário: Kafka indisponível não bloqueia a escrita de dados mestre
+  Dado que o Kafka Global está indisponível
+  Quando o operador cadastra uma nova BIN range com sucesso (201)
+  Então o MasterDataChanged é gravado em kafka_fallback
+  E o drainer o publica quando o Kafka retorna; o Huginn, ao consumi-lo, ignora versões que já aplicou
+
+Cenário: Evento duplicado não causa reload duplo no Huginn
+  Dado o Huginn já em bins:current = N+1
+  Quando o mesmo MasterDataChanged (version N+1) é entregue novamente
+  Então o Huginn descarta o evento (versão não é maior que a corrente)
+  E nenhuma chamada extra a GET /tables/bins é feita</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Tamanho</th>
+<th align="left">Conteúdo</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Schema + seeds</strong></td>
+<td align="left">M</td>
+<td align="left">Migrations das 6 tabelas + <code>table_versions</code>; conversão dos seeds v1 (mapa §8.1); validação de integridade (FKs brand↔bin, checksums de CAPK, dedupe de tags)</td>
+<td align="left">SPEC-031 S1 entregue (Vanir com Flyway/PG)</td>
+<td align="left">Contagens e checksums v1↔v2 verificados por teste automatizado; <code>table_versions</code> populada (v1 por tabela)</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — APIs de leitura</strong></td>
+<td align="left">M</td>
+<td align="left"><code>GET /tables/*</code> com ETag/<code>content_hash</code>; integração de referência com o fluxo de init do Muninn</td>
+<td align="left">S1 concluída</td>
+<td align="left">Todos os GETs com 200/304 testados; carga de terminal simulada &lt; 10s; payload BINs &lt; 2MB confirmado</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — APIs de escrita + versionamento</strong></td>
+<td align="left">G</td>
+<td align="left">POST/PUT/DELETE com validações (overlap de BIN, imutabilidade de CAPK, checksum), auditoria, <code>MasterDataChanged</code> + fallback</td>
+<td align="left">S2 concluída; tópico <code>bifrost.masterdata.changes</code> disponível</td>
+<td align="left">Cenários 201/409/422 automatizados; escrita+versão+audit em TX única verificada; evento com envelope validado</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Cache L2 + expiração</strong></td>
+<td align="left">M</td>
+<td align="left">Consumer no Huginn (reload + swap de ponteiro <code>bins:current</code>), job de expiração de CAPK, alertas de expiração/drift</td>
+<td align="left">S3 em staging; Dragonfly disponível no Stamp de referência</td>
+<td align="left">Propagação &lt; 30s medida; cenário de expiração automatizado; deduplicação por versão testada</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Processo operacional</strong></td>
+<td align="left">P</td>
+<td align="left">Runbook de rotação de CAPK e inclusão de BIN, permissões RBAC (<code>masterdata:editor/admin</code>), dashboard</td>
+<td align="left">S3/S4 concluídas; roles criadas no IdP</td>
+<td align="left">Runbook revisado por operações; dashboard publicado; dry-run de rotação de CAPK executado em staging</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> SPEC-031 entregue (Vanir com API/auditoria/Kafka); Dragonfly disponível no Stamp de referência.</li>
+<li><strong>DoD global:</strong> cenários Gherkin automatizados; seeds v1 100% migrados com verificação de contagem/checksum; runbook operacional revisado; dashboard publicado.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li><strong>Fontes v1:</strong> <code>v1/Vanir/infra/db/seeds/001_emv_tags_seed.sql</code> … <code>006_emv_capks_seed.sql</code> (estrutura e amostras; fontes EMV Book 3/4, ISO 18245, ABECS, guias de teste Visa/Mastercard).</li>
+<li><strong>Documentos v2:</strong> <a href="vanir.html"><code>v2/services/vanir.md</code></a> (seção &quot;Tabelas EMV (AID, CAPK, BIN)&quot;) · <a href="muninn.html"><code>v2/services/muninn.md</code></a> (Carga de Tabelas EMV) · <a href="huginn.html"><code>v2/services/huginn.md</code></a> (cache L2 de BINs) · <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+<li><strong>Referências ISO:</strong> <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

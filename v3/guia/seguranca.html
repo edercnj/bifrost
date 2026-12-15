@@ -1,0 +1,62 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Identidade e criptografia · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a aria-current="page" href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　09　IDENTIDADE E CRIPTOGRAFIA</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 09　/　 BIFROST V3</div><h1>A vida de uma identidade</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Da caixa fechada à primeira conexão</a><a href="#h1">O que cada mecanismo protege</a><a href="#h2">Renovação, revogação e retorno</a><a href="#h3">Cinco decisões que a engenharia precisa fechar</a></details><p>A primeira venda começa antes de ler o cartão. É preciso provar quem está pedindo, qual loja representa, o que pode fazer e até quando essa prova vale. A ativação de um equipamento, a permissão de um operador e os dados de cartão têm ciclos diferentes.</p>
+<h2 id="h0">Da caixa fechada à primeira conexão</h2><figure><a href="figuras/seguranca-1.svg" target="_blank" rel="noopener"><img src="figuras/seguranca-1.svg" alt="Da caixa fechada à primeira conexão"></a><figcaption>Da caixa fechada à primeira conexão · <a target="_blank" rel="noopener" href="figuras/seguranca-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Antes do primeiro certificado.</strong> A <a href="SPEC-030.html">SPEC-030</a> prevê código assinado e pedido de certificado. A especificação local do Svalinn também menciona autenticação mútua de inicialização. O certificado definitivo ainda não existe. Fixar no contrato qual identidade de fábrica ou processo de ativação estabelece a confiança inicial em cada canal. Testar um equipamento novo, um reinstalado e um já revogado. Se a resposta de emissão se perder, recuperar a solicitação existente sem consumir outro código nem emitir duas vezes.</p>
+<h2 id="h1">O que cada mecanismo protege</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Material ou operação</th>
+<th>Intenção documentada</th>
+<th>Quem responde e qual evidência guardar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Raiz e emissoras intermediárias</td>
+<td>Autorizar as identidades da plataforma. O desenho Svalinn separa raiz offline e emissão corrente.</td>
+<td>Custódia de segurança. Registrar geração, vigência e participantes. Mudança de raiz exige cerimônia e ensaio de distribuição.</td>
+</tr>
+<tr>
+<td>Código de ativação</td>
+<td>Vanir assina com Ed25519 na SPEC-030. Uso único ligado ao vínculo e validade.</td>
+<td>Vanir e Svalinn registram referência e consumo atômico. Não registrar o código em texto.</td>
+</tr>
+<tr>
+<td>Identidade do equipamento</td>
+<td>Certificado X.509 com chave local P-256 no desenho. Conexão autenticada nas duas pontas.</td>
+<td>Cliente conserva chave privada. Verificar emissor, vínculo, validade e revogação.</td>
+</tr>
+<tr>
+<td>Identidade de serviço</td>
+<td>Serviço regional solicita certificado por identidade de carga e emissor autorizado.</td>
+<td>Validar escopo e renovação. Tratar o aplicativo servidor como integração própria.</td>
+</tr>
+<tr>
+<td>Assinatura de mapas e regras</td>
+<td>ES256 no desenho. Protege conteúdo e procedência. O mapa contém versão e validade.</td>
+<td>Assinante e verificador registram identificador de chave, versão, escopo e decisão.</td>
+</tr>
+<tr>
+<td>Registro de contingência</td>
+<td>Huginn propõe AES-256-GCM com gestão de chaves por Vault.</td>
+<td>Verificar proteção e capacidade de recuperação após rotação. Falta de chave válida impede aceitar nova escrita nesse modo.</td>
+</tr>
+<tr>
+<td>Dados da compra</td>
+<td>Referência protegida no domínio, uso restrito no conector e proteção do enlace conforme o parceiro.</td>
+<td>Comprovar ausência de cartão, trilhas e segredos em registros e filas indevidas. Definir o que pode constar na segunda via.</td>
+</tr>
+<tr>
+<td>Acesso humano</td>
+<td>Keycloak e papéis administrativos. Aprovação distinta em mudanças críticas.</td>
+<td>Operações conserva autor, revisor, escopo, versão, motivo e resultado.</td>
+</tr>
+</tbody></table></div>
+<p>São escolhas documentadas no <a href="svalinn.html">Svalinn</a>, <a href="huginn.html">Huginn</a> e nas <a href="svalinn-gap-analysis.html">lacunas de segurança</a>. A validação criptográfica e conformidade de produção exigem avaliação própria. O gateway não precisa de uma emissão de certificado global por venda.</p>
+<h2 id="h2">Renovação, revogação e retorno</h2><figure><a href="figuras/seguranca-2.svg" target="_blank" rel="noopener"><img src="figuras/seguranca-2.svg" alt="Renovação, revogação e retorno"></a><figcaption>Renovação, revogação e retorno · <a target="_blank" rel="noopener" href="figuras/seguranca-2.svg">Ampliar ↗</a></figcaption></figure><p>A identidade anterior, se revogada, continua revogada. Reabilitar a loja exige emissão válida. Um bloqueio comercial precisa chegar ao destino mesmo quando o certificado ainda está dentro da validade. Medir publicação, recepção e <strong>última venda aceita após o bloqueio</strong> separadamente. Uma meta de revogação rápida conflita com permissão offline prolongada. Limitar a validade e tratar o intervalo sem confirmação regional como risco visível.</p>
+<h2 id="h3">Cinco decisões que a engenharia precisa fechar</h2><ol>
+<li><strong>Contrato.</strong> O repositório local traz <code>/v1/identities/sign</code> e <code>/v1/certificate/sign</code>. A plataforma usa <code>/api/v1/certificates/sign</code>. Selecionar o contrato externo por consumidor e provar adaptação em vez de expor três variantes acidentalmente.</li>
+<li><strong>Confiança inicial e rotação.</strong> Distribuir chaves públicas antes de passar a usá-las, testar lote desatualizado e prever atualização para equipamentos muito tempo desligados.</li>
+<li><strong>Separação.</strong> O perfil da pessoa que aprova uma regra é diferente de quem a escreveu. Verificar permissão mesmo quando o painel estiver usando informação em cache.</li>
+<li><strong>Disponibilidade.</strong> Testar indisponibilidade da custódia, expiração de listas, interrupção da distribuição e restauração do serviço. Não considerar uma identidade nova como emitida durante a falha.</li>
+<li><strong>Legado.</strong> Preservar a necessidade de política local e auditoria. A adoção de OPA, injeção de componentes auxiliares e hash encadeado precisa de decisão própria. Consenso PoA e a antiga cadeia de blocos permanecem retirados.</li>
+</ol>
+<p><a href="trilhas.html#grupo3">Ver os fluxos individuais de segurança</a> · <a href="cobertura.html">Consultar cenários de origem</a></p>
+<footer><a href="entrada.html">← Cadastro e ativação</a><a href="alocacao.html">Alocação e quarentena →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

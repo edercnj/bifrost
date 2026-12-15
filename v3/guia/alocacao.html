@@ -1,0 +1,93 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Alocação e quarentena · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a aria-current="page" href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　10　ALOCAÇÃO E QUARENTENA</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 10　/　 BIFROST V3</div><h1>Mover uma loja com segurança</h1><details class="toc"><summary>Nesta página · 5 seções</summary><a href="#h0">O endereço da loja</a><a href="#h1">Como escolher o destino</a><a href="#h2">Um corte com antes e depois</a><a href="#h3">Quarentena é uma ação com prazo</a><a href="#h4">Mudança definitiva</a></details><p>A pergunta “onde a Aurora vende agora?” é diferente de “onde foi feita a compra A17?”. Guardar as duas respostas é o que permite mover clientes sem perder o passado.</p>
+<h2 id="h0">O endereço da loja</h2><p>A base já oferece Home, o destino habitual, e Spare, uma reserva. A <a href="SPEC-035.html">SPEC-035</a> muda a rota durante um incidente amplo e preserva a residência. <strong>Proposta desta edição</strong> — acrescentar política por cliente, quarentena explícita, uma geração de escrita e um procedimento para mudança definitiva.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Perfil proposto</th>
+<th>Onde entram novas vendas</th>
+<th>Condição de saída</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Compartilhado</td>
+<td>Cell com outros estabelecimentos, orçamento por loja</td>
+<td>Saturação persistente ou mudança de contrato</td>
+</tr>
+<tr>
+<td>Estratégico</td>
+<td>Cell dedicada ou capacidade contratada, com reserva em outro Stamp</td>
+<td>Liberação explícita do compromisso e realocação ensaiada</td>
+</tr>
+<tr>
+<td>Contido por volume</td>
+<td>Cell de contenção em Stamp separado com cota, sem consumir a reserva dos demais</td>
+<td>Causa corrigida, período estável e retorno gradual</td>
+</tr>
+<tr>
+<td>Suspenso por risco</td>
+<td>Ambiente isolado, sem novas vendas no escopo bloqueado, inclusive na reserva</td>
+<td>Revisão registrada por autoridade de risco</td>
+</tr>
+</tbody></table></div>
+<p><strong>Regra confirmada.</strong> Desde o primeiro piloto, aceitar o recorte da integradora inteira e o da filial. Proposta de identificação — resolver o vínculo autenticado entre <code>integrator_id</code>, <code>merchant_id</code> e <code>store_id</code>. A mesma filial pode ter mais de uma integração. Uma regra de integradora vale para os vínculos daquela integradora. Uma regra de filial alcança todos os seus vínculos. Registrar também o canal e, quando existir, o equipamento.</p>
+<p>Projetar as duas regras sobre cada vínculo. Bloqueio prevalece sobre contenção, que prevalece sobre preferência comercial. Liberar uma causa não apaga a outra. Uma nova filial herda a restrição vigente da sua integradora. O mapa atual por estabelecimento precisa distinguir vínculos que têm destinos diferentes. <a href="https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/cell-partition.html">Referência sobre granularidade da partição</a>.</p>
+<h2 id="h1">Como escolher o destino</h2><ol>
+<li>Vanir verifica se integração, loja e dispositivo, quando houver, podem transacionar. Suspensão tem precedência sobre contrato, promoção e contingência.</li>
+<li>Filtra região permitida, produto, conectividade com a adquirente, versão dos dados, prontidão e tipo de isolamento. Descarta reservas que compartilham a falha que se pretende tolerar.</li>
+<li>Desconta a capacidade já comprometida. Reutiliza o destino apto atual para evitar trocas a cada oscilação. Em empate, aplica uma ordem estável por cliente. Se não couber, registra falta de capacidade.</li>
+<li>Reserva de forma condicional contra a versão observada do inventário. Duas alocações simultâneas não podem prometer a mesma vaga. Brokkr prepara a Cell. Só a confirmação de prontidão permite divulgar o mapa.</li>
+<li>Heimdall publica um mapa assinado. Muninn escolhe um caminho permitido. Huginn verifica, de forma independente, a autorização de escrita e o vínculo do cliente.</li>
+</ol>
+<p>Exemplo ilustrativo de registro de controle para a Aurora. É uma proposta de dados internos, não um contrato já aceito.</p>
+<pre><code>{
+  &quot;integrator_id&quot;: &quot;ponte&quot;,
+  &quot;merchant_id&quot;: &quot;aurora&quot;,
+  &quot;store_id&quot;: &quot;loja-05&quot;,
+  &quot;home_cell&quot;: &quot;A1&quot;,
+  &quot;effective_cell&quot;: &quot;B1&quot;,
+  &quot;allowed_region&quot;: &quot;BR&quot;,
+  &quot;service_class&quot;: &quot;reserved&quot;,
+  &quot;restriction&quot;: &quot;none&quot;,
+  &quot;cause&quot;: &quot;stamp_evacuation&quot;,
+  &quot;placement_epoch&quot;: 42,
+  &quot;previous_epoch&quot;: 41,
+  &quot;change_id&quot;: &quot;move-17&quot;,
+  &quot;review_at&quot;: &quot;2026-12-15T22:00:00Z&quot;
+}</code></pre><p>O mapa que circula no cliente integrado precisa apenas dos dados de roteamento, escopo, validade, versão e assinatura. Dados de risco ficam na gestão. A versão do mapa ordena publicações. A geração de escrita diz <strong>quem pode iniciar uma venda</strong>. Alterar o mapa não cancela sozinho a autoridade do destino antigo.</p>
+<h2 id="h2">Um corte com antes e depois</h2><figure><a href="figuras/alocacao-1.svg" target="_blank" rel="noopener"><img src="figuras/alocacao-1.svg" alt="Um corte com antes e depois"></a><figcaption>Um corte com antes e depois · <a target="_blank" rel="noopener" href="figuras/alocacao-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Antes do corte</strong>, falha de preparo libera a reserva e mantém a origem. Se a entrada já tiver fechado, reabra apenas depois de verificar que B1 não assumiu. <strong>Depois do corte</strong>, conservar A1 para operações antigas. Voltar é uma nova transferência, com geração maior e inventário das vendas de B1. Reaplicar um mapa antigo pode criar dois donos.</p>
+<p><strong>Se A1 não responder</strong>, a falta de resposta sozinha não prova que A1 parou. Proposta para o piloto em duas Cells: autoridade com validade limitada por cliente, renovação antecipada, margem de relógio ensaiada e recusa local ao vencer. Antes de promover B1, exigir encerramento comprovado ou expiração segura da autoridade anterior. Sem garantia de tempo ou sem um registro confiável do corte, bloquear a promoção automática. Esse limite reduz a autonomia quando a gestão fica isolada.</p>
+<p><strong>Se o histórico não chegou</strong>, permitir apenas intenções comprovadamente novas, criadas sob a nova geração por um sistema integrado que preserva as pendências. Uma chave antiga nunca vira nova por ter mudado de endereço. Se não for possível distingui-las, segurar a compra e reconciliar. O registro de chaves por Cell não deduplica entre bancos.</p>
+<p><a id="quarentena"></a></p>
+<h2 id="h3">Quarentena é uma ação com prazo</h2><figure><a href="figuras/alocacao-2.svg" target="_blank" rel="noopener"><img src="figuras/alocacao-2.svg" alt="Quarentena é uma ação com prazo"></a><figcaption>Quarentena é uma ação com prazo · <a target="_blank" rel="noopener" href="figuras/alocacao-2.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Passo</th>
+<th>Por excesso de movimento</th>
+<th>Por suspeita de uso indevido</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entrada</td>
+<td>Operações mostra saturação e impacto em vizinhos. Aplica cota imediata.</td>
+<td>Risco identifica equipamento, filial ou cliente e registra motivo restrito.</td>
+</tr>
+<tr>
+<td>Contenção</td>
+<td>Preparar Q1, mover somente o alvo, manter cota mesmo se Q1 lotar.</td>
+<td>Isolar em ambiente separado, impedir novas vendas no escopo, distribuir a restrição e revogar identidade quando aplicável.</td>
+</tr>
+<tr>
+<td>Durante</td>
+<td>Comparar filas, recusas e latência de Aurora e Ipê. Sem transbordamento automático para o grupo saudável.</td>
+<td>Verificar bloqueio na origem e reserva com mapa antigo. Restringir ações financeiras a revisão autorizada.</td>
+</tr>
+<tr>
+<td>Saída</td>
+<td>Medir estabilidade, reintroduzir gradualmente e interromper se a fila voltar a crescer.</td>
+<td>Revisão com registro de quem liberou, identidade válida e confirmação regional. Vencimento gera alerta, sem desbloqueio silencioso.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Registro mínimo</strong> — alvo, operador, justificativa, aprovador, início, prazo de revisão, versão anterior e nova, confirmações, resultado e evidência de retorno. Se uma região estiver desconectada, mostrar “bloqueio ainda não confirmado” e medir a janela até cessar a autoridade local.</p>
+<p><strong>Teste de isolamento real.</strong> Quatro integrações disparam consultas simultâneas. Reservar filas e orçamento distintos para consulta, venda e recuperação por cliente. Conter a rajada já na entrada, inclusive antes do recarregamento do mapa. Q1 deve usar outro conjunto de máquinas, cache, banco, filas e limites de saída. Nenhum cliente saudável é enviado para Q1. Reservar espaço para vender ali. Saturação de consultas não pode esgotar as vagas de venda. Medir também os recursos globais usados pelos dois grupos.</p>
+<h2 id="h4">Mudança definitiva</h2><p>A evacuação altera apenas o destino efetivo. Para trocar a residência, copie contexto, permissões, índice de chaves e ponteiros das operações abertas. Compare totais por estado e valor, aplique a diferença final com escrita bloqueada e só então troque o vínculo no Vanir. Mantenha a origem consultável ou transfira o histórico sob política de retenção. Valide devolução, reserva em aberto e confirmação tardia antes de desativar qualquer acesso antigo. Esta extensão fica fora do primeiro piloto.</p>
+<footer><a href="seguranca.html">← Identidade e criptografia</a><a href="incidentes.html">Falhas e retorno →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

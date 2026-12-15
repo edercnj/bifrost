@@ -1,0 +1,969 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forge × Bifrost v3 — Análise de Lacunas de Arquitetura e Plano de Habilitação · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · lacunas-forge</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/FORGE-GAP-ANALYSIS.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Forge × Bifrost v3 — Análise de Lacunas de Arquitetura e Plano de Habilitação</h1><details class="toc"><summary>Nesta página · 9 seções</summary><a href="#h0">1. Método</a><a href="#h1">2. Veredito executivo</a><a href="#h2">3. Inventário: o que cada spec declara × cobertura do Forge</a><a href="#h3">4. Catálogo de lacunas</a><a href="#h4">5. Plano — o que acrescentar ao Forge</a><a href="#h5">6. Matriz spec × onda bloqueadora</a><a href="#h6">7. O que não precisa ser construído</a><a href="#h7">8. Decisões humanas necessárias antes de executar o plano</a><a href="#h8">9. Referências</a></details><blockquote>
+<p><strong>Pergunta respondida:</strong> cada spec do <code>v3/</code> declara elementos de arquitetura de software. Quais
+deles o <strong>Forge</strong> (<code>edercnj/forge</code>, branch <code>develop</code>) <strong>ainda não sabe representar, escolher,
+gerar, testar ou barrar</strong> — e o que precisa ser acrescentado ao Forge para que ele consiga
+desenvolver o Bifrost.</p>
+<p><strong>Escopo:</strong> este documento <strong>não altera nenhuma spec</strong>. É um documento de ferramental: entrada
+para o backlog do repositório <code>forge</code>.</p>
+<p><strong>Baseline analisada:</strong> Bifrost <code>v3</code> em <code>22a68ce</code> (23 specs, 22 <code>ready</code> + SPEC-043 <code>future</code>) ×
+Forge <code>develop</code> em <code>53fb54ca9</code> (monólito modular hexagonal, 16 módulos no reator + <code>forge-ui</code>).</p>
+</blockquote>
+<hr>
+<h2 id="h0">1. Método</h2><ol>
+<li>Extraiu-se de cada uma das 23 specs o conteúdo das seções <strong>6 (Arquitetura e Design)</strong>,
+<strong>7 (Contratos)</strong>, <strong>8 (Modelo de Dados)</strong>, <strong>9 (RNF)</strong>, <strong>10 (Segurança)</strong>, <strong>11
+(Observabilidade)</strong> e <strong>13 (Plano de Entrega)</strong> — o conjunto de elementos de arquitetura
+efetivamente declarados.</li>
+<li>Cada elemento foi confrontado com a capacidade correspondente do Forge, buscando <strong>evidência
+executável</strong> (enum, schema, adapter, catálogo de asset, comando da CLI) — não prosa de
+documentação.</li>
+<li>Cada divergência virou uma lacuna <code>G-nn</code> com evidência, severidade e specs bloqueadas.</li>
+</ol>
+<p><strong>Critério de severidade:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Severidade</th>
+<th align="left">Significado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Bloqueante</strong></td>
+<td align="left">O Forge não consegue sequer <em>nomear</em> o artefato; a spec não entra na cadeia.</td>
+</tr>
+<tr>
+<td align="left"><strong>Grave</strong></td>
+<td align="left">O Forge nomeia, mas gera/valida errado ou não valida nada — produz dívida silenciosa.</td>
+</tr>
+<tr>
+<td align="left"><strong>Moderada</strong></td>
+<td align="left">Existe caminho manual aceitável; o Forge não automatiza nem barra.</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h1">2. Veredito executivo</h2><p>O Forge já tem <strong>a espinha certa</strong> para o Bifrost: cadeia Product-First com gate humano,
+plano de arquitetura com <strong>mapa multi-repo</strong>, jornada de feature S1–S7, loop TDD com RED/GREEN
+estrito, merge train topológico, review workers, threat model como envelope tipado, política e
+auditoria com hash chain, telemetria/FinOps. Nada disso precisa ser reinventado.</p>
+<p>O que falta é <strong>vocabulário e ferramental de execução</strong>: o Forge hoje sabe, na prática, criar e
+governar <strong>uma aplicação backend Java/Maven/Spring</strong> (mais frontend React/Angular no acervo de
+patterns). O Bifrost é uma <strong>plataforma poliglota de 11+ repositórios</strong> — 7 serviços Java 21/Quarkus,
+2 Operators K8s em Go, uma biblioteca de protocolo binário, um simulador TCP, um portal
+Next.js, módulos Terraform/Crossplane/Helm e migrations PostgreSQL — governada por uma matriz de
+gates de segurança que o Forge não consegue executar.</p>
+<p>Os três pontos que mais doem, em ordem:</p>
+<ol>
+<li><strong>O Forge só sabe <em>criar</em> repositório <code>java-maven</code>.</strong> O enum <code>stack</code> do plano de arquitetura tem
+exatamente um valor. Operator Go, módulo Terraform, chart Helm e migrations não nascem.</li>
+<li><strong>O acervo de conhecimento é da stack errada.</strong> <code>backing-services-messaging-sqs-*</code> para uma
+plataforma cujo backbone é Kafka; <code>standards-language-java21-spring3</code> para uma plataforma
+Quarkus; <code>backing-services-secret-aws</code> para uma plataforma Vault; nada de Go, IaC, K8s
+operator, ISO 8583.</li>
+<li><strong>As 23 specs já existem, refinadas, <code>ready</code>, e o Forge não tem porta de entrada para elas.</strong>
+A cadeia começa em <code>project create</code> e produz conteúdo com worker; não há <code>import</code>. Sem isso,
+ou o conteúdo normativo é reescrito por IA (inaceitável — matriz de bits Cielo, DDL, RTO) ou o
+Forge é contornado.</li>
+</ol>
+<p><strong>Total:</strong> 16 lacunas — <strong>7 bloqueantes</strong>, 6 graves, 3 moderadas.</p>
+<hr>
+<h2 id="h2">3. Inventário: o que cada spec declara × cobertura do Forge</h2><p>Legenda: ✅ coberto · ⚠️ parcial · ❌ ausente.</p>
+<h3>Fase 0 — Fundação</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Spec</th>
+<th align="left">Elementos de arquitetura declarados</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>SPEC-001</strong> Ambiente dev local</td>
+<td align="left">k3d + docker-compose (Kafka KRaft, Dragonfly, Vault, Keycloak, LocalStack), CloudNativePG via CRD, bootstrap de 8 tópicos canônicos + <code>.dlt</code>, <code>dev-env.sh up|down|status|nuke</code>, smoke script</td>
+<td align="left">❌ <code>k3d</code>/<code>docker</code>/<code>helm</code>/<code>kubectl</code>/<code>kcat</code> fora do <code>ToolId</code>; <code>setup env</code> não modela ambiente efêmero de infra (G-03)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-002</strong> Golden templates</td>
+<td align="left">Hexagonal + CQRS obrigatório em <strong>Go e Java</strong>, envelope REST <code>{data,error,meta}</code>, <code>Idempotency-Key</code>, paginação <code>limit+cursor</code>, <code>api/openapi/&lt;svc&gt;.yaml</code> + <code>api/asyncapi/&lt;svc&gt;.yaml</code> normativos, catálogo canônico de tópicos, proibição de log de PAN/CVV</td>
+<td align="left">⚠️ boundaries ArchUnit só para Java (G-02); ✅ validadores OpenAPI/AsyncAPI existem, mas orientados a <em>drift contra código</em>, não spec-first (G-08); ❌ catálogo canônico de tópicos não é gate (G-08)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-003</strong> IaC multi-cloud</td>
+<td align="left">Terraform-first (VPC/EKS/GKE/AKS/IAM/KMS/state backend), Crossplane (XStamp, XRDs), CAPI, Helm/ArgoCD, ordem de bootstrap em 7 fases, tfsec/tflint, 2 aprovadores em prod</td>
+<td align="left">❌ Terraform/Crossplane/Helm/ArgoCD não são stack, nem tool, nem pattern (G-02, G-03, G-05)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-004</strong> Baseline de segurança</td>
+<td align="left">Risk register R-01…R-18, matriz MITRE ATT&amp;CK por serviço, <strong>matriz de gate de CI bloqueante</strong> (Gatekeeper, ZAP baseline, Semgrep, Trivy, tfsec, DLP lint de log, Luhn sobre golden files), exceção formal com dono e expiração ≤ 30 dias</td>
+<td align="left">⚠️ threat model existe como envelope tipado; ❌ nenhum adapter de scanner, nenhum registro de exceção com expiração (G-09)</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 1 — Núcleo ISO 8583 (<code>b8583</code>)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Spec</th>
+<th align="left">Elementos declarados</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>SPEC-010</strong> Engine core</td>
+<td align="left"><strong>Biblioteca</strong> Java sem framework, sem I/O; <code>IsoPacker</code>/<code>IsoUnpacker</code>/<code>IsoCursor</code>, bitmap MSB-first, registry imutável, buffer pré-calculado, exceções que citam bit/posição e nunca valor</td>
+<td align="left">❌ escopo <code>library</code> não existe (<code>ApplicationScope</code> = backend|frontend|mobile|cli) (G-01); ❌ zero conhecimento ISO 8583 no acervo (G-15)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-011</strong> Dialetos</td>
+<td align="left">Herança de dialetos, schema JSON de dialeto, compat XML jPOS, <code>MaskProfile</code> PCI-DSS obrigatório no dump, MTI multi-versão</td>
+<td align="left">❌ (G-01, G-08 — JSON Schema como artefato de contrato, G-15)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-012</strong> Dialeto Cielo</td>
+<td align="left">TLLV proprietário, matriz de obrigatoriedade por fluxo como <strong>dado declarativo</strong>, <strong>24 golden files</strong> hex com assert pack/unpack/roundtrip byte-a-byte, verificação Luhn no CI contra PAN real</td>
+<td align="left">❌ tipo de teste &quot;golden/conformance&quot; não existe no motor TDD (G-10); ❌ scanner Luhn/PAN (G-09)</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 2 — Simulador</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Spec</th>
+<th align="left">Elementos declarados</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>SPEC-020</strong> Socket/Echo</td>
+<td align="left">Servidor <strong>NIO TCP</strong>, framing de 2 bytes big-endian, keep-alive, slowloris/read-timeout, <code>max-connections</code>, 100 conexões simultâneas, p99 &lt; 1s</td>
+<td align="left">❌ escopo de aplicação &quot;serviço de protocolo binário&quot; e teste de socket/concorrência (G-01, G-10)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-021</strong> Vendas 1200</td>
+<td align="left">Regra dos Centavos determinística, RRN/Auth Code, idempotência por <code>ON CONFLICT</code>, 500 TPS</td>
+<td align="left">⚠️ determinismo é forte no Forge; ❌ teste de carga 500 TPS (G-10)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-022</strong> Cancelamento/Pré-auth</td>
+<td align="left">Matching por DE 90, janela 24h, <code>SELECT ... FOR UPDATE</code>, máquina de estados PENDING→CAPTURED/EXPIRED/REVERSED, job <code>@Scheduled</code>, eventos append-only</td>
+<td align="left">⚠️ máquinas de estado são nativas do Forge (Spine), mas para <em>seus</em> artefatos — não há gerador/validador de state machine de domínio (G-11)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-023</strong> Cadastro MID/TID</td>
+<td align="left">API Quarkus REST + SmallRye OpenAPI, <code>X-API-Key</code>, RFC 7807, cache in-memory TTL 5s, RULE-002 (precedência TID &gt; MID)</td>
+<td align="left">⚠️ Quarkus só como knowledge pack, não como framework da taxonomia (G-05)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-024</strong> Produtos especiais</td>
+<td align="left">Gramática TLV do DE 48, estratégias por perfil de MID, fórmula de recovery parcial, matriz PAT</td>
+<td align="left">❌ (G-15)</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 3 — Control Plane</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Spec</th>
+<th align="left">Elementos declarados</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>SPEC-030</strong> Svalinn PKI</td>
+<td align="left">RA pattern (Core nunca detém chave), Vault PKI, CRL Base/Delta/Emergency push, OCSP, cert-manager ExternalIssuer, SPIFFE IDs, rotação por <code>kid</code>, TTL por role, retenção hot/cold, 11 métricas + 6 alertas nomeados</td>
+<td align="left">❌ Vault/cert-manager/SPIFFE ausentes do acervo (G-05); ❌ métricas/alertas/dashboards como DoD verificável (G-11)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-031</strong> Vanir onboarding</td>
+<td align="left">Command pattern com <code>202 Accepted</code>, worker com <code>FOR UPDATE SKIP LOCKED</code>, backoff 1m→32m, <code>kafka_fallback</code> + drainer, <code>idempotency_key</code> sha256, job de reconciliação, LGPD sobre dados de sócios</td>
+<td align="left">❌ padrões Kafka outbox/fallback/at-least-once/dedup não existem no acervo (só SQS) (G-05)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-032</strong> Cargas EMV/BIN/MCC</td>
+<td align="left">Versionamento por hash + época, escrita transacional (dado + versão + audit na mesma TX), invalidação atômica de cache L2 por evento, ETag/<code>If-None-Match</code>, ciclo de vida da CAPK</td>
+<td align="left">❌ (G-05, G-13)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-033</strong> Sindri/Brokkr CRDs</td>
+<td align="left"><strong>2 Operators Go</strong>, CRDs <code>Stamp</code> e <code>Cell</code> com spec/status/conditions/finalizers, reconcile level-triggered idempotente, <strong>Server-Side Apply</strong> com field ownership, admission webhooks validating+mutating <code>failurePolicy: Fail</code>, leader election por Lease + lock em PG, Crossplane + CAPI, quotas derivadas por tier</td>
+<td align="left">❌ <strong>a maior lacuna isolada</strong>: Go não é linguagem da taxonomia, operator não é escopo, CRD não é contrato, envtest/kuttl não é tipo de teste (G-01, G-02, G-05, G-10)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-034</strong> BFF + Portal</td>
+<td align="left">BFF Quarkus stateless, scatter-gather com falha parcial (timeout 2s), cache Caffeine, RBAC hierárquico por realm role, <strong>Portal React/Next.js</strong>, OIDC code flow + PKCE, CSP/CSRF/cookies</td>
+<td align="left">⚠️ frontend React coberto no acervo; ❌ Next.js/SSR e Keycloak/OIDC não (G-05); ⚠️ repo poliglota backend+frontend (G-12)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-035</strong> Evacuação/ReHome</td>
+<td align="left">Soft Rehome, Watchdog com sinais Thanos, guardrails anti-cascata, two-person rule, <strong>runbook numerado com RTO ≤ 10 min</strong>, game day trimestral</td>
+<td align="left">❌ runbook/DR/game-day como artefato com gate (G-11); ❌ teste de caos/DR (G-10)</td>
+</tr>
+</tbody></table></div>
+<h3>Fase 4 — Gateway e Valor</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Spec</th>
+<th align="left">Elementos declarados</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>SPEC-040</strong> Homologação</td>
+<td align="left">Suíte e2e <strong>matriz dialeto × caso</strong>, &lt; 10 min no CI, <strong>flakiness &lt; 1% em janela de 100 execuções</strong>, asserts assíncronos com polling+deadline (nunca sleep), asserts em 3 planos (REST, <code>payment_events</code>, banco do simulador)</td>
+<td align="left">❌ tipo de teste &quot;e2e matricial com orçamento de flakiness&quot; (G-10); ⚠️ o Forge proíbe <code>sleep()</code> nos <em>seus</em> testes — a regra precisa virar política exportável</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-041</strong> Pré-auth/Captura</td>
+<td align="left">Extensão de máquina de estados sem alterar transições existentes, lock otimista, scheduler com lock distribuído por Cell, reuso de <code>pending_confirmations</code></td>
+<td align="left">⚠️ preservação de comportamento é doutrina do Forge; ❌ diff de máquina de estados como gate (G-11)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-042</strong> Transporte/Voucher/Sub-adquirência</td>
+<td align="left">Vertical derivada nunca enviada, <code>PARTIALLY_APPROVED</code> não-terminal, montagem de campos privados por dialeto</td>
+<td align="left">❌ (G-15)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-043</strong> Liquidação (<code>future</code>)</td>
+<td align="left">Reporting plane, <strong>CNAB 240/400 e ISO 20022 (<code>camt.053</code>/<code>camt.052</code>/<code>pain.002</code>)</strong>, matching determinístico em 3 níveis, offset commit pós-persistência</td>
+<td align="left">❌ parsers de arquivo posicional/ISO 20022 sem cobertura (G-15)</td>
+</tr>
+<tr>
+<td align="left"><strong>SPEC-044</strong> Dialetos/Parâmetros</td>
+<td align="left">Ciclo <code>DRAFT → STAGED → APPROVED</code> com 2º aprovador, assinatura JCS+ES256 do pacote, hot reload com warmup antes de drenar pool, <code>x-category</code> no JSON Schema separando estrutural × operacional, fail-safe</td>
+<td align="left">⚠️ ciclo com aprovação humana é nativo do Forge; ❌ JSON Schema como artefato governado e assinatura de pacote (G-08)</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h3">4. Catálogo de lacunas</h2><h3>G-01 · Vocabulário de escopo de aplicação incompleto — <strong>Bloqueante</strong></h3><p>O Forge só sabe nomear cinco tipos de aplicação.</p>
+<ul>
+<li><strong>Evidência:</strong> <code>forge-lifecycle/.../project/domain/ApplicationScope.java</code> → <code>BACKEND, FRONTEND, MOBILE_ANDROID, MOBILE_IOS, CLI</code>; <code>assets/patterns/taxonomy.yaml</code> → <code>platforms</code> com apenas <code>backend</code> e <code>frontend</code> <code>active</code>; <code>assets/schemas/envelopes/SCHEMA-Forge-ARCHITECTURE-PLAN-v1.json</code> → <code>repositories[].scope</code> com o mesmo enum de cinco valores.</li>
+<li><strong>O Bifrost precisa de:</strong> <code>library</code> (b8583), <code>k8s-operator</code> (Sindri, Brokkr), <code>infra-iac</code> (Terraform/Crossplane/Helm), <code>test-harness</code> (simulador), e <code>backend</code> para os 7 serviços.</li>
+<li><strong>Specs bloqueadas:</strong> 003, 010, 011, 012, 020, 021, 022, 023, 024, 033.</li>
+</ul>
+<h3>G-02 · O Forge só consegue <em>criar</em> repositório <code>java-maven</code> — <strong>Bloqueante</strong></h3><ul>
+<li><strong>Evidência:</strong> <code>SCHEMA-Forge-ARCHITECTURE-PLAN-v1.json</code> → <code>repositories[].stack</code> é <code>enum: [&quot;java-maven&quot;]</code>, com a justificativa explícita no próprio schema (&quot;StackBuildFileCatalog moulds java-maven and nothing else today&quot;); <code>forge-cli/.../wiring/StackBuildFileCatalog.java</code> → <code>MOULDED_STACK = Stack.JAVA_MAVEN</code>; <code>forge-platform/.../bootstrap/domain/stack/Stack.java</code> → <code>JAVA_MAVEN, JAVA_GRADLE, NODE, GO, PYTHON, RUST</code> (sem Terraform, Helm, SQL).</li>
+<li><strong>Consequência:</strong> dos 11+ repositórios do Bifrost, o Forge nasce corretamente 7 (serviços Quarkus) e <strong>zero</strong> dos operators Go, módulos Terraform, charts Helm e do portal Next.js.</li>
+<li><strong>Nota:</strong> o <em>build/test/lint</em> de Go, Node, Python e Rust <strong>já existe</strong> (<code>forge-toolchain/adapter/out/{golang,node,python,cargo}</code>). A lacuna é só de <strong>scaffolding</strong> e de vocabulário do plano.</li>
+<li><strong>Specs bloqueadas:</strong> 001, 003, 033, 034.</li>
+</ul>
+<h3>G-03 · Toolchain sem as ferramentas de infra e segurança — <strong>Bloqueante</strong></h3><ul>
+<li><strong>Evidência:</strong> <code>forge-kernel/.../process/ToolId.java</code> conhece 17 binários: <code>git, gh, jq, claude, java, mvn, gradle, npm, python, pytest, black, ruff, go, gofmt, golangci-lint, cargo, buf</code>. <code>forge-toolchain/.../catalog/domain/ToolRole.java</code> tem 4 papéis: <code>BUILD, TEST, FORMAT, LINT</code>.</li>
+<li><strong>Faltam (citados nominalmente nas specs):</strong> <code>terraform</code>, <code>tflint</code>, <code>tfsec</code>, <code>kubectl</code>, <code>helm</code>, <code>k3d</code>, <code>docker</code>/<code>docker compose</code>, <code>controller-gen</code>/<code>kubebuilder</code>, <code>flyway</code>, <code>psql</code>, <code>kcat</code>, <code>trivy</code>, <code>semgrep</code>, <code>zap</code>, <code>k6</code>, <code>cosign</code>, <code>syft</code>.</li>
+<li><strong>Faltam papéis:</strong> <code>COVERAGE</code>, <code>MUTATION</code>, <code>SECURITY_SCAN</code>, <code>IAC_PLAN</code>, <code>CONTAINER</code>, <code>MIGRATION</code>, <code>PERF</code>.</li>
+<li><strong>Specs bloqueadas:</strong> 001, 003, 004, 033 — e todas as demais no gate de CI.</li>
+</ul>
+<h3>G-04 · Mutação só existe em Java — <strong>Moderada</strong></h3><ul>
+<li><strong>Evidência:</strong> <code>forge-toolchain/adapter/out/mutation/</code> contém apenas <code>PitMutationAdapter</code>. Cobertura Go existe (<code>GoCoverageParser</code>), mutação não.</li>
+<li><strong>Impacto:</strong> operators Go (SPEC-033) ficariam sem o gate de mutação que o Forge exige de Java.</li>
+</ul>
+<h3>G-05 · O acervo de patterns é da stack errada — <strong>Grave</strong></h3><p><code>assets/patterns/backend-java-spring/</code> (47 catálogos / 303 sub-patterns) é o corpo principal, e cada eixo aponta para a tecnologia <strong>que o Bifrost não usa</strong>:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Dimensão</th>
+<th align="left">Acervo Forge hoje</th>
+<th align="left">Bifrost declara</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Linguagem/framework</td>
+<td align="left"><code>standards-language-java21-spring3</code></td>
+<td align="left"><strong>Quarkus 3.x</strong> (Java 21) e <strong>Go 1.22</strong></td>
+</tr>
+<tr>
+<td align="left">Mensageria</td>
+<td align="left"><code>backing-services-messaging-sqs-{consumer,producer}</code></td>
+<td align="left"><strong>Kafka 3.7 KRaft</strong> (169 menções), outbox <code>kafka_fallback</code>, at-least-once, dedup por <code>event_id</code>, chave de partição, <code>.dlt</code>, ACLs por serviço</td>
+</tr>
+<tr>
+<td align="left">Storage</td>
+<td align="left"><code>backing-services-database-{aurora,h2}</code></td>
+<td align="left"><strong>PostgreSQL 16 / CloudNativePG</strong>, particionamento, RBAC append-only, Flyway</td>
+</tr>
+<tr>
+<td align="left">Cache</td>
+<td align="left"><code>backing-services-cache-redis-{read,write}</code></td>
+<td align="left"><strong>Dragonfly L2</strong> (protocolo Redis — reaproveitável), namespacing por Cell, invalidação por evento</td>
+</tr>
+<tr>
+<td align="left">Segredos</td>
+<td align="left"><code>backing-services-secret-aws</code></td>
+<td align="left"><strong>HashiCorp Vault</strong> (PKI, transit, CSI, auto-unseal via KMS)</td>
+</tr>
+<tr>
+<td align="left">Observabilidade</td>
+<td align="left"><code>backing-services-observability-dynatrace</code></td>
+<td align="left"><strong>OTel + Prometheus + Grafana + Loki + Tempo + Thanos</strong></td>
+</tr>
+<tr>
+<td align="left">AuthN/Z</td>
+<td align="left"><code>security-authn-{jwt,oauth2}</code></td>
+<td align="left"><strong>Keycloak OIDC + PKCE</strong>, <strong>mTLS/SPIFFE/SPIRE</strong>, cert-manager</td>
+</tr>
+<tr>
+<td align="left">Infra</td>
+<td align="left"><code>deployment-environment-{local,dev,hml,prod}</code></td>
+<td align="left"><strong>Terraform + Crossplane + CAPI + Helm + ArgoCD + Gatekeeper/OPA</strong></td>
+</tr>
+</tbody></table></div>
+<p>Além disso, <code>taxonomy.yaml</code> declara <code>languages: java, typescript, javascript, html-css</code> e
+<code>frameworks: spring, react, angular</code> — <strong><code>go</code> e <code>quarkus</code> não são termos válidos</strong>, então nenhum
+catálogo pode declará-los sem antes promover o termo (o <code>assetlint</code> reprova).</p>
+<ul>
+<li><strong>Nota:</strong> existe <code>assets/knowledge/stack-patterns/quarkus</code> como <em>knowledge pack</em>, o que ajuda no
+prompt mas <strong>não participa</strong> do seletor dimensional <code>dimension</code>/<code>mechanism</code> do <code>arch derive</code>.</li>
+<li><strong>Specs afetadas:</strong> praticamente todas; criticamente 002, 030, 031, 032, 033, 034, 044.</li>
+</ul>
+<h3>G-06 · Não há porta de entrada para spec já escrita — <strong>Bloqueante</strong></h3><ul>
+<li><strong>Evidência:</strong> <code>FeatureCreateCliCommand</code> aceita apenas <code>&lt;id&gt;</code>, <code>--level</code>, <code>--repo</code>. A cadeia é <code>project → product → capability → feature (S1–S7) → stories</code>, com conteúdo <strong>produzido por worker</strong>. Nenhum comando aceita arquivo de entrada.</li>
+<li><strong>O Bifrost tem:</strong> 23 specs <code>ready</code>, com frontmatter (<code>id</code>, <code>phase</code>, <code>services</code>, <code>depends_on</code>, <code>status</code>, <code>sources</code>, <code>v2_refs</code>), critérios de aceite em Gherkin, DoR/DoD e plano de entrega em fatias S1..Sn com tamanho P/M/G. <strong>É material normativo</strong> (matriz de bits Cielo, DDL, RTO, fórmulas) — não pode ser reescrito por IA.</li>
+<li><strong>Necessário:</strong> <code>forge import spec &lt;arquivo.md&gt;</code> que materialize Feature + Stories <strong>derivando</strong> do markdown, mantendo o arquivo da spec como fonte da verdade e falhando quando a derivação divergir.</li>
+</ul>
+<h3>G-07 · Grafo de dependências entre specs não é cidadão de primeira classe — <strong>Moderada</strong></h3><ul>
+<li><strong>Evidência:</strong> existe <em>wave plan</em> (<code>SCHEMA-Forge-backlog-wave-plan-v1.json</code>, <code>orchestration/gates/domain/wave/</code>) e <em>merge train</em> topológico, mas ambos operam <strong>dentro</strong> de um backlog/fila de PRs. O gate de predecessor (P1.C1.F4) é hierárquico (pai→filho), não lateral (<code>SPEC-021 depends_on SPEC-020</code>).</li>
+<li><strong>O Bifrost declara:</strong> DAG explícito via <code>depends_on</code> + 5 fases + paralelismos nomeados (F1/F2 ∥ F3; 021 ∥ 023; 031 ∥ 033).</li>
+<li><strong>Necessário:</strong> elevar o wave plan ao nível de feature/spec, alimentado pelo <code>depends_on</code>.</li>
+</ul>
+<h3>G-08 · Contratos não são artefatos governados (contract-first) — <strong>Grave</strong></h3><ul>
+<li><strong>Evidência:</strong> os adapters <code>doc/adapter/out/{openapi,asyncapi,proto}</code> <strong>validam estrutura e drift contra o código</strong>. Não há <code>artifact_kind</code> de contrato, nem geração a partir do contrato, nem gate de catálogo.</li>
+<li><strong>O Bifrost exige:</strong> <code>api/openapi/&lt;svc&gt;.yaml</code> e <code>api/asyncapi/&lt;svc&gt;.yaml</code> como <strong>normativos</strong> (SPEC-002); JSON Schema de dialeto com <code>x-category</code> (SPEC-011, SPEC-044); OpenAPI de CRD (SPEC-033); <strong>catálogo canônico de tópicos</strong> com regra &quot;tópico criado fora do módulo IaC ou fora do catálogo ⇒ falha&quot; (SPEC-004 §6.4); pacote de adquirente assinado JCS+ES256 (SPEC-044).</li>
+<li><strong>Necessário:</strong> <code>artifact_kind</code> de contrato + gate de catálogo de tópicos + verificação de assinatura de pacote.</li>
+</ul>
+<h3>G-09 · A matriz de gate de segurança da SPEC-004 não é executável — <strong>Bloqueante</strong></h3><p>A SPEC-004 §6.4 define 7 grupos de verificação <strong>bloqueantes de merge</strong>. Confronto:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Verificação exigida</th>
+<th align="left">Ferramenta citada</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Policy check de CRD/PSS/NetworkPolicy</td>
+<td align="left">Gatekeeper/OPA</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">Baseline scan de API</td>
+<td align="left">OWASP ZAP</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">SAST com ruleset próprio</td>
+<td align="left">Semgrep</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">CVE em imagem</td>
+<td align="left">Trivy</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">IaC</td>
+<td align="left">tfsec + tflint</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">DLP de log (denylist <code>pan</code>, <code>cvv</code>, <code>secret</code>, <code>token</code>)</td>
+<td align="left">lint da common lib</td>
+<td align="left">⚠️ existe <code>assets/policies/secure-logging</code> e <code>no-hardcoded-secrets</code> (política declarativa, sem scanner)</td>
+</tr>
+<tr>
+<td align="left">PAN válido por Luhn fora da faixa de teste</td>
+<td align="left">job de CI</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left"><strong>Exceção formal</strong> com R-xx, dono, prazo ≤ 30 dias e re-bloqueio automático na expiração</td>
+<td align="left">—</td>
+<td align="left">❌ conceito inexistente</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Necessário:</strong> <code>ToolRole.SECURITY_SCAN</code> + adapters + <strong>registro de exceção com expiração</strong> (o
+re-bloqueio automático é o requisito mais distintivo e não tem análogo no Forge).</li>
+</ul>
+<h3>G-10 · Taxonomia de tipos de teste insuficiente para o motor TDD — <strong>Grave</strong></h3><p>O loop TDD do Forge é RED/GREEN sobre teste unitário. O Bifrost declara <strong>nove</strong> tipos:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Onde</th>
+<th align="left">Forge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Golden file / vetor de conformidade (pack, unpack, roundtrip byte-a-byte)</td>
+<td align="left">SPEC-012 (24 vetores)</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">Protocolo/socket (framing, 100 conexões, slowloris)</td>
+<td align="left">SPEC-020</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">Integração com Testcontainers (PG + Kafka)</td>
+<td align="left">021–024, 030–035</td>
+<td align="left">⚠️ <code>Testcontainers</code> aparece em 11 assets, sem adapter</td>
+</tr>
+<tr>
+<td align="left">Contrato consumer-driven (Pact)</td>
+<td align="left">SPEC-002</td>
+<td align="left">✅ <code>testing-contract-consumer-driven</code></td>
+</tr>
+<tr>
+<td align="left">e2e matricial (dialeto × caso, &lt; 10 min, flakiness &lt; 1%/100 runs)</td>
+<td align="left">SPEC-040</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">Carga (500 TPS sustentados, p99 &lt; 1s)</td>
+<td align="left">020–024</td>
+<td align="left">⚠️ <code>performance/</code> tem baseline JSON + probe <code>nanoTime</code>; sem k6/Gatling</td>
+</tr>
+<tr>
+<td align="left">Caos / DR / game day com RTO medido</td>
+<td align="left">SPEC-035</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">Reconciliação de operator (envtest/kuttl)</td>
+<td align="left">SPEC-033</td>
+<td align="left">❌</td>
+</tr>
+<tr>
+<td align="left">Migration + asserção de RBAC (&quot;<code>UPDATE payment_events</code> negado para <code>app_rw</code>&quot;)</td>
+<td align="left">SPEC-001 §S3, SPEC-032</td>
+<td align="left">❌</td>
+</tr>
+</tbody></table></div>
+<h3>G-11 · Artefatos de operação não têm template nem gate — <strong>Grave</strong></h3><p>As specs declaram, por serviço, <strong>nomes exatos</strong> de métricas (11 no Svalinn, 8 no Vanir, 10 no
+Sindri/Brokkr, 7 no BFF), alertas com severidade P1/P2 e limiar, dashboards obrigatórios e
+runbooks numerados com RTO. <code>assets/templates/</code> (49 templates) <strong>não tem</strong> template de runbook,
+de painel, de catálogo de alertas nem de state machine de domínio.</p>
+<ul>
+<li><strong>Consequência:</strong> nada impede uma story ser dada como <code>done</code> sem a métrica que a spec exige.</li>
+</ul>
+<h3>G-12 · Repositório poliglota / monorepo — <strong>Moderada</strong></h3><p><code>repositories[]</code> amarra <strong>um</strong> <code>scope</code> e <strong>um</strong> <code>stack</code> por repositório. O Bifrost tem repositórios
+mistos (serviço Java + charts + migrations; portal Next.js + BFF Quarkus). A feature
+<code>P2.C4.F3 polyglot-monorepos</code> está documentada e <code>forge stack use --module &lt;path&gt;</code> existe — falta
+confirmar o nível de suporte e refletir isso no plano de arquitetura.</p>
+<h3>G-13 · Migrations e DDL não são cidadãos de primeira classe — <strong>Grave</strong></h3><p>Flyway aparece em 13 assets como <em>menção</em>; não há stack <code>sql</code>, nem adapter de migration, nem gate.
+O Bifrost declara DDL com particionamento por mês, índices parciais, retenção hot/cold, e a regra
+&quot;migration com <code>GRANT UPDATE/DELETE</code> em tabela append-only reprova&quot; (SPEC-004 §6.4).</p>
+<h3>G-14 · O gerador de CI produz um workflow de brinquedo — <strong>Grave</strong></h3><ul>
+<li><strong>Evidência:</strong> <code>forge-cli/.../adapter/in/CiWorkflowGenerator.java</code> gera um job, um runner, um
+<code>setup-&lt;stack&gt;</code> e <code>forge verify ci</code>. Sem matriz, sem service containers, sem jobs de segurança,
+sem publicação de artefato, sem workflow reusável.</li>
+<li><strong>O Bifrost precisa:</strong> matriz <code>dialect: [iso1993, iso1987]</code> (SPEC-040), containers de PG/Kafka,
+os 7 grupos de gate da SPEC-004, artifact do relatório de homologação, 2 aprovadores em prod.</li>
+</ul>
+<h3>G-15 · Domínio de pagamentos ausente do acervo — <strong>Grave</strong></h3><p>Busca em todo o repositório <code>forge</code>: <strong>0 ocorrências</strong> de <code>ISO 8583</code>, <code>ISO8583</code>, <code>jPOS</code>, <code>EMV</code>,
+<code>Dragonfly</code>, <code>SPIFFE</code>, <code>Crossplane</code>, <code>ArgoCD</code>. As specs 010, 011, 012, 020–024, 040–044 são
+<strong>inteiramente</strong> sobre esse domínio (matrizes de bits, TLLV, TLV, BCD, CAPK/AID, DUKPT, CNAB,
+ISO 20022). Sem knowledge pack, os workers alucinam com alta confiança em cima de material
+normativo — o pior modo de falha possível para esse projeto.</p>
+<h3>G-16 · Não há acervo de patterns por projeto — <strong>Bloqueante</strong></h3><ul>
+<li><strong>Evidência:</strong> <code>assets/patterns/backend-java-spring/README.md</code> diz textualmente: *&quot;O destino
+final do conteúdo é o control repo do projeto dono, <strong>quando o registry suportar acervos de
+patterns por projeto (multi-tenant)</strong>. Até lá permanece em <code>assets/patterns/</code> como acervo
+compartilhado do core.&quot;*</li>
+<li><strong>Consequência:</strong> hoje, ensinar o Forge sobre dialeto Cielo, topologia Stamp/Cell e envelope
+Bifrost significa <strong>commitar conhecimento do Bifrost dentro do core do Forge</strong> — acoplamento
+inaceitável para um produto que se vende como genérico.</li>
+<li><strong>É a lacuna de maior alcance:</strong> resolvê-la reduz o custo de G-05 e G-15 de &quot;escrever no core&quot;
+para &quot;escrever no control repo do Bifrost&quot;.</li>
+</ul>
+<hr>
+<h2 id="h4">5. Plano — o que acrescentar ao Forge</h2><p>Cinco ondas. Cada onda entrega valor verificável e destrava um conjunto nomeado de specs.
+Tamanho na convenção do próprio Bifrost: <strong>P</strong> (dias) · <strong>M</strong> (1–2 semanas) · <strong>G</strong> (&gt; 2 semanas).</p>
+<h3>Onda 0 — Habilitar o Bifrost como projeto do Forge</h3><blockquote>
+<p>Sem esta onda, nenhuma spec entra na cadeia. É pré-requisito de tudo.</p>
+</blockquote>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Entrega</th>
+<th align="left">Lacuna</th>
+<th align="left">Tam.</th>
+<th align="left">Critério de aceite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">0.1</td>
+<td align="left"><code>forge import spec &lt;arquivo.md&gt;</code> — deriva Feature + Stories do frontmatter e das fatias S1..Sn; o <code>.md</code> continua sendo a fonte da verdade; divergência entre artefato e spec reprova</td>
+<td align="left">G-06</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">As 23 specs do <code>v3/</code> importam sem edição; reimportar é idempotente; alterar a spec marca os artefatos derivados como <code>STALE</code></td>
+</tr>
+<tr>
+<td align="left">0.2</td>
+<td align="left">Ampliar <code>ApplicationScope</code>, <code>taxonomy.platforms</code> e <code>repositories[].scope</code> com <code>library</code>, <code>k8s-operator</code>, <code>infra-iac</code>, <code>test-harness</code> (um só vocabulário, três consumidores)</td>
+<td align="left">G-01</td>
+<td align="left"><strong>P</strong></td>
+<td align="left">Plano de arquitetura do Bifrost valida contra o schema com os 11 repositórios; termo novo sem catálogo permanece <code>open</code>, não <code>active</code></td>
+</tr>
+<tr>
+<td align="left">0.3</td>
+<td align="left"><strong>Acervo de patterns/knowledge por projeto</strong> (multi-tenant): o Forge resolve catálogos do control repo do projeto antes dos do core; <code>lint asset</code> roda igual nos dois</td>
+<td align="left">G-16</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">Um catálogo <code>iso8583-*</code> vivendo no repo Bifrost é selecionado pelo <code>arch derive</code> sem nenhum arquivo novo no repo <code>forge</code></td>
+</tr>
+<tr>
+<td align="left">0.4</td>
+<td align="left">Wave plan no nível de feature, alimentado por <code>depends_on</code>; <code>forge list feature --waves</code> mostra o DAG e o paralelismo permitido</td>
+<td align="left">G-07</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">O grafo das 23 specs reproduz as 5 fases e os paralelismos declarados no <code>v3/README.md §4</code></td>
+</tr>
+</tbody></table></div>
+<h3>Onda 1 — Stacks e toolchain</h3><blockquote>
+<p>Destrava Fase 0 e Fase 1 do Bifrost (SPEC-001..004, 010..012).</p>
+</blockquote>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Entrega</th>
+<th align="left">Lacuna</th>
+<th align="left">Tam.</th>
+<th align="left">Critério de aceite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">1.1</td>
+<td align="left"><code>ToolId</code> + <code>ToolRole</code> extensíveis: <code>terraform, tflint, tfsec, kubectl, helm, k3d, docker, controller-gen, flyway, psql, kcat, trivy, semgrep, zap, k6, cosign, syft</code>; papéis <code>COVERAGE, MUTATION, SECURITY_SCAN, IAC_PLAN, CONTAINER, MIGRATION, PERF</code></td>
+<td align="left">G-03</td>
+<td align="left"><strong>M</strong></td>
+<td align="left"><code>forge diagnose</code> lista disponibilidade e versão de cada ferramenta; ausência é declarada, nunca fabricada (D-BUILD-03)</td>
+</tr>
+<tr>
+<td align="left">1.2</td>
+<td align="left">Scaffolding além do Maven: <code>go-mod</code> (com layout de operator), <code>node-npm</code>, <code>terraform-module</code>, <code>helm-chart</code>, <code>sql-flyway</code>; <code>repositories[].stack</code> deixa de ser enum de um valor</td>
+<td align="left">G-02</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">Cada <code>create</code> nasce com arquivo de build detectável pelo próprio gate de teste do Forge; um plano com os 11 repositórios do Bifrost cria todos</td>
+</tr>
+<tr>
+<td align="left">1.3</td>
+<td align="left"><code>quarkus</code> como framework da taxonomia (linguagem <code>java</code>) e <code>go</code> como linguagem; promover <code>assets/knowledge/stack-patterns/quarkus</code> a família de catálogos com <code>dimension</code>/<code>mechanism</code></td>
+<td align="left">G-05</td>
+<td align="left"><strong>M</strong></td>
+<td align="left"><code>arch derive</code> de um serviço Bifrost seleciona catálogos Quarkus, não Spring</td>
+</tr>
+<tr>
+<td align="left">1.4</td>
+<td align="left">Mutação em Go (<code>gremlins</code> ou equivalente) atrás de <code>ToolRole.MUTATION</code></td>
+<td align="left">G-04</td>
+<td align="left"><strong>P</strong></td>
+<td align="left">Gate de mutação escopado ao diff roda igual em Java e Go</td>
+</tr>
+<tr>
+<td align="left">1.5</td>
+<td align="left"><code>forge setup env</code> com ambiente efêmero de infra (compose + k3d + CRDs + tópicos), idempotente, com <code>status</code> e <code>nuke</code></td>
+<td align="left">G-03</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">A SPEC-001 é implementável pelo Forge de ponta a ponta</td>
+</tr>
+</tbody></table></div>
+<h3>Onda 2 — Acervo de conhecimento da stack Bifrost</h3><blockquote>
+<p>Escrito <strong>no control repo do Bifrost</strong> (habilitado pela entrega 0.3), não no core do Forge.
+Destrava Fase 3 (SPEC-030..035) com qualidade de conteúdo.</p>
+</blockquote>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Família de catálogos</th>
+<th align="left">Lacuna</th>
+<th align="left">Tam.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">2.1</td>
+<td align="left"><code>messaging-kafka-*</code>: producer/consumer, outbox + <code>kafka_fallback</code> + drainer, at-least-once com dedup por <code>event_id</code>, chave de partição, <code>.dlt</code>, ACL por serviço, envelope com correlação</td>
+<td align="left">G-05</td>
+<td align="left"><strong>M</strong></td>
+</tr>
+<tr>
+<td align="left">2.2</td>
+<td align="left"><code>storage-postgres-cnpg-*</code>: CloudNativePG, particionamento por mês, índice parcial, RBAC append-only, retenção hot/cold, <code>FOR UPDATE SKIP LOCKED</code></td>
+<td align="left">G-05, G-13</td>
+<td align="left"><strong>M</strong></td>
+</tr>
+<tr>
+<td align="left">2.3</td>
+<td align="left"><code>security-*</code>: Vault (PKI/transit/CSI/auto-unseal), Keycloak OIDC+PKCE, mTLS/SPIFFE/SPIRE, cert-manager, política de mascaramento PCI-DSS em log e dump</td>
+<td align="left">G-05</td>
+<td align="left"><strong>M</strong></td>
+</tr>
+<tr>
+<td align="left">2.4</td>
+<td align="left"><code>observability-otel-*</code>: OTel Collector, Prometheus/Thanos, Loki, Tempo, propagação W3C, convenção de nome de métrica e de alerta P1/P2</td>
+<td align="left">G-05</td>
+<td align="left"><strong>P</strong></td>
+</tr>
+<tr>
+<td align="left">2.5</td>
+<td align="left"><code>infra-*</code>: módulo Terraform, Crossplane XRD/claim, CAPI, Helm/ArgoCD, Gatekeeper/OPA, e a <strong>fronteira decisória</strong> Terraform × Crossplane × Helm da SPEC-003 §6.1 como pattern de decisão</td>
+<td align="left">G-05</td>
+<td align="left"><strong>M</strong></td>
+</tr>
+<tr>
+<td align="left">2.6</td>
+<td align="left"><code>k8s-operator-*</code>: controller-runtime, reconcile level-triggered idempotente, Server-Side Apply e field ownership, finalizers, <code>conditions</code>, admission webhook validating/mutating, leader election</td>
+<td align="left">G-05</td>
+<td align="left"><strong>M</strong></td>
+</tr>
+<tr>
+<td align="left">2.7</td>
+<td align="left"><strong>Knowledge pack <code>payments-iso8583</code></strong>: MTI multi-versão, bitmap, tipos de campo/BCD/TLV/BER-TLV, EMV (AID/CAPK/ARQC/ARPC), DUKPT, mascaramento PCI-DSS, CNAB 240/400, ISO 20022 — ancorado em <code>v3/referencias/</code></td>
+<td align="left">G-15</td>
+<td align="left"><strong>G</strong></td>
+</tr>
+<tr>
+<td align="left">2.8</td>
+<td align="left">Personas <code>payments-domain-engineer</code> e <code>platform-operator</code></td>
+<td align="left">G-15</td>
+<td align="left"><strong>P</strong></td>
+</tr>
+</tbody></table></div>
+<h3>Onda 3 — Motor de qualidade e gates</h3><blockquote>
+<p>Destrava Fase 2 e Fase 4 (SPEC-020..024, 040..044) e a SPEC-004.</p>
+</blockquote>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Entrega</th>
+<th align="left">Lacuna</th>
+<th align="left">Tam.</th>
+<th align="left">Critério de aceite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">3.1</td>
+<td align="left">Taxonomia de <strong>tipo de teste</strong> no plano de story + adapter por tipo: <code>golden-conformance</code>, <code>protocol-socket</code>, <code>integration-testcontainers</code>, <code>e2e-matrix</code>, <code>load</code>, <code>chaos-dr</code>, <code>operator-envtest</code>, <code>migration</code></td>
+<td align="left">G-10</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">O loop TDD reconhece RED/GREEN em cada tipo; SPEC-012 (24 golden files) e SPEC-040 (matriz dialeto × caso) rodam pelo Forge</td>
+</tr>
+<tr>
+<td align="left">3.2</td>
+<td align="left">Orçamento de <strong>flakiness</strong> como gate (janela móvel de N execuções) e proibição exportável de <code>sleep</code> fixo em assert assíncrono</td>
+<td align="left">G-10</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">SPEC-040 falha o gate se flakiness &gt; 1% em 100 execuções</td>
+</tr>
+<tr>
+<td align="left">3.3</td>
+<td align="left">Adapters de segurança sob <code>ToolRole.SECURITY_SCAN</code>: Trivy, tfsec/tflint, Semgrep, ZAP baseline, Gatekeeper policy check, scanner Luhn/PAN, DLP de log</td>
+<td align="left">G-09</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">Os 7 grupos da SPEC-004 §6.4 rodam como gate real; indisponibilidade de ferramenta é <strong>fail-closed</strong></td>
+</tr>
+<tr>
+<td align="left">3.4</td>
+<td align="left"><strong>Registro de exceção formal</strong>: R-xx associado, justificativa, dono, prazo ≤ 30 dias, aprovador; expiração <strong>re-bloqueia automaticamente</strong></td>
+<td align="left">G-09</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Exceção expirada volta a reprovar o merge sem intervenção; toda exceção aparece no audit chain</td>
+</tr>
+<tr>
+<td align="left">3.5</td>
+<td align="left">Gerador de CI v2: matriz, service containers, jobs de segurança, artefato de relatório, workflow reusável por escopo de aplicação</td>
+<td align="left">G-14</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Um <code>generate ci</code> num repo Bifrost produz o pipeline que a spec do repo exige, sem edição manual</td>
+</tr>
+<tr>
+<td align="left">3.6</td>
+<td align="left">Gate de migration: DDL revisada, <code>GRANT UPDATE/DELETE</code> em tabela append-only reprova, rollback declarado</td>
+<td align="left">G-13</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Cenário S3 da SPEC-001 (<code>UPDATE payment_events</code> negado para <code>app_rw</code>) é verificado pelo Forge</td>
+</tr>
+</tbody></table></div>
+<h3>Onda 4 — Contratos e operação</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">#</th>
+<th align="left">Entrega</th>
+<th align="left">Lacuna</th>
+<th align="left">Tam.</th>
+<th align="left">Critério de aceite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">4.1</td>
+<td align="left"><code>artifact_kind</code> de <strong>contrato</strong> (OpenAPI, AsyncAPI, JSON Schema, CRD) com ciclo de vida e aprovação; geração <em>a partir do</em> contrato, não só validação contra código</td>
+<td align="left">G-08</td>
+<td align="left"><strong>G</strong></td>
+<td align="left">SPEC-002 exige <code>api/openapi/</code> + <code>api/asyncapi/</code> por serviço — o Forge cria, versiona e barra drift</td>
+</tr>
+<tr>
+<td align="left">4.2</td>
+<td align="left">Gate de <strong>catálogo canônico de tópicos</strong>: tópico fora do catálogo ou criado fora do módulo IaC reprova</td>
+<td align="left">G-08</td>
+<td align="left"><strong>P</strong></td>
+<td align="left"><code>bifrost.topology.*</code> (fora do catálogo) reprova; os 8 canônicos passam</td>
+</tr>
+<tr>
+<td align="left">4.3</td>
+<td align="left">Verificação de <strong>pacote assinado</strong> (JCS canônico → SHA-256 → ES256) como artefato governado</td>
+<td align="left">G-08</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Ciclo <code>DRAFT → STAGED → APPROVED</code> da SPEC-044 é executado pelo Forge, com 2º aprovador</td>
+</tr>
+<tr>
+<td align="left">4.4</td>
+<td align="left">Templates + gate de DoD para <strong>operação</strong>: catálogo de métricas, catálogo de alertas (P1/P2 + limiar), dashboard como código, runbook numerado com RTO, máquina de estados de domínio</td>
+<td align="left">G-11</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">Story não fecha sem as métricas nomeadas na seção 11 da sua spec</td>
+</tr>
+<tr>
+<td align="left">4.5</td>
+<td align="left">Suporte declarado a repositório poliglota (múltiplos <code>scope</code>/<code>stack</code> por repo) no plano de arquitetura</td>
+<td align="left">G-12</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">O repo do portal (Next.js + BFF Quarkus) é planejável sem workaround</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="h5">6. Matriz spec × onda bloqueadora</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Spec</th>
+<th align="center">O0</th>
+<th align="center">O1</th>
+<th align="center">O2</th>
+<th align="center">O3</th>
+<th align="center">O4</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">SPEC-001 Ambiente dev</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td align="left">SPEC-002 Golden templates</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-003 IaC multi-cloud</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+</tr>
+<tr>
+<td align="left">SPEC-004 Baseline segurança</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center"></td>
+</tr>
+<tr>
+<td align="left">SPEC-010/011/012 b8583</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+</tr>
+<tr>
+<td align="left">SPEC-020..024 Simulador</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+</tr>
+<tr>
+<td align="left">SPEC-030 Svalinn</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-031/032 Vanir</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-033 Sindri/Brokkr</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-034 BFF/Portal</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-035 Evacuação</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-040..042 Huginn</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-043 Liquidação (<code>future</code>)</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center">●</td>
+<td align="center">●</td>
+</tr>
+<tr>
+<td align="left">SPEC-044 Dialetos/Parâmetros</td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+<td align="center"></td>
+<td align="center">●</td>
+</tr>
+</tbody></table></div>
+<p><strong>Caminho crítico mínimo para começar:</strong> Onda 0 completa + entregas 1.1, 1.2 e 1.3. Com isso a
+Fase 0 e a Fase 1 do Bifrost (SPEC-001..004, 010..012) tornam-se executáveis pelo Forge, e as
+Ondas 2–4 podem correr em paralelo com a implementação.</p>
+<hr>
+<h2 id="h6">7. O que <strong>não</strong> precisa ser construído</h2><p>Registrado para evitar retrabalho — o Forge já cobre, e bem:</p>
+<ul>
+<li><strong>Cadeia de decisão com gate humano</strong> (Project → Product → Capability → Feature → Story → Task),
+com gate de predecessor, imutabilidade pós-aprovação e propagação de staleness — casa
+diretamente com o ciclo <code>proposed → ready → in-progress → done</code> do <code>v3/README.md §6</code>.</li>
+<li><strong>Plano de arquitetura com C4 + decision log + alternativas rejeitadas + mapa multi-repo</strong> —
+cobre as seções 6 das specs, inclusive o mini-ADR da SPEC-003.</li>
+<li><strong>Loop TDD RED/GREEN estrito, determinístico, sem <code>sleep</code>, com <code>Clock</code>/<code>IdGenerator</code> injetados</strong> —
+é exatamente a disciplina que SPEC-021 (determinismo de RC) e SPEC-040 (asserts assíncronos)
+exigem.</li>
+<li><strong>Fronteiras hexagonais scaffoldadas com ArchUnit</strong> — atende a regra 1 da SPEC-002 (domain sem
+framework/DB/HTTP/Kafka) para os serviços Java.</li>
+<li><strong>Merge train topológico, PR lifecycle, worktrees, review workers por especialista.</strong></li>
+<li><strong>Threat model como envelope tipado + personas de segurança/compliance/pentest + políticas
+declarativas</strong> (crypto-standards, data-classification, secure-logging, sql-injection, ssrf,
+path-traversal, safe-deserialization) — base sólida para a SPEC-004; falta só a execução (G-09).</li>
+<li><strong>Auditoria com hash chain e telemetria NDJSON append-only fail-open</strong> — atende a exigência de
+trilha auditável das specs 030/031/033/035.</li>
+<li><strong>Validadores OpenAPI/AsyncAPI/proto</strong> — reaproveitáveis integralmente na entrega 4.1.</li>
+<li><strong>Build/test/lint/coverage de Go, Node, Python e Rust</strong> — já existem; a lacuna G-02 é só de
+scaffolding.</li>
+<li><strong>Gherkin</strong> como formato de critério de aceite (29 assets já o usam) — casa com a seção 12 de
+todas as specs.</li>
+</ul>
+<hr>
+<h2 id="h7">8. Decisões humanas necessárias antes de executar o plano</h2><ol>
+<li><strong>Onde mora o conhecimento do Bifrost?</strong> A entrega 0.3 (acervo por projeto) é a resposta
+preferida. Se ela for adiada, é preciso decidir conscientemente por commitar catálogos de
+pagamentos no core do Forge — com a dívida de acoplamento registrada.</li>
+<li><strong>Ordem de suporte às stacks.</strong> A proposta acima é Quarkus → Go → Terraform/Helm → SQL, seguindo
+o caminho crítico das fases. Uma priorização diferente muda a Onda 1.</li>
+<li><strong>Muninn (SDK mobile) está fora do <code>v3/</code>.</strong> <code>MOBILE_ANDROID</code>/<code>MOBILE_IOS</code> existem no enum mas
+estão <code>open</code> na taxonomia (sem acervo). Quando o SDK entrar no backlog, abre-se uma lacuna
+equivalente à G-05 para mobile.</li>
+<li><strong>SPEC-043 é <code>future</code>.</strong> CNAB 240/400 e ISO 20022 estão no plano (2.7) por completude; se a spec
+não for priorizada, essa parte do knowledge pack pode ser adiada sem impacto no caminho crítico.</li>
+<li><strong>Perfil de gates do Bifrost.</strong> O Forge exige de si 100% de cobertura e ≥ 95% de mutação. O
+<code>QualityProfile</code> é por projeto (<code>coverageThreshold</code>, <code>mutationThreshold</code>) — é preciso decidir os
+valores do Bifrost por escopo de aplicação (biblioteca b8583 provavelmente mais estrito que
+módulo Terraform).</li>
+</ol>
+<hr>
+<h2 id="h8">9. Referências</h2><p><strong>Bifrost:</strong> <a href="base-v3.html"><code>v3/README.md</code></a> · as 23 specs em <code>fase-0-fundacao/</code>,
+<code>fase-1-nucleo-iso8583/</code>, <code>fase-2-simulador/</code>, <code>fase-3-control-plane/</code>, <code>fase-4-gateway-valor/</code> ·
+<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/"><code>v3/referencias/</code></a> (ISO 8583:2023 + dialeto Cielo).</p>
+<p><strong>Forge (<code>develop</code>, <code>53fb54ca9</code>)</strong> — evidências citadas:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Evidência</th>
+<th align="left">Caminho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Escopo de aplicação</td>
+<td align="left"><code>forge-lifecycle/src/main/java/dev/forge/lifecycle/project/domain/ApplicationScope.java</code></td>
+</tr>
+<tr>
+<td align="left">Stacks conhecidas</td>
+<td align="left"><code>forge-platform/src/main/java/dev/forge/platform/bootstrap/domain/stack/Stack.java</code></td>
+</tr>
+<tr>
+<td align="left">Catálogo de stack</td>
+<td align="left"><code>forge-toolchain/src/main/java/dev/forge/toolchain/catalog/application/StackCatalogEntries.java</code></td>
+</tr>
+<tr>
+<td align="left">Scaffolding de build</td>
+<td align="left"><code>forge-cli/src/main/java/dev/forge/cli/wiring/StackBuildFileCatalog.java</code></td>
+</tr>
+<tr>
+<td align="left">Ferramentas externas</td>
+<td align="left"><code>forge-kernel/src/main/java/dev/forge/kernel/domain/process/ToolId.java</code></td>
+</tr>
+<tr>
+<td align="left">Papéis de ferramenta</td>
+<td align="left"><code>forge-toolchain/src/main/java/dev/forge/toolchain/catalog/domain/ToolRole.java</code></td>
+</tr>
+<tr>
+<td align="left">Adapters de toolchain</td>
+<td align="left"><code>forge-toolchain/src/main/java/dev/forge/toolchain/adapter/out/</code></td>
+</tr>
+<tr>
+<td align="left">Gerador de CI</td>
+<td align="left"><code>forge-cli/src/main/java/dev/forge/cli/adapter/in/CiWorkflowGenerator.java</code></td>
+</tr>
+<tr>
+<td align="left">Plano de arquitetura (envelope)</td>
+<td align="left"><code>assets/schemas/envelopes/SCHEMA-Forge-ARCHITECTURE-PLAN-v1.json</code></td>
+</tr>
+<tr>
+<td align="left">Taxonomia de patterns</td>
+<td align="left"><code>assets/patterns/taxonomy.yaml</code></td>
+</tr>
+<tr>
+<td align="left">Acervo Java</td>
+<td align="left"><code>assets/patterns/backend-java-spring/</code></td>
+</tr>
+<tr>
+<td align="left">Nota de multi-tenancy do acervo</td>
+<td align="left"><code>assets/patterns/backend-java-spring/README.md</code></td>
+</tr>
+<tr>
+<td align="left">Políticas</td>
+<td align="left"><code>assets/policies/</code></td>
+</tr>
+<tr>
+<td align="left">Doc de produto</td>
+<td align="left"><code>docs/product/README.md</code> e <code>docs/product/p{-1..9}/</code></td>
+</tr>
+</tbody></table></div>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

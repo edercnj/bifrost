@@ -1,0 +1,571 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Módulo de Liquidação e Conciliação (Reporting Plane) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-043</b>　Estado original future · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-4-gateway-valor/SPEC-043-modulo-liquidacao-conciliacao.md">Fonte 6fb9104 ↗</a><br>Fora do escopo. Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-040.html">SPEC-040</a><br>Operações propostas · nenhuma</div><h1>SPEC-043 — Módulo de Liquidação e Conciliação (Reporting Plane)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><blockquote>
+<p><strong>Aviso de escopo arquitetural:</strong> esta spec <strong>não ressuscita o serviço Forseti</strong>. O v2 (release 5.2.0 do SAD) removeu deliberadamente settlement do gateway — o Huginn é gateway puro, sem estado <code>SETTLED</code> (nota da <a href="huginn.html">§2.1</a>). O que se propõe aqui é transformar as <strong>capacidades documentais</strong> do extinto Forseti (conciliação vendido×pago, CNAB 240/400, ISO 20022, agenda de recebíveis) em um <strong>módulo satélite do Reporting Plane</strong> no Stamp-MGMT, com <strong>zero dependência no hot path</strong>. A eventual promoção deste módulo a serviço próprio será objeto de uma ADR quando (e se) for priorizada — por isso o <code>status: future</code>. O detalhamento abaixo existe para que a priorização futura parta de uma spec executável, não de um esboço.</p>
+</blockquote>
+<h2 id="h0">1. Objetivo</h2><p>Especificar um módulo de <strong>conciliação e visão de liquidação</strong> que consome os eventos transacionais do Kafka Global no Stamp-MGMT (tópico <code>bifrost.payments.transactions</code>), cruza o que foi <strong>vendido</strong> (CONFIRMED/REFUNDED no gateway) com o que foi <strong>pago</strong> pelas adquirentes (arquivos CNAB 240/400 e extratos ISO 20022), gera a agenda de recebíveis dos merchants e relatórios de divergência. Roda inteiramente sobre o PostgreSQL Reporting — nunca sobre os bancos das Cells.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> o Bifrost confirma transações mas é cego ao pós-venda: não sabe se a adquirente pagou o merchant, quanto, quando, nem se os valores batem. Divergências (transação confirmada não liquidada, valor pago diferente do esperado, chargeback) só aparecem quando o merchant reclama.</li>
+<li><strong>Beneficiários:</strong> time financeiro (conciliação diária automatizada), merchants (agenda de recebíveis consultável), operação (divergências viram fila trabalhável, não incidente), auditoria (trilha vendido×pago).</li>
+<li><strong>Métrica de sucesso:</strong> ≥ 99,5% das transações CONFIRMED conciliadas automaticamente contra arquivos de adquirente em D+1 do arquivo; divergências abertas com valor e causa classificada em &lt; 24h; 100% dos arquivos ingeridos com trilha (checksum + bruto no object storage).</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Ingestão de eventos transacionais:</strong> consumer Kafka (3.7 KRaft, consumer group <code>recon-ingest</code>) do tópico <strong><code>bifrost.payments.transactions</code></strong> (outbox do Huginn, key = <code>idempotency_key</code>), materializando no PostgreSQL Reporting uma projeção <code>settled_view</code> por transação (idempotente por <code>idempotency_key</code>, tolerante a reordenação e aos novos estados das SPEC-041/042: <code>PARTIALLY_APPROVED</code>, <code>CAPTURE_EXPIRED</code>, <code>PRE_AUTH_CANCELLED</code> etc.).</li>
+<li><strong>Ingestão de arquivos de adquirente:</strong> parsers de <strong>CNAB 240</strong> (preferencial, FEBRABAN — layouts na seção 7.4) e <strong>CNAB 400</strong> (legado), além de <strong>ISO 20022</strong> (<code>camt.052/053</code> para extratos, <code>pain.002</code> para status) — arquivos depositados via SFTP/upload em object storage do Stamp-MGMT e registrados como <code>recon_batch</code> (checksum SHA-256, idempotência por arquivo).</li>
+<li><strong>Motor de conciliação vendido×pago:</strong> matching por chave composta (<code>nsu_acquirer</code> → RRN/NSU do arquivo; tie-breakers: data da transação ± 1 dia e valor), com classificação de resultado: <code>MATCHED</code>, <code>AMOUNT_MISMATCH</code>, <code>MISSING_EXTERNAL</code> (vendido e não pago), <code>MISSING_INTERNAL</code> (pago e não vendido — &quot;transação fantasma&quot;), <code>DUPLICATE</code>.</li>
+<li><strong>Agenda de recebíveis:</strong> cálculo de D+N por adquirente/produto/parcela (regras cadastradas no módulo, versionadas em <code>receivable_rules</code>, com calendário de dias úteis), com visão consolidada por merchant/data (<code>receivables_schedule</code>) e baixa automática quando o arquivo confirma o pagamento.</li>
+<li><strong>Relatórios de divergência:</strong> fila operacional (API REST + export CSV) com aging, valor em aberto e resolução manual auditada (<code>OPEN → INVESTIGATING → RESOLVED/WRITTEN_OFF</code>).</li>
+<li><strong>Operação como módulo do Reporting Plane (Stamp-MGMT):</strong> jobs batch (Quarkus <code>@Scheduled</code>) com lock distribuído (tabela <code>recon_job_lock</code>) e checkpointing por chunk de 10k registros (herança do desenho do <code>forseti-controller</code>), reprocessamento idempotente de arquivo (checksum já processado → batch <code>DUPLICATE</code>, nada muda).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li><strong>Liquidação ativa (payout):</strong> geração de remessa CNAB para pagar merchants, antecipação de recebíveis, split de facilitador e ledger double-entry completo — capacidades do extinto Forseti que <strong>não</strong> entram; exigiriam o módulo virar serviço financeiro regulado (ADR futura).</li>
+<li><strong>Chargeback/disputas como workflow:</strong> apenas a <em>detecção</em> via arquivo entra (classificada como divergência); a gestão da disputa fica fora.</li>
+<li><strong>Clearing de bandeira (IPM/BaseII):</strong> somente arquivos de <strong>adquirente</strong>; o Bifrost não participa do clearing de bandeira.</li>
+<li><strong>Qualquer acoplamento ao hot path:</strong> nenhuma chamada síncrona do Huginn a este módulo, nunca.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-040</td>
+<td align="left">Fluxo transacional homologado gera os eventos que alimentam a projeção (inclusive em ambiente de teste, via simulador)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Kafka Global (KRaft)</td>
+<td align="left">Consumo de <code>bifrost.payments.transactions</code> — única interface com o plano transacional</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL Reporting (Stamp-MGMT)</td>
+<td align="left">Storage do módulo (projeções, batches, divergências)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Cadastro de merchants/adquirentes para enriquecimento das projeções</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Object storage do Stamp-MGMT</td>
+<td align="left">Guarda dos arquivos brutos (CNAB/ISO 20022) para auditoria e replay</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><figure><a href="figuras/SPEC-043-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-043-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-043-1.svg">Ampliar ↗</a></figcaption></figure><p>Decisões de design:</p>
+<ul>
+<li><strong>Read-only em relação ao transacional:</strong> a fonte de verdade do que foi vendido é o log <code>payment_events</code>; o módulo só projeta e cruza — nunca escreve de volta nas Cells.</li>
+<li><strong>Herança seletiva do Forseti:</strong> ficam o motor de matching (fluxo de reconciliação diária), o desenho de jobs com lock/checkpoint e a disciplina de idempotência por arquivo; caem YugabyteDB→PostgreSQL 16, RabbitMQ→Kafka, gRPC→REST, MinIO→object storage gerenciado do Stamp-MGMT.</li>
+<li><strong>Divergência é dado de primeira classe:</strong> cada mismatch vira registro com ciclo de vida (<code>OPEN → INVESTIGATING → RESOLVED/WRITTEN_OFF</code>), nunca log perdido; eventos publicados em <code>bifrost.reconciliation</code> para alertas e integrações.</li>
+<li><strong>Ordem de matching determinística:</strong> (1) <code>nsu_acquirer</code> exato; (2) fallback RRN + valor + data ± 1 dia; (3) sem match → aging. Empate em (2) com mais de um candidato → divergência <code>DUPLICATE</code> (nunca escolha arbitrária).</li>
+<li><strong>Consumo com offset commit pós-persistência:</strong> at-least-once + UPSERT idempotente por <code>idempotency_key</code> = efeito exactly-once na projeção.</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (interno/backoffice, mTLS)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+<th align="left">Códigos</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/recon/batches</code></td>
+<td align="left">GET</td>
+<td align="left">Lista batches (<code>?acquirer=&amp;type=&amp;status=&amp;from=&amp;to=&amp;page=</code>)</td>
+<td align="left">200</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/recon/batches/{id}</code></td>
+<td align="left">GET</td>
+<td align="left">Status de processamento de um arquivo</td>
+<td align="left">200, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/recon/divergences</code></td>
+<td align="left">GET</td>
+<td align="left">Fila de divergências (<code>?status=&amp;type=&amp;acquirer=&amp;aging_days_gte=&amp;page=</code>)</td>
+<td align="left">200</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/recon/divergences/{id}</code></td>
+<td align="left">PUT</td>
+<td align="left">Resolução manual (auditada, exige <code>resolution_note</code>)</td>
+<td align="left">200, 400 <code>INVALID_STATE_TRANSITION</code>, 403 (RBAC), 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/receivables/{merchant_id}</code></td>
+<td align="left">GET</td>
+<td align="left">Agenda consolidada (<code>?from=&amp;to=&amp;status=</code>)</td>
+<td align="left">200, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/recon/divergences/export</code></td>
+<td align="left">GET</td>
+<td align="left">Export CSV (assíncrono acima de 50k linhas)</td>
+<td align="left">200, 202</td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo — <code>GET /api/v1/recon/divergences?status=OPEN&amp;type=AMOUNT_MISMATCH</code>:</strong></p>
+<pre><code>{
+  &quot;items&quot;: [
+    {
+      &quot;divergence_id&quot;: &quot;d5a3d2e0-1111-4222-8333-000000000001&quot;,
+      &quot;type&quot;: &quot;AMOUNT_MISMATCH&quot;,
+      &quot;status&quot;: &quot;OPEN&quot;,
+      &quot;idempotency_key&quot;: &quot;7f9b2c3e-9a1f-4c1e-b2aa-1f4d1c9e0001&quot;,
+      &quot;recon_batch_id&quot;: &quot;b2f4c6a8-2222-4333-9444-000000000009&quot;,
+      &quot;acquirer_id&quot;: &quot;CIELO&quot;,
+      &quot;merchant_id&quot;: &quot;MER-0001&quot;,
+      &quot;internal_amount_cents&quot;: 10000,
+      &quot;external_amount_cents&quot;: 9800,
+      &quot;delta_cents&quot;: 200,
+      &quot;opened_at&quot;: &quot;2026-08-20T06:12:00Z&quot;,
+      &quot;aging_days&quot;: 3
+    }
+  ],
+  &quot;page&quot;: 1,
+  &quot;total&quot;: 42
+}</code></pre><p><strong>Exemplo — <code>PUT /api/v1/recon/divergences/{id}</code>:</strong></p>
+<pre><code>{
+  &quot;status&quot;: &quot;RESOLVED&quot;,
+  &quot;resolution&quot;: &quot;FEE_DIFFERENCE_ACCEPTED&quot;,
+  &quot;resolution_note&quot;: &quot;Delta corresponde à taxa de antecipação contratual — JIRA FIN-1234&quot;
+}</code></pre><p><strong>Exemplo — <code>GET /api/v1/receivables/MER-0001?from=2026-08-20&amp;to=2026-08-27</code>:</strong></p>
+<pre><code>{
+  &quot;merchant_id&quot;: &quot;MER-0001&quot;,
+  &quot;entries&quot;: [
+    {
+      &quot;expected_date&quot;: &quot;2026-08-21&quot;,
+      &quot;acquirer_id&quot;: &quot;CIELO&quot;,
+      &quot;product&quot;: &quot;credit&quot;,
+      &quot;installment_number&quot;: 1,
+      &quot;gross_amount_cents&quot;: 250000,
+      &quot;estimated_fee_cents&quot;: 5000,
+      &quot;net_amount_cents&quot;: 245000,
+      &quot;status&quot;: &quot;PENDING&quot;,
+      &quot;transaction_count&quot;: 31
+    }
+  ],
+  &quot;totals&quot;: { &quot;gross&quot;: 250000, &quot;estimated_fees&quot;: 5000, &quot;net&quot;: 245000 }
+}</code></pre><h3>7.2 Eventos Kafka (nomes canônicos)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Papel</th>
+<th align="left">Chave</th>
+<th align="left">Evento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.payments.transactions</code></td>
+<td align="left"><strong>consome</strong> (consumer group <code>recon-ingest</code>)</td>
+<td align="left"><code>idempotency_key</code></td>
+<td align="left"><code>PaymentEvent</code> (projeção <code>settled_view</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.reconciliation</code></td>
+<td align="left"><strong>publica</strong></td>
+<td align="left"><code>divergence_id</code></td>
+<td align="left"><code>DivergenceDetected</code>, <code>DivergenceResolved</code></td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left">consome (enriquecimento)</td>
+<td align="left"><code>entity_id</code></td>
+<td align="left"><code>MerchantCreated</code>/<code>MasterDataChanged</code> (cadastros para nome/rota)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo — <code>DivergenceDetected</code> publicado em <code>bifrost.reconciliation</code>:</strong></p>
+<pre><code>{
+  &quot;event_type&quot;: &quot;DivergenceDetected&quot;,
+  &quot;divergence_id&quot;: &quot;d5a3d2e0-1111-4222-8333-000000000001&quot;,
+  &quot;divergence_type&quot;: &quot;AMOUNT_MISMATCH&quot;,
+  &quot;idempotency_key&quot;: &quot;7f9b2c3e-9a1f-4c1e-b2aa-1f4d1c9e0001&quot;,
+  &quot;recon_batch_id&quot;: &quot;b2f4c6a8-2222-4333-9444-000000000009&quot;,
+  &quot;acquirer_id&quot;: &quot;CIELO&quot;,
+  &quot;merchant_id&quot;: &quot;MER-0001&quot;,
+  &quot;internal_amount_cents&quot;: 10000,
+  &quot;external_amount_cents&quot;: 9800,
+  &quot;detected_at&quot;: &quot;2026-08-20T06:12:00Z&quot;
+}</code></pre><h3>7.3 ISO 8583</h3><p>N/A — o módulo opera pós-transação; os identificadores de matching (<code>nsu_acquirer</code> DE37/NSU, <code>nsu_terminal</code> DE11, <code>authorization_code</code> DE38, <code>amount</code> DE4) já vêm materializados nos eventos do Huginn.</p>
+<h3>7.4 Layouts de arquivo (CNAB 240 / CNAB 400 / ISO 20022)</h3><p><strong>CNAB 240 (FEBRABAN) — registros e segmentos usados na conciliação de crédito de liquidação.</strong> O módulo lê arquivos de <em>retorno/extrato</em> da adquirente/banco liquidante; campos de posição fixa (1-based):</p>
+<p><em>Registro Header de Arquivo (tipo 0):</em></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Posições</th>
+<th align="left">Campo</th>
+<th align="left">Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">001–003</td>
+<td align="left">Código do banco</td>
+<td align="left">identificação do liquidante</td>
+</tr>
+<tr>
+<td align="left">008–008</td>
+<td align="left">Tipo de registro = <code>0</code></td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">073–102</td>
+<td align="left">Nome da empresa</td>
+<td align="left">validação do favorecido (adquirente/sub)</td>
+</tr>
+<tr>
+<td align="left">144–151</td>
+<td align="left">Data de geração (DDMMAAAA)</td>
+<td align="left"><code>recon_batch.file_date</code></td>
+</tr>
+<tr>
+<td align="left">158–163</td>
+<td align="left">Sequencial NSA</td>
+<td align="left">detecção de arquivo fora de ordem</td>
+</tr>
+</tbody></table></div>
+<p><em>Registro Header de Lote (tipo 1):</em> posições 001–003 banco, 004–007 lote, 008 tipo <code>1</code>, 012–013 tipo de operação (<code>E</code> extrato/retorno), 014–016 tipo de serviço.</p>
+<p><em>Registro Detalhe (tipo 3) — <strong>Segmento E</strong> (movimentação/extrato de conta):</em></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Posições</th>
+<th align="left">Campo</th>
+<th align="left">Uso no matching</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">009–013</td>
+<td align="left">Nº sequencial do registro no lote</td>
+<td align="left">ordenação/checkpoint</td>
+</tr>
+<tr>
+<td align="left">014–014</td>
+<td align="left">Segmento = <code>E</code></td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">143–150</td>
+<td align="left">Data do lançamento (DDMMAAAA)</td>
+<td align="left"><code>recon_record.paid_date</code></td>
+</tr>
+<tr>
+<td align="left">151–168</td>
+<td align="left">Valor do lançamento (15,2 zeros à esquerda)</td>
+<td align="left"><code>recon_record.amount_cents</code></td>
+</tr>
+<tr>
+<td align="left">169–169</td>
+<td align="left">Sinal (<code>C</code>/<code>D</code>)</td>
+<td align="left">crédito de liquidação vs débito (chargeback/ajuste)</td>
+</tr>
+<tr>
+<td align="left">177–202</td>
+<td align="left">Histórico/complemento</td>
+<td align="left">—</td>
+</tr>
+<tr>
+<td align="left">203–227</td>
+<td align="left"><strong>Número do documento / uso da empresa</strong></td>
+<td align="left">carrega <strong>NSU/RRN da adquirente</strong> → chave de matching</td>
+</tr>
+</tbody></table></div>
+<p><em>Registro Detalhe (tipo 3) — <strong>Segmento A</strong> (crédito realizado, quando a adquirente envia retorno de pagamento):</em> posições 014 segmento <code>A</code>, 094–101 data efetiva do crédito, 120–134 valor real efetivado (13,2), 178–197 número do documento atribuído pela empresa (NSU), 231–240 código de ocorrência (<code>00</code> = crédito efetivado; ≠ <code>00</code> alimenta divergência).</p>
+<p><em>Trailer de Lote (tipo 5):</em> 018–023 quantidade de registros, 024–041 somatório de valores — validados contra os detalhes (arquivo inconsistente → batch <code>FAILED</code>, nada projetado).
+<em>Trailer de Arquivo (tipo 9):</em> totais gerais.</p>
+<p><strong>CNAB 400 (legado) — registros usados:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Registro</th>
+<th align="left">Posições-chave</th>
+<th align="left">Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Header (tipo 0)</td>
+<td align="left">001 tipo, 095–101 data de gravação, 077–079 banco</td>
+<td align="left">metadados do batch</td>
+</tr>
+<tr>
+<td align="left">Detalhe (tipo 1)</td>
+<td align="left">038–062 uso da empresa (<strong>NSU/identificação</strong>), 111–120 data de ocorrência, 153–165 valor (11,2), 109–110 código de ocorrência (<code>06</code> = liquidado; <code>03</code>/<code>26</code> = rejeição → divergência)</td>
+<td align="left">matching</td>
+</tr>
+<tr>
+<td align="left">Trailer (tipo 9)</td>
+<td align="left">213–220 quantidade, 221–234 somatório</td>
+<td align="left">validação de integridade</td>
+</tr>
+</tbody></table></div>
+<p><strong>ISO 20022:</strong> <code>camt.053</code> (extrato diário) e <code>camt.052</code> (intradiário) — elementos usados: <code>Ntry/Amt</code>, <code>Ntry/CdtDbtInd</code>, <code>Ntry/BookgDt</code>, <code>Ntry/NtryDtls/TxDtls/Refs/EndToEndId</code> (carrega NSU/RRN), <code>Ntry/NtryDtls/TxDtls/RmtInf</code>. <code>pain.002</code> para status de instrução (rejeições). Parser tolerante a namespace de versão (<code>camt.053.001.02+</code>).</p>
+<h2 id="h7">8. Modelo de Dados</h2><p>PostgreSQL 16 (Reporting), particionamento mensal por data-base via pg_partman. DDL das tabelas principais:</p>
+<pre><code>CREATE TABLE settled_view (
+    idempotency_key   VARCHAR(64)  NOT NULL,
+    event_date        DATE         NOT NULL,             -- partição mensal
+    merchant_id       VARCHAR(36)  NOT NULL,
+    acquirer_id       VARCHAR(20)  NOT NULL,
+    product           VARCHAR(10)  NOT NULL,
+    brand             VARCHAR(20),
+    final_status      VARCHAR(20)  NOT NULL,             -- CONFIRMED, REFUNDED, ...
+    amount_cents      BIGINT       NOT NULL,
+    approved_amount_cents BIGINT,                        -- SPEC-042 (parcial)
+    installments_qty  SMALLINT     NOT NULL DEFAULT 1,
+    nsu_acquirer      VARCHAR(20),
+    nsu_terminal      VARCHAR(20),
+    authorization_code VARCHAR(6),
+    recon_status      VARCHAR(20)  NOT NULL DEFAULT 'UNMATCHED'
+        CHECK (recon_status IN ('UNMATCHED','MATCHED','DIVERGENT')),
+    projected_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (idempotency_key, event_date)
+) PARTITION BY RANGE (event_date);
+CREATE INDEX idx_settled_view_nsu ON settled_view (acquirer_id, nsu_acquirer);
+CREATE INDEX idx_settled_view_merchant ON settled_view (merchant_id, event_date);
+CREATE INDEX idx_settled_view_unmatched ON settled_view (event_date) WHERE recon_status = 'UNMATCHED';
+
+CREATE TABLE recon_batch (
+    recon_batch_id  UUID PRIMARY KEY,
+    acquirer_id     VARCHAR(20) NOT NULL,
+    file_type       VARCHAR(12) NOT NULL CHECK (file_type IN ('CNAB240','CNAB400','CAMT052','CAMT053','PAIN002')),
+    file_name       TEXT        NOT NULL,
+    file_date       DATE        NOT NULL,
+    object_key      TEXT        NOT NULL,                -- bruto no object storage
+    checksum_sha256 CHAR(64)    NOT NULL UNIQUE,         -- idempotência por arquivo
+    record_count    INTEGER,
+    total_amount_cents BIGINT,
+    status          VARCHAR(12) NOT NULL DEFAULT 'RECEIVED'
+        CHECK (status IN ('RECEIVED','PARSING','PROCESSED','FAILED','DUPLICATE')),
+    received_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    processed_at    TIMESTAMPTZ
+);
+
+CREATE TABLE recon_record (
+    recon_record_id BIGSERIAL,
+    recon_batch_id  UUID NOT NULL REFERENCES recon_batch (recon_batch_id),
+    record_date     DATE NOT NULL,                       -- partição mensal
+    nsu_acquirer    VARCHAR(20),
+    rrn             VARCHAR(12),
+    amount_cents    BIGINT NOT NULL,
+    sign            CHAR(1) NOT NULL CHECK (sign IN ('C','D')),
+    expected_date   DATE,
+    paid_date       DATE,
+    occurrence_code VARCHAR(4),
+    raw_line        TEXT,                                 -- auditoria (linha original)
+    PRIMARY KEY (recon_record_id, record_date)
+) PARTITION BY RANGE (record_date);
+CREATE INDEX idx_recon_record_nsu ON recon_record (nsu_acquirer, record_date);
+CREATE INDEX idx_recon_record_batch ON recon_record (recon_batch_id);
+
+CREATE TABLE recon_result (
+    recon_result_id BIGSERIAL PRIMARY KEY,
+    idempotency_key VARCHAR(64),
+    recon_record_id BIGINT,
+    record_date     DATE,
+    result          VARCHAR(20) NOT NULL
+        CHECK (result IN ('MATCHED','AMOUNT_MISMATCH','MISSING_EXTERNAL','MISSING_INTERNAL','DUPLICATE')),
+    matched_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (idempotency_key, recon_record_id)
+);
+
+CREATE TABLE divergence (
+    divergence_id   UUID PRIMARY KEY,
+    recon_result_id BIGINT REFERENCES recon_result (recon_result_id),
+    divergence_type VARCHAR(20) NOT NULL
+        CHECK (divergence_type IN ('AMOUNT_MISMATCH','MISSING_EXTERNAL','MISSING_INTERNAL','DUPLICATE')),
+    status          VARCHAR(15) NOT NULL DEFAULT 'OPEN'
+        CHECK (status IN ('OPEN','INVESTIGATING','RESOLVED','WRITTEN_OFF')),
+    idempotency_key VARCHAR(64),
+    acquirer_id     VARCHAR(20) NOT NULL,
+    merchant_id     VARCHAR(36),
+    internal_amount_cents BIGINT,
+    external_amount_cents BIGINT,
+    opened_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at     TIMESTAMPTZ,
+    resolved_by     VARCHAR(120),
+    resolution      VARCHAR(40),
+    resolution_note TEXT
+);
+CREATE INDEX idx_divergence_queue ON divergence (status, acquirer_id, opened_at);
+
+CREATE TABLE receivable_rules (
+    rule_id         BIGSERIAL PRIMARY KEY,
+    acquirer_id     VARCHAR(20) NOT NULL,
+    product         VARCHAR(10) NOT NULL,
+    installments_range VARCHAR(10) NOT NULL DEFAULT '1',  -- '1', '2-6', '7-12'
+    settlement_days SMALLINT NOT NULL,                    -- D+N (dias úteis)
+    estimated_fee_bps SMALLINT NOT NULL DEFAULT 0,
+    valid_from      DATE NOT NULL,
+    valid_until     DATE,
+    version         INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (acquirer_id, product, installments_range, valid_from)
+);
+
+CREATE TABLE receivables_schedule (
+    schedule_id     BIGSERIAL,
+    expected_date   DATE NOT NULL,                        -- partição mensal
+    merchant_id     VARCHAR(36) NOT NULL,
+    acquirer_id     VARCHAR(20) NOT NULL,
+    product         VARCHAR(10) NOT NULL,
+    installment_number SMALLINT NOT NULL DEFAULT 1,
+    idempotency_key VARCHAR(64) NOT NULL,
+    gross_amount_cents BIGINT NOT NULL,
+    estimated_fee_cents BIGINT NOT NULL DEFAULT 0,
+    net_amount_cents BIGINT NOT NULL,
+    rule_id         BIGINT REFERENCES receivable_rules (rule_id),
+    status          VARCHAR(12) NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING','PAID','DIVERGENT','CANCELLED')),
+    paid_at         TIMESTAMPTZ,
+    PRIMARY KEY (schedule_id, expected_date),
+    UNIQUE (idempotency_key, installment_number, expected_date)
+) PARTITION BY RANGE (expected_date);
+CREATE INDEX idx_receivables_merchant ON receivables_schedule (merchant_id, expected_date, status);
+
+CREATE TABLE recon_job_lock (
+    job_name    VARCHAR(40) PRIMARY KEY,
+    locked_by   VARCHAR(80),
+    locked_at   TIMESTAMPTZ,
+    checkpoint  JSONB                                     -- último chunk processado
+);</code></pre><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tabela</th>
+<th align="left">Retenção</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>settled_view</code>, <code>recon_record</code>, <code>receivables_schedule</code></td>
+<td align="left">13 meses online, archive (pg_dump + object storage) após</td>
+</tr>
+<tr>
+<td align="left"><code>recon_batch</code>, <code>recon_result</code>, <code>divergence</code></td>
+<td align="left">5 anos (obrigação legal; bruto referenciado no object storage)</td>
+</tr>
+</tbody></table></div>
+<p>Consumo Kafka com offset commit pós-persistência; UPSERT por <code>idempotency_key</code> na projeção garante reprocessamento seguro (replay de tópico inclusive).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html">padrões globais</a>. Deltas:</p>
+<ul>
+<li><strong>Isolamento absoluto do hot path:</strong> indisponibilidade total do módulo não altera latência/disponibilidade do authorize (garantido por consumir apenas Kafka; verificado no cenário LC-006).</li>
+<li>Lag de projeção (<code>recon_ingest_lag_seconds</code>) &lt; 60s (p95) com 2M eventos/dia.</li>
+<li>Arquivo de adquirente processado e conciliado em &lt; 30 min após disponível no object storage (arquivo de 1M linhas).</li>
+<li>Throughput de matching: ≥ 1M registros/hora por job (checkpointing a cada 10k; retomada pós-crash sem reprocessar chunk concluído).</li>
+<li>API de consulta: p95 &lt; 500ms para janelas de 31 dias por merchant.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Sem dados PCI: arquivos de adquirente trazem PAN truncado; a projeção usa <code>pan_token</code>/NSUs — nenhum PAN completo no Reporting Plane.</li>
+<li>LGPD: dados financeiros de merchant com retenção de 5 anos (obrigação legal), acesso via RBAC (<code>recon:reader</code>, <code>recon:operator</code>, <code>recon:resolver</code> — resolução manual exige justificativa e fica auditada com ator/timestamp).</li>
+<li>Arquivos brutos íntegros: checksum SHA-256 registrado no <code>recon_batch</code>; bucket com versionamento e escrita append-only.</li>
+<li>SFTP de adquirentes com credenciais no Vault (padrão herdado do desenho dos controllers do Forseti/Mimir); mTLS na API interna (referenciar SPEC-004).</li>
+<li>Divergência <code>MISSING_INTERNAL</code> tratada também como sinal de segurança (possível injeção de arquivo ou perda de evento) — alerta P1 sempre.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Métricas: <code>recon_ingest_lag_seconds</code>, <code>recon_batch_processed_total{acquirer, type, result}</code>, <code>recon_match_rate{acquirer}</code> (alerta se &lt; 99% em 24h), <code>recon_divergence_open_total{type}</code> e <code>recon_divergence_open_amount_cents</code> (alerta P1 se crescente por 48h), <code>recon_receivables_pending_amount_cents</code>, <code>recon_job_failure_total</code>, <code>recon_job_checkpoint_age_seconds</code>.</li>
+<li>Dashboard &quot;Vendido × Pago&quot;: funil por adquirente/dia, aging de divergências, agenda consolidada, lag de ingestão.</li>
+<li>Alerta de &quot;transação fantasma&quot; (<code>MISSING_INTERNAL</code>) sempre P1 — pode indicar perda de evento no pipeline.</li>
+<li>Trilha por batch: cada <code>recon_batch</code> com contadores (lidas/matched/divergentes) e link para o bruto.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Conciliação automática de transação paga (LC-001)
+  Dado uma transação CONFIRMED projetada na settled_view com nsu_acquirer &quot;123456&quot;
+  E um arquivo CNAB 240 da adquirente contendo o pagamento do mesmo NSU e valor no Segmento E
+  Quando o job de conciliação executa
+  Então o recon_result da transação é MATCHED
+  E a entrada correspondente na receivables_schedule é baixada como PAID
+
+Cenário: Divergência de valor (LC-002)
+  Dado uma transação CONFIRMED de &quot;100,00&quot;
+  E o arquivo da adquirente registra pagamento de &quot;98,00&quot; para o mesmo NSU
+  Quando o job de conciliação executa
+  Então é criada uma divergence do tipo AMOUNT_MISMATCH com delta de &quot;2,00&quot; em estado OPEN
+  E um evento DivergenceDetected é publicado em bifrost.reconciliation com chave divergence_id
+
+Cenário: Vendido e não pago (LC-003)
+  Dado uma transação CONFIRMED há mais de D+N dias sem registro em nenhum arquivo da adquirente
+  Quando o job de aging executa
+  Então é criada uma divergence do tipo MISSING_EXTERNAL
+
+Cenário: Transação fantasma (LC-004)
+  Dado um registro de pagamento em arquivo sem transação correspondente na settled_view
+  Quando o job de conciliação executa
+  Então é criada uma divergence do tipo MISSING_INTERNAL
+  E um alerta P1 é disparado
+
+Cenário: Reprocessamento idempotente de arquivo (LC-005)
+  Dado um arquivo CNAB já processado (mesmo checksum SHA-256)
+  Quando o arquivo é submetido novamente
+  Então o batch é registrado com status DUPLICATE e nenhuma projeção é alterada
+
+Cenário: Hot path intocado com o módulo fora do ar (LC-006)
+  Dado o módulo de conciliação completamente indisponível
+  Quando transações são autorizadas nas Cells
+  Então a latência e a disponibilidade do authorize não sofrem alteração
+  E os eventos ficam retidos no Kafka para consumo posterior
+  E ao religar o módulo a projeção alcança o lag &lt; 60s sem duplicatas
+
+Cenário: Arquivo corrompido não contamina a base (LC-007)
+  Dado um arquivo CNAB 240 cujo trailer de lote não bate com o somatório dos detalhes
+  Quando a ingestão executa
+  Então o batch termina FAILED sem nenhum recon_record persistido
+  E a métrica recon_batch_processed_total{result=&quot;FAILED&quot;} é incrementada
+
+Cenário: Retomada de job por checkpoint (LC-008)
+  Dado um job de matching interrompido (crash) após 30k de 100k registros
+  Quando o job é reiniciado
+  Então ele retoma do checkpoint (chunk 3) sem duplicar recon_result
+  E completa o batch dentro do SLO de 30 minutos
+
+Cenário: Novos estados das SPEC-041/042 tolerados (LC-009)
+  Dado eventos com status PARTIALLY_APPROVED, CAPTURE_EXPIRED e PRE_AUTH_CANCELLED
+  Quando a projeção os consome
+  Então nenhum evento é rejeitado
+  E apenas CONFIRMED/REFUNDED (e PARTIALLY_APPROVED confirmado pelo valor aprovado) entram na agenda de recebíveis</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Projeção</strong></td>
+<td align="left">Consumer Kafka <code>recon-ingest</code> + <code>settled_view</code> (UPSERT idempotente, replay/backfill) + métricas de lag + LC-006/LC-009</td>
+<td align="left">M</td>
+<td align="left">lag &lt; 60s com carga sintética de 2M eventos/dia</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Ingestão CNAB 240</strong></td>
+<td align="left">Parser (header/lote/segmentos E e A/trailers com validação de somatório) + <code>recon_batch</code>/<code>recon_record</code> + idempotência por checksum + LC-005/LC-007</td>
+<td align="left">G</td>
+<td align="left">arquivo real anonimizado de 1M linhas processado em &lt; 30 min</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Matching e divergências</strong></td>
+<td align="left">Recon engine (ordem determinística, checkpoint 10k) + <code>recon_result</code>/<code>divergence</code> + API da fila + eventos em <code>bifrost.reconciliation</code> + LC-001..LC-004, LC-008</td>
+<td align="left">G</td>
+<td align="left">match rate ≥ 99,5% na massa de teste; retomada pós-crash comprovada</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Agenda de recebíveis</strong></td>
+<td align="left"><code>receivable_rules</code> (D+N versionado, calendário de dias úteis) + <code>receivables_schedule</code> + baixa por arquivo + API de consulta</td>
+<td align="left">M</td>
+<td align="left">agenda consistente com massa de parcelado (2-12x); baixa automática em LC-001</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Legados e fechamento</strong></td>
+<td align="left">CNAB 400 + ISO 20022 (camt.053/052, pain.002) + export CSV + dashboards + runbook</td>
+<td align="left">M</td>
+<td align="left">mesma massa conciliada nos 3 formatos com resultados idênticos</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável):</strong> priorização de negócio confirmada (<strong>spec é <code>future</code> — nenhuma fatia inicia antes da ADR de priorização</strong>); adquirentes-piloto definidas e layouts de arquivo reais obtidos (amostras anonimizadas no repositório de testes); capacidade no PostgreSQL Reporting dimensionada (≥ 13 meses × volume projetado).</li>
+<li><strong>DoD (verificável):</strong> LC-001..LC-009 verdes com arquivos reais anonimizados; runbook de divergências publicado; <strong>ADR registrando a decisão módulo vs serviço próprio</strong> revisada com o resultado da operação-piloto; nenhum acesso de rede do módulo às Cells (verificado por NetworkPolicy).</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Forseti/docs/ARCHITECTURE-OVERVIEW.md"><code>v1/Forseti/docs/ARCHITECTURE-OVERVIEW.md</code></a> (fluxo de reconciliação diária §4.5, ciclo do recebível §4.1, CNAB 240/400, ISO 20022, matriz de autorização §6.1), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Forseti/docs/components/forseti-core.md"><code>v1/Forseti/docs/components/forseti-core.md</code></a> (precificação/agendamento D+N com calendário), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Forseti/docs/components/forseti-controller.md"><code>v1/Forseti/docs/components/forseti-controller.md</code></a> (jobs batch, lock distribuído, checkpointing por chunk), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Forseti/docs/components/forseti-api.md"><code>v1/Forseti/docs/components/forseti-api.md</code></a> (consultas de extrato/recebíveis, export CSV).</li>
+<li>Documentos v2 relacionados: <a href="huginn.html"><code>v2/services/huginn.md</code></a> (outbox §3.6 — &quot;não existe estado SETTLED&quot;), <a href="base-v2.html"><code>v2/README.md</code></a> (histórico 5.2.0 — remoção de settlement/Forseti), <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

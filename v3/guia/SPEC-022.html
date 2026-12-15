@@ -1,0 +1,555 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Simulador — Cancelamento/Desfazimento (1420) e Pré-Autorização/Captura (1100/1200) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-022</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-2-simulador/SPEC-022-simulador-cancelamento-preauth.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-021.html">SPEC-021</a><br>Operações propostas · <a href="forge.html#OP04">OP04</a> · <a href="forge.html#OP17">OP17</a></div><h1>SPEC-022 — Simulador — Cancelamento/Desfazimento (1420) e Pré-Autorização/Captura (1100/1200)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Completar o ciclo de vida transacional do <code>bifrost-simulator</code> com dois fluxos com estado: <strong>Reversal (1420 → 1430)</strong>, que localiza a transação original via DE 90 e a marca como estornada, e <strong>Pré-Autorização (1100 → 1110)</strong> seguida de <strong>Captura via 1200 referenciada</strong>, com máquina de estados <code>PENDING → CAPTURED</code>, expiração de pré-autorizações e suporte a captura de valor parcial. Isso permite certificar os fluxos <code>undo</code>, <code>reverse</code> e <code>confirm</code> do Huginn.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> o desfazimento automático pós-timeout e o ciclo pré-auth/captura são os fluxos mais sensíveis do Huginn (integridade financeira) e hoje não há como exercitá-los de forma determinística, incluindo os cenários de erro (original não encontrada, dupla captura, valor divergente).</li>
+<li><strong>Beneficiários:</strong> QA/certificação do Huginn (fluxos <code>X420</code>, <code>X400</code>, <code>confirm</code>), times de hotelaria/locadoras (HOSP), suporte.</li>
+<li><strong>Métrica de sucesso:</strong> suíte do Huginn cobre autorização → timeout → desfazimento e pré-auth → captura (total, parcial, duplicada, expirada) apenas com o simulador.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>Handler <code>1420 → 1430</code> com parser do DE 90 (Original Data Elements) e <strong>matching</strong> da transação original conforme os princípios de <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md">ISO 8583 Annex F — Message and Transaction Matching</a>.</li>
+<li>Atualização de status da original para <code>REVERSED</code>; resposta <code>00</code> (sucesso) ou <code>25</code> (Unable to Locate Record).</li>
+<li>Cenários de erro do cancelamento: original não encontrada (<code>25</code>), já cancelada (<code>94</code> — duplicated reversal), valor divergente da original (<code>64</code> — Original amount incorrect).</li>
+<li>Handler <code>1100 → 1110</code>: aprova via Regra dos Centavos, gera Auth Code e cria registro <code>PENDING</code>.</li>
+<li>Captura via <code>1200</code> referenciada (DE 38 obrigatório): localiza a pré-auth <code>PENDING</code>, aceita valor final <code>&lt;=</code> valor reservado (captura parcial), transiciona para <code>CAPTURED</code>.</li>
+<li><strong>Expiração de pré-auth:</strong> job que expira registros <code>PENDING</code> após TTL configurável (default 7 dias; configurável em minutos para testes); captura de pré-auth expirada é recusada.</li>
+<li>Rejeições da captura: pré-auth inexistente (<code>25</code>), já capturada (<code>94</code>), valor maior que o reservado (<code>64</code>), expirada (<code>54</code> — Expired).</li>
+<li>Idempotência dos três MTIs (retransmissão devolve a mesma resposta).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Refund/estorno pós-liquidação (<code>1220</code> advice ou MTI de crédito ao portador) — fase futura, se a certificação exigir.</li>
+<li>Reversal parcial (DE 95 Replacement Amounts) — futuro; nesta entrega o 1420 desfaz o valor integral.</li>
+<li>Regras de timeout por TID/MID — <a href="SPEC-023.html">SPEC-023</a> (mas o desfazimento gerado pelo Huginn após um timeout da SPEC-023 é exercitado aqui).</li>
+<li>Produtos especiais (transporte, voucher, sub-adquirência) — <a href="SPEC-024.html">SPEC-024</a>.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-021</td>
+<td align="left">Tabela <code>transactions</code>, Regra dos Centavos, geração de RRN/Auth Code.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL 16</td>
+<td align="left">Máquina de estados e índice de busca por STAN + data + TID.</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Huginn (consumidor)</td>
+<td align="left">Fluxos <code>undo</code>/<code>reverse</code>/<code>confirm</code> do Huginn são os clientes certificados.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><h3>6.1 Desfazimento (1420)</h3><p>Chave de matching primária: <strong>Original STAN + Original Date (MMDDhhmmss) + Terminal ID</strong>, extraída do DE 90 (Annex F da norma descreve o matching por data elements da mensagem original).</p>
+<p><strong>Regras de matching (aplicadas nesta ordem; match estrito, sem fallback):</strong></p>
+<ol>
+<li><strong>Parse do DE 90:</strong> tamanho ≠ 42 ou caracteres não numéricos ⇒ <code>1430</code> com DE 39 = <code>30</code> (Format Error), sem consulta ao banco.</li>
+<li><strong>Busca:</strong> <code>stan = STAN original (DE 90 pos 5-10)</code> <strong>e</strong> <code>terminal_id = DE 41 do 1420</code>, com <code>created_at</code> na janela <code>[agora − 24h, agora]</code> e o <code>MMDDhhmmss</code> derivado do <code>created_at</code> (UTC) da candidata igual ao do DE 90 (pos 11-20). A janela de 24h elimina a ambiguidade de virada de ano inerente ao formato <code>MMDDhhmmss</code>.</li>
+<li><strong>Cardinalidade:</strong> 0 candidatas ⇒ <code>25</code>; &gt; 1 candidata (STAN reutilizado dentro da janela) ⇒ usa a mais recente e loga WARN com as chaves.</li>
+<li><strong>Valor:</strong> DE 4 do <code>1420</code> deve ser <strong>igual</strong> ao <code>amount</code> da original (reversal integral — DE 95 fora de escopo) ⇒ divergência ⇒ <code>64</code>.</li>
+<li><strong>Estado:</strong> <code>COMPLETED</code>/<code>PENDING</code>/<code>CAPTURED</code> ⇒ reversão aceita (<code>00</code>, status → <code>REVERSED</code>); <code>REVERSED</code> ⇒ <code>94</code>; <code>EXPIRED</code> ⇒ <code>25</code> (pré-auth expirada não é reversível).</li>
+</ol>
+<p><strong>Idempotência do 1420:</strong> retransmissão do mesmo <code>1420</code> (mesma chave <code>STAN do 1420 + DE 7 + TID</code>) devolve a resposta original (inclusive <code>00</code>), sem gerar novo evento — distinta do caso <code>94</code>, que é um <strong>segundo</strong> desfazimento com STAN novo.</p>
+<figure><a href="figuras/SPEC-022-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-022-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-022-1.svg">Ampliar ↗</a></figcaption></figure><h3>6.2 Pré-Autorização e Captura (1100 → 1110, depois 1200)</h3><figure><a href="figuras/SPEC-022-2.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-022-2.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-022-2.svg">Ampliar ↗</a></figcaption></figure><p>Decisões:</p>
+<ul>
+<li>A captura é um <code>1200</code> comum com <strong>DE 38 mandatório</strong>; o dispatcher da SPEC-021 detecta a presença de correlação (DE 38 casando com pré-auth <code>PENDING</code>) e roteia para o fluxo de captura.</li>
+<li>Captura parcial: valor final <code>&lt;=</code> reservado é aceito; o registro guarda <code>amount</code> (reservado) e <code>captured_amount</code> (final).</li>
+<li><strong>Expiração:</strong> parâmetro <code>simulator.preauth.ttl-minutes</code> (default <code>10080</code> = 7 dias; configurável em minutos para testes). Job <code>@Scheduled</code> a cada 60s marca <code>PENDING</code> com <code>expires_at &lt; now()</code> como <code>EXPIRED</code> (precisão ±1 min). <code>expires_at = created_at + TTL</code> é gravado na criação da pré-auth.</li>
+<li>Estados evoluem por <strong>novos eventos append-only</strong> em <code>transaction_events</code>, preservando o modelo somente-INSERT da plataforma; a visão corrente é materializada em <code>transactions.status</code>.</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>REST / Kafka:</strong> N/A.</li>
+<li><strong>ISO 8583:</strong></li>
+</ul>
+<p><strong>Mapa de bits 1420 → 1430:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Bit</th>
+<th align="left">Nome</th>
+<th align="left">Formato</th>
+<th align="left">Req (1420)</th>
+<th align="left">Resp (1430)</th>
+<th align="left">Origem / Regra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">MTI</td>
+<td align="left">Message Type</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (<code>1430</code>)</td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left">PAN</td>
+<td align="left">n..19</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left">Amount</td>
+<td align="left">n 12</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (comparado ao da original — igualdade exata)</td>
+</tr>
+<tr>
+<td align="left">7</td>
+<td align="left">Transmission Date/Time</td>
+<td align="left">n 10</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">11</td>
+<td align="left">STAN</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (novo STAN do 1420)</td>
+</tr>
+<tr>
+<td align="left">12</td>
+<td align="left">Time, Local</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">13</td>
+<td align="left">Date, Local</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">Response Code</td>
+<td align="left">an 2</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (<code>00</code>/<code>25</code>/<code>30</code>/<code>64</code>/<code>94</code>)</td>
+</tr>
+<tr>
+<td align="left">41</td>
+<td align="left">Terminal ID</td>
+<td align="left">ans 8</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (compõe a chave de matching)</td>
+</tr>
+<tr>
+<td align="left">42</td>
+<td align="left">Merchant ID</td>
+<td align="left">ans 15</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">49</td>
+<td align="left">Currency Code</td>
+<td align="left">n 3</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (<code>986</code>)</td>
+</tr>
+<tr>
+<td align="left">90</td>
+<td align="left">Original Data Elements</td>
+<td align="left">n 42</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (chave de matching)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Estrutura do DE 90 (42 dígitos):</strong> pos 1-4 MTI original (<code>1200</code>), pos 5-10 STAN original, pos 11-20 data/hora original (<code>MMDDhhmmss</code>), pos 21-31 Acquirer ID original, pos 32-42 Forwarding ID original.</p>
+<p><strong>Mapa de bits 1100 → 1110 (pré-auth) e 1200 (captura) → 1210:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Bit</th>
+<th align="left">Nome</th>
+<th align="left">Formato</th>
+<th align="left">1100</th>
+<th align="left">1110</th>
+<th align="left">1200 (captura)</th>
+<th align="left">1210</th>
+<th align="left">Origem / Regra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">MTI</td>
+<td align="left">Message Type</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M (<code>1110</code>)</td>
+<td align="left">M</td>
+<td align="left">M (<code>1210</code>)</td>
+<td align="left"><strong>Generate</strong></td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left">PAN</td>
+<td align="left">n..19</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">3</td>
+<td align="left">Processing Code</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">4</td>
+<td align="left">Amount</td>
+<td align="left">n 12</td>
+<td align="left">M (valor estimado)</td>
+<td align="left">M</td>
+<td align="left">M (valor final <code>&lt;=</code> reservado)</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong>; captura parcial permitida</td>
+</tr>
+<tr>
+<td align="left">7</td>
+<td align="left">Transmission Date/Time</td>
+<td align="left">n 10</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">11</td>
+<td align="left">STAN</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">12</td>
+<td align="left">Time, Local</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">13</td>
+<td align="left">Date, Local</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">22</td>
+<td align="left">POS Entry Mode</td>
+<td align="left">n 3</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">37</td>
+<td align="left">RRN</td>
+<td align="left">an 12</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (regra da SPEC-021)</td>
+</tr>
+<tr>
+<td align="left">38</td>
+<td align="left">Auth Code</td>
+<td align="left">an 6</td>
+<td align="left">-</td>
+<td align="left"><strong>Generate</strong> (se DE 39 = <code>00</code>)</td>
+<td align="left"><strong>M</strong> (Auth da pré-auth)</td>
+<td align="left"><strong>Echo</strong></td>
+<td align="left">Chave de correlação da captura</td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">Response Code</td>
+<td align="left">an 2</td>
+<td align="left">-</td>
+<td align="left"><strong>Generate</strong> (Regra dos Centavos)</td>
+<td align="left">-</td>
+<td align="left"><strong>Generate</strong> (<code>00</code>/<code>25</code>/<code>54</code>/<code>64</code>/<code>94</code>)</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">41</td>
+<td align="left">Terminal ID</td>
+<td align="left">ans 8</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">42</td>
+<td align="left">Merchant ID</td>
+<td align="left">ans 15</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">49</td>
+<td align="left">Currency Code</td>
+<td align="left">n 3</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (<code>986</code>)</td>
+</tr>
+<tr>
+<td align="left">90</td>
+<td align="left">Original Data Elements</td>
+<td align="left">n 42</td>
+<td align="left">-</td>
+<td align="left">-</td>
+<td align="left">O</td>
+<td align="left">O</td>
+<td align="left">Referência opcional à original</td>
+</tr>
+</tbody></table></div>
+<p><strong>Matriz de rejeição da captura (avaliada nesta ordem):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Condição</th>
+<th align="left">DE 39</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">DE 38 não casa com nenhuma pré-auth</td>
+<td align="left"><code>25</code> (Unable to Locate Record)</td>
+</tr>
+<tr>
+<td align="left">Pré-auth encontrada com status <code>EXPIRED</code></td>
+<td align="left"><code>54</code> (Expired)</td>
+</tr>
+<tr>
+<td align="left">Pré-auth encontrada com status <code>CAPTURED</code> ou <code>REVERSED</code></td>
+<td align="left"><code>94</code> (Duplicate)</td>
+</tr>
+<tr>
+<td align="left">DE 4 da captura &gt; <code>amount</code> reservado</td>
+<td align="left"><code>64</code> (Original Amount Incorrect)</td>
+</tr>
+<tr>
+<td align="left">Pré-auth <code>PENDING</code> e DE 4 <code>&lt;=</code> reservado</td>
+<td align="left"><code>00</code> (status → <code>CAPTURED</code>)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h7">8. Modelo de Dados</h2><p>Evolução do schema da SPEC-021 (PostgreSQL 16):</p>
+<pre><code>ALTER TABLE transactions
+    ADD COLUMN captured_amount NUMERIC(12,2),
+    ADD COLUMN expires_at      TIMESTAMPTZ,
+    ADD CONSTRAINT transactions_status_check
+        CHECK (status IN ('COMPLETED','PENDING','CAPTURED','REVERSED','EXPIRED'));
+
+CREATE TABLE transaction_events (
+    id                     BIGINT GENERATED ALWAYS AS IDENTITY,
+    transaction_id         BIGINT      NOT NULL,
+    transaction_created_at TIMESTAMPTZ NOT NULL,
+    event_type             TEXT        NOT NULL
+        CHECK (event_type IN ('AUTHORIZED','PRE_AUTHORIZED','CAPTURED','REVERSED','EXPIRED')),
+    amount                 NUMERIC(12,2),
+    stan                   CHAR(6),
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (id, created_at),
+    FOREIGN KEY (transaction_id, transaction_created_at)
+        REFERENCES transactions (id, created_at)
+) PARTITION BY RANGE (created_at);
+
+CREATE INDEX idx_tx_events_txid ON transaction_events (transaction_id, created_at);
+CREATE INDEX idx_tx_matching ON transactions (stan, terminal_id, created_at);
+CREATE INDEX idx_tx_auth_code ON transactions (auth_code) WHERE status = 'PENDING';
+CREATE INDEX idx_tx_pending_expiry ON transactions (expires_at) WHERE status = 'PENDING';</code></pre><ul>
+<li>Índice parcial por <code>auth_code</code> para correlação de captura O(1).</li>
+<li>Job de expiração roda a cada minuto (<code>@Scheduled</code>), gerando eventos <code>EXPIRED</code>.</li>
+</ul>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herda <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li><strong>Latência:</strong> matching do 1420 e correlação da captura em &lt; 1s p99 fim-a-fim; a query indexada de matching em &lt; 50ms p99.</li>
+<li><strong>Throughput:</strong> 100 TPS de reversals/capturas sustentados, simultâneos aos 500 TPS de autorização (SPEC-021).</li>
+<li><strong>Consistência:</strong> transições de estado atômicas (transação de banco com <code>SELECT ... FOR UPDATE</code> do registro); dupla captura concorrente resulta em exatamente uma <code>CAPTURED</code> e uma rejeição <code>94</code>.</li>
+<li><strong>Expiração:</strong> precisão de ±1 min sobre o TTL configurado (job a cada 60s; varredura via índice parcial <code>idx_tx_pending_expiry</code>).</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Herda o perímetro de laboratório da SPEC-020 (rede de teste, sem exposição externa; ameaças conforme SPEC-004).</li>
+<li>PAN mascarado na persistência (herda SPEC-021).</li>
+<li>Integridade: transições de estado apenas via handlers ISO ou job de expiração — sem endpoint administrativo que altere estado (evita certificação contaminada).</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Métricas:</strong> <code>simulator_reversals_total{response_code}</code>, <code>simulator_preauth_total{response_code}</code>, <code>simulator_captures_total{response_code,partial}</code>, <code>simulator_preauth_expired_total</code>, <code>simulator_matching_duration_seconds</code>.</li>
+<li><strong>Traces:</strong> span do 1420/captura com atributos <code>iso.original_stan</code>, <code>iso.match_result</code>; link para o trace da transação original quando localizável.</li>
+<li><strong>Logs:</strong> todo mismatch (não encontrada, valor divergente, dupla captura) logado com as chaves de busca usadas.</li>
+<li><strong>Dashboard:</strong> &quot;Simulador — Ciclo de Vida&quot; com funil pré-auth → captura/expiração e taxa de matching de reversals.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Desfazimento com sucesso
+  Dado que existe uma transação 1200 aprovada com STAN 123456
+  Quando recebo um 1420 com DE 90 referenciando o STAN 123456
+  Então devo responder 1430 com Response Code &quot;00&quot;
+  E a transação original deve estar marcada como REVERSED no banco
+
+Cenário: Desfazimento de transação inexistente
+  Dado que recebo um 1420 com DE 90 referenciando um STAN 999999 inexistente
+  Quando processo o desfazimento
+  Então devo responder 1430 com Response Code &quot;25&quot; (Unable to Locate Record)
+
+Cenário: Desfazimento duplicado
+  Dado uma transação já marcada como REVERSED
+  Quando recebo um segundo 1420 referenciando a mesma original
+  Então devo responder 1430 com Response Code &quot;94&quot;
+  E o estado da transação não deve mudar
+
+Cenário: Desfazimento com valor divergente
+  Dado uma transação original aprovada com valor &quot;100.00&quot;
+  Quando recebo um 1420 referenciando-a com DE 4 = &quot;90.00&quot;
+  Então devo responder 1430 com Response Code &quot;64&quot; (Original amount incorrect)
+
+Cenário: Pré-autorização com sucesso
+  Dado que recebo 1100 com valor &quot;500.00&quot;
+  Quando aprovada pela Regra dos Centavos
+  Então devo retornar 1110 com Auth Code gerado
+  E a transação deve ficar com status PENDING no banco
+
+Cenário: Captura parcial de pré-autorização
+  Dado uma pré-auth PENDING de &quot;500.00&quot; com Auth Code &quot;XYZ123&quot;
+  Quando recebo 1200 com Auth Code &quot;XYZ123&quot; e valor &quot;450.00&quot;
+  Então devo aprovar a captura com &quot;00&quot;
+  E o status deve mudar para CAPTURED com captured_amount = 450.00
+
+Cenário: Captura com valor acima do reservado
+  Dado uma pré-auth PENDING de &quot;500.00&quot;
+  Quando recebo 1200 de captura com valor &quot;600.00&quot;
+  Então devo recusar com Response Code &quot;64&quot;
+
+Cenário: Dupla captura
+  Dado uma pré-auth já CAPTURED com Auth Code &quot;XYZ123&quot;
+  Quando recebo novo 1200 de captura com o mesmo Auth Code
+  Então devo recusar com Response Code &quot;94&quot;
+
+Cenário: Captura de pré-autorização expirada
+  Dado uma pré-auth PENDING com TTL de 1 minuto já excedido
+  Quando o job de expiração marca a transação como EXPIRED
+  E recebo um 1200 de captura referenciando seu Auth Code
+  Então devo recusar com Response Code &quot;54&quot; (Expired)
+
+Cenário: DE 90 malformado
+  Dado um 1420 cujo DE 90 tem 40 dígitos (tamanho inválido)
+  Quando processado
+  Então devo responder 1430 com Response Code &quot;30&quot; (Format Error)
+  E nenhuma consulta de matching deve ser executada
+
+Cenário: Dupla captura concorrente
+  Dado uma pré-auth PENDING de &quot;500.00&quot; com Auth Code &quot;XYZ123&quot;
+  Quando dois 1200 de captura com o mesmo Auth Code chegam simultaneamente
+  Então exatamente uma captura deve responder &quot;00&quot; com status CAPTURED
+  E a outra deve responder &quot;94&quot;
+  E o banco deve registrar exatamente um evento CAPTURED
+
+Cenário: Reversal de pré-autorização pendente
+  Dado uma pré-auth com status PENDING
+  Quando recebo um 1420 com DE 90 referenciando-a
+  Então devo responder 1430 com Response Code &quot;00&quot;
+  E o status deve mudar de PENDING para REVERSED
+
+Cenário: Retransmissão idempotente do 1420
+  Dado um 1420 já processado com sucesso (DE 39 &quot;00&quot;)
+  Quando a mesma mensagem 1420 é retransmitida (mesmos STAN, DE 7 e TID)
+  Então devo responder novamente &quot;00&quot; sem gerar novo evento REVERSED</code></pre><h2 id="h12">13. Plano de Entrega</h2><p>Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Escopo</th>
+<th align="left">Tamanho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">S1 — Reversal fluxo feliz</td>
+<td align="left">Parser DE 90 (com <code>30</code> para malformado) + regras de matching (§6.1) + <code>1420</code> feliz e <code>25</code></td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">S2 — Erros do reversal</td>
+<td align="left">Cenários <code>94</code>/<code>64</code> + eventos append-only em <code>transaction_events</code> + idempotência do 1420</td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S3 — Pré-autorização</td>
+<td align="left">Handler <code>1100 → 1110</code> + estado <code>PENDING</code> + <code>expires_at</code></td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S4 — Captura</td>
+<td align="left">Roteamento por DE 38 + captura total/parcial + matriz de rejeição (<code>25</code>/<code>54</code>/<code>64</code>/<code>94</code>) + lock pessimista</td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">S5 — Expiração</td>
+<td align="left">Job <code>@Scheduled</code> 60s + transição <code>EXPIRED</code> + rejeição <code>54</code> + índice parcial</td>
+<td align="left">P</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável antes de iniciar S1):</strong><ul>
+<li><input disabled="" type="checkbox"> SPEC-021 entregue (tabela <code>transactions</code>, Regra dos Centavos, RRN/Auth Code em produção de teste).</li>
+<li><input disabled="" type="checkbox"> Estrutura do DE 90 (42 dígitos, §7) validada com o Huginn.</li>
+<li><input disabled="" type="checkbox"> TTL default (<code>10080</code> min) e matriz de RCs de erro (<code>25</code>/<code>30</code>/<code>54</code>/<code>64</code>/<code>94</code>) aprovados.</li>
+</ul>
+</li>
+<li><strong>DoD (verificável ao concluir S5):</strong><ul>
+<li><input disabled="" type="checkbox"> Cobertura &gt; 90% (relatório da CI).</li>
+<li><input disabled="" type="checkbox"> Integração fim-a-fim: authorize → reversal → verificação de status; <code>1100</code> → captura parcial → dupla captura; expiração com TTL de 1 min.</li>
+<li><input disabled="" type="checkbox"> Teste de concorrência de dupla captura: exatamente uma <code>00</code> e uma <code>94</code>.</li>
+<li><input disabled="" type="checkbox"> 100% das mensagens persistidas (asserção por contagem em <code>iso_messages</code>).</li>
+</ul>
+</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas: <code>v1/Bifrost/docs/stories/BIF-001/STORY-004.md</code>, <code>v1/Bifrost/docs/stories/BIF-001/STORY-008.md</code>.</li>
+<li>Norma: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md"><code>../referencias/iso8583/ISO_8583_2021_Annex_F_Message_and_Transaction_Matching.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>Annex C</code></a>.</li>
+<li>Documentos v2: <a href="huginn.html"><code>../../v2/services/huginn.md</code></a> (fluxos undo/reverse/confirm), <a href="padroes.html"><code>../../v2/02-padroes-globais.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

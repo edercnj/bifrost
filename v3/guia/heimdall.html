@@ -1,0 +1,115 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heimdall — Discovery Service · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · heimdall</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/heimdall.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Heimdall — Discovery Service</h1><details class="toc"><summary>Nesta página · 8 seções</summary><a href="#h0">Objetivo</a><a href="#h1">Responsabilidades</a><a href="#h2">Stack Tecnológico</a><a href="#h3">Padrões Arquiteturais</a><a href="#h4">Interfaces</a><a href="#h5">Métricas e Alertas</a><a href="#h6">Dependências</a><a href="#h7">Localização</a></details><h2 id="h0">Objetivo</h2><p>Serviço de descoberta que expõe mapas de topologia via API REST. É a ponte entre <a href="vanir.html">Vanir</a> (fonte de verdade) e <a href="muninn.html">Muninn</a> (SDK). Mapas são assinados pelo <a href="svalinn.html">Svalinn</a> para garantir integridade.</p>
+<h2 id="h1">Responsabilidades</h2><ul>
+<li>Servir mapas de topologia (Home Cell + Spare Cells) para o <a href="muninn.html">Muninn</a> SDK.</li>
+<li>Consultar <a href="vanir.html">Vanir</a> para dados de topologia atualizados.</li>
+<li>Cachear mapas em Dragonfly do Stamp para performance (instância compartilhada com <a href="huginn.html">Huginn</a>).</li>
+<li>Solicitar assinatura dos mapas ao <a href="svalinn.html">Svalinn</a> (ES256).</li>
+<li>Consumir eventos de topologia do Kafka (<code>bifrost.topology.*</code>) para atualizar cache proativamente.</li>
+<li>Suportar versionamento de mapas (<code>version</code>, <code>ttl_seconds</code>) com rollback.</li>
+</ul>
+<h2 id="h2">Stack Tecnológico</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Tecnologia</th>
+<th align="left">Detalhes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Runtime</strong></td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Serviço REST stateless.</td>
+</tr>
+<tr>
+<td align="left"><strong>Cache</strong></td>
+<td align="left">Dragonfly (RESP, por Stamp)</td>
+<td align="left">Mesma instância do Stamp (compartilhada com Huginn). Mapas de topologia cacheados. TTL configurável.</td>
+</tr>
+<tr>
+<td align="left"><strong>Mensageria</strong></td>
+<td align="left">Kafka Global (KRaft)</td>
+<td align="left">Consome <code>bifrost.topology.*</code>: <code>CellUp</code>, <code>CellDown</code>, <code>HomeAssigned</code>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">Padrões Arquiteturais</h2><blockquote>
+<p>Referência: <a href="padroes.html">Padrões Globais</a></p>
+</blockquote>
+<ul>
+<li><strong>Cache de topologia:</strong> Heimdall mantém uma versão cacheada e assinada dos dados de topologia do Vanir.</li>
+<li><strong>Cache-aside:</strong> consulta Dragonfly primeiro, fallback para Vanir, cachea resultado.</li>
+<li><strong>Signed Maps:</strong> integridade dos mapas garantida por assinatura ES256 do Svalinn.</li>
+</ul>
+<h2 id="h4">Interfaces</h2><h3>Expõe (REST/JSON)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+<th align="left">SLO Latência (p95)</th>
+<th align="left">SLO Disponibilidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/topology/merchants/{merchant_id}</code></td>
+<td align="left">GET</td>
+<td align="left">Mapa de topologia assinado</td>
+<td align="left">&lt; 50ms (global)</td>
+<td align="left">99.99%</td>
+</tr>
+</tbody></table></div>
+<p>Payload: JSON assinado com <code>home_cell</code>, <code>spare_cells</code>, <code>ttl_seconds</code>, <code>strategy</code>, <code>integrity</code> (alg, kid, signature, issued_at, expires_at).</p>
+<h3>Consome (Requires)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Origem</th>
+<th align="left">Interface</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">REST API</td>
+<td align="left">Dados de topologia (fonte de verdade)</td>
+</tr>
+<tr>
+<td align="left"><a href="svalinn.html">Svalinn</a></td>
+<td align="left">REST API</td>
+<td align="left">Assinatura ES256 dos mapas</td>
+</tr>
+<tr>
+<td align="left">Kafka</td>
+<td align="left"><code>bifrost.topology.*</code> events</td>
+<td align="left">Atualização proativa de cache</td>
+</tr>
+<tr>
+<td align="left">Dragonfly</td>
+<td align="left">RESP</td>
+<td align="left">Cache de mapas</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">Métricas e Alertas</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Métrica</th>
+<th align="left">Warning</th>
+<th align="left">Critical</th>
+<th align="left">Ação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>dragonfly_keyspace_hits / (h + m)</code></td>
+<td align="left">&lt; 70%</td>
+<td align="left">&lt; 50%</td>
+<td align="left">TTL muito curto ou cache pequeno</td>
+</tr>
+</tbody></table></div>
+<h2 id="h6">Dependências</h2><h3>Hard (Obrigatórias)</h3><ul>
+<li><a href="vanir.html">Vanir</a> (fonte de verdade)</li>
+<li><a href="svalinn.html">Svalinn</a> (assinatura)</li>
+<li>Dragonfly do Stamp (cache compartilhado)</li>
+</ul>
+<h3>Soft (Degradáveis)</h3><ul>
+<li>Kafka Global (atualização proativa — sem ele, funciona por polling/TTL)</li>
+</ul>
+<h2 id="h7">Localização</h2><p><strong>Stamp-MGMT</strong> (Nível 2 — Control Plane Global). CDN opcional como camada de edge.</p>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

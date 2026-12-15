@@ -1,0 +1,1381 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bifrost V3 · Leitura contínua</title><link rel="stylesheet" href="atlas.css"><style>main{margin:0}article{border-top:1px solid var(--line)}#top{border:0}#top .list{columns:2}#top .list a{break-inside:avoid}@media(max-width:700px){#top .list{columns:1}}@media print{article{break-before:page}#top{break-before:auto}article>p:last-child{display:none}}</style><body><main><header><a href="index.html">← Guia por páginas</a><button id="print">Imprimir o livro ↗</button></header><article id="top"><div class="eyebrow">Bifrost / V3 · Edição de leitura</div><h1>Uma venda, um destino.</h1><p>Da primeira compra ao plano de construção do gateway. Os catálogos de consulta e documentos históricos ficam no <a href="acervo.html">acervo</a>.</p><div class="list"><a href="#index">00　Comece aqui</a><a href="#livro">01　A história da filial 05</a><a href="#pessoas">02　Pessoas e canais</a><a href="#perguntas">03　Regras e perguntas</a><a href="#confirmacao">04　Autorizar e confirmar</a><a href="#venda">05　Recuperar e desfazer</a><a href="#arquitetura">06　Mapa da arquitetura</a><a href="#infra">07　Provisão automática</a><a href="#entrada">08　Cadastro e ativação</a><a href="#seguranca">09　Identidade e criptografia</a><a href="#alocacao">10　Alocação e quarentena</a><a href="#incidentes">11　Falhas e retorno</a><a href="#operacao">12　Capacidade e operação</a><a href="#iso">13　ISO 8583 e adquirentes</a><a href="#emv">14　EMV e leitura do cartão</a><a href="#biblioteca">15　Teste da b8583</a><a href="#decisoes">16　Incompatibilidades</a><a href="#requisitos">17　Requisitos e aceite</a><a href="#plano">18　Ordem de implementação</a><a href="#forge">19　Pacotes para o Forge</a></div></article><article id="index"><div class="eyebrow">GUIA DE ARQUITETURA E PRODUTO　 /　 DEZ 2026</div><h1>Uma venda, um destino.</h1><p>Às 18h, a Rede Aurora começa uma promoção. O volume dispara. Dois caixas da Padaria Ipê, no mesmo ambiente, precisam continuar vendendo. E se a região toda parar, para onde vão as próximas compras?</p>
+<div class="map"><div class="eyebrow">Laboratório de rotas　 /　 Cenário fictício</div><div class="controls" id="scenes"><button>Normal</button><button>Rajada na filial</button><button>Rajada na integradora</button><button>Fraude</button><button>Queda regional</button></div><svg viewBox="0 0 780 294" role="img" aria-label="Destinos de três lojas conforme o cenário"><defs><pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#315061"/></pattern></defs><rect width="100%" height="100%" fill="url(#grid)"/><g id="lines"></g><g id="nodes"></g></svg><div id="caption" aria-live="polite"></div></div>
+
+<h2 id="index-h0">Uma autorização ainda não encerra a venda</h2><p>O sistema da loja pede autorização, conclui a última etapa no seu canal e envia uma segunda requisição para confirmar. Se a comunicação falhar, <a href="#confirmacao">o que a adquirente faz no silêncio</a> muda o desfecho. O Bifrost precisa conseguir recuperar a venda sem cobrá-la duas vezes.</p>
+<h2 id="index-h1">A primeira prova de valor</h2><p>Monte duas lojas de teste. Faça uma venda em cada uma. Agora tire a resposta da venda da Aurora depois que a adquirente a recebeu. Troque o destino da Aurora e acompanhe três coisas, na mesma tela de operação.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>O que observar</th>
+<th>O que precisa acontecer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A venda de R$ 100 já enviada</td>
+<td>O sistema consulta a venda e recupera o comprovante se ela foi efetivada. A troca de destino, por si só, jamais dispara outra cobrança.</td>
+</tr>
+<tr>
+<td>A próxima venda da Aurora</td>
+<td>Só entra no destino autorizado, com a configuração da loja e capacidade reservada.</td>
+</tr>
+<tr>
+<td>A fila da Ipê</td>
+<td>Permanece no mesmo lugar. Meça quantas vendas falharam e quanto tempo os clientes esperaram antes, durante e depois.</td>
+</tr>
+</tbody></table></div>
+<p>O gateway vale pelo que continua funcionando quando um cliente ou uma infraestrutura falha. Réplicas ainda são úteis <strong>dentro</strong> do ambiente escolhido. A decisão sobre <strong>quem divide esse ambiente</strong> pertence ao produto.</p>
+<h2 id="index-h2">Comece pela história</h2><p>Leia <a href="#livro">A história da filial 05</a> e siga a seta no fim de cada capítulo. Para localizar uma operação específica, abra as <a href="jornadas.html">17 jornadas completas</a> ou os <a href="trilhas.html">97 fluxos por domínio</a>.</p>
+<h2 id="index-h3">Três caminhos de leitura</h2><ul>
+<li><strong>Para decidir o produto</strong>, comece pelas <a href="#perguntas">perguntas de balcão</a>. Cada resposta muda uma regra de projeto.</li>
+<li><strong>Para desenhar o sistema</strong>, acompanhe <a href="#pessoas">as pessoas</a>, <a href="#arquitetura">os módulos</a> e <a href="#venda">uma compra completa</a>.</li>
+<li><strong>Para começar o desenvolvimento</strong>, abra a <a href="#plano">sequência de entregas</a> e o <a href="#forge">primeiro pacote para o Forge</a>. Consulte as <a href="acervo.html">fontes e desenhos</a> quando precisar do detalhe de um contrato.</li>
+</ul>
+<blockquote>
+<p><strong>Como ler esta edição.</strong> A base documental vem do Bifrost em <code>6fb9104</code>. Os cenários com lojas são fictícios. Os capítulos descrevem o sistema pretendido. As propostas desta edição ainda precisam de validação. Nenhum indicador aqui é medição de produção.</p>
+</blockquote>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="livro"><div class="eyebrow">CAPÍTULO 01　/　 BIFROST V3</div><h1>A história da filial 05</h1><p>São 17h40 de uma sexta-feira. A integradora Ponte acabou de atualizar o sistema da Rede Aurora. Às 18h começa a promoção. Na Padaria Ipê, que usa outra integração, nada mudou. O teste do Bifrost é atravessar essa noite sem perder uma venda, cobrar duas vezes ou deixar a promoção da Aurora parar a padaria.</p>
+<h2 id="livro-h0">17h40 · Quem está do outro lado?</h2><p>A Aurora é o lojista. A filial 05 é uma loja dessa rede. A Ponte integra os sistemas de várias lojas. Há também o comprador, que só quer pagar uma vez. Essa distinção importa quando chega a primeira reclamação. A causa pode estar numa única filial ou na versão do programa que a Ponte distribuiu para todas.</p>
+<p>Antes de abrir o caixa, a equipe já validou o cadastro, escolheu o que a loja pode vender e ativou o equipamento. O sistema recebeu seu endereço habitual e uma alternativa. É possível distribuir o trabalho entre várias cópias do programa dentro desse endereço. Quem pode mudar de endereço é uma decisão separada.</p>
+<h2 id="livro-h1">17h58 · A venda A17</h2><p>Lia inicia uma compra de R$ 100. O Bifrost encaminha o pedido à adquirente. A bandeira leva a consulta ao banco e a autorização volta. Lia ainda precisa concluir a operação no caixa. Só então o sistema da loja envia a segunda requisição, confirmando que terminou.</p>
+<p>O cabo cai no instante em que o resultado voltaria. O sistema consulta A17. Se a compra foi efetivada, recupera a via do comprovante. Se a fonte responsável comprova que a venda não aconteceu, o cliente recebe essa informação. Quando falta prova, a investigação continua. Um desfazimento solicitado por falta de resposta é o último recurso.</p>
+<h2 id="livro-h2">18h03 · A fila começa a crescer</h2><p>Uma atualização da Ponte passou a consultar cada pedido sem parar. O problema ainda está na filial 05. A operação reserva espaço para as vendas e direciona a filial para um ambiente separado. Depois descobre a mesma versão em centenas de lojas. Agora a medida deve alcançar a integradora. A Ipê continua no endereço de antes.</p>
+<p>É aqui que a arquitetura mostra seu valor. Se as consultas ainda usarem o mesmo banco, a mesma fila ou toda a capacidade de acesso comum, trocar o endereço na tela terá servido de pouco. Medir a experiência da Ipê faz parte da entrega.</p>
+<h2 id="livro-h3">18h20 · Uma compra antiga volta ao balcão</h2><p>A cliente de A17 pede a segunda via. A filial vende em outro ambiente agora. O Bifrost encontra a origem da operação, verifica que a filial tem acesso e recupera a mesma via. Mais tarde, se houver devolução autorizada de R$ 40, restarão apenas R$ 60 disponíveis para devolver.</p>
+<p>Os três números que a equipe deve conseguir explicar são simples. Quantas compras foram efetivadas? Quantas continuam sem resposta? Quantos clientes saudáveis foram prejudicados? Cada resposta precisa apontar para a evidência.</p>
+<h2 id="livro-h4">Como ler os próximos capítulos</h2><p><strong>Primeira parte.</strong> Conheça as pessoas e as regras que a experiência de adquirência colocou no produto. Acompanhe a compra, a confirmação e a recuperação antes de estudar os serviços.</p>
+<p><strong>Segunda parte.</strong> Abra a arquitetura. Veja onde a loja é criada, como nasce a infraestrutura, como uma identidade é emitida e o que realmente muda quando alguém sai de um ambiente.</p>
+<p><strong>Terceira parte.</strong> Desça até as mensagens trocadas com a adquirente e os dados do cartão. Volte então às divergências das versões, à ordem de criação dos sistemas e aos pacotes de trabalho.</p>
+<p><strong>Caderno de consulta.</strong> As <a href="jornadas.html">jornadas completas</a>, os <a href="trilhas.html">fluxos individuais</a> e a <a href="cobertura.html">matriz de fontes</a> servem para aprofundar uma situação por vez. Você pode ler a história até o plano de entrega sem atravessar todas as fichas.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="pessoas"><div class="eyebrow">CAPÍTULO 02　/　 BIFROST V3</div><h1>Quem precisa confiar na venda</h1><p>O Bifrost atende quem cobra, quem integra o caixa e quem toma decisões durante um incidente. A mesma referência da compra deve contar uma história coerente para todos. As pessoas abaixo são exemplos para orientar o desenho.</p>
+<h2 id="pessoas-h0">No balcão e na retaguarda</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Pessoa</th>
+<th>Momento e necessidade</th>
+<th>O que vê e pode fazer</th>
+<th>Prova de que funcionou</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lia, operadora de caixa</td>
+<td>O comprador espera. O terminal perdeu a resposta.</td>
+<td>Distinguir autorizada, concluída, recusada e em conferência. Consultar a mesma venda.</td>
+<td>Uma segunda consulta não inicia outra cobrança.</td>
+</tr>
+<tr>
+<td>Raul, comprador</td>
+<td>Recebeu uma notificação sem comprovante.</td>
+<td>Receber referência e orientação da loja, sem precisar interpretar mensagens bancárias.</td>
+<td>Loja e suporte encontram a mesma operação e o desfecho.</td>
+</tr>
+<tr>
+<td>Eva, gerente da Aurora</td>
+<td>Precisa devolver parte de uma venda depois da mudança de ambiente.</td>
+<td>Localizar a compra da própria loja e solicitar devolução dentro do saldo.</td>
+<td>A soma das devoluções não ultrapassa o valor confirmado.</td>
+</tr>
+<tr>
+<td>Caio, integrador do caixa</td>
+<td>A conexão cai entre envio e resposta.</td>
+<td>Guardar a referência antes de enviar, recuperar o estado no reinício e sinalizar conclusão.</td>
+<td>Desligar e religar o terminal não cria outra intenção de compra.</td>
+</tr>
+</tbody></table></div>
+<h2 id="pessoas-h1">Quem mantém o serviço</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Pessoa</th>
+<th>Decisão sob sua responsabilidade</th>
+<th>Limite de atuação e evidência</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bia, implantação</td>
+<td>Validar cadastro, lojas, equipamentos e produtos contratados.</td>
+<td>Ativa somente após validação, vínculo e destino utilizável. Guarda o recibo de cada etapa.</td>
+</tr>
+<tr>
+<td>Nilo, operações</td>
+<td>Conter um cliente ruidoso ou retirar uma região de serviço.</td>
+<td>Vê destino, espaço disponível, clientes afetados, motivo, aprovações e retorno. Não edita pagamentos.</td>
+</tr>
+<tr>
+<td>Iara, risco</td>
+<td>Restringir um dispositivo ou uma loja.</td>
+<td>Registra alcance, duração, condição de revisão e liberação. A reserva também respeita a restrição.</td>
+</tr>
+<tr>
+<td>Teo, suporte financeiro</td>
+<td>Resolver uma aprovação tardia ou dois relatos incompatíveis.</td>
+<td>Compara referências do caixa, gateway e adquirente. Escala casos inconclusivos sem presumir estorno.</td>
+</tr>
+<tr>
+<td>Ana, engenharia de plataforma</td>
+<td>Reproduzir a venda e isolar uma falha.</td>
+<td>Usa dados sintéticos e mede o efeito sobre uma loja de controle. Entrega evidência repetível.</td>
+</tr>
+</tbody></table></div>
+<h2 id="pessoas-h2">Três formas de integrar a mesma venda</h2><ul>
+<li><strong>POS.</strong> O sistema roda na própria maquininha. Ele apresenta ou imprime o comprovante recebido.</li>
+<li><strong>PDV com TEF.</strong> O programa do caixa conduz o pagamento. O pinpad lê o cartão. Ele não decide se a compra foi concluída.</li>
+<li><strong>Comércio eletrônico.</strong> A aplicação da loja se integra sem leitor físico. Ela recupera a venda pelo mesmo identificador e apresenta o comprovante digital.</li>
+</ul>
+<h2 id="pessoas-h3">O fio que une as telas</h2><figure><a href="figuras/pessoas-1.svg" target="_blank" rel="noopener"><img src="figuras/pessoas-1.svg" alt="O fio que une as telas"></a><figcaption>O fio que une as telas · <a target="_blank" rel="noopener" href="figuras/pessoas-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Proposta de experiência.</strong> A tela de suporte separa pedido recebido, envio ao parceiro, resposta, conclusão e eventual devolução. Exibe o horário da última atualização e o ambiente de origem. Dados atrasados aparecem como atrasados. O identificador de atendimento é opaco e restrito à loja.</p>
+<p>A interface de consulta pós-falha é uma lacuna da base. O <a href="SPEC-034.html">Portal operacional</a> cobre acompanhamento e administração. A recuperação pelo sistema integrado precisa do <a href="#venda">contrato de consulta</a>.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="perguntas"><div class="eyebrow">CAPÍTULO 03　/　 BIFROST V3</div><h1>O que acontece quando a resposta se perde?</h1><p>O cliente quer concluir a compra. A loja quer receber uma vez e conseguir provar o que aconteceu. Abaixo estão as regras confirmadas na conversa de 15 de dezembro e as perguntas que ainda mudam a entrega.</p>
+<h2 id="perguntas-h0">01 · A resposta sumiu. A venda aconteceu?</h2><p><strong>Definido pelo responsável do produto.</strong> O sistema consulta a mesma venda primeiro. Se houve cobrança efetivada, devolve o comprovante. Se a fonte responsável confirmar que a venda não ocorreu, informa que ela não existe. Se não conseguir descobrir, mantém a dúvida explícita. O cliente integrado envia o pedido de desfazimento como último recurso quando não consegue recuperar a resposta.</p>
+<p>O Bifrost não recebe informação de entrega da mercadoria. Nem silêncio, nem falha de impressão, nem uma troca de ambiente autorizam cancelar automaticamente. A loja não precisa começar outra venda para recuperar o comprovante. <a href="#incerta">Percorra os desfechos</a>.</p>
+<h2 id="perguntas-h1">02 · Uma atualização ruim deve parar as vendas?</h2><p><strong>Definido pelo responsável do produto.</strong> Se um programa dispara consultas demais, o cliente segue vendendo em ambiente separado. Até quatro clientes com o mesmo problema servem de exemplo de teste, sem fixar um limite de produto. Se houver fraude ou risco de segurança, isolar o cliente e bloquear novas vendas. <a href="#quarentena">Veja o procedimento</a>.</p>
+<h2 id="perguntas-h2">03 · Quem sai do ambiente compartilhado?</h2><p><strong>Definido pelo responsável do produto.</strong> Pode sair uma filial ou a empresa que integra as 300 lojas. A origem da rajada determina o tamanho da mudança. Uma medida para a empresa inteira também vale nas filiais que já estavam em outro ambiente.</p>
+<h2 id="perguntas-h3">04 · Quem tem lugar garantido quando falta espaço?</h2><p>Duas redes dependem da mesma capacidade de reserva. Em um dia normal ela comporta qualquer uma. Se as duas precisarem sair ao mesmo tempo, só cabe uma.</p>
+<p><strong>A rede estratégica paga por uma reserva garantida ou ganha preferência pelo espaço livre?</strong></p>
+<p>Eu só prometeria garantia a quem tiver espaço reservado e testado para o pior horário combinado. Custa manter capacidade ociosa. Preferência custa menos, mas pode deixar parte da rede esperando. O contrato comercial e o painel de operação precisam dizer qual é o caso.</p>
+<p><a href="#capacidade">Veja a conta com volumes de exemplo</a></p>
+<h2 id="perguntas-h4">05 · Quem guarda a segunda via?</h2><p>A loja recebeu a cobrança, mas o programa fechou antes de mostrar o comprovante. A venda já foi localizada.</p>
+<p><strong>Quando a loja procurar a venda amanhã, o Bifrost deve entregar a segunda via por conta própria ou pedi-la à adquirente a cada consulta?</strong></p>
+<p>Eu guardaria uma versão permitida do comprovante junto com a venda, pelo prazo acordado. Isso preserva o atendimento durante uma queda do parceiro e exige cuidar de acesso, conteúdo e tempo de guarda. Para parceiros que só aceitam a via emitida por eles, a recuperação depende desse serviço. Falta de papel não transforma uma venda efetivada em inexistente. <a href="#d2">Consequências para a confirmação</a>.</p>
+<h2 id="perguntas-h5">06 · A loja pode vender sem conseguir registrar no banco local?</h2><p>O canal com a adquirente ainda funciona, mas o gateway perdeu o acesso ao registro das vendas. Há também uma ideia mais arriscada de liberar a compra sem resposta da adquirente.</p>
+<p><strong>Quer interromper, guardar a venda aprovada para registrar depois ou também assumir o risco de aprovação por conta própria?</strong></p>
+<p>Para o piloto eu interromperia se não houver registro durável. Depois testaria guardar aprovações reais em um segundo meio confiável. Liberar sem autorização externa exige definir quem arca com perdas, quais lojas participam, o limite total e a prestação de contas. Até lá, esse caminho fica fechado.</p>
+<p><a href="#incidentes">Os tipos de indisponibilidade</a></p>
+<h2 id="perguntas-h6">07 · Como se sabe que a loja terminou?</h2><p><strong>Definido pelo responsável do produto.</strong> A primeira requisição pede autorização. A segunda informa que o cliente integrado finalizou a venda. Pode envolver impressão, SMS ou outra etapa do canal. Se a etapa falhar, a loja pode solicitar desfazimento. Quando a confirmação não chega, algumas adquirentes confirmam e outras desfazem ao fim do período. <a href="#confirmacao">O desenho da confirmação</a> mostra as duas políticas.</p>
+<p>A liquidação financeira, também chamada de Base 2, está fora do sistema. A <a href="SPEC-043.html">SPEC-043</a> fica apenas como registro histórico.</p>
+<h2 id="perguntas-h7">O que a equipe pode resolver sozinha</h2><p>A equipe consegue testar se os sistemas falam o mesmo idioma, se o prazo de espera cabe na operação e se uma venda repetida gera duas chamadas. São <a href="#decisoes">divergências verificáveis</a>. Não é preciso escolher tecnologia para responder às perguntas em aberto.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="confirmacao"><div class="eyebrow">CAPÍTULO 04　/　 BIFROST V3</div><h1>Autorizou. A loja terminou?</h1><p>A autorização responde ao pedido de pagamento. A confirmação é a segunda requisição do sistema cliente. Ela diz que a última etapa da venda deu certo. O Bifrost precisa guardar essas duas informações separadamente.</p>
+<h2 id="confirmacao-h0">Uma compra vista pelos dois lados</h2><figure><a href="figuras/confirmacao-1.svg" target="_blank" rel="noopener"><img src="figuras/confirmacao-1.svg" alt="Uma compra vista pelos dois lados"></a><figcaption>Uma compra vista pelos dois lados · <a target="_blank" rel="noopener" href="figuras/confirmacao-1.svg">Ampliar ↗</a></figcaption></figure><p>No caixa, finalizar pode significar emitir o documento fiscal e imprimir a via do cartão. No celular, pode ser concluir o pedido e enviar um SMS. No comércio eletrônico, pode ser registrar a compra e disponibilizar a via digital. O que vale é <strong>a declaração do sistema integrado de que terminou</strong>. O Bifrost não observa a entrega física.</p>
+<h2 id="confirmacao-h1">Por que uma API ainda precisa da segunda requisição?</h2><p>Imagine que o caixa recebeu a resposta de autorização e, um segundo depois, o programa fechou antes de emitir a nota fiscal. A comunicação funcionou. A loja ainda não terminou. É por isso que o Bifrost precisa ouvir o sistema da loja uma segunda vez.</p>
+<p>No histórico das integrações relatado pelo especialista, não se podia contar com a rede para provar a conclusão da venda. Há uma distinção técnica importante. A <a href="https://www.itu.int/rec/dologin_pub.asp?id=T-REC-X.25-199303-S%21%21PDF-E&amp;lang=e&amp;type=items#page=48">recomendação X.25, seção 4.3.3</a> já previa um mecanismo opcional de reconhecimento de entrega, o bit D. Seu uso dependia da rede e da chamada. Assim como o <a href="https://www.rfc-editor.org/rfc/rfc9293.html">reconhecimento do TCP</a>, ele não atesta a conclusão da aplicação. ISO 8583 descreve as mensagens de pagamento. A regra de negócio continua sendo necessária independentemente do transporte.</p>
+<h2 id="confirmacao-h2">Quatro falhas com consequências diferentes</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Cena</th>
+<th>O que se sabe</th>
+<th>Conduta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A resposta da autorização sumiu</td>
+<td>O banco pode ter autorizado.</td>
+<td><a href="#incerta">Consultar a mesma venda</a>. Recuperar os dados para concluir se ainda estiver autorizada. Se já efetivada, devolver comprovante.</td>
+</tr>
+<tr>
+<td>O documento fiscal falhou antes da conclusão</td>
+<td>A autorização chegou, a loja não terminou.</td>
+<td>A loja pode recuperar a etapa ou pedir desfazimento se necessário. Nenhum temporizador confirma em nome dela.</td>
+</tr>
+<tr>
+<td>A loja terminou, mas a confirmação se perdeu a caminho do Bifrost</td>
+<td>O cliente sabe que terminou. O gateway pode não saber.</td>
+<td>Proposta de consulta e reenvio idempotente da mesma confirmação dentro da janela aceita. Nunca enviar outra autorização.</td>
+</tr>
+<tr>
+<td>Bifrost recebeu a confirmação, mas a comunicação com a adquirente falhou</td>
+<td>Existe prova da conclusão local. O efeito no parceiro é incerto.</td>
+<td>Preservar o pedido e verificar o resultado conforme o parceiro. Distinguir “recebida” de “efetivada”. Se a resposta ao cliente se perdeu, a consulta recupera o estado persistido.</td>
+</tr>
+</tbody></table></div>
+<h2 id="confirmacao-h3">O silêncio não tem um significado universal</h2><p><strong>Regra confirmada pelo responsável do produto.</strong> Algumas adquirentes confirmam na ausência da mensagem. Outras desfazem ao fim do período de liquidação. Por isso, a falta de confirmação não obriga o cliente a enviar um desfazimento e não permite concluir o resultado apenas pelo relógio.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Política cadastrada no momento da compra</th>
+<th>Como simular</th>
+<th>O que o Bifrost pode afirmar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Confirma na ausência</td>
+<td>O simulador efetiva A17 quando a janela termina.</td>
+<td>Após verificar o resultado, devolver o comprovante. Registrar que a efetivação ocorreu por regra do parceiro.</td>
+</tr>
+<tr>
+<td>Desfaz na ausência</td>
+<td>O simulador desfaz A17 no marco definido pelo parceiro.</td>
+<td>Após comprovação, informar “desfeita”. Não enviar confirmação tardia às cegas.</td>
+</tr>
+<tr>
+<td>Ainda sem regra comprovada</td>
+<td>O simulador não dá resposta conclusiva.</td>
+<td>Preservar a pendência. Bloquear habilitação desse perfil em produção até homologar o comportamento.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Fronteira.</strong> O gateway acompanha o desfecho da transação. Transferência de recursos ao lojista, cálculo de repasses e liquidação financeira, a Base 2, ficam fora do sistema. O encerramento do período é um marco externo informado pela adquirente.</p>
+<h2 id="confirmacao-h4">Contrato candidato para o Forge</h2><p>A base chama a mensagem ao parceiro de <code>X202</code> e a mantém interna no Huginn. É compatível com receber uma segunda requisição da aplicação. Falta definir essa entrada pública. A proposta abaixo preserva a abstração do parceiro.</p>
+<pre><code>POST /api/v1/sales/A17/confirmations
+X-Bifrost-Idempotency-Key: confirm-A17-01
+Content-Type: application/json
+
+{&quot;client_completion_id&quot;:&quot;fim-17&quot;,&quot;completed_at&quot;:&quot;2026-12-15T18:02:00-03:00&quot;}</code></pre><ul>
+<li>Localizar A17 pelo vínculo autenticado, mesmo que a loja tenha mudado de ambiente. Validar que existe autorização apta. Registrar o comando e a ação de saída na mesma transação.</li>
+<li>Distinguir <code>WAITING_CLIENT</code>, <code>RECEIVED</code>, <code>DISPATCH_UNKNOWN</code> e <code>RESOLVED</code> no acompanhamento do comando. Guardar à parte o resultado financeiro e a prova que o sustenta. O processo automático só pode enviar uma confirmação autorizada pelo cliente.</li>
+<li>Devolver <code>202</code> com referência consultável enquanto pendente e <code>200</code> com o estado conhecido para conclusão comprovada. Repetição idêntica retorna o estado do mesmo comando. Reuso com conteúdo diferente gera <code>409</code>. Disputas entre confirmar e desfazer são serializadas por versão da venda.</li>
+<li>Fixar na autorização o perfil da adquirente, versão, regra de silêncio, janela e fuso, modo de consulta, condição de confirmação e tratamento de mensagem tardia. A mera escrita no canal de comunicação não assegura desfecho financeiro. Uma mudança posterior de configuração não pode mudar as condições de A17.</li>
+</ul>
+<h2 id="confirmacao-h5">Prova mínima</h2><p>Use um relógio controlado e duas adquirentes sintéticas com regras opostas. Execute aprovação sem conclusão local, conclusão com confirmação perdida, confirmação duplicada, pedido de desfazimento concorrente e aviso tardio. Compare o que a loja viu, o que o gateway registrou e o que cada parceiro efetivou. A mesma ausência deve produzir desfechos diferentes nos dois perfis, sem gerar nova cobrança.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="venda"><div class="eyebrow">CAPÍTULO 05　/　 BIFROST V3</div><h1>Cobrar uma vez e devolver a prova</h1><p>Uma consulta que recupera a compra vale tanto quanto a autorização. Em qualquer canal, o sistema que iniciou a venda guarda uma referência antes de enviar. Se o processo fechar, usa essa referência para retomar o atendimento.</p>
+<h2 id="venda-h0">Caminho da compra A17</h2><ol>
+<li>A integração Ponte cria A17 para R$ 100 na filial 05 da Aurora. O cliente integrado resolve o mapa válido e chega ao Huginn autorizado. Um exemplo de rota da base é <code>POST /api/v1/credit/authorize</code>.</li>
+<li>Huginn cruza a identidade autenticada com o vínculo, valida produto, limites, modo de entrada e configuração. Usa Dragonfly e, se necessário, PostgreSQL local. Para integrações sem equipamento, o vínculo da aplicação precisa de contrato próprio.</li>
+<li><strong>Proposta</strong> — reservar a chave de operação em armazenamento durável antes do primeiro envio. Duas instâncias em corrida precisam observar o mesmo dono. Guardar o resumo dos dados de negócio, a rota e a versão do dialeto.</li>
+<li>As regras assinadas primeiro eliminam operações inválidas. Entre as rotas permitidas, prioridade, custo e qualidade podem escolher a adquirente. O conector usa b8583 e o pool daquela rota. O simulador substitui a adquirente no laboratório.</li>
+<li>No fluxo de três mensagens da base, <code>X200</code> pede a venda e <code>X210</code> traz o resultado. Quando aprovada, registrar o evento e a pendência de conclusão juntos. O cliente recebe os dados da via e, ao finalizar, envia a <a href="#confirmacao">segunda requisição de confirmação</a>. Huginn traduz essa requisição para a mensagem interna <code>X202</code> quando aplicável. Uma aprovação intermediária ainda pode exigir confirmação.</li>
+<li>Persistir a prova de efetivação e a via recuperável, devolver o resultado e distribuir eventos para acompanhamento. O consumidor de relatórios pode atrasar sem obrigar o comprador a pagar novamente.</li>
+</ol>
+<p><a id="incerta"></a></p>
+<h2 id="venda-h1">Se a resposta se perder</h2><figure><a href="figuras/venda-1.svg" target="_blank" rel="noopener"><img src="figuras/venda-1.svg" alt="Se a resposta se perder"></a><figcaption>Se a resposta se perder · <a target="_blank" rel="noopener" href="figuras/venda-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Regra confirmada.</strong> O sistema tenta preservar a venda. O cliente integrado pede desfazimento como último recurso se não conseguir recuperar o resultado. Não há informação sobre a entrega do produto. A ausência de impressão, o tempo esgotado ou um retorno vazio da reserva não comprovam ausência da venda.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>O que se sabe</th>
+<th>Resposta para a integração</th>
+<th>Ação do sistema</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Autorizada, ainda aberta</td>
+<td>“Autorizada. Aguardando finalização.” e dados para emissão da via</td>
+<td>Retomar a etapa local e enviar confirmação se concluída.</td>
+</tr>
+<tr>
+<td>Venda efetivada com prova</td>
+<td>“Venda realizada” e a via da mesma compra</td>
+<td>Repetir a consulta devolve o mesmo conteúdo autorizado.</td>
+</tr>
+<tr>
+<td>Venda efetivada, via indisponível</td>
+<td>“Venda realizada. Recuperando comprovante.”</td>
+<td>Buscar ou reconstruir a via conforme o contrato. Não cobrar outra vez nem cancelar só pela falta de impressão.</td>
+</tr>
+<tr>
+<td>Fonte responsável comprova que não ocorreu e não existe envio aberto</td>
+<td>“Venda não existe”</td>
+<td>Liberar uma nova intenção se o cliente quiser comprar.</td>
+</tr>
+<tr>
+<td>Recusa ou desfazimento confirmado</td>
+<td>“Recusada” ou “Desfeita”</td>
+<td>Preservar o fato e seu motivo.</td>
+</tr>
+<tr>
+<td>Sem conclusão, inclusive origem inacessível</td>
+<td>“Em conferência” e referência</td>
+<td>Consultar com intervalos limitados. Se não recuperar a resposta, aceitar o pedido de último recurso da integração e verificar elegibilidade.</td>
+</tr>
+</tbody></table></div>
+<h2 id="venda-h2">Contrato de recuperação proposto</h2><p>Estes caminhos complementam o <a href="huginn.html">Huginn da base</a>. São rascunhos para teste de contrato. O escopo do consultante vem do vínculo autenticado. A busca não deve revelar uma venda de outro cliente.</p>
+<pre><code>GET /api/v1/sales/A17
+GET /api/v1/sales/A17/receipt
+POST /api/v1/sales/A17/recovery-requests</code></pre><pre><code>{
+  &quot;sale_id&quot;: &quot;A17&quot;,
+  &quot;outcome&quot;: &quot;EFFECTIVE&quot;,
+  &quot;amount_minor&quot;: 10000,
+  &quot;currency&quot;: &quot;BRL&quot;,
+  &quot;receipt&quot;: {&quot;id&quot;: &quot;via-17&quot;, &quot;available&quot;: true},
+  &quot;revision&quot;: 4
+}</code></pre><ul>
+<li><strong>Consulta.</strong> Responder <code>200</code> para desfecho conhecido, inclusive <code>NOT_EFFECTED</code> quando houver prova de inexistência. <code>202</code> e <code>Retry-After</code> indicam apuração em curso. Erro de acesso ou indisponibilidade técnica nunca significa inexistência financeira.</li>
+<li><strong>Comprovante.</strong> Disponibilizar a via permitida, valor, moeda, estabelecimento, horário, referências e autorização quando aplicável. Separar o conteúdo autorizado da forma de exibição em papel ou digital. Fixar prazo de guarda e regras por parceiro antes de usar dados reais.</li>
+<li><strong>Último recurso.</strong> A integração registra intenção explícita com motivo, chave própria e referência original. O gateway tenta resolver de novo, escolhe no máximo uma ação compatível com o estado e retorna o identificador de acompanhamento. Repetir o pedido não pode abrir uma segunda compensação. Se já houver comprovação da venda, responder com o resultado recuperado. Casos contraditórios seguem para conferência.</li>
+<li><strong>Após mudança de ambiente.</strong> Resolver a origem pela referência estável carregada pelo cliente ou por índice mínimo replicado. Exigir vínculo e verificar a autoria na origem. Consulta ao relatório é auxiliar. Se origem e adquirente não puderem confirmar o estado, preservar a pendência.</li>
+</ul>
+<h2 id="venda-h3">O que gravar para sobreviver a uma interrupção</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Registro proposto</th>
+<th>Identidade e regra de escrita</th>
+<th>Falha que resolve</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>operation_claim</code></td>
+<td>Restrição única sobre vínculo estável, operação e chave. Resumo canônico de valor, moeda e pedido. Excluir destino e geração da identidade.</td>
+<td>Mesma chave e conteúdo devolvem estado existente. Outro conteúdo gera conflito.</td>
+</tr>
+<tr>
+<td><code>payment_events</code></td>
+<td>Um identificador por evento e sequência única por venda. Apenas acréscimos.</td>
+<td>Reconstruir o histórico de aprovação, confirmação e devolução.</td>
+</tr>
+<tr>
+<td><code>sale_state</code></td>
+<td>Uma linha por venda, versão condicional, origem, rota, referência externa e saldo devolvível.</td>
+<td>Serializar confirmação, desfazimento e devoluções parciais concorrentes.</td>
+</tr>
+<tr>
+<td><code>pending_actions</code></td>
+<td>Uma ação por comando lógico, prazo, estado, tentativas e motivo.</td>
+<td>Diferenciar espera pelo cliente de envio autorizado e de resultado incerto.</td>
+</tr>
+<tr>
+<td><code>receipt_ref</code></td>
+<td>Venda, versão da via, referência restrita, origem e validade.</td>
+<td>Recuperar o comprovante sem armazenar a mensagem bruta inteira.</td>
+</tr>
+<tr>
+<td><code>publication</code></td>
+<td>Evento e estado de entrega escritos junto do fato. Consumidor deduplica pelo evento.</td>
+<td>Reiniciar após gravar a venda e antes de notificar o relatório.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Janela crítica.</strong> Se o processo cair depois de transmitir e antes de registrar a resposta, a reserva local da chave não comprova o que a adquirente fez. Conservar a referência externa antes do envio e consultar pelo identificador aceito pelo parceiro. A ausência de consulta confiável é uma restrição de homologação daquele dialeto. <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Referência sobre intenção e repetição</a>.</p>
+<h2 id="venda-h4">Operações diferentes que costumam ser confundidas</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Intenção</th>
+<th>Caminho da base</th>
+<th>Limite a preservar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Concluir</td>
+<td><code>X202</code> interna</td>
+<td>Exigir a segunda requisição do cliente após a etapa final do canal.</td>
+</tr>
+<tr>
+<td>Desfazer antes da confirmação</td>
+<td><code>/undo</code> · <code>X420/X430</code></td>
+<td>Cancelar o trabalho de confirmação de modo indivisível com a reserva da ação.</td>
+</tr>
+<tr>
+<td>Recuperar sem conhecer a resposta original</td>
+<td><code>/reverse</code> · <code>X400/X410</code> na reserva</td>
+<td>Último recurso após consulta frustrada e pedido da integração. Exige suporte do parceiro, correlação e arbitragem.</td>
+</tr>
+<tr>
+<td>Devolver depois da confirmação</td>
+<td><code>/refund</code> · <code>X200</code> com operação específica</td>
+<td>Comando próprio referenciando a compra. R$ 40 devolvidos de R$ 100 deixam no máximo R$ 60. Não iniciar por falha de comunicação.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Teste decisivo.</strong> Derrubar a resposta após o simulador efetivar uma compra, reiniciar o cliente, consultar por outro destino e comparar valor, referência e comprovante. Contar no simulador uma venda e zero desfazimentos. Repetir no POS, no PDV via TEF e na integração web. Em outro teste, perder também as consultas e repetir o pedido de desfazimento. Exigir uma única ação elegível e comprovação do desfecho.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="arquitetura"><div class="eyebrow">CAPÍTULO 06　/　 BIFROST V3</div><h1>Onde uma falha deve parar</h1><p>A loja tem um endereço preferencial. O sistema integrado recebe uma lista curta de destinos permitidos e usa o primeiro saudável que possa atender àquela operação. Dentro do destino, várias cópias do gateway podem repartir o trabalho.</p>
+<h2 id="arquitetura-h0">Três níveis, dois caminhos</h2><figure><a href="figuras/arquitetura-1.svg" target="_blank" rel="noopener"><img src="figuras/arquitetura-1.svg" alt="Três níveis, dois caminhos"></a><figcaption>Três níveis, dois caminhos · <a target="_blank" rel="noopener" href="figuras/arquitetura-1.svg">Ampliar ↗</a></figcaption></figure><p>A linha forte acompanha uma compra. As linhas pontilhadas representam preparação ou propagação. Uma loja já ativada deve continuar usando configuração válida enquanto a gestão estiver fora. Inscrever uma nova loja, mudar o destino ou recuperar dados vencidos exige outro caminho.</p>
+<p><strong>Cell</strong> é a unidade de processamento com seu banco. <strong>Stamp</strong> é o conjunto físico que compartilha rede, cluster e parte dos serviços. Um segundo Stamp oferece uma reserva para falha desse conjunto. A separação só vale para recursos efetivamente independentes.</p>
+<h2 id="arquitetura-h1">Quem responde por quê</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Componente e lugar</th>
+<th>Entrada → saída</th>
+<th>Estado próprio e limite de responsabilidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="muninn.html">Muninn</a> · integração</td>
+<td>Identidade, mapa e pedido → requisição autenticada</td>
+<td>Guarda referência e mapa válido. Escolhe entre destinos permitidos. Não escolhe adquirente.</td>
+</tr>
+<tr>
+<td><a href="heimdall.html">Heimdall</a> · gestão</td>
+<td>Destinos e saúde → mapa assinado com validade</td>
+<td>Mantém cópia descartável do mapa. Não altera o cadastro.</td>
+</tr>
+<tr>
+<td><a href="vanir.html">Vanir</a> · gestão</td>
+<td>Cadastro e capacidade → vínculo do estabelecimento, regras e versões</td>
+<td>Dono de lojas, terminais, produtos, tabelas e residência. Não participa de cada autorização.</td>
+</tr>
+<tr>
+<td><a href="svalinn.html">Svalinn</a> · gestão e emissor regional</td>
+<td>Pedido de identidade ou assinatura → certificado, lista de revogações ou assinatura</td>
+<td>Administra confiança com Vault. Não decide política comercial.</td>
+</tr>
+<tr>
+<td><a href="sindri.html">Sindri</a> · gestão</td>
+<td>Necessidade regional → Stamp preparado ou drenado</td>
+<td>Reconcilia infraestrutura física, capacidade e saúde. Não move o histórico de vendas.</td>
+</tr>
+<tr>
+<td><a href="brokkr.html">Brokkr</a> · Stamp</td>
+<td>Modelo de Cell → ambiente pronto e observado</td>
+<td>Cria namespace, quotas, rede, PostgreSQL e Huginn. Informa prontidão. Vanir autoriza o vínculo.</td>
+</tr>
+<tr>
+<td><a href="huginn.html">Huginn</a> · Cell</td>
+<td>Pedido da loja → resultado e eventos</td>
+<td>Mantém intenção, ciclo da venda, comunicação com adquirente e pendências. Não calcula repasse bancário.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Como a pilha se encaixa.</strong> A base prevê Java 21 com Quarkus nos serviços, Go nos dois operadores e SDKs por plataforma. REST/JSON com OpenAPI cobre a administração e a borda. O conector do Huginn usa b8583 sobre TCP. PostgreSQL com CloudNativePG guarda fatos. Dragonfly é cache compartilhado no Stamp. Kafka distribui mudanças e alimenta relatórios. <a href="padroes.html">Padrões da base</a>.</p>
+<h2 id="arquitetura-h2">O que fica ao redor</h2><ul>
+<li><strong>b8583 e simulador.</strong> A <a href="SPEC-010.html">biblioteca</a> interpreta mensagens conforme o dialeto. O <a href="SPEC-020.html">simulador</a> faz o papel da adquirente em teste. Rodar o simulador em produção não faz parte do desenho.</li>
+<li><strong>Portal, BFF e CLI.</strong> O <a href="SPEC-034.html">Portal</a> lê uma visão consolidada pelo backend de interface. A linha de comando inicia operações auditadas usando as mesmas autoridades. Nenhum dos dois grava diretamente no banco de vendas.</li>
+<li><strong>Relatórios.</strong> O consumidor central projeta eventos por identificador e versão. Ele informa sua defasagem. A ausência de um evento no relatório não prova que uma compra falhou.</li>
+<li><strong>O que ficou no passado.</strong> Yggdrasil cedeu lugar ao armazenamento por Cell. O protocolo de Mimir entra no Huginn. Liquidação e repasse de Forseti ficam fora do escopo. <a href="adrs.html">Histórico de decisões</a>.</li>
+</ul>
+<h2 id="arquitetura-h3">A fronteira é tão forte quanto o recurso compartilhado</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Falha provocada</th>
+<th>Impacto que se quer limitar</th>
+<th>O que pode atravessar a fronteira</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cliente dispara requisições</td>
+<td>Só sua fila e sua cota</td>
+<td>Pool, conexões, CPU e cache sem orçamento individual</td>
+</tr>
+<tr>
+<td>Banco de A1 para</td>
+<td>Lojas de A1</td>
+<td>Corrida para a mesma reserva, ou dependência síncrona de A1 em A2</td>
+</tr>
+<tr>
+<td>Dragonfly satura</td>
+<td>Stamp A</td>
+<td>Aumento simultâneo de consultas a todos os bancos locais</td>
+</tr>
+<tr>
+<td>Cluster A perde rede</td>
+<td>Stamp A</td>
+<td>Mesma zona, saída de rede ou provedor de acesso no Stamp B</td>
+</tr>
+<tr>
+<td>Uma adquirente fica lenta</td>
+<td>Operações daquela rota</td>
+<td>Filas, threads ou conexões comuns a todas as rotas</td>
+</tr>
+<tr>
+<td>Mapa global incorreto</td>
+<td>Lote que recebeu a mudança</td>
+<td>Uma publicação única que alcança todas as integrações</td>
+</tr>
+</tbody></table></div>
+<p><strong>Proposta de redução de risco.</strong> Publicar mudanças por grupo de lojas, limitar concorrência por cliente e parceiro, testar com cache frio e parar a expansão se a loja de controle piorar. Isolamento de banco sozinho não satisfaz esse teste.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="infra"><div class="eyebrow">CAPÍTULO 07　/　 BIFROST V3</div><h1>Como nasce um novo ambiente</h1><p>Criar um lojista não deve significar criar um cluster para ele. O cadastro aproveita capacidade pronta quando o contrato permite. A plataforma abre espaço novo em resposta à demanda, ao isolamento contratado ou à falta de uma reserva independente.</p>
+<h2 id="infra-h0">Da necessidade à disponibilidade</h2><figure><a href="figuras/infra-1.svg" target="_blank" rel="noopener"><img src="figuras/infra-1.svg" alt="Da necessidade à disponibilidade"></a><figcaption>Da necessidade à disponibilidade · <a target="_blank" rel="noopener" href="figuras/infra-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Controle de repetição.</strong> O desenho representa uma reavaliação após escala. Na implementação, atingir o teto, esgotar o prazo ou deixar de melhorar encerra a tentativa local. O controlador deve reavaliar o gargalo e avançar para outra Cell ou declarar capacidade insuficiente. Nunca repetir indefinidamente uma expansão que não resolve o problema.</p>
+<h2 id="infra-h1">Contrato entre os operadores</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Etapa</th>
+<th>Responsável e entrada</th>
+<th>Saída verificável</th>
+<th>Interrupção e retomada</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fundação</td>
+<td>Plataforma aplica o plano revisado da <a href="SPEC-003.html">SPEC-003</a></td>
+<td>Estado remoto, rede, permissões e dependências da gestão</td>
+<td>Trava de estado, nova comparação antes de retomar, sem dupla administração do mesmo recurso</td>
+</tr>
+<tr>
+<td>Expansão</td>
+<td>Sindri recebe necessidade de região, provedor e tamanho</td>
+<td>Recurso Stamp identificado, condições e identificador de trabalho</td>
+<td>Quando houver criação parcial, conciliar pelo identificador antes de pedir mais recursos</td>
+</tr>
+<tr>
+<td>Instalação</td>
+<td>Ambiente recém-criado recebe operadores, ingresso, cache, identidade e observabilidade</td>
+<td>Stamp pronto e capacidade anunciada</td>
+<td>Se faltar confiança ou conectividade, não anunciar</td>
+</tr>
+<tr>
+<td>Materialização</td>
+<td>Brokkr recebe modelo e orçamento de Cell</td>
+<td>Banco próprio, políticas de rede, quotas, serviço, sondas e telemetria</td>
+<td>Reexecutar sem duplicar recursos. Cell incompleta fica fora de circulação</td>
+</tr>
+<tr>
+<td>Ativação</td>
+<td>Vanir cruza capacidade, vínculos e restrições</td>
+<td>Atribuição versionada e mapa assinado</td>
+<td>Sem confirmação de versão e capacidade, não prometer o destino</td>
+</tr>
+<tr>
+<td>Retirada</td>
+<td>Operação aprova drenagem</td>
+<td>Sem novas atribuições, histórico recuperável e pendências tratadas</td>
+<td>Impedir remoção se ainda existir responsabilidade financeira</td>
+</tr>
+</tbody></table></div>
+<p>O <a href="SPEC-033.html">contrato de recursos da SPEC-033</a> define as máquinas de estado originais. Um Stamp pode atingir o teto e continuar processando a carga atual. Uma Cell pronta para servir não está automaticamente autorizada a receber qualquer cliente.</p>
+<h2 id="infra-h2">Ensaio mínimo de independência</h2><p>Monte A para clientes saudáveis, Q para contenção e B para reserva. Documente região, rede, cluster, máquinas, banco, cache, canal da adquirente e serviços globais compartilhados. Mantenha quatro integrações ruidosas em Q, um controle em A e uma reserva pré-aquecida em B. Compare capacidade com cache frio. Provoque a perda de A sem promover Q como reserva. Depois simule indisponibilidade da gestão durante um corte. Registrar clientes atingidos, vendas pendentes e tempo de recuperação em cada caso.</p>
+<p><a href="trilhas.html#grupo1">Fluxos de infraestrutura</a> · <a href="#operacao">Dimensionamento</a> · <a href="#incidentes">Evacuação</a></p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="entrada"><div class="eyebrow">CAPÍTULO 08　/　 BIFROST V3</div><h1>Antes da primeira venda</h1><p>A integradora Ponte contratou o Bifrost para a Rede Aurora. A filial 05 terá um caixa com leitor de cartão e a rede também vende pela internet. Ambas as integrações precisam de identidade, produtos habilitados e um destino que esteja pronto.</p>
+<h2 id="entrada-h0">Do cadastro à primeira rota</h2><figure><a href="figuras/entrada-1.svg" target="_blank" rel="noopener"><img src="figuras/entrada-1.svg" alt="Do cadastro à primeira rota"></a><figcaption>Do cadastro à primeira rota · <a target="_blank" rel="noopener" href="figuras/entrada-1.svg">Ampliar ↗</a></figcaption></figure><ol>
+<li><strong>Receber.</strong> Vanir expõe <code>POST /api/v1/merchants/onboarding/pj</code> e a variante <code>/pf</code>. Um <code>202</code> entrega <code>command_id</code>. Acompanhar validação cadastral e aprovação. Falha transitória do provedor permanece pendente, sem ativação implícita. <a href="SPEC-031.html">SPEC-031</a>.</li>
+<li><strong>Situar.</strong> Vincular integradora, estabelecimento, filial e canais autorizados. Consultar capacidade do Sindri. Se um retrato antigo sugerir disponibilidade, exigir confirmação da reserva antes de aceitar tráfego. Brokkr materializa o ambiente e anuncia prontidão. <a href="SPEC-033.html">SPEC-033</a>.</li>
+<li><strong>Identificar.</strong> No fluxo de dispositivo, a chave nasce no equipamento. Svalinn recebe pedido de certificado e código de ativação assinado por Vanir, reserva o código uma vez, valida o vínculo e emite a identidade. Exercitar reutilização, rotação e revogação. <a href="SPEC-030.html">SPEC-030</a>.</li>
+<li><strong>Configurar.</strong> Vanir versiona produtos, limites, regras, custos, bandeiras e dados de leitura. Eventos de alteração invalidam cópias locais. A versão nova só entra após validação completa. Falta de versão compatível impede a ativação do produto afetado. <a href="SPEC-032.html">SPEC-032</a>.</li>
+<li><strong>Descobrir.</strong> O cliente consulta <code>GET /api/v1/topology/merchants/{id}</code>, verifica assinatura, validade e vínculo, e escolhe o destino. A extensão por integradora e filial precisa integrar a chave do mapa e do cache. <a href="heimdall.html">Heimdall</a>.</li>
+</ol>
+<h2 id="entrada-h1">Mesmo gateway, entradas diferentes</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Canal</th>
+<th>Onde vive a integração</th>
+<th>Particularidade antes de cobrar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>POS</td>
+<td>Aplicação embarcada</td>
+<td>Inicializar tabelas, selecionar produto e apresentar via em tela ou papel.</td>
+</tr>
+<tr>
+<td>PDV com TEF</td>
+<td>Programa do caixa e sua integração de pagamentos</td>
+<td>Associar referência do pedido do PDV ao resultado. Pinpad faz a leitura. Reinício do leitor não cria nova compra.</td>
+</tr>
+<tr>
+<td>Loja virtual</td>
+<td>Servidor da loja ou intermediário autorizado</td>
+<td>Proposta de identidade de aplicação vinculada à loja e ao canal. Não exigir leitor, segredo no navegador ou evento de impressão.</td>
+</tr>
+</tbody></table></div>
+<p>Para cartão com chip ou aproximação, os identificadores das aplicações aceitas (AID), as chaves públicas (CAPK) e as faixas de cartões (BIN) têm versões. O cliente consulta alterações, valida o conjunto e troca a cópia local de uma vez. Se houver crédito e débito, o comprador escolhe e o gateway verifica compatibilidade. <a href="muninn.html">Detalhe de leitura e inicialização</a>.</p>
+<h2 id="entrada-h2">Contratos entre os componentes</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fato</th>
+<th>Quem declara → quem reage</th>
+<th>Se repetir, atrasar ou faltar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CellUp</code> em <code>bifrost.infra.cells</code></td>
+<td>Brokkr → Vanir e descoberta</td>
+<td>Conferir geração e prontidão real. Não mover uma loja só porque a Cell existe.</td>
+</tr>
+<tr>
+<td><code>HomeAssigned</code> em <code>bifrost.masterdata.changes</code></td>
+<td>Vanir → Heimdall</td>
+<td>Ignorar versões antigas e reconciliar lacunas com o cadastro.</td>
+</tr>
+<tr>
+<td><code>MasterDataChanged</code></td>
+<td>Vanir → Huginn e consumidores</td>
+<td>Validar versão e conteúdo, descartar duplicata e recarregar conjunto se faltar versão.</td>
+</tr>
+<tr>
+<td>Revogação e assinatura</td>
+<td>Svalinn → serviços e borda</td>
+<td>Atualizar listas e chaves. Medir defasagem nas reservas. Explicitar validade máxima offline.</td>
+</tr>
+<tr>
+<td><code>StampEvacuated</code> em <code>bifrost.infra.stamps</code></td>
+<td>Sindri → Vanir e Heimdall</td>
+<td>Recalcular sobreposição de saúde, invalidar mapa, preservar residência.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Condição de saída do piloto.</strong> Uma venda sintética pode começar quando o cadastro estiver aprovado, o vínculo reconhecido no destino e a configuração verificada. A loja não precisa esperar o Portal completo para provar a integração. Uma interface de teste pode representar o operador.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="seguranca"><div class="eyebrow">CAPÍTULO 09　/　 BIFROST V3</div><h1>A vida de uma identidade</h1><p>A primeira venda começa antes de ler o cartão. É preciso provar quem está pedindo, qual loja representa, o que pode fazer e até quando essa prova vale. A ativação de um equipamento, a permissão de um operador e os dados de cartão têm ciclos diferentes.</p>
+<h2 id="seguranca-h0">Da caixa fechada à primeira conexão</h2><figure><a href="figuras/seguranca-1.svg" target="_blank" rel="noopener"><img src="figuras/seguranca-1.svg" alt="Da caixa fechada à primeira conexão"></a><figcaption>Da caixa fechada à primeira conexão · <a target="_blank" rel="noopener" href="figuras/seguranca-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Antes do primeiro certificado.</strong> A <a href="SPEC-030.html">SPEC-030</a> prevê código assinado e pedido de certificado. A especificação local do Svalinn também menciona autenticação mútua de inicialização. O certificado definitivo ainda não existe. Fixar no contrato qual identidade de fábrica ou processo de ativação estabelece a confiança inicial em cada canal. Testar um equipamento novo, um reinstalado e um já revogado. Se a resposta de emissão se perder, recuperar a solicitação existente sem consumir outro código nem emitir duas vezes.</p>
+<h2 id="seguranca-h1">O que cada mecanismo protege</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Material ou operação</th>
+<th>Intenção documentada</th>
+<th>Quem responde e qual evidência guardar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Raiz e emissoras intermediárias</td>
+<td>Autorizar as identidades da plataforma. O desenho Svalinn separa raiz offline e emissão corrente.</td>
+<td>Custódia de segurança. Registrar geração, vigência e participantes. Mudança de raiz exige cerimônia e ensaio de distribuição.</td>
+</tr>
+<tr>
+<td>Código de ativação</td>
+<td>Vanir assina com Ed25519 na SPEC-030. Uso único ligado ao vínculo e validade.</td>
+<td>Vanir e Svalinn registram referência e consumo atômico. Não registrar o código em texto.</td>
+</tr>
+<tr>
+<td>Identidade do equipamento</td>
+<td>Certificado X.509 com chave local P-256 no desenho. Conexão autenticada nas duas pontas.</td>
+<td>Cliente conserva chave privada. Verificar emissor, vínculo, validade e revogação.</td>
+</tr>
+<tr>
+<td>Identidade de serviço</td>
+<td>Serviço regional solicita certificado por identidade de carga e emissor autorizado.</td>
+<td>Validar escopo e renovação. Tratar o aplicativo servidor como integração própria.</td>
+</tr>
+<tr>
+<td>Assinatura de mapas e regras</td>
+<td>ES256 no desenho. Protege conteúdo e procedência. O mapa contém versão e validade.</td>
+<td>Assinante e verificador registram identificador de chave, versão, escopo e decisão.</td>
+</tr>
+<tr>
+<td>Registro de contingência</td>
+<td>Huginn propõe AES-256-GCM com gestão de chaves por Vault.</td>
+<td>Verificar proteção e capacidade de recuperação após rotação. Falta de chave válida impede aceitar nova escrita nesse modo.</td>
+</tr>
+<tr>
+<td>Dados da compra</td>
+<td>Referência protegida no domínio, uso restrito no conector e proteção do enlace conforme o parceiro.</td>
+<td>Comprovar ausência de cartão, trilhas e segredos em registros e filas indevidas. Definir o que pode constar na segunda via.</td>
+</tr>
+<tr>
+<td>Acesso humano</td>
+<td>Keycloak e papéis administrativos. Aprovação distinta em mudanças críticas.</td>
+<td>Operações conserva autor, revisor, escopo, versão, motivo e resultado.</td>
+</tr>
+</tbody></table></div>
+<p>São escolhas documentadas no <a href="svalinn.html">Svalinn</a>, <a href="huginn.html">Huginn</a> e nas <a href="svalinn-gap-analysis.html">lacunas de segurança</a>. A validação criptográfica e conformidade de produção exigem avaliação própria. O gateway não precisa de uma emissão de certificado global por venda.</p>
+<h2 id="seguranca-h2">Renovação, revogação e retorno</h2><figure><a href="figuras/seguranca-2.svg" target="_blank" rel="noopener"><img src="figuras/seguranca-2.svg" alt="Renovação, revogação e retorno"></a><figcaption>Renovação, revogação e retorno · <a target="_blank" rel="noopener" href="figuras/seguranca-2.svg">Ampliar ↗</a></figcaption></figure><p>A identidade anterior, se revogada, continua revogada. Reabilitar a loja exige emissão válida. Um bloqueio comercial precisa chegar ao destino mesmo quando o certificado ainda está dentro da validade. Medir publicação, recepção e <strong>última venda aceita após o bloqueio</strong> separadamente. Uma meta de revogação rápida conflita com permissão offline prolongada. Limitar a validade e tratar o intervalo sem confirmação regional como risco visível.</p>
+<h2 id="seguranca-h3">Cinco decisões que a engenharia precisa fechar</h2><ol>
+<li><strong>Contrato.</strong> O repositório local traz <code>/v1/identities/sign</code> e <code>/v1/certificate/sign</code>. A plataforma usa <code>/api/v1/certificates/sign</code>. Selecionar o contrato externo por consumidor e provar adaptação em vez de expor três variantes acidentalmente.</li>
+<li><strong>Confiança inicial e rotação.</strong> Distribuir chaves públicas antes de passar a usá-las, testar lote desatualizado e prever atualização para equipamentos muito tempo desligados.</li>
+<li><strong>Separação.</strong> O perfil da pessoa que aprova uma regra é diferente de quem a escreveu. Verificar permissão mesmo quando o painel estiver usando informação em cache.</li>
+<li><strong>Disponibilidade.</strong> Testar indisponibilidade da custódia, expiração de listas, interrupção da distribuição e restauração do serviço. Não considerar uma identidade nova como emitida durante a falha.</li>
+<li><strong>Legado.</strong> Preservar a necessidade de política local e auditoria. A adoção de OPA, injeção de componentes auxiliares e hash encadeado precisa de decisão própria. Consenso PoA e a antiga cadeia de blocos permanecem retirados.</li>
+</ol>
+<p><a href="trilhas.html#grupo3">Ver os fluxos individuais de segurança</a> · <a href="cobertura.html">Consultar cenários de origem</a></p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="alocacao"><div class="eyebrow">CAPÍTULO 10　/　 BIFROST V3</div><h1>Mover uma loja com segurança</h1><p>A pergunta “onde a Aurora vende agora?” é diferente de “onde foi feita a compra A17?”. Guardar as duas respostas é o que permite mover clientes sem perder o passado.</p>
+<h2 id="alocacao-h0">O endereço da loja</h2><p>A base já oferece Home, o destino habitual, e Spare, uma reserva. A <a href="SPEC-035.html">SPEC-035</a> muda a rota durante um incidente amplo e preserva a residência. <strong>Proposta desta edição</strong> — acrescentar política por cliente, quarentena explícita, uma geração de escrita e um procedimento para mudança definitiva.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Perfil proposto</th>
+<th>Onde entram novas vendas</th>
+<th>Condição de saída</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Compartilhado</td>
+<td>Cell com outros estabelecimentos, orçamento por loja</td>
+<td>Saturação persistente ou mudança de contrato</td>
+</tr>
+<tr>
+<td>Estratégico</td>
+<td>Cell dedicada ou capacidade contratada, com reserva em outro Stamp</td>
+<td>Liberação explícita do compromisso e realocação ensaiada</td>
+</tr>
+<tr>
+<td>Contido por volume</td>
+<td>Cell de contenção em Stamp separado com cota, sem consumir a reserva dos demais</td>
+<td>Causa corrigida, período estável e retorno gradual</td>
+</tr>
+<tr>
+<td>Suspenso por risco</td>
+<td>Ambiente isolado, sem novas vendas no escopo bloqueado, inclusive na reserva</td>
+<td>Revisão registrada por autoridade de risco</td>
+</tr>
+</tbody></table></div>
+<p><strong>Regra confirmada.</strong> Desde o primeiro piloto, aceitar o recorte da integradora inteira e o da filial. Proposta de identificação — resolver o vínculo autenticado entre <code>integrator_id</code>, <code>merchant_id</code> e <code>store_id</code>. A mesma filial pode ter mais de uma integração. Uma regra de integradora vale para os vínculos daquela integradora. Uma regra de filial alcança todos os seus vínculos. Registrar também o canal e, quando existir, o equipamento.</p>
+<p>Projetar as duas regras sobre cada vínculo. Bloqueio prevalece sobre contenção, que prevalece sobre preferência comercial. Liberar uma causa não apaga a outra. Uma nova filial herda a restrição vigente da sua integradora. O mapa atual por estabelecimento precisa distinguir vínculos que têm destinos diferentes. <a href="https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/cell-partition.html">Referência sobre granularidade da partição</a>.</p>
+<h2 id="alocacao-h1">Como escolher o destino</h2><ol>
+<li>Vanir verifica se integração, loja e dispositivo, quando houver, podem transacionar. Suspensão tem precedência sobre contrato, promoção e contingência.</li>
+<li>Filtra região permitida, produto, conectividade com a adquirente, versão dos dados, prontidão e tipo de isolamento. Descarta reservas que compartilham a falha que se pretende tolerar.</li>
+<li>Desconta a capacidade já comprometida. Reutiliza o destino apto atual para evitar trocas a cada oscilação. Em empate, aplica uma ordem estável por cliente. Se não couber, registra falta de capacidade.</li>
+<li>Reserva de forma condicional contra a versão observada do inventário. Duas alocações simultâneas não podem prometer a mesma vaga. Brokkr prepara a Cell. Só a confirmação de prontidão permite divulgar o mapa.</li>
+<li>Heimdall publica um mapa assinado. Muninn escolhe um caminho permitido. Huginn verifica, de forma independente, a autorização de escrita e o vínculo do cliente.</li>
+</ol>
+<p>Exemplo ilustrativo de registro de controle para a Aurora. É uma proposta de dados internos, não um contrato já aceito.</p>
+<pre><code>{
+  &quot;integrator_id&quot;: &quot;ponte&quot;,
+  &quot;merchant_id&quot;: &quot;aurora&quot;,
+  &quot;store_id&quot;: &quot;loja-05&quot;,
+  &quot;home_cell&quot;: &quot;A1&quot;,
+  &quot;effective_cell&quot;: &quot;B1&quot;,
+  &quot;allowed_region&quot;: &quot;BR&quot;,
+  &quot;service_class&quot;: &quot;reserved&quot;,
+  &quot;restriction&quot;: &quot;none&quot;,
+  &quot;cause&quot;: &quot;stamp_evacuation&quot;,
+  &quot;placement_epoch&quot;: 42,
+  &quot;previous_epoch&quot;: 41,
+  &quot;change_id&quot;: &quot;move-17&quot;,
+  &quot;review_at&quot;: &quot;2026-12-15T22:00:00Z&quot;
+}</code></pre><p>O mapa que circula no cliente integrado precisa apenas dos dados de roteamento, escopo, validade, versão e assinatura. Dados de risco ficam na gestão. A versão do mapa ordena publicações. A geração de escrita diz <strong>quem pode iniciar uma venda</strong>. Alterar o mapa não cancela sozinho a autoridade do destino antigo.</p>
+<h2 id="alocacao-h2">Um corte com antes e depois</h2><figure><a href="figuras/alocacao-1.svg" target="_blank" rel="noopener"><img src="figuras/alocacao-1.svg" alt="Um corte com antes e depois"></a><figcaption>Um corte com antes e depois · <a target="_blank" rel="noopener" href="figuras/alocacao-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Antes do corte</strong>, falha de preparo libera a reserva e mantém a origem. Se a entrada já tiver fechado, reabra apenas depois de verificar que B1 não assumiu. <strong>Depois do corte</strong>, conservar A1 para operações antigas. Voltar é uma nova transferência, com geração maior e inventário das vendas de B1. Reaplicar um mapa antigo pode criar dois donos.</p>
+<p><strong>Se A1 não responder</strong>, a falta de resposta sozinha não prova que A1 parou. Proposta para o piloto em duas Cells: autoridade com validade limitada por cliente, renovação antecipada, margem de relógio ensaiada e recusa local ao vencer. Antes de promover B1, exigir encerramento comprovado ou expiração segura da autoridade anterior. Sem garantia de tempo ou sem um registro confiável do corte, bloquear a promoção automática. Esse limite reduz a autonomia quando a gestão fica isolada.</p>
+<p><strong>Se o histórico não chegou</strong>, permitir apenas intenções comprovadamente novas, criadas sob a nova geração por um sistema integrado que preserva as pendências. Uma chave antiga nunca vira nova por ter mudado de endereço. Se não for possível distingui-las, segurar a compra e reconciliar. O registro de chaves por Cell não deduplica entre bancos.</p>
+<p><a id="quarentena"></a></p>
+<h2 id="alocacao-h3">Quarentena é uma ação com prazo</h2><figure><a href="figuras/alocacao-2.svg" target="_blank" rel="noopener"><img src="figuras/alocacao-2.svg" alt="Quarentena é uma ação com prazo"></a><figcaption>Quarentena é uma ação com prazo · <a target="_blank" rel="noopener" href="figuras/alocacao-2.svg">Ampliar ↗</a></figcaption></figure><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Passo</th>
+<th>Por excesso de movimento</th>
+<th>Por suspeita de uso indevido</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entrada</td>
+<td>Operações mostra saturação e impacto em vizinhos. Aplica cota imediata.</td>
+<td>Risco identifica equipamento, filial ou cliente e registra motivo restrito.</td>
+</tr>
+<tr>
+<td>Contenção</td>
+<td>Preparar Q1, mover somente o alvo, manter cota mesmo se Q1 lotar.</td>
+<td>Isolar em ambiente separado, impedir novas vendas no escopo, distribuir a restrição e revogar identidade quando aplicável.</td>
+</tr>
+<tr>
+<td>Durante</td>
+<td>Comparar filas, recusas e latência de Aurora e Ipê. Sem transbordamento automático para o grupo saudável.</td>
+<td>Verificar bloqueio na origem e reserva com mapa antigo. Restringir ações financeiras a revisão autorizada.</td>
+</tr>
+<tr>
+<td>Saída</td>
+<td>Medir estabilidade, reintroduzir gradualmente e interromper se a fila voltar a crescer.</td>
+<td>Revisão com registro de quem liberou, identidade válida e confirmação regional. Vencimento gera alerta, sem desbloqueio silencioso.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Registro mínimo</strong> — alvo, operador, justificativa, aprovador, início, prazo de revisão, versão anterior e nova, confirmações, resultado e evidência de retorno. Se uma região estiver desconectada, mostrar “bloqueio ainda não confirmado” e medir a janela até cessar a autoridade local.</p>
+<p><strong>Teste de isolamento real.</strong> Quatro integrações disparam consultas simultâneas. Reservar filas e orçamento distintos para consulta, venda e recuperação por cliente. Conter a rajada já na entrada, inclusive antes do recarregamento do mapa. Q1 deve usar outro conjunto de máquinas, cache, banco, filas e limites de saída. Nenhum cliente saudável é enviado para Q1. Reservar espaço para vender ali. Saturação de consultas não pode esgotar as vagas de venda. Medir também os recursos globais usados pelos dois grupos.</p>
+<h2 id="alocacao-h4">Mudança definitiva</h2><p>A evacuação altera apenas o destino efetivo. Para trocar a residência, copie contexto, permissões, índice de chaves e ponteiros das operações abertas. Compare totais por estado e valor, aplique a diferença final com escrita bloqueada e só então troque o vínculo no Vanir. Mantenha a origem consultável ou transfira o histórico sob política de retenção. Valide devolução, reserva em aberto e confirmação tardia antes de desativar qualquer acesso antigo. Esta extensão fica fora do primeiro piloto.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="incidentes"><div class="eyebrow">CAPÍTULO 11　/　 BIFROST V3</div><h1>O que fazer quando algo para</h1><p>Primeiro descubra a extensão da falha. Uma adquirente lenta não exige mudar uma região inteira. Uma região fora do ar não torna todas as suas compras antigas inexistentes.</p>
+<h2 id="incidentes-h0">Guia do plantão</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Sinal observado</th>
+<th>Primeira ação</th>
+<th>O que observar para voltar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Uma integração faz consultas em rajada</td>
+<td>Limitar consultas por origem, preservar capacidade de venda e mover o alvo para Q1.</td>
+<td>Confirmar vendas em Q1, filas dos vizinhos e consumo dos serviços comuns. Reintroduzir um grupo por vez.</td>
+</tr>
+<tr>
+<td>Suspeita de fraude</td>
+<td>Bloquear novas vendas do alvo, isolar também na reserva e registrar o alcance.</td>
+<td>Exigir revisão de risco e confirmações de aplicação. Manter canal de investigação separado.</td>
+</tr>
+<tr>
+<td>Uma adquirente está lenta</td>
+<td>Conter conexões por parceiro. Usar outra rota só para uma intenção ainda não enviada ou comprovadamente sem efeito.</td>
+<td>Validar sondas, poucas chamadas de teste e taxa de respostas. Conferir pedidos em trânsito.</td>
+</tr>
+<tr>
+<td>A1 não responde</td>
+<td>Descobrir se falhou o acesso ou o processamento. Consultar compras enviadas. Promover reserva apenas após verificar autoridade e capacidade.</td>
+<td>Conferir ausência de escrita dupla, origem dos pedidos e desfechos tardios.</td>
+</tr>
+<tr>
+<td>Cache compartilhado cai</td>
+<td>Limitar simultaneidade de leituras no banco por Cell, juntar buscas iguais e priorizar venda e recuperação.</td>
+<td>Medir fila do banco durante retorno com cache frio.</td>
+</tr>
+<tr>
+<td>Kafka ou relatórios param</td>
+<td>Preservar fatos e pendências locais. Marcar atraso na tela. Aplicar limite de armazenamento.</td>
+<td>Drenar com orçamento, comparar identificadores e totais, rejeitar eventos repetidos.</td>
+</tr>
+<tr>
+<td>Gestão global indisponível</td>
+<td>Permitir somente escopos conhecidos com configuração, identidade e autoridade ainda válidas. Congelar novas alocações.</td>
+<td>Conciliar versões antes de liberar alterações. Renovar sem aceitar versões regressivas.</td>
+</tr>
+<tr>
+<td>PostgreSQL local indisponível</td>
+<td>Sem registro alternativo comprovado, não aceitar nova venda naquela Cell. Avaliar reserva para novas intenções.</td>
+<td>Reconciliar o meio alternativo, chaves e valores antes de normalizar.</td>
+</tr>
+</tbody></table></div>
+<h2 id="incidentes-h1">Evacuação temporária de um Stamp</h2><figure><a href="figuras/incidentes-1.svg" target="_blank" rel="noopener"><img src="figuras/incidentes-1.svg" alt="Evacuação temporária de um Stamp"></a><figcaption>Evacuação temporária de um Stamp · <a target="_blank" rel="noopener" href="figuras/incidentes-1.svg">Ampliar ↗</a></figcaption></figure><ol>
+<li>Identificar o Stamp e os clientes atingidos. Medir tráfego de referência e capacidade real das reservas. Abrir incidente, registrar motivo e dois aprovadores distintos no fluxo manual.</li>
+<li>Sindri aceita a evacuação e entra em drenagem. Vanir registra indisponibilidade sobre o cadastro. A residência original permanece intacta. A proposta acrescenta a <a href="#alocacao">verificação de autoridade</a> por vínculo antes de liberar escrita.</li>
+<li>Heimdall retira o destino indisponível e publica mapas assinados. Medir tanto a adoção da versão quanto as vendas efetivamente atendidas. Uma queda de demanda não equivale a migração.</li>
+<li>A <a href="SPEC-035.html">SPEC-035</a> mira mais de 99% do tráfego deslocado em até dez minutos <strong>após o comando</strong>. O tempo de percepção e o período de tolerância da automação vêm antes. Se a propagação falhar, conservar a drenagem, suspender novas mudanças e escalar.</li>
+<li>Após pelo menos 15 minutos de saúde estável, validar estado, pedidos pendentes e mapa. Retornar em grupos com versão maior. Observar outros 15 minutos, comparar atribuições e manter acesso às compras feitas na reserva.</li>
+</ol>
+<p>Para o modo automático, a base considera perda do sinal de vida por mais de três minutos, erros acima de 5% por cinco minutos ou p99 acima de um segundo por dez minutos. Há mais dez minutos de tolerância. Limita a uma evacuação automática por hora, exige pelo menos 50% de capacidade global restante e pausa com mais de três Stamps em alerta. <strong>Antes de automatizar</strong>, provar capacidade no destino específico e independência do monitor. O percentual global sozinho não resolve.</p>
+<h2 id="incidentes-h2">Contingência de registro e risco financeiro</h2><p>O <a href="huginn.html">Huginn, seção 3.4</a> descreve SiP, processamento em contingência com registro local criptografado. Separar dois experimentos. No primeiro, a adquirente continua respondendo e o registro muda de meio. No segundo, alguém assume risco de liberar sem resposta externa. O segundo exige política explícita e fica fora do piloto.</p>
+<p><strong>Ensaio do primeiro modo.</strong> Derrubar o banco, garantir um único dono por registro alternativo, interromper o processo após gravar e recuperar o volume em outra instância autorizada. Reproduzir entradas por ordem, validar integridade e deduplicar antes de publicar. A base propõe parar em 90% de ocupação e retomar abaixo de 70%. Simular volume cheio, acesso indisponível e perda completa do volume. Sem prova de durabilidade, reportar perda possível e manter o modo desativado.</p>
+<h2 id="incidentes-h3">Quando dois lados discordam</h2><p>Uma resposta positiva tardia pode cruzar com um pedido de desfazimento já enviado. Agrupar por vínculo, compra, referência externa e comando. Reter os dois fatos, suspender novas ações financeiras automáticas e consultar a adquirente. Se não houver desfecho, abrir caso com responsável, idade e próxima consulta. Encerrar com prova do resultado final, sem usar a ordem de chegada dos eventos como critério financeiro.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="operacao"><div class="eyebrow">CAPÍTULO 12　/　 BIFROST V3</div><h1>Quanto cabe na reserva?</h1><p>Uma reserva que só fica pronta depois do incidente ajuda na reconstrução. Para mudar uma loja rapidamente, a equipe precisa saber antes se há espaço, dados atualizados, acesso ao parceiro e autoridade para receber novas vendas.</p>
+<p><a id="capacidade"></a></p>
+<h2 id="operacao-h0">Faça a conta da Aurora</h2><section class="lab" id="calc"><b>Simulador de capacidade · cenário fictício</b><p>Altere os volumes em vendas por segundo. A margem já considera a folga operacional escolhida para o ensaio.</p><label>Limite seguro da reserva <output></output><input type="range" min="100" max="2000" value="1000" step="50"></label><label>Tráfego já atendido <output></output><input type="range" min="0" max="1500" value="400" step="50"></label><label>Espaço prometido a outras lojas <output></output><input type="range" min="0" max="1000" value="200" step="50"></label><label>Pico da Aurora <output></output><input type="range" min="50" max="1500" value="350" step="50"></label><div role="status"></div></section>
+
+<p>Use o menor limite observado entre conexões, processamento, banco, rede e adquirente para a mistura real de produtos. A conta simplificada acima usa vendas por segundo. No ensaio, refaça o orçamento para consultas, gravações e confirmações. Não some números de naturezas diferentes. Uma rajada de consultas pode esgotar o banco mesmo com poucas vendas.</p>
+<h2 id="operacao-h1">Critérios que precisam de medição</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Origem e alvo documental</th>
+<th>Como evitar uma conclusão falsa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latência da autorização</td>
+<td><a href="padroes.html">Padrões</a> · p99 regional abaixo de 200 ms</td>
+<td>Publicar tempos do gateway e da jornada completa com adquirente. Separar recusas rápidas, erros, canal e carga.</td>
+</tr>
+<tr>
+<td>Disponibilidade</td>
+<td>Caminho transacional ≥ 99,95% ao mês</td>
+<td>Definir tentativas válidas, falhas técnicas e recusas comerciais. Não contar “em conferência” como venda concluída.</td>
+</tr>
+<tr>
+<td>Propagação do mapa</td>
+<td>Mudança crítica em menos de 5 s no Heimdall</td>
+<td>Medir também quando o último cliente passa a usar o destino correto.</td>
+</tr>
+<tr>
+<td>Visão central</td>
+<td>Atraso de consumo abaixo de 5 s</td>
+<td>Exibir a idade do último dado por origem. Relatório atrasado não responde consulta financeira negativa.</td>
+</tr>
+<tr>
+<td>Cell pronta</td>
+<td><a href="SPEC-033.html">SPEC-033</a> · p95 abaixo de 5 min</td>
+<td>Medir até transação sintética válida, além da criação do ambiente.</td>
+</tr>
+<tr>
+<td>Isolamento</td>
+<td>Proposta de ensaio com um controle saudável</td>
+<td>Fixar antes o volume, janela, margem aceitável e amostra. Comparar p99, taxa de falhas e volume atendido de Ipê durante a rajada.</td>
+</tr>
+<tr>
+<td>Preservação</td>
+<td>Regra de produto</td>
+<td>Para cada caso sintético, contar cobranças externas, comprovantes recuperados, pedidos pendentes e desfazimentos sem solicitação. Duplicidade ou desfazimento indevido bloqueia a entrega.</td>
+</tr>
+</tbody></table></div>
+<h2 id="operacao-h2">Como dimensionar e quando dividir</h2><p>Aumentar réplicas se a pressão for do processamento. Dividir a Cell se um cliente domina o conjunto. Criar Stamp se o limite físico ou o contrato exigir. A <a href="custos.html">estimativa histórica</a> usa ocupação acima de 80% por sete dias para expandir e abaixo de 20% por trinta dias para avaliar drenagem. Esses limiares não resolvem uma rajada hoje.</p>
+<p>O modelo antigo cita custo mensal de US$ 1.420, mas os itens com preço explícito somam US$ 770 e o banco varia por Cell. Os US$ 650 restantes carecem de composição. Recalcular por região incluindo gestão, armazenamento, rede, reserva ociosa e quarentena. Dividir o custo pelo número de transações no mesmo período e na mesma moeda. Publicar também custo por venda efetivada. Não usar a estimativa como orçamento.</p>
+<h2 id="operacao-h3">Cinco visões para o operador</h2><ol>
+<li><strong>Global.</strong> Saúde dos Stamps, tráfego migrado, atraso de eventos e restrições ainda não confirmadas.</li>
+<li><strong>Stamp.</strong> Vendas e consultas por Cell, filas, banco, acertos de cache e saturação por adquirente.</li>
+<li><strong>Venda.</strong> Referência, origem, canal, última evidência externa, conclusão, comprovante e ação pendente.</li>
+<li><strong>Contingência.</strong> Idade da pendência mais antiga, volume ocupado, ritmo de drenagem e falhas de recuperação.</li>
+<li><strong>Capacidade.</strong> Limite ensaiado, carga atual, compromissos, margem e quais perdas simultâneas a reserva suporta.</li>
+</ol>
+<p>Partir dos <a href="paineis.html">painéis históricos</a>. Usar dimensões limitadas nas métricas e referências de correlação em registros de acesso restrito. Excluir dados brutos do cartão e comprovantes dos registros de diagnóstico.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="iso"><div class="eyebrow">CAPÍTULO 13　/　 BIFROST V3</div><h1>Uma venda, vários idiomas</h1><p>A loja pede para autorizar, consultar, confirmar ou desfazer. O Bifrost decide onde executar e preserva a intenção da loja. Só na saída para a adquirente o conector escolhe como representar a operação em mensagens. Trocar o parceiro não deveria exigir reescrever o caixa.</p>
+<h2 id="iso-h0">O caminho até os bytes</h2><figure><a href="figuras/iso-1.svg" target="_blank" rel="noopener"><img src="figuras/iso-1.svg" alt="O caminho até os bytes"></a><figcaption>O caminho até os bytes · <a target="_blank" rel="noopener" href="figuras/iso-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Contrato entre camadas.</strong> O domínio define a operação e identifica a compra. O adaptador do parceiro seleciona mensagens, códigos e campos obrigatórios. A b8583 cuida de representação e leitura. O transporte recompõe o quadro. A sessão cuida de conexão, correlação e prazo. O tradutor devolve o código original e o significado, inclusive quando desconhecido. Nenhum erro de interpretação pode virar aprovação ou ausência de cobrança.</p>
+<h2 id="iso-h1">Ano da edição, número de versão e tipo</h2><p>O livro fornecido, <strong>ISO 8583:2023</strong>, seções 4.1.2.2 e 4.1.2.3, tabela 1, separa o número de versão do identificador de três dígitos. Estes representam classe, função e origem. A edição de 2023 reutilizou o código 2. O algarismo, sozinho, não distingue 2003 de 2023.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Edição da tabela 1</th>
+<th>Versão</th>
+<th>Exemplo com identificador 200</th>
+<th>Tratamento proposto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1987</td>
+<td>0</td>
+<td><code>0200</code></td>
+<td>Dicionário de 1987, mais alterações do parceiro</td>
+</tr>
+<tr>
+<td>1993</td>
+<td>1</td>
+<td><code>1200</code></td>
+<td>Dicionário de 1993, mais alterações do parceiro</td>
+</tr>
+<tr>
+<td>8583-1 de 2003</td>
+<td>2</td>
+<td><code>2200</code></td>
+<td>Registrar explicitamente qual edição está em uso</td>
+</tr>
+<tr>
+<td>2023</td>
+<td>2</td>
+<td><code>2200</code></td>
+<td>Vincular edição e revisão das definições mantidas separadamente</td>
+</tr>
+</tbody></table></div>
+<p>A etiqueta <code>2021</code> existe nos anexos de trabalho e no código do projeto. B e F identificam o texto como <strong>ISO/DIS</strong>, uma minuta. O <a href="huginn.html">Huginn</a> e a <a href="SPEC-011.html">SPEC-011</a> usam ainda <code>xxx</code>. Preservar compatibilidade desse formato quando houver consumidor identificado. Criar um perfil explícito para a edição publicada, com representação de rede verificada. Não renomear <code>BASE_2021</code> para 2023 sem migrar seus consumidores.</p>
+<h2 id="iso-h2">Como ler uma mensagem de laboratório</h2><section class="lab"><div class="eyebrow">Vetor de teste · BASE_1993</div><div class="controls" id="bytes"><button>1200</button><button>3000000000000000</button><button>003000</button><button>000000010000</button></div><div id="explain" aria-live="polite"></div></section>
+
+<p>O exemplo usa caracteres ASCII, mapa de bits hexadecimal em texto e nenhum cabeçalho. Cada posição ativa informa que o campo correspondente vem no corpo, em ordem. O primeiro bit do mapa primário indica um segundo mapa. Comprimento, unidade, codificação e preenchimento de cada campo vêm do perfil. Não inferir o início do corpo pela aparência dos primeiros dígitos.</p>
+<ol>
+<li><strong>Enquadrar.</strong> Reunir fragmentos até o tamanho acordado. Separar duas mensagens no mesmo recebimento. Tratar cabeçalho, tamanho, unidade e inclusão do próprio prefixo como propriedades explícitas.</li>
+<li><strong>Identificar.</strong> Escolher o perfil pelo contrato da conexão. Validar versão, tipo, direção e operação permitida. O exemplo <code>1200</code> ocupa quatro bytes em ASCII e pode ocupar dois em decimal compactado, se o perfil assim definir.</li>
+<li><strong>Percorrer.</strong> Ler mapa primário e secundário quando indicado. Para cada campo fixo ou variável, verificar prefixo, unidade em bytes ou dígitos, limite e bytes restantes. Distinguir binário de sua exibição hexadecimal.</li>
+<li><strong>Interpretar.</strong> Aplicar dicionário e subcampos, validar obrigatórios, condicionais e proibidos por direção. Exigir consumo exato do quadro. Rejeitar sobras inesperadas com posição e perfil, sem despejar conteúdo da compra.</li>
+<li><strong>Correlacionar.</strong> Distinguir a referência interna da venda, a tentativa de rede e os dados de ligação entre operações. Devolver ao domínio o desfecho e a prova, mantendo a pendência quando faltar evidência.</li>
+</ol>
+<h2 id="iso-h3">Como o perfil muda a confirmação</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Laboratório do Bifrost</th>
+<th>Cielo TEF do acervo local</th>
+<th>Getnet</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Escopo da evidência</td>
+<td><a href="SPEC-020.html">SPEC-020</a> e <a href="SPEC-040.html">040</a></td>
+<td><a href="SPEC-012.html">SPEC-012, seção 6</a> e mapa de bits, linha 361</td>
+<td>Hipótese da conversa, sem manual contratual confirmado</td>
+</tr>
+<tr>
+<td>Tipo financeiro</td>
+<td><code>1200/1210</code> no cenário de 1993</td>
+<td>O material usa <code>1200/1210</code>. Não prova todas as versões comerciais.</td>
+<td>Verificar produto, canal e revisão antes de escolher 1987 ou outra edição.</td>
+</tr>
+<tr>
+<td>Confirmação</td>
+<td><code>1202</code> pretendida na SPEC-040</td>
+<td>Indicativo de envio de <code>1204</code> no mapa</td>
+<td>Em aberto</td>
+</tr>
+<tr>
+<td>Resposta positiva</td>
+<td><code>00</code> no cenário local</td>
+<td><code>000</code> no campo 39 do perfil documentado</td>
+<td>Em aberto</td>
+</tr>
+<tr>
+<td>Dados de chip</td>
+<td>Campo 55 no exemplo genérico</td>
+<td>A SPEC-012 descreve 62/05 e 62/07 para envio e retorno EMV</td>
+<td>Em aberto</td>
+</tr>
+</tbody></table></div>
+<p><strong>Consequência.</strong> A notação <code>X202</code> é um atalho do acervo. Trocar apenas o primeiro dígito não converte uma confirmação entre os dois perfis. Nem todos os parceiros terão a mesma consulta, prazo, via de comprovante ou comportamento sem confirmação. Registrar como “não homologado” toda capacidade sem prova. Não ativar um parceiro por semelhança de numeração.</p>
+<h2 id="iso-h4">Identidades diferentes para problemas diferentes</h2><ul>
+<li><strong>Compra A17.</strong> Estável do pedido à devolução. Pertence ao vínculo da loja, independe da versão do mapa e acompanha a consulta.</li>
+<li><strong>Comando C1.</strong> Distingue uma confirmação de uma autorização e de uma devolução. Enviar C1 novamente não cria outra ação.</li>
+<li><strong>Troca de mensagens.</strong> O anexo F descreve a associação do pedido e da resposta pelo número de rastreio da troca (STAN). No conector, delimitar também parceiro, sessão ou janela e referências exigidas pelo perfil. O número pode se repetir.</li>
+<li><strong>Ciclo da transação.</strong> Vincular mensagens posteriores mediante os elementos estáveis previstos no perfil. Persistir a correspondência com A17. O anexo F distingue essa relação da associação entre duas mensagens. Não usar STAN sozinho como chave de compra.</li>
+</ul>
+<h2 id="iso-h5">Como homologar uma nova revisão</h2><p>Versionar um manifesto por parceiro, produto, canal, ambiente e vigência. Ele contém edição de base, revisão do manual, cabeçalho, codificações, campos por mensagem, repetição, correlação, consulta, confirmação, comprovante, desfazimento, devolução e regra de silêncio. O contrato de <a href="SPEC-044.html">gestão de dialetos</a> é o ponto de partida.</p>
+<p>Para cada operação, exigir um vetor independente de entrada e saída, um erro conhecido e um caso tardio. Repetir decodificação e recodificação byte a byte. Um teste circular sozinho pode esconder o mesmo erro nas duas pontas. Comparar com exemplos aprovados pelo parceiro. Ativar primeiro para uma loja sintética. Para voltar, retirar o perfil das compras novas e manter a versão anterior de cada compra em aberto.</p>
+<h2 id="iso-h6">Roteiro para os oito manuais recebidos</h2><p>Documentos lidos diretamente dos arquivos em <code>Documents/EMV</code>. Os identificadores são os 12 primeiros caracteres do SHA-256 local. O guia traz uma síntese de aplicação, sem reproduzir os manuais.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fonte</th>
+<th>Uso no desenvolvimento</th>
+<th>Prova a exigir</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EPUB ISO 8583:2023 · <code>f1bb4fc57206</code></td>
+<td>Seções 4 e 5, estrutura, repetição, mapas, tipos e codificação. Anexo A, mudanças.</td>
+<td>Verificar fronteira entre versão, identificador e mapa.</td>
+</tr>
+<tr>
+<td>B · <code>c996e9a83671</code></td>
+<td>Símbolos, tamanho, alinhamento e preenchimento</td>
+<td>Vetores com zeros à esquerda, limites e campos variáveis</td>
+</tr>
+<tr>
+<td>D · <code>87852d485c5d</code></td>
+<td>Listas de códigos, inclusive tabelas D.17 e D.18</td>
+<td>Distinguir código conhecido, particular do perfil e desconhecido</td>
+</tr>
+<tr>
+<td>F · <code>fa4230fad724</code></td>
+<td>Associação de mensagem e vínculo do ciclo de vida</td>
+<td>Repetição, resposta fora de ordem e STAN reutilizado em outra sessão</td>
+</tr>
+<tr>
+<td>G · <code>6cd80f272d52</code></td>
+<td>Exemplos informativos de lotes</td>
+<td>Apenas consulta histórica. Não incluir liquidação.</td>
+</tr>
+<tr>
+<td>H · <code>39fa3802b6a7</code></td>
+<td>Exemplos informativos de transferência de arquivos</td>
+<td>Tratar separadamente de compras em tempo real, se contratado.</td>
+</tr>
+<tr>
+<td>I · <code>37469d40bfe2</code></td>
+<td>Transparência de dados binários</td>
+<td>Preservar zero e bytes não imprimíveis sem conversão textual implícita</td>
+</tr>
+<tr>
+<td>J · <code>65876e3c8996</code></td>
+<td>Interoperabilidade com versões anteriores</td>
+<td>Ativar remapeamentos somente no perfil que os contratou</td>
+</tr>
+</tbody></table></div>
+<p><strong>Limite documental.</strong> C e E existem como transcrições históricas no acervo <code>v3/referencias/iso8583</code>. Não estavam entre os oito originais anexados. A edição publicada remete a definições mantidas separadamente. Antes de congelar o dicionário, conferir a revisão aplicável com a <a href="https://www.iso.org/maintenance_agencies.html">agência indicada pela ISO</a> e o contrato da adquirente.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="emv"><div class="eyebrow">CAPÍTULO 14　/　 BIFROST V3</div><h1>O que vem do cartão</h1><p>A aplicação que lê o cartão e o conector que fala com a adquirente têm tarefas diferentes. O Bifrost precisa saber quais dados recebeu, como preservá-los e onde encaixá-los na mensagem de cada parceiro.</p>
+<h2 id="emv-h0">Do leitor à resposta</h2><figure><a href="figuras/emv-1.svg" target="_blank" rel="noopener"><img src="figuras/emv-1.svg" alt="Do leitor à resposta"></a><figcaption>Do leitor à resposta · <a target="_blank" rel="noopener" href="figuras/emv-1.svg">Ampliar ↗</a></figcaption></figure><p>O componente de leitura executa a interação com cartão ou dispositivo conforme sua especificação. O PDV acompanha a jornada. O gateway preserva os dados necessários e valida o que está no contrato. Não pressupor o mesmo encerramento para <a href="https://www.emvco.com/emv-technologies/emv-contact-chip/">chip com contato</a> e <a href="https://www.emvco.com/emv-technologies/emv-contactless-chip/">aproximação</a>. Uma compra web digitada não tem essa leitura.</p>
+<h2 id="emv-h1">Um exemplo de nove bytes</h2><pre><code>9F 02   06   00 00 00 01 00 00
+└ tag   └ n  └ seis bytes de valor</code></pre><p>No exemplo didático da tag <code>9F02</code>, o identificador ocupa dois bytes. <code>06</code> dá o comprimento em bytes do valor. Interpretar os seis bytes como doze dígitos decimais compactados resulta em 10000 unidades menores. Com BRL e duas casas, são R$ 100,00. A moeda e o expoente não são determinados pela tag sozinha. O exemplo não representa uma transação completa. <a href="huginn.html">Campos usados pelo Huginn, seção 4.7</a>.</p>
+<p><strong>Leitura BER-TLV proposta.</strong> Ler o identificador completo, incluindo continuações quando indicadas. Interpretar o comprimento definido, curto ou longo, validar limites antes de avançar e consumir exatamente o número de bytes anunciado. Para valores construídos, respeitar a fronteira do contêiner e limitar profundidade. Preservar bytes, ordem e ocorrências conforme o contrato. Uma estrutura com campo repetido não deve virar silenciosamente um dicionário que guarda apenas o último valor.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Dado</th>
+<th>Tratamento esperado</th>
+<th>Caso a exercitar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>9F02</code> e <code>5F2A</code></td>
+<td>Conferir valor e moeda contra o pedido conforme a operação.</td>
+<td>Valor divergente, moeda incompatível e comprimento truncado.</td>
+</tr>
+<tr>
+<td><code>9F26</code></td>
+<td>Preservar o criptograma como binário opaco.</td>
+<td>Zeros iniciais, bytes não imprimíveis e tamanho incompatível.</td>
+</tr>
+<tr>
+<td><code>91</code>, <code>71</code> e <code>72</code></td>
+<td>Encaminhar dados de autenticação e instruções de retorno quando previstos.</td>
+<td>Retorno ausente, múltiplas instruções e ordem preservada.</td>
+</tr>
+<tr>
+<td>Campo externo do parceiro</td>
+<td>Distinguir o contêiner proprietário de uma sequência de tags EMV.</td>
+<td>Mesmo conteúdo EMV em <code>55</code> e no subcampo previsto da <a href="SPEC-012.html">SPEC-012</a>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="emv-h2">O que precisa de versão</h2><p>O catálogo da EMVCo identifica <a href="https://www.emvco.com/documents-search/?post_id=80375&amp;type=specifications">Book 3, Application Specification, v4.4</a> para contato. O download completo exige acesso no catálogo consultado. Não se presume que esse livro cubra todos os kernels de aproximação. Registrar livro, boletins aplicáveis, kernel, versão do leitor e perfil da adquirente na matriz de ensaio. Os exemplos de tags acima vêm do acervo Bifrost. Validar o detalhe normativo vigente antes de certificar.</p>
+<p>A carga de aplicações, chaves públicas e faixas de cartões segue a <a href="SPEC-032.html">SPEC-032</a>. Testar uma atualização interrompida e o retorno à última configuração íntegra. Observar o identificador da versão usada em cada caso sem registrar o conteúdo bruto da compra.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="biblioteca"><div class="eyebrow">CAPÍTULO 15　/　 BIFROST V3</div><h1>O que a b8583 já permite provar</h1><p>Há código aproveitável. A revisão de <code>master</code> consultada no <a href="https://github.com/bifrost-project/b8583/tree/2652ee8019229eb9cc47c945253cd384cce5b885">GitHub</a> é <code>2652ee8</code>. O diretório local estava em <code>0dbd351</code> e não havia diferença em <code>src/main</code> entre essas duas revisões. O projeto declara <code>0.1.0-SNAPSHOT</code> no POM. A consulta não comprova publicação em um registro de pacotes.</p>
+<blockquote>Atualização do ensaio. A <a href="https://github.com/bifrost-project/b8583/pull/25">correção da biblioteca</a> em <code>a5eecb4</code> mantém <code>200</code> no perfil compacto e exige <code>BASE_2021_PREFIXED</code> para <code>2200</code>. Os dois preservam os campos 3 e 4 nos vetores de teste. Tentar escrever quatro dígitos no perfil compacto agora gera erro explícito. A <a href="https://github.com/bifrost-project/authorizer-simulator/pull/37">correção do simulador</a> em <code>f500123</code> mantém três dígitos na entrada e na saída do perfil compacto. O exemplo abaixo reproduz o defeito na revisão antiga. O teste atualizado está em <a href="https://github.com/bifrost-project/b8583/blob/a5eecb47059794daa679a829a303053ce42f9336/src/test/java/com/bifrost/b8583/pack/MtiWidthTest.java">MtiWidthTest.java</a>.</blockquote><h2 id="biblioteca-h0">Uma falha reproduzida</h2><p>Em <code>2652ee8</code>, o perfil <code>BASE_2021</code> aceita escrever <code>2200</code>. Ao ler os mesmos bytes, recupera <code>220</code> e perde os campos 3 e 4. Essa assimetria é demonstrável sem assumir qual edição comercial deveria ser suportada.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Perfil do código</th>
+<th>Entrada</th>
+<th>Leitura</th>
+<th>Operação e valor</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>BASE_1987</td>
+<td>0200</td>
+<td>0200</td>
+<td>3000 e 10000</td>
+<td>Preservados</td>
+</tr>
+<tr>
+<td>BASE_1993</td>
+<td>1200</td>
+<td>1200</td>
+<td>3000 e 10000</td>
+<td>Preservados</td>
+</tr>
+<tr>
+<td>BASE_2021</td>
+<td>200</td>
+<td>200</td>
+<td>3000 e 10000</td>
+<td>Preservados</td>
+</tr>
+<tr>
+<td>BASE_2021</td>
+<td>2200</td>
+<td>220</td>
+<td>Ausentes</td>
+<td>Falha</td>
+</tr>
+</tbody></table></div>
+<p>O <a href="provas/Verifica.java">teste em Java</a> usa apenas dois campos sintéticos. A primeira comparação literal encontrou remoção do preenchimento com zeros nos campos numéricos. A verificação final compara os valores normalizados, o tipo, os campos presentes e os bytes da recodificação. <a href="provas/resultado.txt">Saída completa</a>. O processo terminou com código 1 por um caso falho em quatro. Na reprodução inicial foi executado apenas o ensaio isolado.</p>
+<h2 id="biblioteca-h1">Por que o mapa muda de lugar</h2><ul>
+<li><a href="https://github.com/bifrost-project/b8583/blob/2652ee8019229eb9cc47c945253cd384cce5b885/src/main/java/com/bifrost/b8583/dialect/IsoVersion.java#L76-L105">IsoVersion.java</a> aceita três ou quatro dígitos no perfil 2021 e declara largura de leitura três.</li>
+<li><a href="https://github.com/bifrost-project/b8583/blob/2652ee8019229eb9cc47c945253cd384cce5b885/src/main/java/com/bifrost/b8583/pack/IsoPacker.java#L112-L118">IsoPacker.java</a> escreve conforme o comprimento do valor convertido. <a href="https://github.com/bifrost-project/b8583/blob/2652ee8019229eb9cc47c945253cd384cce5b885/src/main/java/com/bifrost/b8583/unpack/IsoUnpacker.java#L87-L105">IsoUnpacker.java</a> lê a largura do perfil.</li>
+<li>Com <code>2200</code> o quarto dígito passa a fazer parte do mapa seguinte. O teste demonstra a perda no par específico de operações. Não permite concluir que uma venda real foi afetada.</li>
+</ul>
+<h2 id="biblioteca-h2">Como reproduzir fora do projeto</h2><p>Com JDK 21, na raiz da pasta v3/guia, apontar <code>REPO</code> para o clone local e <code>SLF</code> para o arquivo da dependência. O ensaio usa uma pasta temporária exclusiva e não altera a biblioteca.</p>
+<pre><code>REPO=../../../b8583
+SLF=&quot;$HOME/.m2/repository/org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20.jar&quot;
+D=$(mktemp -d)
+git -C &quot;$REPO&quot; archive 2652ee8019229eb9cc47c945253cd384cce5b885 src/main/java | tar -xf - -C &quot;$D&quot;
+find &quot;$D/src/main/java&quot; -name '*.java' &gt; &quot;$D/list&quot;
+javac -proc:none --module-path &quot;$SLF&quot; -d &quot;$D/classes&quot; @&quot;$D/list&quot;
+javac -proc:none -cp &quot;$D/classes:$SLF&quot; -d &quot;$D/test&quot; provas/Verifica.java
+java -cp &quot;$D/classes:$D/test:$SLF&quot; Verifica</code></pre><h2 id="biblioteca-h3">Critério para uma correção futura</h2><p>Preservar o perfil de três posições já usado. Rejeitar entradas incompatíveis antes de escrever ou criar um perfil separado com largura explícita e simétrica. Validar o tipo completo contra a edição contratada. Um quinto vetor precisa vir de fonte independente, com mensagem e mapa previstos em bytes, para evitar que o leitor e o escritor concordem no mesmo erro. Revisar também o consumidor no simulador antes de alterar a API pública.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="decisoes"><div class="eyebrow">CAPÍTULO 16　/　 BIFROST V3</div><h1>Onde as versões discordam</h1><p>Em caso de conflito, prevalecem as regras de produto esclarecidas nesta conversa. O acervo ao final mantém a redação de origem para auditoria. Os ajustes técnicos abaixo são propostas para validação, sem alteração das especificações originais.</p>
+<p><a id="d1"></a></p>
+<h2 id="decisoes-h0">01 · A demora não pode cancelar uma compra boa</h2><p><strong>Conflito de produto.</strong> O <a href="huginn.html">Huginn, seções 3.2 e 5.12</a> prevê repetir a operação ou desfazer em outro ambiente. O teste E2E-030 da <a href="SPEC-040.html">SPEC-040</a> exige um desfazimento automático quando a resposta atrasa. A lista de interfaces do gateway não define como o cliente recupera o desfecho e o comprovante.</p>
+<p><strong>Correção do roteiro.</strong> Retirar essa expectativa automática do futuro teste. Dividir o caso em resposta perdida com venda existente, inexistência comprovada e situação incerta com pedido explícito de último recurso. Bloquear nova autorização por mera troca de rota. Aferir o efeito no simulador.</p>
+<p><a id="d2"></a></p>
+<h2 id="decisoes-h1">02 · Quem pode confirmar uma venda?</h2><p><strong>Conflito de produto.</strong> O <a href="huginn.html">Huginn, seções 3.5, 5.9 e 8</a> espera sinal de impressão, trata a confirmação como interna e sugere buscar toda pendência sem horário de confirmação. Uma pendência à espera da loja pode ser confundida com uma confirmação pronta para reenvio.</p>
+<p><strong>Regra atual.</strong> O sistema da loja envia uma segunda requisição quando finaliza. Só depois disso o gateway pode encaminhá-la. A política do parceiro rege a ausência. Exigir que o processo de reenvio acorde antes da conclusão e produza zero mensagens. Depois <a href="#confirmacao">simular os dois comportamentos</a>.</p>
+<h2 id="decisoes-h2">03 · O mesmo pedido cabe duas vezes no banco</h2><p><strong>Incompatibilidade estrutural.</strong> A seção 2.5 do <a href="huginn.html">Huginn</a> define a chave por estabelecimento. A seção 3.6 e a <a href="SPEC-021.html">SPEC-021</a> incluem <code>created_at</code> na unicidade. A17 às 18h e A17 às 18h01 são pares diferentes. A reserva em outro banco também não enxerga essa restrição.</p>
+<p><strong>Proposta.</strong> Reservar a chave por vínculo e tipo de comando antes do envio, manter os eventos em histórico separado e transferir o índice quando mudar o dono. Verificar concorrência, virada do dia, cache vazio, valores divergentes e repetição após migração.</p>
+<h2 id="decisoes-h3">04 · A conta de tempo não fecha</h2><p>No cenário presencial do <a href="huginn.html">Huginn, 3.1–3.2</a>, três tentativas completas de 12 s e esperas de 1 e 2 s consumiriam <strong>39 s</strong>. O limite interno é 14 s. O <a href="muninn.html">Muninn</a> exemplifica 35 s fixos por configuração, que correspondem ao cenário digitado. Versões distintas podem terminar a mesma operação em momentos diferentes.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Perfil histórico</th>
+<th align="right">Parceiro</th>
+<th align="right">Gateway</th>
+<th align="right">Cliente</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Presencial</td>
+<td align="right">12 s</td>
+<td align="right">14 s</td>
+<td align="right">17 s</td>
+</tr>
+<tr>
+<td>Digitado</td>
+<td align="right">30 s</td>
+<td align="right">32 s</td>
+<td align="right">35 s</td>
+</tr>
+<tr>
+<td>Transporte</td>
+<td align="right">5 s</td>
+<td align="right">7 s</td>
+<td align="right">10 s</td>
+</tr>
+</tbody></table></div>
+<p>Proposta de prazo único por intenção com orçamento restante. Retentar somente se couber e houver certeza de que o primeiro envio não produziu efeito, ou garantia contratual equivalente. Em caso de dúvida, consultar. Não confundir tempo limite com meta de latência.</p>
+<h2 id="decisoes-h4">05 · O simulador não entende todas as mensagens que o teste exige</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fonte</th>
+<th>Divergência</th>
+<th>Prova a produzir no laboratório</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="SPEC-020.html">SPEC-020</a> × <a href="SPEC-040.html">SPEC-040, 7.3</a></td>
+<td>Uma pede eco <code>1804/1814</code>, outra <code>1800/1810</code> para 1993.</td>
+<td>Selecionar pelo perfil. Testar ambos e a rejeição de um par não habilitado.</td>
+</tr>
+<tr>
+<td><code>IsoMessageHandler.java</code>, linhas 44–47 e 124–130, em <code>0d89878</code></td>
+<td>O despacho local distingue <code>1100</code>, <code>1804</code>, <code>1200</code>, <code>1420</code>. Não há caso explícito para <code>1202</code> nem <code>1400</code> nesse ponto.</td>
+<td>Capturar confirmação e desfazimento em mensagens sintéticas. Cobrir <code>1400/1410</code>, sem equiparar a <code>1420/1430</code>.</td>
+</tr>
+<tr>
+<td><a href="SPEC-040.html">SPEC-040</a> × <a href="SPEC-042.html">SPEC-042</a></td>
+<td>Voucher aparece no caso E2E-005 e também entre produtos adiados.</td>
+<td>Distinguir autorização básica de saldo, regras especiais e aprovação parcial. Marcar suporte por variante.</td>
+</tr>
+</tbody></table></div>
+<p>Separar teste de dialeto de homologação comercial. Uma biblioteca e um simulador podem compartilhar o mesmo erro. Comparar também com vetores independentes e autorizados do parceiro.</p>
+<h2 id="decisoes-h5">06 · O registro é imutável ou pode ser atualizado?</h2><p>Os <a href="padroes.html">padrões globais</a> e <a href="adrs.html">ADR-029</a> descrevem publicação e tabela de contingência. O <a href="huginn.html">Huginn, 3.6</a> promete apenas inserções, mas altera <code>published_at</code> nos eventos. A <a href="SPEC-040.html">SPEC-040</a> espera publicação por outbox. Uma queda após gravar e antes de publicar é a janela a fechar.</p>
+<p><strong>Proposta.</strong> Gravar evento imutável e pendência de publicação mutável juntos em tabelas distintas. Publicar fora da resposta. Aceitar repetição do evento no consumidor com deduplicação por identificador. Testar interrupção antes do envio e depois do aceite do broker. A solução adiciona escrita e manutenção da fila. <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">Referência sobre publicação transacional</a>.</p>
+<h2 id="decisoes-h6">07 · Endereço temporário não transfere o passado</h2><p><a href="muninn.html">Muninn</a> prevê desvio para uma reserva. A <a href="SPEC-035.html">SPEC-035</a> preserva os dados quentes na origem. Os dois caminhos não bastam para descobrir uma venda antiga se a origem sumir. Além disso, a SPEC-035 descreve <code>x-failover-origin</code> com Stamp enquanto Huginn 5.12 e 8 esperam Cell apenas em <code>/reverse</code>.</p>
+<p><strong>Proposta.</strong> Tornar origem de Stamp e Cell campos distintos, conferir procedência na aplicação e vincular a operação à geração original. Validar com devolução parcial depois da mudança e duas origens potencialmente ativas. O <a href="#alocacao">protocolo de corte</a> recusa promoção insegura.</p>
+<h2 id="decisoes-h7">08 · Um cliente problemático pode atingir os demais pelo cache</h2><p>A <a href="visao.html">visão geral</a> separa PostgreSQL por Cell mas compartilha Dragonfly por Stamp. <a href="heimdall.html">Heimdall</a> está na gestão global e descreve o mesmo cache do Huginn regional. Nessa configuração a fronteira de falha do cache fica ambígua.</p>
+<p>Separar o cache de descoberta dos regionais, conter a rajada antes das consultas caras e colocar a quarentena em infraestrutura separada. Comparar os ambientes com e sem cache. Medir também o efeito no catálogo central.</p>
+<h2 id="decisoes-h8">09 · O primeiro serviço depende de quem ainda não nasceu</h2><p>A <a href="SPEC-030.html">SPEC-030</a> requer status e código do Vanir. A <a href="SPEC-031.html">031</a> depende da 030. A <a href="SPEC-033.html">033</a> depende da 030 e materializa o ambiente esperado por parte das outras. O <a href="base-v3.html">índice antigo</a> deixa descoberta e SDK fora dos cartões numerados.</p>
+<p>Quebrar o ciclo com identidades sintéticas e contratos de teste. Entregar primeiro a confiança mínima. Depois ligar o cadastro real e provar a integração antes de promover. Criar trabalho explícito para descoberta, SDK, identidade web e recuperação.</p>
+<h2 id="decisoes-h9">10 · O canal digital não tem leitor</h2><p><a href="muninn.html">Muninn</a> inclui web. <a href="huginn.html">Huginn, 2.2 e 5.1</a> pede dispositivo vinculado e dados de terminal. Exigir uma maquininha fictícia introduziria dados sem sentido. A proposta é ter identidade autenticada da aplicação vinculada à loja e validar campos por canal. Provar compra web sem dispositivo físico e rejeitar troca de loja.</p>
+<h2 id="decisoes-h10">11 · Um recurso não pode ter dois administradores</h2><p>A <a href="SPEC-003.html">SPEC-003</a> coloca Terraform na fundação. <a href="sindri.html">Sindri</a> e <a href="SPEC-033.html">SPEC-033</a> usam Crossplane e CAPI. Não há conflito se cada recurso tiver um único responsável. Documentar a passagem da fundação para os operadores. Reaplicar os dois planos e verificar se um desfaz o trabalho do outro.</p>
+<h2 id="decisoes-h11">12 · O que vale do Svalinn antigo</h2><p>O acervo local <code>svalinn/docs/specs/FEATURE-IMPLEMENTATION-MAP.md</code> inclui consenso PoA. Os <a href="adrs.html">ADRs da plataforma</a> e o <a href="base-v2.html">histórico</a> retiraram a cadeia anterior. Reaproveitar emissão, rotação, revogação, auditoria e identidades. Não incluir consenso, sidecars opcionais ou contratos legados na primeira venda sem uma necessidade comprovada.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="requisitos"><div class="eyebrow">CAPÍTULO 17　/　 BIFROST V3</div><h1>O que precisa ser verdade</h1><p>O resultado esperado é uma compra explicável de ponta a ponta e uma falha de cliente que se consegue conter. Os requisitos abaixo valem para mais de uma jornada. Cada ficha detalha o comportamento e o teste correspondente.</p>
+<h2 id="requisitos-h0">Quem participa das decisões</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Interessado</th>
+<th>Necessidade</th>
+<th>Evidência e responsabilidade proposta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Comprador e loja</td>
+<td>Sem cobrança indevida, com via recuperável</td>
+<td>Produto valida linguagem e desfecho nos três canais. Lojista indica como finaliza.</td>
+</tr>
+<tr>
+<td>Integradora e fabricante do canal</td>
+<td>Contrato estável e recuperável após reinício</td>
+<td>Integradora prova persistência da referência e reenvio correto por versão.</td>
+</tr>
+<tr>
+<td>Adquirente, bandeira e emissor</td>
+<td>Mensagens e vínculos compreendidos</td>
+<td>Homologação registra regras de cada produto junto à adquirente, inclusive silêncio e consulta.</td>
+</tr>
+<tr>
+<td>Operação e suporte financeiro</td>
+<td>Descobrir origem, estado e pendência</td>
+<td>Plantão demonstra caso com resposta tardia e encaminhamento para conferência.</td>
+</tr>
+<tr>
+<td>Risco, segurança e privacidade</td>
+<td>Limitar acesso e exposição, reagir a fraude</td>
+<td>Responsáveis validam permissões, vigência, revogação e trilha.</td>
+</tr>
+<tr>
+<td>Plataforma e custos</td>
+<td>Mudar destino e dimensionar reserva</td>
+<td>Engenharia comprova independência, uso, folga e retorno. Comercial delimita a garantia vendida.</td>
+</tr>
+<tr>
+<td>Engenharia e qualidade</td>
+<td>Entregar incrementos verificáveis</td>
+<td>Autoria entrega testes e versões. Revisão independente confronta resultados com a jornada.</td>
+</tr>
+</tbody></table></div>
+<h2 id="requisitos-h1">Requisitos funcionais e aceite</h2><div class="scroll"><table><thead><tr><th>Requisito</th><th>Aceite na jornada ou fluxo</th><th>Operações</th><th>Qualidade</th></tr></thead><tbody><tr><td><b>RF01</b> · Ativar só o vínculo aprovado, com produto e destino prontos.</td><td><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J02">J02</a></td><td><a href="#OP10">OP10</a> · <a href="#OP12">OP12</a></td><td>RNF05 RNF06</td></tr><tr><td><b>RF02</b> · Separar autorização e confirmação explícita do cliente.</td><td><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J07">J07</a></td><td><a href="#OP01">OP01</a> · <a href="#OP05">OP05</a> · <a href="#OP06">OP06</a></td><td>RNF01 RNF08</td></tr><tr><td><b>RF03</b> · Recuperar resultado e comprovante nos canais integrados.</td><td><a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J07">J07</a></td><td><a href="#OP01">OP01</a> · <a href="#OP07">OP07</a> · <a href="#OP08">OP08</a></td><td>RNF01 RNF08</td></tr><tr><td><b>RF04</b> · Arbitrar o desfazimento e verificar compensações incertas.</td><td><a href="jornadas.html#J05">J05</a> · <a href="jornadas.html#J06">J06</a></td><td><a href="#OP01">OP01</a> · <a href="#OP06">OP06</a> · <a href="#OP07">OP07</a></td><td>RNF01 RNF03</td></tr><tr><td><b>RF05</b> · Devolver um valor dentro do saldo e preservar a ligação com a venda.</td><td><a href="jornadas.html#J08">J08</a></td><td><a href="#OP07">OP07</a> · <a href="#OP12">OP12</a> · <a href="#OP16">OP16</a></td><td>RNF01 RNF03</td></tr><tr><td><b>RF06</b> · Conter excesso por filial e por integradora mantendo vendas.</td><td><a href="jornadas.html#J09">J09</a> · <a href="jornadas.html#J10">J10</a></td><td><a href="#OP11">OP11</a> · <a href="#OP12">OP12</a> · <a href="#OP13">OP13</a></td><td>RNF02 RNF04</td></tr><tr><td><b>RF07</b> · Bloquear e isolar por fraude, com revisão para liberar.</td><td><a href="jornadas.html#J11">J11</a> · <a href="jornadas.html#J12">J12</a></td><td><a href="#OP09">OP09</a> · <a href="#OP13">OP13</a></td><td>RNF02 RNF06</td></tr><tr><td><b>RF08</b> · Alocar e mudar destino com continuidade de consulta.</td><td><a href="jornadas.html#J13">J13</a> · <a href="jornadas.html#J14">J14</a></td><td><a href="#OP11">OP11</a> · <a href="#OP12">OP12</a> · <a href="#OP14">OP14</a></td><td>RNF03 RNF05</td></tr><tr><td><b>RF09</b> · Provisionar e reconciliar infraestrutura sob demanda.</td><td><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J13">J13</a> · <a href="jornadas.html#J14">J14</a></td><td><a href="#OP02">OP02</a> · <a href="#OP11">OP11</a></td><td>RNF03 RNF09</td></tr><tr><td><b>RF10</b> · Distinguir falha de registro e falha de publicação.</td><td><a href="jornadas.html#J15">J15</a></td><td><a href="#OP05">OP05</a> · <a href="#OP15">OP15</a></td><td>RNF01 RNF05 RNF08</td></tr><tr><td><b>RF11</b> · Versionar dialetos, tabelas e regras por parceiro.</td><td><a href="jornadas.html#J02">J02</a> · <a href="jornadas.html#J16">J16</a></td><td><a href="#OP03">OP03</a> · <a href="#OP10">OP10</a> · <a href="#OP16">OP16</a></td><td>RNF05 RNF07</td></tr><tr><td><b>RF12</b> · Emitir, renovar, revogar e auditar identidades de cada canal.</td><td><a href="jornadas.html#J02">J02</a> · <a href="jornadas.html#J11">J11</a></td><td><a href="#OP09">OP09</a> · <a href="#OP12">OP12</a></td><td>RNF06</td></tr><tr><td><b>RF13</b> · Validar protocolos e simular falhas repetíveis.</td><td><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J16">J16</a></td><td><a href="#OP02">OP02</a> · <a href="#OP03">OP03</a> · <a href="#OP04">OP04</a></td><td>RNF07 RNF09</td></tr><tr><td><b>RF14</b> · Tratar pré-autorização, expiração e captura vinculada.</td><td><a href="jornadas.html#J17">J17</a></td><td><a href="#OP17">OP17</a></td><td>RNF01 RNF07</td></tr><tr><td><b>RF15</b> · Qualificar transporte, benefícios e facilitadores separadamente.</td><td><a href="trilhas.html#F071">F071</a> · <a href="trilhas.html#F072">F072</a> · <a href="trilhas.html#F073">F073</a> · <a href="trilhas.html#F074">F074</a> · <a href="trilhas.html#F075">F075</a></td><td><a href="#OP18">OP18</a></td><td>RNF01 RNF07</td></tr><tr><td><b>RF16</b> · Acompanhar no console o estado e a idade de cada pendência.</td><td><a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J15">J15</a></td><td><a href="#OP14">OP14</a> · <a href="#OP15">OP15</a></td><td>RNF05 RNF08</td></tr></tbody></table></div>
+<h2 id="requisitos-h2">Qualidade exigida por cenário</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Requisito e medida</th>
+<th>Situação de prova</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RNF01</td>
+<td>Integridade da compra. Zero segunda cobrança ou desfazimento não solicitado pelo gateway nos ensaios de recuperação.</td>
+<td>Repetir pedido no mesmo segundo, após reinício e em outro ambiente. Contar efeitos externos e conferir o comprovante.</td>
+</tr>
+<tr>
+<td>RNF02</td>
+<td>Isolamento. A fila de consulta de um grupo não consome a capacidade de venda dos demais.</td>
+<td>Comparar controle saudável sob quatro rajadas. Fixar carga, p99 e margem aceitável antes do ensaio.</td>
+</tr>
+<tr>
+<td>RNF03</td>
+<td>Recuperação. Um dono de escrita por vínculo, origem histórica preservada e objetivo de retirada de Stamp da SPEC-035.</td>
+<td>Cortar comunicação, conferir gerações e demonstrar devolução da compra anterior.</td>
+</tr>
+<tr>
+<td>RNF04</td>
+<td>Desempenho. Publicar percentis regional e por parceiro, erros e volume.</td>
+<td>Metas históricas p95 do Huginn abaixo de 150 ms e p99 regional abaixo de 200 ms. Fixar fronteiras e carga de referência antes de adotar como compromisso.</td>
+</tr>
+<tr>
+<td>RNF05</td>
+<td>Atualidade. Medir tempo de propagação e idade real do dado em cada destino.</td>
+<td>Interromper eventos e medir atraso de mapa, cadastro e relatório. Meta histórica abaixo de 5 s para mapa crítico e atraso de consumo.</td>
+</tr>
+<tr>
+<td>RNF06</td>
+<td>Confiança e privacidade. Vínculo verificado, acesso mínimo e operação sensível auditável.</td>
+<td>Revogar durante troca de rota, conferir propagação, negar acesso cruzado e revisar registros filtrados.</td>
+</tr>
+<tr>
+<td>RNF07</td>
+<td>Evolução de protocolo. Preservar versão e conteúdo das operações abertas.</td>
+<td>Comparar bytes com vetor independente, atualizar perfil e confirmar compra antiga.</td>
+</tr>
+<tr>
+<td>RNF08</td>
+<td>Operabilidade. Toda pendência tem origem, idade, responsável e próxima ação.</td>
+<td>Reconstituir A17 entre canais, filas, histórico e comprovante com o relatório atrasado.</td>
+</tr>
+<tr>
+<td>RNF09</td>
+<td>Reprodutibilidade. Provar a mesma revisão de ponta a ponta.</td>
+<td>Ambiente limpo, contrato versionado, parâmetros fixados, execução e retorno documentados.</td>
+</tr>
+</tbody></table></div>
+<p>Os limites de capacidade por cliente, a duração de retenção da via e as janelas por adquirente não foram fixados nesta conversa. Usar os números de demonstração para experimento, nunca como compromisso contratado.</p>
+<h2 id="requisitos-h3">Quando o trabalho pode avançar</h2><p>Para entrar em desenvolvimento, o objetivo precisa de ator, cenário, estado de partida, interfaces, regras de exceção, dados de teste e responsável pelo aceite. Deixar a parte materialmente indefinida em refinamento. Para encerrar, comprovar caminhos positivo e negativo, concorrência e retorno quando aplicáveis. Juntar versões, testes executados, falhas, itens ignorados, revisão, CI e evidência do comportamento visível.</p>
+<p>A <a href="cobertura.html">matriz de navegação</a> conserva as fontes. O <a href="#plano">plano de implementação</a> ordena dependências. Os <a href="#forge">pacotes de trabalho</a> detalham tarefas e saídas.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="plano"><div class="eyebrow">CAPÍTULO 18　/　 BIFROST V3</div><h1>A ordem para construir</h1><p>A primeira demonstração deve mostrar uma venda autorizada, a segunda requisição de confirmação e a recuperação do comprovante depois de uma interrupção. A segunda demonstração deve mover só quem está causando o problema. São as duas provas que justificam a plataforma.</p>
+<h2 id="plano-h0">O que pode esperar</h2><p>Começar com cliente sintético, uma Cell e um simulador. Uma segunda Cell e uma área de quarentena entram para provar isolamento. Um ambiente simulado não comprova independência física. Multi-cloud, console completo e expansão de produtos entram depois de validar as decisões mais caras de desfazer.</p>
+<h2 id="plano-h1">O que pode nascer em paralelo</h2><figure><a href="figuras/plano-1.svg" target="_blank" rel="noopener"><img src="figuras/plano-1.svg" alt="O que pode nascer em paralelo"></a><figcaption>O que pode nascer em paralelo · <a target="_blank" rel="noopener" href="figuras/plano-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Caminho que condiciona a primeira demonstração.</strong> Definir os contratos, preparar ambiente e biblioteca em paralelo, juntar os dois no simulador e só então exercitar o gateway. A integração sintética dos canais permite começar a provar o produto sem aguardar infraestrutura multi-cloud.</p>
+<p><strong>Segunda frente.</strong> Assim que houver ambiente mínimo, iniciar confiança, depois cadastro e capacidade em paralelo. O encontro com a primeira frente ocorre na OP12, quando o destino passa a ser resolvido com uma identidade real do ambiente de teste.</p>
+<p><strong>Último encontro.</strong> Quarentena e recuperação de falhas parciais podem evoluir em paralelo com ambientes de ensaio separados. Evacuação depende da capacidade de conter e realocar. O ensaio do parceiro precisa das duas frentes. Este é um grafo de precedência. Prazo e caminho crítico em dias dependem de estimativas ainda não realizadas.</p>
+<h2 id="plano-h2">Sequência proposta</h2><div class="case"><div class="eyebrow">O1 / Engenharia</div><h2>Provar a comunicação</h2><p><a href="#OP01">OP01 · Fechar o vocabulário da venda</a><br>Mapa de estados revisado e contratos com exemplos positivos, negativos e inconclusivos. <small>Ponto de partida</small></p><p><a href="#OP02">OP02 · Subir um ambiente mínimo repetível</a><br>Inventário do ambiente, versões, teste de prontidão e reinício com dados preservados. <small>Após OP01</small></p><p><a href="#OP03">OP03 · Fixar os bytes do contrato</a><br>Comparação hexadecimal por campo, ida e volta e relatório de compatibilidade. <small>Após OP01</small></p><p><a href="#OP04">OP04 · Criar uma contraparte que também falha</a><br>Matriz de mensagens esperadas e observadas com relógio virtual e cenários por estabelecimento e terminal. <small>Após OP02 e OP03</small></p></div><div class="case"><div class="eyebrow">O2 / Produto</div><h2>Preservar uma venda completa</h2><p><a href="#OP05">OP05 · Autorizar uma única vez</a><br>Contagem externa, comandos reservados, histórico por venda e teste de interrupção. <small>Após OP04</small></p><p><a href="#OP06">OP06 · Receber a segunda requisição</a><br>Linha do tempo por parceiro cobrindo duplicata e retorno tardio. <small>Após OP05</small></p><p><a href="#OP07">OP07 · Restituir a venda e o comprovante</a><br>Uma venda externa, zero desfazimentos indevidos, evidência da via e um caso de compensação solicitada. <small>Após OP06</small></p><p><a href="#OP08">OP08 · Demonstrar os canais de ponta a ponta</a><br>Relatório por canal e perfil com causa, referência, resultado e versão. <small>Após OP07</small></p></div><div class="case"><div class="eyebrow">O3 / Engenharia</div><h2>Dar endereço e identidade</h2><p><a href="#OP09">OP09 · Estabelecer confiança mínima</a><br>Contratos e ensaio de renovação, revogação e recusa em reserva. <small>Após OP02</small></p><p><a href="#OP10">OP10 · Vincular integradora, filial e produto</a><br>Eventos versionados, contrato de leitura e casos de atualização incompleta. <small>Após OP09</small></p><p><a href="#OP11">OP11 · Preparar origem, reserva e contenção</a><br>Inventário de recursos por domínio de falha e testes de prontidão e isolamento. <small>Após OP09</small></p><p><a href="#OP12">OP12 · Distribuir destino e proteger a origem</a><br>Prova de escrita exclusiva e devolução parcial após troca. <small>Após OP08 e OP10 e OP11</small></p></div><div class="case"><div class="eyebrow">O4 / Produto</div><h2>Limitar o impacto de falhas</h2><p><a href="#OP13">OP13 · Conter a rajada sem perder vendas</a><br>Séries antes, durante e depois, destino por vínculo e auditoria de saída. <small>Após OP12</small></p><p><a href="#OP14">OP14 · Evacuar e retornar sem dois donos</a><br>Cronologia completa, versões, pendências, janela de indisponibilidade e prova de retorno. <small>Após OP13</small></p><p><a href="#OP15">OP15 · Qualificar falhas parciais</a><br>Contagem por referência, ritmo de drenagem e limites medidos sob carga. <small>Após OP12</small></p></div><div class="case"><div class="eyebrow">O5 / Produto</div><h2>Qualificar parceiros e produtos</h2><p><a href="#OP16">OP16 · Habilitar um perfil de adquirente</a><br>Relatório por revisão e aceite do parceiro quando exigido. <small>Após OP14 e OP15</small></p><p><a href="#OP17">OP17 · Acrescentar reserva e captura</a><br>Matriz de expiração e recuperação de cada reserva. <small>Após OP16</small></p><p><a href="#OP18">OP18 · Separar transporte, benefícios e facilitadores</a><br>Matriz por produto e canal sem regressão no crédito básico. <small>Após OP16</small></p></div>
+<p>Os números das specs preservam a origem. A ordem acima é uma proposta de execução com experimentos antecipados. Um protótipo de contrato pode começar com dependências simuladas. Para declarar uma spec entregue, cumprir as dependências originais, resolver as divergências e executar os critérios completos da versão reconciliada.</p>
+<h2 id="plano-h3">Como os produtos entram sem contaminar o núcleo</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Frente</th>
+<th>Comportamento novo</th>
+<th>O que volta a ser testado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Crédito parcelado e débito</td>
+<td>Seleção de produto, parcelas e pagador dos encargos</td>
+<td>Incompatibilidade entre cartão e produto, valores, confirmação e via</td>
+</tr>
+<tr>
+<td><a href="SPEC-041.html">Pré-autorização</a></td>
+<td>Hotel reserva limite e captura uma vez, total ou parcialmente, respeitando expiração</td>
+<td>Duas capturas simultâneas, excesso, reserva expirada e liberação. Captura e confirmação continuam distintas.</td>
+</tr>
+<tr>
+<td><a href="SPEC-042.html">Transporte</a></td>
+<td>Entrada, saída, agregação e recuperação de dívida</td>
+<td>Ordem dos eventos, repetição de toque e janela própria</td>
+</tr>
+<tr>
+<td><a href="SPEC-042.html">Voucher e facilitador</a></td>
+<td>Benefício, saldo e vínculo com subestabelecimento</td>
+<td>Produto não habilitado, saldo insuficiente e escopo da loja</td>
+</tr>
+<tr>
+<td><a href="SPEC-044.html">Novos perfis</a></td>
+<td>Configuração versionada e retorno controlado</td>
+<td>Compras antigas continuam sob a versão em que nasceram</td>
+</tr>
+</tbody></table></div>
+<p><strong>Fora da missão.</strong> Base 2, repasses ao lojista e implementação da SPEC-043. A recuperação operacional de uma venda e as pendências de comunicação permanecem no núcleo.</p>
+<h2 id="plano-h4">O que impede avanço</h2><p>Não promover um perfil com resultado ambíguo tratado como recusa, mensagem de confirmação inventada pelo gateway ou comprovante irrecuperável no cenário positivo. Não promover realocação com dois destinos autorizados ao mesmo tempo. Não prometer isolamento físico com ensaio restrito a processos na mesma máquina. Não ativar uma adquirente real com prova exclusivamente do simulador.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article><article id="forge"><div class="eyebrow">CAPÍTULO 19　/　 BIFROST V3</div><h1>Do desenho ao Forge</h1><p><strong>Missão proposta</strong> — permitir que um sistema integrado faça uma venda, confirme sua conclusão, recupere o comprovante e continue atendendo enquanto o Bifrost contém uma falha em outro cliente.</p>
+<p>O <a href="forge/MISSAO.md">pacote em Markdown</a> e o <a href="forge/plano.json">mapa em JSON</a> preservam a ordem, as tarefas e as provas. São rascunhos para refinamento. Nenhum item foi criado no Forge. Os códigos locais não correspondem a números de Issues.</p>
+<h2 id="forge-h0">Antes de abrir trabalho</h2><ol>
+<li>Confirmar a revisão de cada repositório que receberá código. Vincular a missão aos objetivos de produto e engenharia. Registrar as regras do operador como critérios rastreáveis.</li>
+<li>Para cada operação abaixo, escolher um repositório responsável. Se o trabalho atravessar repositórios, dividir por contrato, provedor, consumidor e integração. Registrar os pais, a ordem e a revisão de base no momento de abrir a operação.</li>
+<li>Cada tarefa deve ter arquivos ou módulos próprios, entrada e saída, critério de aceitação e evidência. Uma tarefa não abre seu próprio PR no modelo de formulário consultado. A operação agrega revisão e entrega.</li>
+<li>Antes de promover, anexar resultado do teste, SHA, versão do perfil, relatório de cenários, revisão independente, CI e plano de retorno. Manter em rascunho enquanto uma decisão material daquela fatia estiver aberta.</li>
+</ol>
+<h2 id="forge-h1">Cinco objetivos para refinamento</h2><div class="list"><a href="forge/O1.md">O1 · Provar a comunicação ↗</a><a href="forge/O2.md">O2 · Preservar uma venda completa ↗</a><a href="forge/O3.md">O3 · Dar endereço e identidade ↗</a><a href="forge/O4.md">O4 · Limitar o impacto de falhas ↗</a><a href="forge/O5.md">O5 · Qualificar parceiros e produtos ↗</a></div>
+<p>A estrutura segue os campos dos modelos locais de objetivo, arquitetura de sistema e serviço, mapa de implementação, operação, tarefa e plano de teste. Os modelos exigem refinamento próprio por repositório. O material organiza os insumos e não simula o aceite do Forge.</p>
+<p><a href="forge/FLUXOS.md">Fluxos por domínio em Markdown</a> · <a href="#requisitos">Requisitos e aceite</a> · <a href="cobertura.html">Matriz de cobertura</a></p>
+<h2 id="forge-h2">Pacotes de trabalho</h2><section class="case" id="OP01"><div class="eyebrow">OP01 / O1 / Contrato</div><h2>Fechar o vocabulário da venda</h2><p>O acervo mistura autorização, impressão e conclusão.</p><b>Depende de</b> · nenhuma operação anterior<ol><li>Desenhar operações de autorizar, consultar, confirmar e desfazer com vínculos por canal.</li><li>Catalogar prova de existência e ausência, silêncio por parceiro e retorno de comprovante.</li><li>Validar exemplos de POS, PDV e web sem depender de entrega, papel ou leitor universal.</li></ol><p><b>Prova</b> · Mapa de estados revisado e contratos com exemplos positivos, negativos e inconclusivos.</p><p><b>Retorno</b> · Descartar a versão candidata sem mudar o perfil vigente.</p><a href="SPEC-002.html">SPEC-002</a> · <a href="SPEC-004.html">SPEC-004</a><p><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J05">J05</a> · <a href="jornadas.html#J06">J06</a> · <a href="jornadas.html#J07">J07</a></p><p><a href="trilhas.html#F002">F002</a> · <a href="trilhas.html#F048">F048</a> · <a href="trilhas.html#F050">F050</a> · <a href="trilhas.html#F064">F064</a> · <a href="trilhas.html#F065">F065</a> · <a href="trilhas.html#F076">F076</a> · <a href="trilhas.html#F094">F094</a> · <a href="trilhas.html#F097">F097</a></p><a href="forge/OP01.md">Abrir em Markdown ↗</a></section><section class="case" id="OP02"><div class="eyebrow">OP02 / O1 / Laboratório</div><h2>Subir um ambiente mínimo repetível</h2><p>Uma regressão hoje depende de serviços externos.</p><b>Depende de</b> · <a href="#OP01">OP01</a><ol><li>Preparar PostgreSQL, uma Cell de teste e stubs de identidade e cadastro.</li><li>Fixar perfil sintético, dados da Aurora e da Ipê e relógio controlável.</li><li>Recriar em diretório limpo e obter a mesma decisão para a mesma compra, sem dados reais.</li></ol><p><b>Prova</b> · Inventário do ambiente, versões, teste de prontidão e reinício com dados preservados.</p><p><b>Retorno</b> · Desligar a pilha isolada e preservar os resultados.</p><a href="SPEC-001.html">SPEC-001</a> · <a href="SPEC-002.html">SPEC-002</a> · <a href="SPEC-004.html">SPEC-004</a><p></p><p><a href="trilhas.html#F001">F001</a> · <a href="trilhas.html#F002">F002</a> · <a href="trilhas.html#F094">F094</a></p><a href="forge/OP02.md">Abrir em Markdown ↗</a></section><section class="case" id="OP03"><div class="eyebrow">OP03 / O1 / b8583</div><h2>Fixar os bytes do contrato</h2><p>A largura aceita para escrita diverge da leitura.</p><b>Depende de</b> · <a href="#OP01">OP01</a><ol><li>Reproduzir os quatro vetores da biblioteca e congelar os perfis legados.</li><li>Separar largura de rede, edição e dicionário. Adicionar bytes esperados independentes e casos Cielo de referência.</li><li>Nenhuma entrada aceita perde tipo ou campos. Comprimento inválido falha explicitamente. Vetor Cielo não ativa parceiro.</li></ol><p><b>Prova</b> · Comparação hexadecimal por campo, ida e volta e relatório de compatibilidade.</p><p><b>Retorno</b> · Selecionar a versão anterior da biblioteca e impedir uso do novo perfil.</p><a href="SPEC-010.html">SPEC-010</a> · <a href="SPEC-011.html">SPEC-011</a> · <a href="SPEC-012.html">SPEC-012</a><p><a href="jornadas.html#J16">J16</a></p><p><a href="trilhas.html#F076">F076</a> · <a href="trilhas.html#F077">F077</a> · <a href="trilhas.html#F078">F078</a> · <a href="trilhas.html#F079">F079</a> · <a href="trilhas.html#F080">F080</a> · <a href="trilhas.html#F081">F081</a> · <a href="trilhas.html#F082">F082</a></p><a href="forge/OP03.md">Abrir em Markdown ↗</a></section><section class="case" id="OP04"><div class="eyebrow">OP04 / O1 / Simulador</div><h2>Criar uma contraparte que também falha</h2><p>A suíte espera mensagens que o despacho local não reconhece.</p><b>Depende de</b> · <a href="#OP02">OP02</a> · <a href="#OP03">OP03</a><ol><li>Fixar eco por perfil, venda, consulta, confirmação, desfazimento e resposta tardia.</li><li>Simular perda de resposta antes e depois da efetivação e as duas políticas de silêncio.</li><li>Observar no simulador contagem de cada operação, inclusive recusa e desfazimento sem duplicação.</li></ol><p><b>Prova</b> · Matriz de mensagens esperadas e observadas com relógio virtual e cenários por estabelecimento e terminal.</p><p><b>Retorno</b> · Retirar a variante de falha e reusar as amostras anteriores.</p><a href="SPEC-020.html">SPEC-020</a> · <a href="SPEC-021.html">SPEC-021</a> · <a href="SPEC-022.html">SPEC-022</a> · <a href="SPEC-023.html">SPEC-023</a><p><a href="jornadas.html#J05">J05</a> · <a href="jornadas.html#J06">J06</a> · <a href="jornadas.html#J07">J07</a> · <a href="jornadas.html#J16">J16</a></p><p><a href="trilhas.html#F083">F083</a> · <a href="trilhas.html#F084">F084</a> · <a href="trilhas.html#F085">F085</a> · <a href="trilhas.html#F086">F086</a> · <a href="trilhas.html#F087">F087</a></p><a href="forge/OP04.md">Abrir em Markdown ↗</a></section><section class="case" id="OP05"><div class="eyebrow">OP05 / O2 / Huginn</div><h2>Autorizar uma única vez</h2><p>Dois pedidos simultâneos podem chegar ao parceiro.</p><b>Depende de</b> · <a href="#OP04">OP04</a><ol><li>Reservar intenção e comando no banco antes da transmissão, com vínculo e resumo de conteúdo.</li><li>Conectar o adaptador ao simulador e persistir resposta e evento sem depender do relatório.</li><li>Duas chamadas simultâneas e repetição após reinício produzem uma autorização. Valor trocado gera conflito. Recusa não confirma.</li></ol><p><b>Prova</b> · Contagem externa, comandos reservados, histórico por venda e teste de interrupção.</p><p><b>Retorno</b> · Fechar entrada para novas compras da variante e continuar consultas das existentes.</p><a href="SPEC-021.html">SPEC-021</a> · <a href="SPEC-040.html">SPEC-040</a><p><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J15">J15</a></p><p><a href="trilhas.html#F061">F061</a> · <a href="trilhas.html#F064">F064</a> · <a href="trilhas.html#F065">F065</a> · <a href="trilhas.html#F066">F066</a> · <a href="trilhas.html#F067">F067</a> · <a href="trilhas.html#F068">F068</a> · <a href="trilhas.html#F069">F069</a> · <a href="trilhas.html#F095">F095</a></p><a href="forge/OP05.md">Abrir em Markdown ↗</a></section><section class="case" id="OP06"><div class="eyebrow">OP06 / O2 / Huginn</div><h2>Receber a segunda requisição</h2><p>Uma rotina pode confirmar antes do término na loja.</p><b>Depende de</b> · <a href="#OP05">OP05</a><ol><li>Separar espera do cliente, confirmação recebida e ação elegível para envio.</li><li>Serializar confirmação e desfazimento. Usar política de silêncio fixada no pedido.</li><li>Antes do sinal da loja, zero confirmações do gateway. Depois, uma ação lógica. Políticas opostas produzem resultados distintos.</li></ol><p><b>Prova</b> · Linha do tempo por parceiro cobrindo duplicata e retorno tardio.</p><p><b>Retorno</b> · Suspender novos envios, preservar fila e conferir efeitos externos.</p><a href="SPEC-040.html">SPEC-040</a><p><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J05">J05</a> · <a href="jornadas.html#J07">J07</a></p><p><a href="trilhas.html#F061">F061</a> · <a href="trilhas.html#F064">F064</a> · <a href="trilhas.html#F065">F065</a> · <a href="trilhas.html#F066">F066</a> · <a href="trilhas.html#F067">F067</a> · <a href="trilhas.html#F068">F068</a> · <a href="trilhas.html#F069">F069</a> · <a href="trilhas.html#F095">F095</a></p><a href="forge/OP06.md">Abrir em Markdown ↗</a></section><section class="case" id="OP07"><div class="eyebrow">OP07 / O2 / Recuperação</div><h2>Restituir a venda e o comprovante</h2><p>Perda de resposta parece venda inexistente.</p><b>Depende de</b> · <a href="#OP06">OP06</a><ol><li>Implementar consulta com prova, via recuperável, estados pendentes e acesso restrito ao vínculo.</li><li>Tratar pedido de último recurso e arbitrar resposta tardia. Adaptar o E2E-030 antigo.</li><li>Recuperação positiva devolve a via sem outra cobrança. Ausência exige prova. Falha de consulta não dispara desfazimento por conta própria.</li></ol><p><b>Prova</b> · Uma venda externa, zero desfazimentos indevidos, evidência da via e um caso de compensação solicitada.</p><p><b>Retorno</b> · Conservar consulta e auditoria. Suspender novas compensações do perfil incerto.</p><a href="SPEC-040.html">SPEC-040</a><p><a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J05">J05</a> · <a href="jornadas.html#J06">J06</a> · <a href="jornadas.html#J07">J07</a> · <a href="jornadas.html#J08">J08</a></p><p><a href="trilhas.html#F068">F068</a> · <a href="trilhas.html#F069">F069</a></p><a href="forge/OP07.md">Abrir em Markdown ↗</a></section><section class="case" id="OP08"><div class="eyebrow">OP08 / O2 / Integração</div><h2>Demonstrar os canais de ponta a ponta</h2><p>O fluxo antigo pressupõe equipamento e papel.</p><b>Depende de</b> · <a href="#OP07">OP07</a><ol><li>Criar clientes de teste para POS, PDV com pinpad e servidor web.</li><li>Executar a mesma história com conclusão por documento fiscal, envio digital ou finalização da aplicação.</li><li>Reiniciar o cliente em cada fronteira. Recuperar A17 sem cobrar novamente, inclusive depois da confirmação.</li></ol><p><b>Prova</b> · Relatório por canal e perfil com causa, referência, resultado e versão.</p><p><b>Retorno</b> · Retirar a integração de teste sem apagar o histórico sintético.</p><a href="SPEC-040.html">SPEC-040</a><p><a href="jornadas.html#J03">J03</a> · <a href="jornadas.html#J04">J04</a></p><p><a href="trilhas.html#F027">F027</a> · <a href="trilhas.html#F057">F057</a> · <a href="trilhas.html#F058">F058</a> · <a href="trilhas.html#F059">F059</a> · <a href="trilhas.html#F060">F060</a></p><a href="forge/OP08.md">Abrir em Markdown ↗</a></section><section class="case" id="OP09"><div class="eyebrow">OP09 / O3 / Identidade</div><h2>Estabelecer confiança mínima</h2><p>A emissão e o cadastro têm dependência circular.</p><b>Depende de</b> · <a href="#OP02">OP02</a><ol><li>Preparar infraestrutura reproduzível e assinatura de teste com cadastro simulado.</li><li>Definir emissão, revogação, rotação e identidade de aplicativo sem leitor.</li><li>Código reutilizado e identidade revogada não autorizam. Rotação preserva vínculo apto.</li></ol><p><b>Prova</b> · Contratos e ensaio de renovação, revogação e recusa em reserva.</p><p><b>Retorno</b> · Voltar à configuração anterior ainda válida e bloquear identidades sem prova.</p><a href="SPEC-003.html">SPEC-003</a> · <a href="SPEC-030.html">SPEC-030</a><p><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J02">J02</a> · <a href="jornadas.html#J11">J11</a></p><p><a href="trilhas.html#F003">F003</a> · <a href="trilhas.html#F004">F004</a> · <a href="trilhas.html#F028">F028</a> · <a href="trilhas.html#F029">F029</a> · <a href="trilhas.html#F030">F030</a> · <a href="trilhas.html#F031">F031</a> · <a href="trilhas.html#F032">F032</a> · <a href="trilhas.html#F033">F033</a> · <a href="trilhas.html#F034">F034</a> · <a href="trilhas.html#F035">F035</a> · <a href="trilhas.html#F036">F036</a> · <a href="trilhas.html#F037">F037</a> · <a href="trilhas.html#F038">F038</a> · <a href="trilhas.html#F039">F039</a> · <a href="trilhas.html#F040">F040</a> · <a href="trilhas.html#F041">F041</a> · <a href="trilhas.html#F042">F042</a> · <a href="trilhas.html#F043">F043</a> · <a href="trilhas.html#F044">F044</a> · <a href="trilhas.html#F045">F045</a> · <a href="trilhas.html#F046">F046</a> · <a href="trilhas.html#F047">F047</a> · <a href="trilhas.html#F048">F048</a> · <a href="trilhas.html#F049">F049</a> · <a href="trilhas.html#F050">F050</a> · <a href="trilhas.html#F051">F051</a> · <a href="trilhas.html#F097">F097</a></p><a href="forge/OP09.md">Abrir em Markdown ↗</a></section><section class="case" id="OP10"><div class="eyebrow">OP10 / O3 / Vanir</div><h2>Vincular integradora, filial e produto</h2><p>O destino por estabelecimento sozinho não delimita integradora e filial.</p><b>Depende de</b> · <a href="#OP09">OP09</a><ol><li>Persistir relações, versões e políticas nas duas granularidades. Integrar cadastro e ativação.</li><li>Publicar regras assinadas, faixas de cartão e tabelas com atualização integral.</li><li>Verificar filial com duas integrações e integradora com várias filiais. Cadastro pendente não vende.</li></ol><p><b>Prova</b> · Eventos versionados, contrato de leitura e casos de atualização incompleta.</p><p><b>Retorno</b> · Manter última versão íntegra sem restaurar permissão revogada.</p><a href="SPEC-031.html">SPEC-031</a> · <a href="SPEC-032.html">SPEC-032</a><p><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J02">J02</a></p><p><a href="trilhas.html#F014">F014</a> · <a href="trilhas.html#F015">F015</a> · <a href="trilhas.html#F016">F016</a> · <a href="trilhas.html#F017">F017</a> · <a href="trilhas.html#F018">F018</a> · <a href="trilhas.html#F019">F019</a> · <a href="trilhas.html#F020">F020</a> · <a href="trilhas.html#F021">F021</a> · <a href="trilhas.html#F022">F022</a> · <a href="trilhas.html#F023">F023</a> · <a href="trilhas.html#F024">F024</a> · <a href="trilhas.html#F025">F025</a> · <a href="trilhas.html#F026">F026</a> · <a href="trilhas.html#F052">F052</a> · <a href="trilhas.html#F053">F053</a> · <a href="trilhas.html#F054">F054</a> · <a href="trilhas.html#F055">F055</a> · <a href="trilhas.html#F062">F062</a></p><a href="forge/OP10.md">Abrir em Markdown ↗</a></section><section class="case" id="OP11"><div class="eyebrow">OP11 / O3 / Sindri e Brokkr</div><h2>Preparar origem, reserva e contenção</h2><p>Uma segunda réplica pode compartilhar a mesma falha.</p><b>Depende de</b> · <a href="#OP09">OP09</a><ol><li>Declarar A, B e Q com orçamento, rede, cache e banco identificados.</li><li>Reconciliar prontidão, aplicar cotas e testar colisão de duas reservas.</li><li>Reaplicação não duplica ambiente. Reserva rejeita excesso. Evidenciar dependências físicas comuns.</li></ol><p><b>Prova</b> · Inventário de recursos por domínio de falha e testes de prontidão e isolamento.</p><p><b>Retorno</b> · Suspender alocações mantendo ambientes que ainda têm vendas.</p><a href="SPEC-003.html">SPEC-003</a> · <a href="SPEC-033.html">SPEC-033</a><p><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J09">J09</a> · <a href="jornadas.html#J10">J10</a> · <a href="jornadas.html#J13">J13</a></p><p><a href="trilhas.html#F003">F003</a> · <a href="trilhas.html#F004">F004</a> · <a href="trilhas.html#F005">F005</a> · <a href="trilhas.html#F006">F006</a> · <a href="trilhas.html#F007">F007</a> · <a href="trilhas.html#F008">F008</a> · <a href="trilhas.html#F009">F009</a> · <a href="trilhas.html#F010">F010</a> · <a href="trilhas.html#F011">F011</a> · <a href="trilhas.html#F096">F096</a></p><a href="forge/OP11.md">Abrir em Markdown ↗</a></section><section class="case" id="OP12"><div class="eyebrow">OP12 / O3 / Heimdall e Muninn</div><h2>Distribuir destino e proteger a origem</h2><p>Um mapa antigo ainda pode mandar compras ao destino anterior.</p><b>Depende de</b> · <a href="#OP08">OP08</a> · <a href="#OP10">OP10</a> · <a href="#OP11">OP11</a><ol><li>Publicar mapa por vínculo, versão, validade e assinatura e validar no cliente.</li><li>Conferir geração na entrada, transferir referências e consultar a origem de uma compra antiga.</li><li>Mapa vencido não autoriza escrita. Uma mudança durante A17 não duplica o efeito. As três integrações recuperam a via.</li></ol><p><b>Prova</b> · Prova de escrita exclusiva e devolução parcial após troca.</p><p><b>Retorno</b> · Transferir para a origem com versão maior e conferir pendências de ambos os lados.</p><a href="SPEC-030.html">SPEC-030</a> · <a href="SPEC-031.html">SPEC-031</a> · <a href="SPEC-033.html">SPEC-033</a><p><a href="jornadas.html#J01">J01</a> · <a href="jornadas.html#J02">J02</a> · <a href="jornadas.html#J04">J04</a> · <a href="jornadas.html#J06">J06</a> · <a href="jornadas.html#J08">J08</a> · <a href="jornadas.html#J09">J09</a> · <a href="jornadas.html#J10">J10</a> · <a href="jornadas.html#J11">J11</a> · <a href="jornadas.html#J13">J13</a> · <a href="jornadas.html#J14">J14</a></p><p><a href="trilhas.html#F027">F027</a> · <a href="trilhas.html#F030">F030</a> · <a href="trilhas.html#F035">F035</a> · <a href="trilhas.html#F036">F036</a> · <a href="trilhas.html#F037">F037</a> · <a href="trilhas.html#F038">F038</a> · <a href="trilhas.html#F039">F039</a> · <a href="trilhas.html#F040">F040</a> · <a href="trilhas.html#F041">F041</a> · <a href="trilhas.html#F042">F042</a> · <a href="trilhas.html#F043">F043</a> · <a href="trilhas.html#F044">F044</a> · <a href="trilhas.html#F045">F045</a> · <a href="trilhas.html#F046">F046</a> · <a href="trilhas.html#F047">F047</a> · <a href="trilhas.html#F051">F051</a> · <a href="trilhas.html#F056">F056</a> · <a href="trilhas.html#F057">F057</a> · <a href="trilhas.html#F058">F058</a> · <a href="trilhas.html#F059">F059</a> · <a href="trilhas.html#F060">F060</a></p><a href="forge/OP12.md">Abrir em Markdown ↗</a></section><section class="case" id="OP13"><div class="eyebrow">OP13 / O4 / Quarentena</div><h2>Conter a rajada sem perder vendas</h2><p>Uma integração defeituosa pode esgotar filas compartilhadas.</p><b>Depende de</b> · <a href="#OP12">OP12</a><ol><li>Separar recursos de venda, consulta e recuperação. Isolar uma filial e depois a integradora inteira em Q.</li><li>Exercitar quatro origens ruidosas e a sobreposição de regras de risco e volume.</li><li>Clientes contidos continuam vendendo. Cliente com fraude fica bloqueado e isolado. Controle saudável dentro da margem fixada antes do ensaio.</li></ol><p><b>Prova</b> · Séries antes, durante e depois, destino por vínculo e auditoria de saída.</p><p><b>Retorno</b> · Manter contenção sob falha. Liberar por grupos somente depois de revisão.</p><a href="SPEC-033.html">SPEC-033</a> · <a href="SPEC-034.html">SPEC-034</a><p><a href="jornadas.html#J09">J09</a> · <a href="jornadas.html#J10">J10</a> · <a href="jornadas.html#J11">J11</a> · <a href="jornadas.html#J12">J12</a></p><p><a href="trilhas.html#F018">F018</a> · <a href="trilhas.html#F020">F020</a> · <a href="trilhas.html#F033">F033</a> · <a href="trilhas.html#F034">F034</a> · <a href="trilhas.html#F048">F048</a></p><a href="forge/OP13.md">Abrir em Markdown ↗</a></section><section class="case" id="OP14"><div class="eyebrow">OP14 / O4 / Operação</div><h2>Evacuar e retornar sem dois donos</h2><p>Falha de Stamp afeta lojas e deixa operações em trânsito.</p><b>Depende de</b> · <a href="#OP13">OP13</a><ol><li>Expor no painel e na CLI estado, capacidade, causa e dupla aprovação. Simular indisponibilidade e relógio incerto.</li><li>Testar retorno gradual, falta de reserva e partição durante confirmação.</li><li>Na promoção segura, medir mais de 99% do tráfego em até dez minutos após comando. Se insegura, bloquear promoção.</li></ol><p><b>Prova</b> · Cronologia completa, versões, pendências, janela de indisponibilidade e prova de retorno.</p><p><b>Retorno</b> · Pausar drenagem no ponto seguro e manter dados antigos acessíveis.</p><a href="SPEC-034.html">SPEC-034</a> · <a href="SPEC-035.html">SPEC-035</a><p><a href="jornadas.html#J12">J12</a> · <a href="jornadas.html#J13">J13</a> · <a href="jornadas.html#J14">J14</a></p><p><a href="trilhas.html#F010">F010</a> · <a href="trilhas.html#F012">F012</a> · <a href="trilhas.html#F013">F013</a> · <a href="trilhas.html#F089">F089</a> · <a href="trilhas.html#F090">F090</a> · <a href="trilhas.html#F091">F091</a> · <a href="trilhas.html#F092">F092</a> · <a href="trilhas.html#F093">F093</a></p><a href="forge/OP14.md">Abrir em Markdown ↗</a></section><section class="case" id="OP15"><div class="eyebrow">OP15 / O4 / Resiliência</div><h2>Qualificar falhas parciais</h2><p>Uma venda pode sobreviver no banco sem aparecer na operação.</p><b>Depende de</b> · <a href="#OP12">OP12</a><ol><li>Testar interrupção entre registro e publicação, recuperação de fila, cache frio e falha de adquirente.</li><li>Ensaiar contingência de registro com volume cheio e reinício, sem aprovação por conta própria.</li><li>Cada evento aparece uma vez na projeção final. Indisponibilidade sem registro confiável impede nova venda local.</li></ol><p><b>Prova</b> · Contagem por referência, ritmo de drenagem e limites medidos sob carga.</p><p><b>Retorno</b> · Desligar a contingência experimental e reconciliar pendências.</p><a href="SPEC-004.html">SPEC-004</a> · <a href="SPEC-040.html">SPEC-040</a><p><a href="jornadas.html#J14">J14</a> · <a href="jornadas.html#J15">J15</a></p><p><a href="trilhas.html#F013">F013</a> · <a href="trilhas.html#F048">F048</a> · <a href="trilhas.html#F049">F049</a> · <a href="trilhas.html#F050">F050</a> · <a href="trilhas.html#F061">F061</a> · <a href="trilhas.html#F064">F064</a> · <a href="trilhas.html#F065">F065</a> · <a href="trilhas.html#F066">F066</a> · <a href="trilhas.html#F067">F067</a> · <a href="trilhas.html#F093">F093</a> · <a href="trilhas.html#F095">F095</a> · <a href="trilhas.html#F097">F097</a></p><a href="forge/OP15.md">Abrir em Markdown ↗</a></section><section class="case" id="OP16"><div class="eyebrow">OP16 / O5 / Homologação</div><h2>Habilitar um perfil de adquirente</h2><p>A revisão comercial ainda precisa de evidência externa.</p><b>Depende de</b> · <a href="#OP14">OP14</a> · <a href="#OP15">OP15</a><ol><li>Conseguir manual aplicável ao produto e testar vetores independentes e regras de ausência.</li><li>Executar matriz de compra, consulta, via, confirmação, desfazimento e devolução em ambiente de homologação autorizado.</li><li>Habilitar só capacidades comprovadas. Não alegar certificação com simulador.</li></ol><p><b>Prova</b> · Relatório por revisão e aceite do parceiro quando exigido.</p><p><b>Retorno</b> · Retirar a revisão para novas intenções, preservando as compras antigas.</p><a href="SPEC-012.html">SPEC-012</a> · <a href="SPEC-040.html">SPEC-040</a> · <a href="SPEC-044.html">SPEC-044</a><p><a href="jornadas.html#J08">J08</a> · <a href="jornadas.html#J16">J16</a> · <a href="jornadas.html#J17">J17</a></p><p><a href="trilhas.html#F063">F063</a> · <a href="trilhas.html#F082">F082</a> · <a href="trilhas.html#F088">F088</a></p><a href="forge/OP16.md">Abrir em Markdown ↗</a></section><section class="case" id="OP17"><div class="eyebrow">OP17 / O5 / Produtos</div><h2>Acrescentar reserva e captura</h2><p>Hotelaria precisa reservar antes de conhecer o valor final.</p><b>Depende de</b> · <a href="#OP16">OP16</a><ol><li>Implementar reserva, expiração e captura total ou parcial única.</li><li>Testar concorrência, valor excessivo e expiração no limite.</li><li>Uma única captura dentro do limite. Referência de autorização preservada até a conclusão.</li></ol><p><b>Prova</b> · Matriz de expiração e recuperação de cada reserva.</p><p><b>Retorno</b> · Desabilitar novas reservas, manter tratamento das abertas.</p><a href="SPEC-022.html">SPEC-022</a> · <a href="SPEC-041.html">SPEC-041</a><p><a href="jornadas.html#J17">J17</a></p><p><a href="trilhas.html#F070">F070</a></p><a href="forge/OP17.md">Abrir em Markdown ↗</a></section><section class="case" id="OP18"><div class="eyebrow">OP18 / O5 / Produtos</div><h2>Separar transporte, benefícios e facilitadores</h2><p>As verticais introduzem regras que não valem para toda compra.</p><b>Depende de</b> · <a href="#OP16">OP16</a><ol><li>Qualificar cenários especiais no simulador com contratos separados por produto.</li><li>Desdobrar o planejamento em operações independentes por vertical antes da implementação.</li><li>Provar eventos de transporte fora de ordem, saldo de voucher e vínculo de subestabelecimento.</li></ol><p><b>Prova</b> · Matriz por produto e canal sem regressão no crédito básico.</p><p><b>Retorno</b> · Retirar uma habilitação por vez e manter desfechos em curso.</p><a href="SPEC-024.html">SPEC-024</a> · <a href="SPEC-042.html">SPEC-042</a><p></p><p><a href="trilhas.html#F071">F071</a> · <a href="trilhas.html#F072">F072</a> · <a href="trilhas.html#F073">F073</a> · <a href="trilhas.html#F074">F074</a> · <a href="trilhas.html#F075">F075</a></p><a href="forge/OP18.md">Abrir em Markdown ↗</a></section>
+<h2 id="forge-h3">Onde estão os insumos dos modelos do Forge</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Modelo observado</th>
+<th>Onde começar</th>
+<th>O que falta fixar na abertura</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Objective</td>
+<td>Problema e envolvidos nos cinco objetivos, <a href="#requisitos">RF e RNF</a>, jornadas e evidências</td>
+<td>Responsável, indicadores de campo, recorte contratado e horizonte</td>
+</tr>
+<tr>
+<td>Architecture System e Service</td>
+<td><a href="#arquitetura">Visão estática</a>, <a href="#infra">implantação</a>, contratos de cada serviço e <a href="#decisoes">decisões</a></td>
+<td>Revisões permitidas e orçamento real de capacidade</td>
+</tr>
+<tr>
+<td>Architecture Plan</td>
+<td>Sequências da venda, reserva de capacidade, relações entre serviços e perfis</td>
+<td>Interfaces definitivas e teste de compatibilidade de cada parceiro</td>
+</tr>
+<tr>
+<td>Implementation Map</td>
+<td><a href="#plano">Grafo de precedência e ordem de criação</a></td>
+<td>Bloqueios nativos e estimativas da equipe</td>
+</tr>
+<tr>
+<td>Operation e Task</td>
+<td>Pacote OP, três tarefas candidatas, escopo, falha, prova e retorno</td>
+<td>Repositório e arquivos por tarefa, contratos da revisão selecionada e divisão em PRs</td>
+</tr>
+<tr>
+<td>Test Plan</td>
+<td><a href="jornadas.html">Aceite por jornada</a>, <a href="trilhas.html">variações</a>, casos históricos e ensaio da b8583</td>
+<td>Ambiente, fixtures, testes unitários, integração, falha, desempenho e resultados da revisão executada</td>
+</tr>
+</tbody></table></div>
+<p>A separação acima evita adivinhar pacotes Java, branches ou aprovações antes de decidir a superfície de cada entrega. Não confundir as pessoas atendidas pelo produto com os papéis dos especialistas de execução.</p>
+<h2 id="forge-h4">O que conferir no próprio Forge</h2><p>O <a href="lacunas-forge.html">levantamento anterior</a> registrou 16 lacunas sobre uma versão antiga do Forge. O clone local consultado para os formulários estava em <code>a8068c9577</code>. As lacunas antigas são hipóteses de verificação. Não se presume que a ferramenta atual importe este pacote automaticamente.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Antes de iniciar</th>
+<th>Ensaio de habilitação</th>
+<th>Se faltar capacidade</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Primeira operação</td>
+<td>Preservar referências, critérios e bytes sintéticos na passagem para o plano</td>
+<td>Vincular fonte imutável e digest, revisar a transcrição, não regenerar campos normativos por inferência.</td>
+</tr>
+<tr>
+<td>Biblioteca e simulador</td>
+<td>Rodar o projeto Java existente, teste de protocolo binário e verificação de contrato</td>
+<td>Criar trabalho de habilitação explícito para o executor faltante.</td>
+</tr>
+<tr>
+<td>Gestão e infraestrutura</td>
+<td>Qualificar Quarkus, Go, recursos Kubernetes, Terraform, migração de banco e contratos de eventos</td>
+<td>Separar a habilitação do Forge da feature Bifrost. Não reduzir o teste a compilação.</td>
+</tr>
+<tr>
+<td>Piloto</td>
+<td>Registrar provas de carga, falha, recuperação, revisão e retorno por revisão</td>
+<td>Não avançar para uso real enquanto um requisito obrigatório não tiver evidência.</td>
+</tr>
+</tbody></table></div>
+<p>O desenho foi comparado aos formulários de <a href="https://github.com/edercnj/forge/blob/a8068c95776a62e43d10e6ddcdd4bba60ce46e11/.github/ISSUE_TEMPLATE/forge-mission.yml">Mission</a>, <a href="https://github.com/edercnj/forge/blob/a8068c95776a62e43d10e6ddcdd4bba60ce46e11/.github/ISSUE_TEMPLATE/forge-engineering-objective.yml">Engineering Objective</a>, <a href="https://github.com/edercnj/forge/blob/a8068c95776a62e43d10e6ddcdd4bba60ce46e11/.github/ISSUE_TEMPLATE/forge-product-objective.yml">Product Objective</a>, <a href="https://github.com/edercnj/forge/blob/a8068c95776a62e43d10e6ddcdd4bba60ce46e11/.github/ISSUE_TEMPLATE/forge-operation.yml">Operation</a> e <a href="https://github.com/edercnj/forge/blob/a8068c95776a62e43d10e6ddcdd4bba60ce46e11/.github/ISSUE_TEMPLATE/forge-task.yml">Task</a>.</p>
+<p><a href="#top">↑ Voltar ao sumário</a></p></article></main><script src="leitura.js"></script></body></html>

@@ -1,0 +1,461 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ambiente de Desenvolvimento Local (Stamp-in-a-Box) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-001</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-0-fundacao/SPEC-001-ambiente-dev-local.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Operações propostas · <a href="forge.html#OP02">OP02</a></div><h1>SPEC-001 — Ambiente de Desenvolvimento Local (Stamp-in-a-Box)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Entregar um ambiente de desenvolvimento local reprodutível (&quot;Stamp-in-a-Box&quot;) que simula a topologia v2 do Bifrost em uma única workstation: cluster K3D <code>bifrost-stamp-dev</code> para workloads Kubernetes e containers auxiliares (dados, mensageria, segurança, mocks de nuvem) via docker-compose. É a adaptação do legado <code>v1/.dev-environment</code> à stack-alvo v2: <strong>PostgreSQL 16 (CloudNativePG) no lugar do YugabyteDB, Kafka 3.7 KRaft no lugar do RabbitMQ e remoção do MinIO</strong> (Heimdall v2 serve mapas de topologia via API assinada, sem object storage).</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> sem um ambiente local padronizado, cada desenvolvedor monta sua stack manualmente, com drift em versões e configurações. O ambiente legado provisionava YugabyteDB, RabbitMQ e MinIO — tecnologias removidas do SAD v6.0.0 — e portanto validava um sistema que não existe mais.</li>
+<li><strong>Beneficiários:</strong> desenvolvedores dos 7 serviços (Muninn, Heimdall, Svalinn, Vanir, Sindri, Brokkr, Huginn), SRE (mesmo layout de infra em todos os ambientes) e agentes de IA (ambiente determinístico para gerar/testar código).</li>
+<li><strong>Métrica de sucesso:</strong> <code>dev-env.sh up</code> deixa a stack completa saudável em &lt; 10 minutos em uma máquina de 16 GB; fluxo de autorização mockado ponta-a-ponta executa com sucesso (ver §12).</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ol>
+<li><p><strong>Cluster K3D <code>bifrost-stamp-dev</code></strong> com API server na porta 6550, load balancer em 80/443, Traefik desabilitado (ingress-nginx instalado via Helm) e rede Docker compartilhada <code>bifrost-dev-net</code> (herdado do <code>dev-env.sh</code> legado).</p>
+</li>
+<li><p><strong>CloudNativePG Operator</strong> instalado no cluster, com 3 instâncias PostgreSQL 16 declaradas via CRD <code>Cluster</code>:</p>
+<ul>
+<li><code>pg-cell-001</code> — banco por Cell (tabela <code>payment_events</code>, <code>kafka_fallback</code>);</li>
+<li><code>pg-global</code> — banco Global do Stamp-MGMT (master data Vanir, topologia);</li>
+<li><code>pg-reporting</code> — Reporting DB alimentado pelo consumer Kafka.</li>
+</ul>
+</li>
+<li><p><strong>Containers docker-compose</strong> (<code>infra/local/docker-compose.yml</code> reescrito) — lista exata, versões pinadas (proibido <code>latest</code>):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Container</th>
+<th align="left">Imagem (pinada)</th>
+<th align="left">Portas host</th>
+<th align="left">Healthcheck</th>
+<th align="left">Substitui/Remove</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost-kafka</code></td>
+<td align="left"><code>apache/kafka:3.7.2</code> (KRaft single-node, <code>node.id=1</code>, combined mode)</td>
+<td align="left">9092 (clients), 9093 (controller, só rede interna)</td>
+<td align="left"><code>kafka-broker-api-versions --bootstrap-server localhost:9092</code></td>
+<td align="left">RabbitMQ (removido)</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost-dragonfly</code></td>
+<td align="left"><code>docker.dragonflydb.io/dragonflydb/dragonfly:v1.21.1</code></td>
+<td align="left">6379</td>
+<td align="left"><code>redis-cli PING == PONG</code></td>
+<td align="left">mantido (versão pinada)</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost-vault</code></td>
+<td align="left"><code>hashicorp/vault:1.17.6</code> (<code>server -dev</code>)</td>
+<td align="left">8200</td>
+<td align="left"><code>vault status</code> (exit 0)</td>
+<td align="left">novo</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost-keycloak</code></td>
+<td align="left"><code>quay.io/keycloak/keycloak:24.0.5</code> (<code>start-dev</code>)</td>
+<td align="left">8080</td>
+<td align="left"><code>GET /health/ready == 200</code></td>
+<td align="left">mantido</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost-localstack</code></td>
+<td align="left"><code>localstack/localstack:3.7</code></td>
+<td align="left">4566</td>
+<td align="left"><code>GET /_localstack/health == 200</code></td>
+<td align="left">mantido</td>
+</tr>
+<tr>
+<td align="left">—</td>
+<td align="left">—</td>
+<td align="left">—</td>
+<td align="left">—</td>
+<td align="left">YugabyteDB, MinIO (removidos)</td>
+</tr>
+</tbody></table></div>
+<p>Todos na rede <code>bifrost-dev-net</code>, com <code>restart: unless-stopped</code>, volumes nomeados (<code>kafka-data</code>, <code>dragonfly-data</code>, <code>keycloak-data</code>, <code>localstack-data</code>) e limites de memória declarados no compose (Kafka 1 GB, demais 512 MB).</p>
+</li>
+<li><p><strong>LocalStack Free</strong> com <code>SERVICES=s3,dynamodb,sqs,sns,lambda,apigateway,sts,iam,cloudformation</code> e credenciais dummy (<code>AWS_ACCESS_KEY_ID=test</code>, <code>AWS_SECRET_ACCESS_KEY=test</code>, <code>AWS_REGION=us-east-1</code>, <code>AWS_ENDPOINT=http://localstack:4566</code>) — usado apenas para validar Terraform e mocks de APIs AWS, conforme <code>v2/02-padroes-globais.md</code> §2.5.</p>
+</li>
+<li><p><strong>Scripts de ciclo de vida</strong> — interface única <code>dev-env.sh up|down|status|nuke</code> (evolução dos legados <code>dev-env.sh up|stop|destroy</code> e <code>nuke-infra.sh</code>, absorvido como subcomando <code>nuke</code>). Estrutura de diretórios entregue:</p>
+<pre><code>infra/local/
+├── dev-env.sh               # entrypoint único (bash, set -euo pipefail, sem sudo)
+├── docker-compose.yml       # 5 containers da tabela do §3.3
+├── .env.example             # portas e credenciais locais (copiado para .env no primeiro up)
+├── k8s/
+│   ├── cnpg/                # CRDs Cluster: pg-cell-001.yaml, pg-global.yaml, pg-reporting.yaml
+│   ├── ingress-nginx/       # values.yaml do Helm install
+│   └── observability/       # values do kube-prometheus-stack + OTel (flag --with-observability)
+├── seeds/
+│   ├── topics.txt           # tópicos Kafka canônicos + .dlt (§3.6)
+│   └── migrations/          # SQL seed do §8 (aplicado via job no cluster)
+└── smoke/
+    └── smoke-authorize.sh   # fluxo mockado ponta-a-ponta (§3.8 / §12)</code></pre><p>Interface dos subcomandos (todos idempotentes; exit code <code>0</code> sucesso, <code>1</code> falha de execução, <code>2</code> pré-requisito ausente):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Subcomando</th>
+<th align="left">O que faz</th>
+<th align="left">Tempo alvo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>up</code></td>
+<td align="left">Pré-check de ferramentas (docker, k3d, kubectl, helm — falha com exit 2 e mensagem indicando o binário ausente); cria rede <code>bifrost-dev-net</code> se não existir; <code>docker compose up -d</code> + espera healthchecks; cria cluster K3D se não existir; instala CloudNativePG e ingress-nginx via Helm (<code>--wait</code>); aplica CRDs dos 3 bancos; aplica migrations seed; cria tópicos de <code>seeds/topics.txt</code>. Flags: <code>--with-mtls</code>, <code>--with-observability</code></td>
+<td align="left">&lt; 10 min</td>
+</tr>
+<tr>
+<td align="left"><code>down</code></td>
+<td align="left">Para containers compose e cluster K3D <strong>preservando volumes e dados</strong> (equivale ao legado <code>stop</code>)</td>
+<td align="left">&lt; 60 s</td>
+</tr>
+<tr>
+<td align="left"><code>status</code></td>
+<td align="left">Reporta em tabela: containers compose (healthy/unhealthy), nodes K3D, CRDs <code>Cluster</code> CNPG (<code>Ready</code>), tópicos Kafka existentes vs esperados; exit 0 só se tudo saudável, exit 1 se algo degradado</td>
+<td align="left">&lt; 10 s</td>
+</tr>
+<tr>
+<td align="left"><code>nuke</code></td>
+<td align="left">Destruição completa (cluster, containers, volumes, rede) com confirmação interativa <code>y/N</code>; flag <code>--yes</code> para CI (porta o legado <code>nuke-infra.sh</code>)</td>
+<td align="left">&lt; 2 min</td>
+</tr>
+</tbody></table></div>
+</li>
+<li><p><strong>Tópicos Kafka seed</strong> criados no bootstrap — exclusivamente os tópicos canônicos da plataforma (glossário v2/SPEC-002) mais os respectivos <code>.dlt</code>; <code>replication-factor=1</code> (single-broker local):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tópico</th>
+<th align="left">Partições</th>
+<th align="left">Chave de partição</th>
+<th align="left">Retenção local</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bifrost.masterdata.changes</code></td>
+<td align="left">3</td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">7 dias</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.certs</code></td>
+<td align="left">3</td>
+<td align="left"><code>device_id</code></td>
+<td align="left">7 dias</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.crl</code></td>
+<td align="left">1</td>
+<td align="left"><code>ca_id</code></td>
+<td align="left">24 h</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.security.artifacts</code></td>
+<td align="left">1</td>
+<td align="left"><code>artifact_type</code></td>
+<td align="left">7 dias</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.stamps</code></td>
+<td align="left">1</td>
+<td align="left"><code>stamp_id</code></td>
+<td align="left">7 dias</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.infra.cells</code></td>
+<td align="left">3</td>
+<td align="left"><code>cell_id</code></td>
+<td align="left">7 dias</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.payments.transactions</code></td>
+<td align="left">3</td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">7 dias</td>
+</tr>
+<tr>
+<td align="left"><code>bifrost.reconciliation</code></td>
+<td align="left">3</td>
+<td align="left"><code>merchant_id</code></td>
+<td align="left">7 dias</td>
+</tr>
+</tbody></table></div>
+<p>É proibido criar variantes fora dessa lista (ex.: <code>bifrost.topology.*</code>, <code>bifrost.payments.transaction.authorized</code>); o <code>status</code> compara os tópicos existentes com essa tabela.</p>
+</li>
+<li><p><strong>Matriz de ambientes</strong> Local/Dev/Staging/Prod (herdada do <code>overview.md</code>) como documento normativo do repositório:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Ambiente</th>
+<th align="left">Propósito</th>
+<th align="left">Tráfego real</th>
+<th align="left">Dados sensíveis</th>
+<th align="left">Backend do state</th>
+<th align="left">CI</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Local</td>
+<td align="left">Desenvolvimento individual com mocks (LocalStack)</td>
+<td align="left">Não</td>
+<td align="left">Não</td>
+<td align="left">State local</td>
+<td align="left">N/A</td>
+</tr>
+<tr>
+<td align="left">Dev</td>
+<td align="left">Integração entre times; validação funcional</td>
+<td align="left">Não</td>
+<td align="left">Baixo (sintéticos)</td>
+<td align="left">S3/remote com locking</td>
+<td align="left">GitHub Actions (<code>ci-*</code>)</td>
+</tr>
+<tr>
+<td align="left">Staging</td>
+<td align="left">Pré-produção; ensaios operacionais</td>
+<td align="left">Parcial (shadow/mascarado)</td>
+<td align="left">Médio</td>
+<td align="left">S3/remote com locking</td>
+<td align="left">GitHub Actions (<code>ci-*</code>)</td>
+</tr>
+<tr>
+<td align="left">Prod</td>
+<td align="left">Tráfego de clientes</td>
+<td align="left">Sim</td>
+<td align="left">Alto</td>
+<td align="left">S3/remote com locking</td>
+<td align="left">GitHub Actions (<code>ci-*</code>)</td>
+</tr>
+</tbody></table></div>
+</li>
+<li><p><strong>Fluxo de autorização mockado</strong> ponta-a-ponta: cliente simulado → ingress → serviço-esqueleto (SPEC-002) → INSERT em <code>payment_events</code> no <code>pg-cell-001</code> → publish no Kafka → consumer grava no <code>pg-reporting</code>.</p>
+</li>
+</ol>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Golden templates dos serviços que rodam sobre o ambiente → <strong>SPEC-002</strong>.</li>
+<li>Provisionamento de ambientes Dev/Staging/Prod em nuvem real → <strong>SPEC-003</strong>.</li>
+<li>Simulação de HA, latência multi-AZ, EKS/RDS/MSK reais (limitação herdada do plano legado; ensaios de resiliência acontecem em Staging).</li>
+<li>Parser ISO 8583 e simulador de adquirente → Fases 1 e 2 (<code>v3/fase-1-nucleo-iso8583/</code>, <code>v3/fase-2-simulador/</code>).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Ferramentas</td>
+<td align="left">Docker + Docker Compose, k3d, kubectl, Helm, Terraform 1.6+</td>
+<td align="left">Runtime do ambiente</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">CloudNativePG Operator, Kafka 3.7 KRaft, Dragonfly 1.21.1, Vault, Keycloak</td>
+<td align="left">Paridade com a stack-alvo do SAD v6.0.0</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">Nenhuma</td>
+<td align="left">SPEC-001 é raiz da Fase 0</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>O ambiente replica em miniatura os Níveis 2 e 3 da topologia v2: o cluster K3D representa simultaneamente o Stamp-MGMT e um Stamp regional (namespaces <code>bifrost-mgmt</code> e <code>bifrost-stamp</code>); os containers compose fazem o papel das dependências stateful compartilhadas.</p>
+<figure><a href="figuras/SPEC-001-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-001-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-001-1.svg">Ampliar ↗</a></figcaption></figure><p>Decisões de design:</p>
+<ul>
+<li><strong>Rede única <code>bifrost-dev-net</code></strong>: o cluster K3D é criado com <code>--network bifrost-dev-net</code>, permitindo que pods resolvam os containers compose pelo nome (<code>kafka:9092</code>, <code>vault:8200</code>) — padrão herdado do <code>dev-env.sh</code> legado.</li>
+<li><strong>PostgreSQL dentro do cluster, não no compose</strong>: bancos são gerenciados pelo CloudNativePG via CRD, exatamente como em Dev/Staging/Prod. Isso valida migrations e manifests reais desde o Local.</li>
+<li><strong>Kafka fora do cluster (compose)</strong>: 1 broker KRaft single-node é suficiente para dev; roda no compose para sobreviver a recriações do cluster e simplificar o acesso de ferramentas locais (kcat, IDE).</li>
+<li><strong>Vault em dev mode</strong> (<code>-dev</code>, root token fixo <code>bifrost-dev</code>): sem unseal, aceitável apenas em Local (proibido em Staging/Prod — ver SPEC-004).</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><p><strong>REST:</strong> o ambiente não define APIs de produção próprias; o único contrato REST desta spec é o do <strong>fluxo de autorização mockado</strong> (§3.8), exposto pelo serviço-esqueleto da SPEC-002 e exercitado pelo <code>smoke/smoke-authorize.sh</code>:</p>
+<p><code>POST /api/v1/authorize</code> — headers <code>Content-Type: application/json</code>, <code>Idempotency-Key: &lt;uuid&gt;</code> (obrigatório).</p>
+<p>Request:</p>
+<pre><code>{
+  &quot;merchant_id&quot;: &quot;mer_0001&quot;,
+  &quot;device_id&quot;: &quot;dev_0001&quot;,
+  &quot;amount&quot;: 1000,
+  &quot;currency&quot;: &quot;BRL&quot;,
+  &quot;pan_token&quot;: &quot;tok_sint_9f2c&quot;
+}</code></pre><p>Response <code>201 Created</code> (envelope SPEC-002):</p>
+<pre><code>{
+  &quot;data&quot;: {
+    &quot;payment_id&quot;: &quot;pay_01J8ZK3D9T&quot;,
+    &quot;status&quot;: &quot;authorized&quot;,
+    &quot;authorized_at&quot;: &quot;2026-08-20T12:34:56Z&quot;
+  },
+  &quot;error&quot;: null,
+  &quot;meta&quot;: { &quot;correlation_id&quot;: &quot;corr-123&quot; }
+}</code></pre><p>Códigos de status: <code>201</code> autorizado; <code>400</code> payload inválido (campo ausente/tipo errado, <code>error.code = VALIDATION_ERROR</code>); <code>409</code> mesma <code>Idempotency-Key</code> ainda em processamento (<code>error.code = IDEMPOTENCY_CONFLICT</code>); <code>503</code> PostgreSQL da Cell indisponível (<code>error.code = DEPENDENCY_UNAVAILABLE</code>). Kafka indisponível <strong>não</strong> gera <code>503</code> — ativa o fallback (§8).</p>
+</li>
+<li><p><strong>Eventos Kafka:</strong> os tópicos seed são exclusivamente os canônicos do §3.6 (com <code>.dlt</code>), <code>replication-factor=1</code> local. Evento publicado pelo fluxo mockado — tópico <code>bifrost.payments.transactions</code>, chave de partição <code>merchant_id</code>, envelope da SPEC-002:</p>
+<pre><code>{
+  &quot;event_id&quot;: &quot;e7a1c2d4-9b0f-4c3a-8d2e-5f6a7b8c9d0e&quot;,
+  &quot;event_type&quot;: &quot;TransactionAuthorized&quot;,
+  &quot;version&quot;: 1,
+  &quot;occurred_at&quot;: &quot;2026-08-20T12:34:56Z&quot;,
+  &quot;data&quot;: { &quot;payment_id&quot;: &quot;pay_01J8ZK3D9T&quot;, &quot;merchant_id&quot;: &quot;mer_0001&quot;, &quot;amount&quot;: 1000, &quot;currency&quot;: &quot;BRL&quot;, &quot;status&quot;: &quot;authorized&quot; },
+  &quot;metadata&quot;: { &quot;tenant_id&quot;: &quot;tenant-1&quot;, &quot;stamp_id&quot;: &quot;local-dev&quot;, &quot;correlation_id&quot;: &quot;corr-123&quot;, &quot;causation_id&quot;: null }
+}</code></pre></li>
+<li><p><strong>ISO 8583:</strong> N/A nesta spec — parser e conectores ISO só entram na Fase 1 (<code>v3/fase-1-nucleo-iso8583/</code>); o fluxo local é 100% REST/JSON mockado.</p>
+</li>
+</ul>
+<h2 id="h7">8. Modelo de Dados</h2><p>Migrations seed aplicadas no <code>pg-cell-001</code> para viabilizar o fluxo mockado (esquema mínimo herdado de <code>v2/02-padroes-globais.md</code> §2.2):</p>
+<pre><code>-- pg-cell-001 (banco da Cell)
+CREATE TABLE payment_events (
+    id              UUID PRIMARY KEY,
+    idempotency_key TEXT UNIQUE NOT NULL,
+    event_type      TEXT NOT NULL,
+    payload         JSONB NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_payment_events_created_at ON payment_events (created_at);
+CREATE INDEX idx_payment_events_event_type ON payment_events (event_type, created_at);
+-- append-only via RBAC:
+REVOKE UPDATE, DELETE ON payment_events FROM app_rw;
+
+CREATE TABLE kafka_fallback (
+    id          BIGSERIAL PRIMARY KEY,
+    topic       TEXT NOT NULL,
+    key         TEXT,
+    payload     JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    drained_at  TIMESTAMPTZ
+);
+-- índice parcial para o drainer varrer só o backlog pendente:
+CREATE INDEX idx_kafka_fallback_pending ON kafka_fallback (created_at) WHERE drained_at IS NULL;
+
+-- pg-reporting (projeção do consumer Kafka do fluxo mockado)
+CREATE TABLE reporting_transactions (
+    payment_id   TEXT PRIMARY KEY,
+    merchant_id  TEXT NOT NULL,
+    stamp_id     TEXT NOT NULL,
+    amount       BIGINT NOT NULL,
+    currency     CHAR(3) NOT NULL,
+    status       TEXT NOT NULL,
+    event_id     UUID UNIQUE NOT NULL,   -- dedup do consumer (idempotência)
+    occurred_at  TIMESTAMPTZ NOT NULL,
+    ingested_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_reporting_tx_merchant ON reporting_transactions (merchant_id, occurred_at);</code></pre><p>O <code>pg-global</code> é criado vazio (owner <code>vanir</code>): seu schema de master data pertence às specs do Vanir (Fase 3); em Local só se valida provisionamento/conexão. Retenção local: volumes Docker/PVCs efêmeros; <code>nuke</code> remove tudo. Dados sempre sintéticos (nunca copiar dumps reais — regra herdada do guia legado).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdados de <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas para Local:</p>
+<ul>
+<li><code>dev-env.sh up</code> completo (cold start, imagens já baixadas): <strong>&lt; 10 min</strong>; segundo <code>up</code> (idempotente, ambiente já no ar): <strong>&lt; 2 min</strong>, sem recriar nem duplicar recursos.</li>
+<li><code>down</code> <strong>&lt; 60 s</strong>; <code>nuke</code> <strong>&lt; 2 min</strong>; <code>status</code> <strong>&lt; 10 s</strong>.</li>
+<li>Consumo de memória da stack ociosa: <strong>&lt; 8 GB</strong> (viável em workstation de 16 GB); disco (imagens + volumes): <strong>&lt; 20 GB</strong>.</li>
+<li>Fluxo mockado: projeção visível no <code>pg-reporting</code> <strong>&lt; 5 s</strong> após o <code>201</code> (lag do consumer local).</li>
+<li>Drenagem do <code>kafka_fallback</code> após religar o Kafka: backlog de 1.000 eventos drenado em <strong>&lt; 60 s</strong>, com <strong>0</strong> eventos perdidos.</li>
+<li>SLOs de latência/disponibilidade de produção (v2 §2.8) <strong>não se aplicam</strong> em Local — justificativa: single-node, sem HA; validação de SLO acontece em Staging.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Credenciais fixas e conhecidas <strong>somente em Local</strong>: Keycloak <code>admin/admin</code>, Vault root token <code>bifrost-dev</code>, LocalStack <code>test/test</code>. Proibido reutilizá-las em qualquer outro ambiente (gate verificado pela SPEC-004).</li>
+<li>mTLS e SPIFFE/SPIRE ficam desabilitados por padrão em Local (flag <code>--with-mtls</code> opcional para testar integração com Svalinn).</li>
+<li>Sem dados sensíveis: mascaramento obrigatório antes de copiar dados para Staging (matriz de ambientes §3.7).</li>
+<li>Ameaças relevantes: ambiente local não é superfície de produção, mas os scripts não devem exigir <code>sudo</code> nem abrir portas fora de <code>localhost</code>.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Flag <code>--with-observability</code> instala kube-prometheus-stack + OTel Collector no cluster (perfil reduzido) para depurar métricas RED e traces localmente.</li>
+<li><code>dev-env.sh status</code> reporta: saúde dos containers compose, nodes do K3D, CRDs <code>Cluster</code> do CloudNativePG em <code>Ready</code>, tópicos Kafka existentes.</li>
+<li>Logs dos serviços seguem o padrão JSON estruturado de <code>v2/02-padroes-globais.md</code> §2.4 (validável localmente via <code>kubectl logs</code>).</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Subida completa do ambiente
+  Dado uma workstation com Docker, k3d, kubectl e Helm instalados
+  Quando o desenvolvedor executa &quot;dev-env.sh up&quot;
+  Então o cluster &quot;bifrost-stamp-dev&quot; fica com todos os nodes Ready
+  E os containers kafka, dragonfly, vault, keycloak e localstack ficam healthy
+  E os três clusters PostgreSQL (cell, global, reporting) ficam em estado Ready no CloudNativePG
+
+Cenário: Fluxo de autorização mockado ponta-a-ponta
+  Dado o ambiente local no ar com o serviço-esqueleto da SPEC-002 implantado
+  Quando o cliente simulado envia POST /api/v1/authorize com uma transação sintética
+  Então a resposta é 201 com envelope {data, error, meta}
+  E a transação é registrada como INSERT em payment_events no pg-cell-001
+  E um evento TransactionAuthorized é publicado no tópico &quot;bifrost.payments.transactions&quot; com chave merchant_id
+  E o consumer local grava a projeção em reporting_transactions no pg-reporting em menos de 5 segundos
+
+Cenário: Fallback local quando Kafka está indisponível
+  Dado o ambiente local no ar
+  Quando o container Kafka é parado e uma nova autorização é enviada
+  Então a transação é persistida em payment_events e o evento é bufferizado em kafka_fallback
+  E após religar o Kafka o buffer é drenado sem perda de eventos
+
+Cenário: Destruição segura do ambiente
+  Dado o ambiente local no ar
+  Quando o desenvolvedor executa &quot;dev-env.sh nuke&quot; e confirma com &quot;y&quot;
+  Então cluster, containers, volumes e a rede bifrost-dev-net são removidos
+  E executar &quot;dev-env.sh up&quot; em seguida recria o ambiente do zero com sucesso
+
+Cenário: Idempotência do bootstrap
+  Dado o ambiente local já no ar
+  Quando o desenvolvedor executa &quot;dev-env.sh up&quot; novamente
+  Então o script termina em menos de 2 minutos com exit code 0
+  E nenhum recurso é recriado nem duplicado
+
+Cenário: Pré-requisito ausente falha com mensagem clara
+  Dado uma workstation sem o binário k3d no PATH
+  Quando o desenvolvedor executa &quot;dev-env.sh up&quot;
+  Então o script falha antes de criar qualquer recurso, com exit code 2
+  E a mensagem de erro nomeia o binário ausente e o link de instalação
+
+Cenário: Conflito de porta detectado no pré-check
+  Dado outro processo ocupando a porta 9092 na workstation
+  Quando o desenvolvedor executa &quot;dev-env.sh up&quot;
+  Então o script falha com exit code 1 indicando a porta em conflito e o container afetado
+  E nenhum container parcial permanece em execução
+
+Cenário: Status reporta ambiente degradado
+  Dado o ambiente local no ar com o container bifrost-vault parado manualmente
+  Quando o desenvolvedor executa &quot;dev-env.sh status&quot;
+  Então a saída marca bifrost-vault como unhealthy e os demais componentes como healthy
+  E o comando termina com exit code 1</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">DoR</th>
+<th align="left">DoD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left"><code>docker-compose.yml</code> com os 5 containers pinados (§3.3) + <code>.env.example</code> + healthchecks; remover YugabyteDB/RabbitMQ/MinIO</td>
+<td align="left"><strong>P</strong></td>
+<td align="left">Versões da tabela §3.3 congeladas</td>
+<td align="left"><code>docker compose up -d</code> deixa os 5 containers healthy em &lt; 3 min; `grep -riE &#39;yugabyte</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left"><code>dev-env.sh</code> com subcomandos `up</td>
+<td align="left">down</td>
+<td align="left">status</td>
+<td align="left">nuke` (pré-checks, exit codes, flags, idempotência)</td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left">CloudNativePG via Helm + CRDs <code>pg-cell-001</code>/<code>pg-global</code>/<code>pg-reporting</code> + migrations seed do §8</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">S2 mesclada; chart CNPG pinado</td>
+<td align="left">Os 3 clusters <code>Ready</code> no <code>status</code>; DDL do §8 aplicada; <code>UPDATE payment_events</code> negado para <code>app_rw</code></td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left">Bootstrap dos 8 tópicos canônicos + <code>.dlt</code> (§3.6) + <code>smoke/smoke-authorize.sh</code> com fluxo mockado e teste de fallback</td>
+<td align="left"><strong>M</strong></td>
+<td align="left">S3 mesclada; serviço-esqueleto da SPEC-002 disponível (imagem publicada)</td>
+<td align="left">Cenários &quot;Subida completa&quot;, &quot;Fluxo mockado&quot; e &quot;Fallback local&quot; do §12 verdes; <code>status</code> valida a lista de tópicos</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left">Matriz de ambientes (§3.7) como documento normativo + guia &quot;primeiros passos&quot; (Linux e macOS)</td>
+<td align="left"><strong>P</strong></td>
+<td align="left">S4 mesclada</td>
+<td align="left">Guia validado por um desenvolvedor que não participou da implementação, do zero ao smoke test verde em &lt; 30 min</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR global:</strong> template de spec aprovado; versões da stack v2 congeladas (PG 16, Kafka 3.7.2, Dragonfly 1.21.1, Keycloak 24.0.5, Vault 1.17.6).</li>
+<li><strong>DoD global:</strong> todos os cenários do §12 passando em máquina limpa (Linux e macOS); RNFs do §9 medidos e atendidos; nenhum artefato de YugabyteDB/RabbitMQ/MinIO restante nos scripts.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.dev-environment/DEV_ENV_PLAN.md"><code>v1/.dev-environment/DEV_ENV_PLAN.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.dev-environment/overview.md"><code>v1/.dev-environment/overview.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.dev-environment/local-dev.md"><code>v1/.dev-environment/local-dev.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.dev-environment/dev-env.sh"><code>v1/.dev-environment/dev-env.sh</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.dev-environment/nuke-infra.sh"><code>v1/.dev-environment/nuke-infra.sh</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/.dev-environment/local/docker-compose.yml"><code>v1/.dev-environment/local/docker-compose.yml</code></a></li>
+<li>Documentos v2 relacionados: <a href="base-v2.html"><code>v2/README.md</code></a>, <a href="visao.html"><code>v2/01-visao-geral.md</code></a>, <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a></li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

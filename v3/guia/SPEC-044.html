@@ -1,0 +1,451 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gestão de Dialetos e Parâmetros de Adquirentes · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-044</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-4-gateway-valor/SPEC-044-gestao-dialetos-parametros-adquirentes.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-012.html">SPEC-012</a>, <a href="SPEC-032.html">SPEC-032</a>, <a href="SPEC-040.html">SPEC-040</a><br>Operações propostas · <a href="forge.html#OP16">OP16</a></div><h1>SPEC-044 — Gestão de Dialetos e Parâmetros de Adquirentes</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><blockquote>
+<p><strong>Aviso de escopo arquitetural:</strong> esta spec <strong>não ressuscita o serviço Mimir</strong>. O v2 já absorveu no Vanir o acervo técnico do extinto Mimir (tabelas EMV: AIDs, CAPKs, BINs). O que ainda <strong>não</strong> foi absorvido é o <strong>delta de governança</strong>: hoje, adicionar ou alterar uma adquirente no Huginn (dialeto b8583, endpoints, pool, circuit breaker, comportamento sem X202) exige mudança de configuração estática e <strong>deploy</strong>. Esta spec transforma esse acervo de governança do Mimir (versionamento, staging/approval, rollback, auditoria, distribuição assinada) em <strong>features do Vanir + Huginn + b8583</strong> — adquirente passa a ser <strong>dado</strong>, não código.</p>
+</blockquote>
+<h2 id="h0">1. Objetivo</h2><p>Criar o <strong>catálogo de adquirentes</strong> no Vanir — dialeto b8583, versão ISO, endpoints TCP, parâmetros de pool e circuit breaker, timeouts e comportamento na ausência de X202 (auto-reversal vs auto-confirm) — com distribuição <strong>assinada pelo Svalinn</strong> (ES256), cache L2 (Dragonfly) no Huginn, invalidação via <code>MasterDataChanged</code>, versionamento com rollback e trilha de auditoria completa. Resultado: cadastrar ou reparametrizar uma adquirente <strong>sem deploy</strong> do Huginn.</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> os parâmetros por adquirente estão espalhados na documentação do Huginn como valores fixos (§3.10 pool, §3.11 circuit breaker, §3.1 timeout override, §2.1 nota sobre ausência de X202) sem uma fonte de verdade operável. Onboarding de nova adquirente ou ajuste de contrato vira release; um erro de parâmetro não tem rollback rastreável.</li>
+<li><strong>Beneficiários:</strong> operação de pagamentos (onboarding de adquirente em horas), SRE (ajuste de pool/CB em incidente sem deploy), compliance (quem mudou o quê, quando, com qual aprovação), time do Huginn (elimina configuração estática por adquirente).</li>
+<li><strong>Métrica de sucesso:</strong> nova adquirente (ou novo dialeto de uma existente) ativada em ambiente sem nenhum deploy do Huginn; rollback de versão de parâmetros efetivo em &lt; 60s em todas as Cells; 100% das alterações com trilha de auditoria e assinatura válida (<code>huginn_acquirer_config_reject_total</code> = 0 em operação normal).</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Catálogo de adquirentes no Vanir</strong> (source of truth, PostgreSQL Global), por adquirente:<ul>
+<li><strong>Protocolo:</strong> <code>dialect_id</code> (dialeto b8583 — ex.: <code>cielo-1987</code>, <code>simulador-1993</code>), <code>iso_version</code> (1987/1993/2021), template de mapeamento de campos privados (DE48/60/61/62/63) referenciando o dialeto empacotado na b8583 (SPEC-012);</li>
+<li><strong>Conectividade:</strong> endpoints primário/secundário (host, porta, TLS, SNI), <code>socket_timeout_override_ms</code> por cenário (card-present/CNP/transit);</li>
+<li><strong>Pool TCP:</strong> <code>min_idle</code>, <code>max_active</code>, <code>max_wait_ms</code>, <code>idle_timeout_seconds</code>, <code>validation_interval_seconds</code> (defaults da §3.10 do Huginn);</li>
+<li><strong>Circuit breaker/bulkhead:</strong> thresholds Resilience4j (§3.11) por adquirente;</li>
+<li><strong>Comportamento transacional:</strong> <code>on_missing_x202</code> = <code>AUTO_REVERSAL</code> | <code>AUTO_CONFIRM</code> (nota da §2.1 — consumido pela reconciliação e pelo alerta de <code>ConfirmationFailed</code>), <code>x202_deadline_seconds</code>, <code>supports_preauth</code> (SPEC-041), <code>fallback_acquirer</code>;</li>
+<li><strong>Ciclo de vida:</strong> <code>DRAFT → STAGED → ACTIVE → SUSPENDED → RETIRED</code> (herdando o ciclo de mandates do Mimir: mudança de alto impacto exige aprovação manual antes de <code>ACTIVE</code>).</li>
+</ul>
+</li>
+<li><strong>JSON Schema do pacote de configuração</strong> (seção 7.4) — validado no <code>stage</code> (Vanir) e na carga (Huginn); cada campo declara categoria <code>structural</code> ou <code>operational</code>.</li>
+<li><strong>Versionamento e rollback:</strong> cada publicação gera <code>acquirer_config_version</code> imutável (semver + hash); rollback = republicação de versão anterior (nova versão apontando para conteúdo antigo), nunca edição in-place.</li>
+<li><strong>Distribuição assinada:</strong> Svalinn assina o pacote (ES256, mesma cadeia das Routing Rules — SPEC-032); fluxo completo na seção 7.5. Huginn rejeita pacote com assinatura inválida e mantém a versão corrente.</li>
+<li><strong>Consumo no Huginn:</strong> cache L2 Dragonfly (<code>txn:acq:{acquirer_id}:{version}</code> / <code>txn:acq:{acquirer_id}:current</code>), invalidação via <code>MasterDataChanged</code>; <strong>hot reload seguro</strong>: novo pool criado com a nova configuração e aquecido (warmup + X800) antes de drenar o antigo; circuit breaker preservando estado quando apenas parâmetros não estruturais mudam.</li>
+<li><strong>Trilha de auditoria</strong> no Vanir (padrão herdado do Mimir): ator, ação, diff de campos, justificativa, aprovadores (tabela <code>acquirer_config_audit</code>, seção 8).</li>
+<li>Validação e2e contra o simulador (SPEC-040): trocar dialeto/parâmetros do adquirente <code>SIMULADOR</code> em runtime e provar o comportamento (casos GA-001..GA-010, seção 12).</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Tabelas EMV (AIDs/CAPKs/BINs) — já absorvidas pelo Vanir no v2 (nada muda aqui).</li>
+<li>Ingestão automática de arquivos de bandeira (ETL do <code>mimir-controller</code>) — se necessária, será spec própria da fase de dados; aqui o cadastro é operacional/manual via API.</li>
+<li>Criação de novos dialetos na b8583 (empacotamento/testes do dialeto em si é SPEC-012 e sucessoras); esta spec só <strong>seleciona e parametriza</strong> dialetos existentes.</li>
+<li>Acquirer Cost Table e Routing Rules — já cobertas pelo v2 (§2.4 do Huginn); esta spec não as altera, apenas convive com a mesma cadeia de distribuição.</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-012</td>
+<td align="left">Dialetos b8583 registráveis por identificador (<code>dialect_id</code>) e carregáveis por configuração</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-032</td>
+<td align="left">Cadeia de assinatura de artefatos do Svalinn (ES256) reutilizada para o pacote de adquirente</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-040</td>
+<td align="left">Ambiente de prova: alterar parâmetros do <code>SIMULADOR</code> em runtime e validar via suíte e2e</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="vanir.html">Vanir</a></td>
+<td align="left">Source of truth + API + eventos <code>MasterDataChanged</code> (tópico <code>bifrost.masterdata.changes</code>)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Kafka Global (KRaft) / Dragonfly L2</td>
+<td align="left">Distribuição e cache dos pacotes nas Cells</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><figure><a href="figuras/SPEC-044-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-044-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-044-1.svg">Ampliar ↗</a></figcaption></figure><p>Decisões de design:</p>
+<ul>
+<li><strong>Vanir é o dono, Huginn é consumidor puro:</strong> mesmo padrão de BINs/Routing Rules/Cost Table — nenhum canal novo de distribuição.</li>
+<li><strong>Configuração estrutural vs operacional:</strong> mudanças estruturais (<code>dialect_id</code>, <code>iso_version</code>, <code>endpoints</code>, <code>tls</code>) forçam recriação do pool com warmup; mudanças operacionais (thresholds de CB, <code>max_active</code>, timeouts) aplicam in-place preservando estado do circuit breaker. A categoria de cada campo é fixada no JSON Schema (§7.4, <code>x-category</code>) — não é escolha do operador.</li>
+<li><strong>Fail-safe:</strong> se o pacote novo falhar validação (assinatura, schema, dialeto inexistente na b8583 embarcada), o Huginn mantém a versão corrente e emite alerta — nunca fica sem configuração. No boot, se Vanir/Kafka estiverem indisponíveis, o Huginn carrega a última versão válida do PG local (réplica de contexto) e só então aceita tráfego.</li>
+<li><strong>Herança do Mimir:</strong> ciclo <code>STAGED → APPROVED</code> para alto impacto, auditoria por evento com justificativa, e distribuição assinada (o Mimir assinava pacotes de tabelas; aqui a mesma disciplina se aplica ao pacote de adquirente).</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><h3>7.1 REST (Vanir)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+<th align="left">Códigos</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/acquirers</code></td>
+<td align="left">GET/POST</td>
+<td align="left">Lista/cria adquirentes do catálogo</td>
+<td align="left">200 / 201, 400, 409</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/acquirers/{id}</code></td>
+<td align="left">GET/PUT</td>
+<td align="left">Consulta / edita (PUT gera versão <code>DRAFT</code>)</td>
+<td align="left">200, 400, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/acquirers/{id}/versions</code></td>
+<td align="left">GET</td>
+<td align="left">Histórico (semver, hash, assinatura, status, aprovadores)</td>
+<td align="left">200, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/acquirers/{id}/versions/{v}/stage</code></td>
+<td align="left">POST</td>
+<td align="left"><code>DRAFT → STAGED</code> (validação de JSON Schema + dry-run de dialeto na b8583)</td>
+<td align="left">200, 400 <code>SCHEMA_VALIDATION_FAILED</code> / <code>DIALECT_NOT_FOUND</code>, 404, 409 <code>INVALID_STATE_TRANSITION</code></td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/acquirers/{id}/versions/{v}/approve</code></td>
+<td align="left">POST</td>
+<td align="left"><code>STAGED → ACTIVE</code> (exige aprovador ≠ autor; assina via Svalinn e publica)</td>
+<td align="left">200, 403 <code>SELF_APPROVAL_FORBIDDEN</code>, 404, 409</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/acquirers/{id}/rollback</code></td>
+<td align="left">POST</td>
+<td align="left">Republica versão anterior como nova versão <code>ACTIVE</code> (body: <code>{&quot;to_version&quot;: &quot;1.3.0&quot;, &quot;justification&quot;: &quot;...&quot;}</code>)</td>
+<td align="left">201, 400, 404</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/acquirers/{id}/audit</code></td>
+<td align="left">GET</td>
+<td align="left">Trilha de auditoria (ator, diff, justificativa, aprovadores)</td>
+<td align="left">200, 404</td>
+</tr>
+</tbody></table></div>
+<p><strong>Exemplo — <code>PUT /api/v1/acquirers/CIELO</code> (gera DRAFT 1.4.0):</strong> body = objeto <code>config</code> conforme JSON Schema da §7.4. Response 201:</p>
+<pre><code>{
+  &quot;acquirer_id&quot;: &quot;CIELO&quot;,
+  &quot;version&quot;: &quot;1.4.0&quot;,
+  &quot;status&quot;: &quot;DRAFT&quot;,
+  &quot;content_hash&quot;: &quot;9f2d0e5a7c...64hex...&quot;,
+  &quot;created_by&quot;: &quot;ops.ana@bifrost.dev&quot;,
+  &quot;created_at&quot;: &quot;2026-08-20T16:00:00Z&quot;
+}</code></pre><p><strong>Exemplo — <code>POST /api/v1/acquirers/CIELO/versions/1.4.0/approve</code>:</strong></p>
+<pre><code>{ &quot;justification&quot;: &quot;Ajuste de max_active após incidente INC-4412&quot;, &quot;approved_by&quot;: &quot;sre.bruno@bifrost.dev&quot; }</code></pre><p>Response 200: <code>{&quot;status&quot;: &quot;ACTIVE&quot;, &quot;signature&quot;: &quot;MEUCIQ...&quot;, &quot;published_event&quot;: &quot;MasterDataChanged&quot;}</code>.</p>
+<h3>7.2 Eventos Kafka</h3><p><code>MasterDataChanged</code> no tópico <strong><code>bifrost.masterdata.changes</code></strong> (key = <code>acquirer_id</code>):</p>
+<pre><code>{
+  &quot;event_type&quot;: &quot;MasterDataChanged&quot;,
+  &quot;entity_type&quot;: &quot;acquirer_config&quot;,
+  &quot;entity_id&quot;: &quot;CIELO&quot;,
+  &quot;acquirer_id&quot;: &quot;CIELO&quot;,
+  &quot;version&quot;: &quot;1.4.0&quot;,
+  &quot;content_hash&quot;: &quot;9f2d0e5a7c...64hex...&quot;,
+  &quot;occurred_at&quot;: &quot;2026-08-20T16:05:00Z&quot;
+}</code></pre><p>Huginn publica telemetria de aplicação via métrica/log (<code>huginn_acquirer_config_version{acquirer,cell}</code>) — <strong>sem tópico novo</strong>. Falha de verificação vira alerta (métrica <code>huginn_acquirer_config_reject_total</code>), não evento.</p>
+<h3>7.3 ISO 8583</h3><p>Nenhum MTI novo. O pacote determina como os MTIs existentes são serializados: versão ISO (X-notation → <code>0xxx</code>/<code>1xxx</code>/<code>xxx</code>), templates de campos privados por dialeto (ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/">referências ISO</a> e <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/cielo-matriz-mensagens.md">dialeto Cielo</a> como primeiro dialeto real candidato ao catálogo). O X800 (echo) é usado no warmup do hot reload.</p>
+<h3>7.4 JSON Schema do pacote de configuração de adquirente</h3><p>Validado no <code>stage</code> (Vanir) e na carga (Huginn). <code>x-category</code> define o efeito no hot reload: <code>structural</code> (recria pool) ou <code>operational</code> (aplica in-place).</p>
+<pre><code>{
+  &quot;$schema&quot;: &quot;https://json-schema.org/draft/2020-12/schema&quot;,
+  &quot;$id&quot;: &quot;https://bifrost.dev/schemas/acquirer-config/1.0.0&quot;,
+  &quot;title&quot;: &quot;AcquirerConfig&quot;,
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [&quot;acquirer_id&quot;, &quot;dialect&quot;, &quot;connectivity&quot;, &quot;pool&quot;, &quot;circuit_breaker&quot;, &quot;behavior&quot;],
+  &quot;properties&quot;: {
+    &quot;acquirer_id&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;pattern&quot;: &quot;^[A-Z0-9_]{2,20}$&quot; },
+    &quot;display_name&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;maxLength&quot;: 60 },
+    &quot;dialect&quot;: {
+      &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [&quot;dialect_id&quot;, &quot;iso_version&quot;],
+      &quot;properties&quot;: {
+        &quot;dialect_id&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;pattern&quot;: &quot;^[a-z0-9-]{3,40}$&quot;, &quot;x-category&quot;: &quot;structural&quot;,
+                        &quot;description&quot;: &quot;Dialeto registrado na b8583 (SPEC-012), ex.: cielo-1987, simulador-1993&quot; },
+        &quot;iso_version&quot;: { &quot;enum&quot;: [&quot;1987&quot;, &quot;1993&quot;, &quot;2021&quot;], &quot;x-category&quot;: &quot;structural&quot; },
+        &quot;private_fields_template&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;maxLength&quot;: 40, &quot;x-category&quot;: &quot;structural&quot;,
+                        &quot;description&quot;: &quot;Template de DE48/60/61/62/63 dentro do dialeto (ex.: tag92, visa-de63, mc-se26)&quot; }
+      }
+    },
+    &quot;connectivity&quot;: {
+      &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [&quot;primary&quot;],
+      &quot;properties&quot;: {
+        &quot;primary&quot;:   { &quot;$ref&quot;: &quot;#/$defs/endpoint&quot; },
+        &quot;secondary&quot;: { &quot;$ref&quot;: &quot;#/$defs/endpoint&quot; },
+        &quot;socket_timeout_override_ms&quot;: {
+          &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false, &quot;x-category&quot;: &quot;operational&quot;,
+          &quot;properties&quot;: {
+            &quot;card_present&quot;: { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1000, &quot;maximum&quot;: 12000 },
+            &quot;cnp&quot;:          { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1000, &quot;maximum&quot;: 30000 },
+            &quot;transit&quot;:      { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 500,  &quot;maximum&quot;: 5000 }
+          },
+          &quot;description&quot;: &quot;Teto efetivo = min(tier do cenário, override). Ausente = tier padrão (§3.1 do Huginn)&quot;
+        }
+      }
+    },
+    &quot;pool&quot;: {
+      &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [&quot;min_idle&quot;, &quot;max_active&quot;],
+      &quot;properties&quot;: {
+        &quot;min_idle&quot;:                    { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 0,  &quot;maximum&quot;: 20,    &quot;default&quot;: 2,   &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;max_active&quot;:                  { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1,  &quot;maximum&quot;: 200,   &quot;default&quot;: 50,  &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;max_wait_ms&quot;:                 { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 50, &quot;maximum&quot;: 5000,  &quot;default&quot;: 500, &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;idle_timeout_seconds&quot;:        { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 30, &quot;maximum&quot;: 3600,  &quot;default&quot;: 300, &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;validation_interval_seconds&quot;: { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 5,  &quot;maximum&quot;: 300,   &quot;default&quot;: 30,  &quot;x-category&quot;: &quot;operational&quot; }
+      }
+    },
+    &quot;circuit_breaker&quot;: {
+      &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false,
+      &quot;properties&quot;: {
+        &quot;failure_rate_threshold_pct&quot;:    { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 10, &quot;maximum&quot;: 100, &quot;default&quot;: 50,  &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;slow_call_rate_threshold_pct&quot;:  { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 10, &quot;maximum&quot;: 100, &quot;default&quot;: 80,  &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;wait_duration_open_seconds&quot;:    { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 5,  &quot;maximum&quot;: 600, &quot;default&quot;: 30,  &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;permitted_calls_in_half_open&quot;:  { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1,  &quot;maximum&quot;: 20,  &quot;default&quot;: 5,   &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;sliding_window_size&quot;:           { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 10, &quot;maximum&quot;: 200, &quot;default&quot;: 20,  &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;bulkhead_max_concurrent_calls&quot;: { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 10, &quot;maximum&quot;: 1000, &quot;default&quot;: 200, &quot;x-category&quot;: &quot;operational&quot; }
+      }
+    },
+    &quot;behavior&quot;: {
+      &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [&quot;on_missing_x202&quot;, &quot;x202_deadline_seconds&quot;],
+      &quot;properties&quot;: {
+        &quot;on_missing_x202&quot;:       { &quot;enum&quot;: [&quot;AUTO_REVERSAL&quot;, &quot;AUTO_CONFIRM&quot;], &quot;x-category&quot;: &quot;operational&quot;,
+                                   &quot;description&quot;: &quot;O que a adquirente faz sem X202 (nota §2.1 do Huginn) — consumido pela reconciliação e pelo alerta de ConfirmationFailed&quot; },
+        &quot;x202_deadline_seconds&quot;: { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 10, &quot;maximum&quot;: 600, &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;supports_preauth&quot;:      { &quot;type&quot;: &quot;boolean&quot;, &quot;default&quot;: false, &quot;x-category&quot;: &quot;operational&quot; },
+        &quot;fallback_acquirer&quot;:     { &quot;type&quot;: [&quot;string&quot;, &quot;null&quot;], &quot;pattern&quot;: &quot;^[A-Z0-9_]{2,20}$&quot;, &quot;x-category&quot;: &quot;operational&quot; }
+      }
+    },
+    &quot;environment_restriction&quot;: { &quot;enum&quot;: [&quot;ANY&quot;, &quot;NON_PROD_ONLY&quot;], &quot;default&quot;: &quot;ANY&quot;,
+                                 &quot;description&quot;: &quot;SIMULADOR usa NON_PROD_ONLY (SPEC-040 §10)&quot; }
+  },
+  &quot;$defs&quot;: {
+    &quot;endpoint&quot;: {
+      &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [&quot;host&quot;, &quot;port&quot;],
+      &quot;properties&quot;: {
+        &quot;host&quot;:            { &quot;type&quot;: &quot;string&quot;, &quot;format&quot;: &quot;hostname&quot;, &quot;x-category&quot;: &quot;structural&quot; },
+        &quot;port&quot;:            { &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 65535, &quot;x-category&quot;: &quot;structural&quot; },
+        &quot;tls&quot;:             { &quot;type&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;x-category&quot;: &quot;structural&quot; },
+        &quot;sni&quot;:             { &quot;type&quot;: [&quot;string&quot;, &quot;null&quot;], &quot;format&quot;: &quot;hostname&quot;, &quot;x-category&quot;: &quot;structural&quot; },
+        &quot;client_cert_ref&quot;: { &quot;type&quot;: [&quot;string&quot;, &quot;null&quot;], &quot;maxLength&quot;: 120, &quot;x-category&quot;: &quot;structural&quot;,
+                             &quot;description&quot;: &quot;Referência a segredo no Vault (cert ACQUIRER_CLIENT emitido pelo Svalinn) — nunca o material em si&quot; }
+      }
+    }
+  }
+}</code></pre><p><strong>Exemplo de pacote válido (adquirente de teste):</strong></p>
+<pre><code>{
+  &quot;acquirer_id&quot;: &quot;SIMULADOR&quot;,
+  &quot;display_name&quot;: &quot;Simulador (adquirente de teste)&quot;,
+  &quot;dialect&quot;: { &quot;dialect_id&quot;: &quot;simulador-1993&quot;, &quot;iso_version&quot;: &quot;1993&quot;, &quot;private_fields_template&quot;: &quot;tag92&quot; },
+  &quot;connectivity&quot;: {
+    &quot;primary&quot;: { &quot;host&quot;: &quot;simulador.dev.svc&quot;, &quot;port&quot;: 8583, &quot;tls&quot;: false, &quot;sni&quot;: null, &quot;client_cert_ref&quot;: null },
+    &quot;socket_timeout_override_ms&quot;: { &quot;card_present&quot;: 12000, &quot;cnp&quot;: 30000, &quot;transit&quot;: 5000 }
+  },
+  &quot;pool&quot;: { &quot;min_idle&quot;: 2, &quot;max_active&quot;: 50, &quot;max_wait_ms&quot;: 500, &quot;idle_timeout_seconds&quot;: 300, &quot;validation_interval_seconds&quot;: 30 },
+  &quot;circuit_breaker&quot;: { &quot;failure_rate_threshold_pct&quot;: 50, &quot;sliding_window_size&quot;: 20 },
+  &quot;behavior&quot;: { &quot;on_missing_x202&quot;: &quot;AUTO_REVERSAL&quot;, &quot;x202_deadline_seconds&quot;: 90, &quot;supports_preauth&quot;: true, &quot;fallback_acquirer&quot;: null },
+  &quot;environment_restriction&quot;: &quot;NON_PROD_ONLY&quot;
+}</code></pre><h3>7.5 Fluxo de distribuição assinada</h3><ol>
+<li><strong>Canonicalização:</strong> no <code>approve</code>, o Vanir serializa o <code>config</code> em JSON canônico (RFC 8785 / JCS — chaves ordenadas, sem espaços) e calcula <code>content_hash = SHA-256(config_canônico)</code>.</li>
+<li><strong>Assinatura:</strong> o Vanir envia <code>content_hash</code> ao Svalinn (<code>POST /api/v1/artifacts/sign</code>, cadeia da SPEC-032); o Svalinn devolve <code>signature</code> ES256 (P-256) sobre <code>&quot;acquirer_config:&quot; + acquirer_id + &quot;:&quot; + version + &quot;:&quot; + content_hash</code> e o <code>key_id</code> da chave de assinatura.</li>
+<li><strong>Persistência imutável:</strong> <code>acquirer_config_versions</code> grava <code>(config, content_hash, signature, key_id, status=ACTIVE)</code>; a versão anterior vira <code>SUPERSEDED</code>. Trigger bloqueia UPDATE de <code>config</code>/<code>content_hash</code>/<code>signature</code> após <code>STAGED</code>.</li>
+<li><strong>Publicação:</strong> evento <code>MasterDataChanged</code> (§7.2) no Kafka Global; se o Kafka estiver indisponível, entra na <code>kafka_fallback</code> do Vanir (drainer reprocessa ao reconectar — padrão v2).</li>
+<li><strong>Invalidação e carga:</strong> o Huginn consome o evento, faz <code>DEL txn:acq:{id}:current</code>; no próximo uso (ou imediatamente, por prefetch) carrega o pacote (L2 miss → PG local da réplica de contexto/Vanir).</li>
+<li><strong>Verificação no Huginn:</strong> (a) recanonicaliza e confere <code>content_hash</code>; (b) verifica <code>signature</code> com a chave pública do Svalinn (distribuída pela cadeia da SPEC-032, com <code>key_id</code>); (c) valida contra o JSON Schema embarcado; (d) confere <code>dialect_id</code> contra os dialetos empacotados na b8583. Qualquer falha → rejeita, mantém versão corrente, incrementa <code>huginn_acquirer_config_reject_total{reason}</code> (P1).</li>
+<li><strong>Aplicação:</strong> diff por categoria — campos <code>structural</code> alterados → novo pool criado, aquecido com <code>min_idle</code> conexões + X800, tráfego novo migra, pool antigo drena (aguarda in-flight, teto 30s) e fecha; somente campos <code>operational</code> → aplicação in-place (Resilience4j reconfig, limites de pool) preservando estado do circuit breaker.</li>
+<li><strong>Ack/telemetria:</strong> o gauge <code>huginn_acquirer_config_version{acquirer, cell}</code> publica a versão aplicada; o dashboard do catálogo detecta drift entre Cells (&gt; 5 min → P1).</li>
+</ol>
+<h2 id="h7">8. Modelo de Dados</h2><p>Vanir (PostgreSQL Global):</p>
+<pre><code>CREATE TABLE acquirers (
+    acquirer_id     VARCHAR(20) PRIMARY KEY,
+    display_name    VARCHAR(60) NOT NULL,
+    status          VARCHAR(12) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT','STAGED','ACTIVE','SUSPENDED','RETIRED')),
+    current_version VARCHAR(20),               -- semver da versão ACTIVE
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE acquirer_config_versions (
+    acquirer_id     VARCHAR(20) NOT NULL REFERENCES acquirers (acquirer_id),
+    version         VARCHAR(20) NOT NULL,      -- semver
+    config          JSONB       NOT NULL,      -- pacote conforme JSON Schema §7.4
+    content_hash    CHAR(64)    NOT NULL,      -- SHA-256 do config canônico (JCS)
+    signature       TEXT,                      -- ES256 (Svalinn); NULL até approve
+    key_id          VARCHAR(64),               -- chave de assinatura (rotação SPEC-032)
+    status          VARCHAR(12) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT','STAGED','ACTIVE','SUPERSEDED','ROLLED_BACK','REJECTED')),
+    created_by      VARCHAR(120) NOT NULL,
+    approved_by     VARCHAR(120),
+    justification   TEXT,
+    rollback_of     VARCHAR(20),               -- versão de origem quando criada por rollback
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    approved_at     TIMESTAMPTZ,
+    PRIMARY KEY (acquirer_id, version),
+    CHECK (approved_by IS NULL OR approved_by &lt;&gt; created_by)   -- segregação de funções
+);
+CREATE UNIQUE INDEX uq_acquirer_active_version
+    ON acquirer_config_versions (acquirer_id) WHERE status = 'ACTIVE';
+CREATE INDEX idx_acquirer_versions_status ON acquirer_config_versions (acquirer_id, status, created_at);
+
+-- Imutabilidade: trigger bloqueia UPDATE em config/content_hash/signature após STAGED
+CREATE OR REPLACE FUNCTION forbid_staged_mutation() RETURNS trigger AS $$
+BEGIN
+    IF OLD.status &lt;&gt; 'DRAFT'
+       AND (NEW.config IS DISTINCT FROM OLD.config
+            OR NEW.content_hash IS DISTINCT FROM OLD.content_hash
+            OR NEW.signature IS DISTINCT FROM OLD.signature) THEN
+        RAISE EXCEPTION 'acquirer_config_versions é imutável após STAGED';
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_acquirer_version_immutable
+    BEFORE UPDATE ON acquirer_config_versions
+    FOR EACH ROW EXECUTE FUNCTION forbid_staged_mutation();
+
+-- Trilha de auditoria (append-only, padrão de master data do Vanir)
+CREATE TABLE acquirer_config_audit (
+    audit_id        BIGSERIAL PRIMARY KEY,
+    acquirer_id     VARCHAR(20) NOT NULL REFERENCES acquirers (acquirer_id),
+    version         VARCHAR(20),
+    action          VARCHAR(20) NOT NULL
+        CHECK (action IN ('CREATE','UPDATE_DRAFT','STAGE','APPROVE','ROLLBACK','SUSPEND','RETIRE')),
+    actor           VARCHAR(120) NOT NULL,
+    field_diff      JSONB,                     -- {campo: {old, new}}
+    justification   TEXT,
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_acquirer_audit ON acquirer_config_audit (acquirer_id, occurred_at DESC);</code></pre><p>No Huginn, nada persiste além do cache L2 — a Cell consulta o PG local apenas como réplica do contexto já distribuído. Retenção da auditoria: 5 anos.</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar <a href="padroes.html">padrões globais</a>. Deltas:</p>
+<ul>
+<li>Propagação de nova versão (approve → aplicada em todas as Cells do Stamp) em <strong>&lt; 60s (p95)</strong>; drift entre Cells detectado em ≤ 5 min.</li>
+<li>Hot reload sem perda: <strong>zero transações falhas atribuíveis à troca de pool</strong> (drenagem do pool antigo espera transações in-flight, teto de 30s); validado no caso GA-008 com 50 transações em voo.</li>
+<li>Verificação de assinatura/schema fora do hot path (na carga do pacote): custo por transação = lookup L2 (&lt; 1ms); verificação completa &lt; 50ms por pacote.</li>
+<li>API do catálogo (Vanir): p95 &lt; 300ms; <code>stage</code> com dry-run de dialeto &lt; 2s.</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>Cadeia de confiança:</strong> pacote assinado ES256 pelo Svalinn (SPEC-032); Huginn com pacote inválido mantém versão anterior e alerta — mitiga adulteração de endpoint (redirecionar tráfego financeiro para host malicioso é o risco número um deste catálogo; referenciar modelo de ameaças da SPEC-004). Verificação usa <code>key_id</code> para suportar rotação de chave sem janela de rejeição.</li>
+<li><strong>Segregação de funções:</strong> autor ≠ aprovador (CHECK no banco + validação na API, herdado da matriz de autorização do Mimir); alteração de endpoint/dialeto sempre é &quot;alto impacto&quot; (exige <code>STAGED</code> + aprovação).</li>
+<li>Credenciais/certificados TLS de conexão com adquirente <strong>não</strong> ficam no pacote: apenas <code>client_cert_ref</code> apontando para segredos no Vault (Svalinn emite os certs <code>ACQUIRER_CLIENT</code>).</li>
+<li><code>environment_restriction: NON_PROD_ONLY</code> impede o <code>SIMULADOR</code> em Stamps produtivos (regra de validação no approve — SPEC-040 §10).</li>
+<li>LGPD/PCI: o pacote não contém dado pessoal nem de cartão.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>Métricas: <code>vanir_acquirer_config_versions_total{acquirer, status}</code>, <code>huginn_acquirer_config_version{acquirer, cell}</code> (gauge com versão aplicada — divergência entre pods &gt; 5 min → alerta P1), <code>huginn_acquirer_config_reject_total{reason=&quot;signature|schema|dialect|hash&quot;}</code> (sempre P1), <code>huginn_acquirer_pool_reload_total{acquirer, result}</code>, <code>huginn_acquirer_pool_reload_duration_seconds</code>.</li>
+<li>Logs de auditoria do Vanir com diff estruturado (<code>acquirer_config_audit.field_diff</code>); trace da propagação (approve → Kafka → aplicação) correlacionado por <code>content_hash</code>.</li>
+<li>Dashboard &quot;Catálogo de Adquirentes&quot;: versão ativa por Cell, drift, últimas alterações e aprovadores, taxa de rejeição de pacote.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Nova adquirente sem deploy (GA-001)
+  Dado o catálogo sem a adquirente &quot;NOVA_ADQ&quot;
+  Quando cadastro &quot;NOVA_ADQ&quot; com dialeto &quot;simulador-1993&quot;, endpoints e parâmetros de pool
+  E a versão é staged, aprovada por um segundo operador e assinada pelo Svalinn
+  Então o Huginn cria e aquece o pool da nova adquirente em todas as Cells em menos de 60 segundos
+  E uma Routing Rule apontando para &quot;NOVA_ADQ&quot; passa a rotear transações com sucesso
+  E nenhum deploy do Huginn ocorreu
+
+Cenário: Troca de dialeto em runtime validada no simulador (GA-002)
+  Dado o adquirente SIMULADOR ativo com dialeto ISO 1993
+  Quando publico uma versão com dialeto &quot;simulador-1987&quot; e ela é aprovada
+  Então após a invalidação via MasterDataChanged o Huginn passa a enviar 0200 em vez de 1200
+  E a suíte da SPEC-040 permanece verde na variante 1987
+
+Cenário: Pacote com assinatura inválida é rejeitado (GA-003)
+  Dado uma versão de configuração cujo conteúdo foi adulterado após a assinatura
+  Quando o Huginn tenta carregar o pacote
+  Então o content_hash recanonicalizado diverge e o pacote é rejeitado
+  E a versão anterior permanece ativa
+  E a métrica huginn_acquirer_config_reject_total{reason=&quot;signature&quot;} dispara alerta P1
+
+Cenário: Pacote fora do schema é barrado no stage (GA-004)
+  Dado um DRAFT com pool.max_active = 5000 (acima do máximo do schema)
+  Quando executo POST .../versions/{v}/stage
+  Então recebo 400 SCHEMA_VALIDATION_FAILED com o caminho do campo inválido
+  E a versão permanece DRAFT
+
+Cenário: Auto-aprovação proibida (GA-005)
+  Dado uma versão STAGED criada pelo operador A
+  Quando o próprio operador A executa o approve
+  Então recebo 403 SELF_APPROVAL_FORBIDDEN
+  E a trilha de auditoria registra a tentativa
+
+Cenário: Rollback de parâmetros (GA-006)
+  Dado a versão 1.4.0 ativa causando esgotamento de pool (max_active mal dimensionado)
+  Quando executo POST /api/v1/acquirers/CIELO/rollback com to_version 1.3.0
+  Então uma nova versão 1.4.1 com o conteúdo de 1.3.0 (rollback_of=1.3.0) é assinada e propagada
+  E todas as Cells reportam a versão de rollback aplicada em menos de 60 segundos
+
+Cenário: Comportamento sem X202 configurado por adquirente (GA-007)
+  Dado um adquirente com on_missing_x202 = AUTO_REVERSAL
+  Quando uma X202 excede o x202_deadline_seconds após esgotar os retries
+  Então o evento ConfirmationFailed é publicado em bifrost.reconciliation classificado como &quot;auto_reversal_expected&quot;
+  E a reconciliação trata a transação como desfeita pela adquirente
+
+Cenário: Hot reload sem derrubar transações em voo (GA-008)
+  Dado 50 transações em andamento na adquirente SIMULADOR
+  Quando uma versão com novo endpoint (campo structural) é aplicada
+  Então as transações em voo completam no pool antigo (drenagem, teto 30s)
+  E as novas transações usam o pool novo já aquecido via X800
+  E nenhuma transação falha por causa da troca
+
+Cenário: Mudança operacional preserva o circuit breaker (GA-009)
+  Dado o circuit breaker da adquirente em HALF_OPEN
+  Quando uma versão alterando apenas failure_rate_threshold_pct é aplicada
+  Então o pool não é recriado e o estado HALF_OPEN é preservado
+  E o novo threshold vale para as próximas medições
+
+Cenário: Fail-safe com control plane indisponível (GA-010)
+  Dado Kafka e Vanir indisponíveis
+  Quando um pod do Huginn reinicia
+  Então ele carrega a última versão válida do pacote a partir do PG local da Cell
+  E só aceita tráfego após o warmup do pool com essa configuração
+  E ao restabelecer o Kafka, o evento pendente (via kafka_fallback do Vanir) atualiza a versão normalmente</code></pre><h2 id="h12">13. Plano de Entrega</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tamanho</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1 — Catálogo e versões</strong></td>
+<td align="left">DDL (§8), API CRUD/versões no Vanir, JSON Schema §7.4 validado no stage (com dry-run de dialeto), trilha <code>acquirer_config_audit</code> — sem distribuição</td>
+<td align="left">M</td>
+<td align="left">GA-004/GA-005 verdes; imutabilidade pós-STAGED coberta por teste</td>
+</tr>
+<tr>
+<td align="left"><strong>S2 — Assinatura e distribuição</strong></td>
+<td align="left">Canonicalização JCS + assinatura via Svalinn + evento <code>MasterDataChanged</code> + carga/verificação no Huginn (hash, assinatura, schema, dialeto) com fail-safe</td>
+<td align="left">G</td>
+<td align="left">GA-003 verde; pacote válido aplicado no dev env em &lt; 60s</td>
+</tr>
+<tr>
+<td align="left"><strong>S3 — Hot reload</strong></td>
+<td align="left">Diff structural/operational, recriação de pool com warmup X800 + drenagem, aplicação in-place de CB, telemetria de versão por Cell</td>
+<td align="left">G</td>
+<td align="left">GA-008/GA-009 verdes com 50 transações em voo</td>
+</tr>
+<tr>
+<td align="left"><strong>S4 — Governança e comportamento</strong></td>
+<td align="left">Ciclo STAGED/approve com segregação de funções, rollback, <code>on_missing_x202</code> integrado à reconciliação e ao alerta de <code>ConfirmationFailed</code></td>
+<td align="left">M</td>
+<td align="left">GA-001/GA-006/GA-007 verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S5 — Prova e migração</strong></td>
+<td align="left">E2e com o simulador (troca de dialeto 1993↔1987 em runtime, GA-002) integrada ao pipeline da SPEC-040; migração da configuração estática atual do Huginn para o catálogo; GA-010 (boot fail-safe)</td>
+<td align="left">M</td>
+<td align="left">suíte SPEC-040 verde nas duas variantes acionadas via catálogo; configuração estática removida</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável):</strong> SPEC-012 com dialetos carregáveis por <code>dialect_id</code> (<code>simulador-1993</code>/<code>simulador-1987</code> disponíveis); SPEC-032 com endpoint de assinatura de artefatos operante no dev env; SPEC-040 no CI; JSON Schema §7.4 revisado e aprovado pelo time do Huginn (issue fechada).</li>
+<li><strong>DoD (verificável):</strong> GA-001..GA-010 verdes no CI; configuração estática de adquirente removida do <code>huginn-core</code> (grep vazio por parâmetros hardcoded); runbook de onboarding de adquirente publicado; docs Vanir/Huginn/Svalinn atualizados.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas transformadas: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Mimir/docs/ARCHITECTURE-OVERVIEW.md"><code>v1/Mimir/docs/ARCHITECTURE-OVERVIEW.md</code></a> (ciclo de mandates STAGED→APPROVED→APPLIED §6.3, auditoria, distribuição assinada, matriz de autorização), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Mimir/docs/components/mimir-core.md"><code>v1/Mimir/docs/components/mimir-core.md</code></a> (herança de configuração e versionamento), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Mimir/docs/components/mimir-api.md"><code>v1/Mimir/docs/components/mimir-api.md</code></a> (distribuição por versão/delta, pacote + signature), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Mimir/docs/components/mimir-controller.md"><code>v1/Mimir/docs/components/mimir-controller.md</code></a> (idempotência de ingestão, segredos no Vault).</li>
+<li>Documentos v2 relacionados: <a href="huginn.html"><code>v2/services/huginn.md</code></a> (§2.1 nota sobre ausência de X202, §3.1 timeout override, §3.10 pool, §3.11 circuit breaker, §3.12 cache L2), <a href="vanir.html"><code>v2/services/vanir.md</code></a> (padrão de master data + <code>MasterDataChanged</code> + <code>kafka_fallback</code>), <a href="svalinn.html"><code>v2/services/svalinn.md</code></a> (assinatura de artefatos ES256), <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>.</li>
+<li>Referências v3: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/dialeto-cielo/"><code>v3/referencias/dialeto-cielo/</code></a> (primeiro dialeto real candidato), <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/"><code>v3/referencias/iso8583/</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

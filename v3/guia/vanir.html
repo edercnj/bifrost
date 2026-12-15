@@ -1,0 +1,438 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vanir — Control Plane / Master Data · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · vanir</b>　<a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/vanir.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.</div><h1>Vanir — Control Plane / Master Data</h1><details class="toc"><summary>Nesta página · 10 seções</summary><a href="#h0">Objetivo</a><a href="#h1">Responsabilidades</a><a href="#h2">Stack Tecnológico</a><a href="#h3">Padrões Arquiteturais</a><a href="#h4">Configuração Operacional (Merchant/Device)</a><a href="#h5">Tabelas EMV (AID, CAPK, BIN)</a><a href="#h6">Interfaces</a><a href="#h7">Consistência</a><a href="#h8">Dependências</a><a href="#h9">Localização</a></details><h2 id="h0">Objetivo</h2><p>Hub Global de Master Data, Placement e Topologia. Fonte única de verdade para dados cadastrais, regras de alocação e catálogo de Stamps/Cells. Publica eventos no Kafka Global para manter o ecossistema sincronizado.</p>
+<h2 id="h1">Responsabilidades</h2><ul>
+<li>CRUD de entidades de domínio: Merchants, Stores, Terminals, Devices, Products, Activation Policies.</li>
+<li>Placement Rules — decide Home Stamp com base em regras de negócio + capacidade (consulta <a href="sindri.html">Sindri</a>).</li>
+<li>Catálogo de Topologia — mapa de Stamps, Cells e sua relação com Merchants.</li>
+<li>Publicação de eventos de domínio no Kafka Global.</li>
+<li>Gestão do ciclo de vida de entidades (state machine: Pending → Active → Suspended → Closed).</li>
+<li>Fonte de verdade consultada por <a href="heimdall.html">Heimdall</a> (topologia), <a href="svalinn.html">Svalinn</a> (validação de Merchant na ativação de dispositivo), e <a href="muninn.html">Muninn</a> (tabelas EMV para inicialização de terminais).</li>
+<li>Gestão de tabelas EMV: AIDs, CAPKs e BINs — distribuídas ao terminal (Muninn) e cacheadas pelo <a href="huginn.html">Huginn</a> no cache compartilhado (Dragonfly L2) para derivação de brand e validação de produto.</li>
+</ul>
+<h2 id="h2">Stack Tecnológico</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Componente</th>
+<th align="left">Tecnologia</th>
+<th align="left">Detalhes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Runtime</strong></td>
+<td align="left">Java 21 / Quarkus 3.x</td>
+<td align="left">Serviço REST stateless.</td>
+</tr>
+<tr>
+<td align="left"><strong>Banco</strong></td>
+<td align="left">PostgreSQL Global (HA via streaming replication) no Stamp-MGMT</td>
+<td align="left">Fonte de verdade. Schemas: merchants, devices, topology, etc.</td>
+</tr>
+<tr>
+<td align="left"><strong>Mensageria</strong></td>
+<td align="left">Kafka Global (KRaft)</td>
+<td align="left">Publica eventos: <code>MerchantCreated</code>, <code>CellUp</code>, <code>HomeAssigned</code>, <code>MasterDataChanged</code>. Topics: <code>bifrost.masterdata.*</code>, <code>bifrost.topology.*</code>.</td>
+</tr>
+<tr>
+<td align="left"><strong>Kafka Fallback</strong></td>
+<td align="left">Tabela <code>kafka_fallback</code> (PG Global)</td>
+<td align="left">Buffer local se Kafka indisponível. Drainer automático reprocessa ao reconectar.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h3">Padrões Arquiteturais</h2><blockquote>
+<p>Referência: <a href="padroes.html">Padrões Globais</a></p>
+</blockquote>
+<ul>
+<li><strong>Kafka publish + Fallback:</strong> após escrita no PG Global, Vanir publica no Kafka. Se Kafka falhar, <code>kafka_fallback</code> no PG Global garante zero perda. Drainer automático reprocessa ao reconectar.</li>
+<li><strong>Fonte de verdade:</strong> Vanir é a origem dos dados cadastrais e de topologia. Heimdall/Huginn consomem dados derivados via cache.</li>
+<li><strong>State Machine:</strong> entidades seguem máquinas de estado explícitas (Pending → Active → Suspended → Closed).</li>
+</ul>
+<h3>State Machine de Entidades</h3><figure><a href="figuras/vanir-1.svg" target="_blank" rel="noopener"><img src="figuras/vanir-1.svg" alt="Padrões Arquiteturais"></a><figcaption>Padrões Arquiteturais · <a target="_blank" rel="noopener" href="figuras/vanir-1.svg">Ampliar ↗</a></figcaption></figure><hr>
+<h2 id="h4">Configuração Operacional (Merchant/Device)</h2><p>Além dos dados cadastrais, o Vanir distribui parâmetros operacionais para o ecossistema. Estes campos fazem parte do contexto do merchant/device e são consumidos pelo <a href="muninn.html">Muninn</a> (SDK) e pelo <a href="huginn.html">Huginn</a> (gateway).</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Default</th>
+<th align="left">Consumidor</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>sdk_timeout_seconds</code></td>
+<td align="left">INTEGER</td>
+<td align="left">35</td>
+<td align="left"><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/muninn.md#timeout-do-sdk">Muninn</a></td>
+<td align="left">Tempo máximo que o SDK aguarda resposta do Huginn. Deve respeitar a cadeia de timeouts: Socket (T) &lt; Context Deadline (T+2s) &lt; SDK Timeout (T+5s). Ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/huginn.md#31-timeouts--circuit-breakers">Huginn — Timeout Cascade</a></td>
+</tr>
+<tr>
+<td align="left"><code>max_installments</code></td>
+<td align="left">INTEGER</td>
+<td align="left">12</td>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Número máximo de parcelas permitido para o merchant</td>
+</tr>
+<tr>
+<td align="left"><code>max_amount</code></td>
+<td align="left">BIGINT</td>
+<td align="left">—</td>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Valor máximo por transação (centavos). Se não configurado, usa limite global</td>
+</tr>
+<tr>
+<td align="left"><code>is_payment_facilitator</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">false</td>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Se o merchant opera como sub-adquirente/facilitador</td>
+</tr>
+<tr>
+<td align="left"><code>default_acquirer</code></td>
+<td align="left">VARCHAR(20)</td>
+<td align="left">—</td>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Rota default quando nenhuma Routing Rule casar</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>Alterações nestes campos geram evento <code>MerchantUpdated</code> no Kafka Global, consumido pelo <a href="huginn.html">Huginn</a> para invalidação do cache L2 (Dragonfly).</p>
+</blockquote>
+<hr>
+<h2 id="h5">Tabelas EMV (AID, CAPK, BIN)</h2><p>O Vanir é o <strong>source of truth</strong> para as tabelas EMV usadas na inicialização de terminais (via <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/muninn.md#carga-de-tabelas-emv-inicialização-do-terminal">Muninn</a>) e na validação de transações pelo <a href="huginn.html">Huginn</a> (tabela de BINs cacheada no Dragonfly L2).</p>
+<h3>Tabela de AIDs (Application Identifiers)</h3><p>Cada AID define uma aplicação de pagamento que o terminal suporta. O terminal e o cartão negociam qual AID utilizar durante o Application Selection (ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v2/services/muninn.md#fluxo-de-leitura-emv-chip_emv">Muninn — Fluxo EMV</a>).</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>aid</code></td>
+<td align="left">HEX (5-16 bytes)</td>
+<td align="left">Application Identifier = RID (5 bytes, identifica a bandeira) + PIX (identifica o produto)</td>
+</tr>
+<tr>
+<td align="left"><code>application_label</code></td>
+<td align="left">VARCHAR(16)</td>
+<td align="left">Nome visível da aplicação (<code>&quot;VISA CREDIT&quot;</code>, <code>&quot;MASTERCARD&quot;</code>, <code>&quot;ELO DEBITO&quot;</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>application_preferred_name</code></td>
+<td align="left">VARCHAR(16)</td>
+<td align="left">Nome preferencial (idioma local)</td>
+</tr>
+<tr>
+<td align="left"><code>terminal_floor_limit</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Valor mínimo para ir online (centavos). Abaixo disso, chip pode aprovar offline</td>
+</tr>
+<tr>
+<td align="left"><code>tac_denial</code></td>
+<td align="left">HEX (5 bytes)</td>
+<td align="left">Terminal Action Code — Denial. Bits que forçam recusa offline</td>
+</tr>
+<tr>
+<td align="left"><code>tac_online</code></td>
+<td align="left">HEX (5 bytes)</td>
+<td align="left">Terminal Action Code — Online. Bits que forçam ida ao online</td>
+</tr>
+<tr>
+<td align="left"><code>tac_default</code></td>
+<td align="left">HEX (5 bytes)</td>
+<td align="left">Terminal Action Code — Default. Bits aplicados quando terminal não consegue ir online</td>
+</tr>
+<tr>
+<td align="left"><code>target_percentage</code></td>
+<td align="left">INTEGER (0-99)</td>
+<td align="left">Percentual para random transaction selection (transações offline aleatórias)</td>
+</tr>
+<tr>
+<td align="left"><code>max_target_percentage</code></td>
+<td align="left">INTEGER (0-99)</td>
+<td align="left">Máximo para random selection</td>
+</tr>
+<tr>
+<td align="left"><code>threshold_value</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Valor limite para random selection (centavos)</td>
+</tr>
+<tr>
+<td align="left"><code>partial_aid_selection</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">Se true, suporta seleção parcial de AID (recomendado pelas bandeiras)</td>
+</tr>
+<tr>
+<td align="left"><code>contactless_floor_limit</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Floor limit específico para contactless (centavos)</td>
+</tr>
+<tr>
+<td align="left"><code>contactless_cvm_limit</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Acima deste valor, contactless exige CVM (PIN/assinatura)</td>
+</tr>
+<tr>
+<td align="left"><code>contactless_transaction_limit</code></td>
+<td align="left">BIGINT</td>
+<td align="left">Valor máximo permitido para contactless (centavos)</td>
+</tr>
+</tbody></table></div>
+<p>Tipicamente <strong>6–12 AIDs</strong> por terminal: VISA crédito (<code>A0000000031010</code>), VISA débito (<code>A0000000032010</code>), Mastercard crédito (<code>A0000000041010</code>), Mastercard débito/Maestro (<code>A0000000043060</code>), ELO crédito (<code>A00000000401</code>), ELO débito (<code>A00000000402</code>), AMEX (<code>A000000025010801</code>), etc.</p>
+<h3>Tabela de CAPKs (Certificate Authority Public Keys)</h3><p>CAPKs são as chaves públicas das Certificate Authorities (CAs) de cada bandeira. O terminal usa estas chaves para verificar a cadeia de certificados do cartão durante Offline Data Authentication (SDA/DDA/CDA).</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>rid</code></td>
+<td align="left">HEX (5 bytes)</td>
+<td align="left">Registered Application Provider Identifier (<code>A000000003</code>=VISA, <code>A000000004</code>=Mastercard, <code>A000000004</code>=ELO)</td>
+</tr>
+<tr>
+<td align="left"><code>index</code></td>
+<td align="left">HEX (1 byte)</td>
+<td align="left">Índice da CAPK. O cartão indica qual CAPK usar via tag 8F (CA Public Key Index)</td>
+</tr>
+<tr>
+<td align="left"><code>modulus</code></td>
+<td align="left">HEX (var, 128-256 bytes)</td>
+<td align="left">Módulo da chave pública RSA</td>
+</tr>
+<tr>
+<td align="left"><code>exponent</code></td>
+<td align="left">HEX (1 ou 3 bytes)</td>
+<td align="left">Expoente RSA: <code>03</code> (mais comum) ou <code>010001</code></td>
+</tr>
+<tr>
+<td align="left"><code>hash</code></td>
+<td align="left">HEX (20 bytes)</td>
+<td align="left">SHA-1 hash da chave concatenada para validação de integridade</td>
+</tr>
+<tr>
+<td align="left"><code>expiration_date</code></td>
+<td align="left">DATE</td>
+<td align="left">Data de expiração da CAPK. Terminal deve rejeitar CAPKs expiradas</td>
+</tr>
+<tr>
+<td align="left"><code>hash_algorithm</code></td>
+<td align="left">ENUM</td>
+<td align="left"><code>SHA1</code> (padrão EMVCo)</td>
+</tr>
+<tr>
+<td align="left"><code>pk_algorithm</code></td>
+<td align="left">ENUM</td>
+<td align="left"><code>RSA</code></td>
+</tr>
+</tbody></table></div>
+<p>Tipicamente <strong>20–30+ CAPKs</strong> por terminal (múltiplas chaves por bandeira, cada uma com índice diferente).</p>
+<h3>Tabela de BINs (Bank Identification Numbers)</h3><p>A tabela de BINs mapeia os primeiros dígitos do cartão (BIN range) para a bandeira, tipo de produto e capacidades. Consumida por:</p>
+<ul>
+<li><strong><a href="huginn.html">Huginn</a></strong> — <code>huginn-protocol-module</code> consulta a tabela via cache compartilhado (Dragonfly L2) para derivar <code>brand</code>, validar <code>product_type</code> (endpoint vs BIN) e resolver capacidades para roteamento.</li>
+<li><strong><a href="muninn.html">Muninn</a></strong> — SDK armazena localmente para seleção de produto em BINs <code>MULTIPLE</code> (crédito + débito).</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Campo</th>
+<th align="left">Tipo</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>bin_range_start</code></td>
+<td align="left">VARCHAR(8)</td>
+<td align="left">Início do range de BIN (ex: <code>40000000</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>bin_range_end</code></td>
+<td align="left">VARCHAR(8)</td>
+<td align="left">Fim do range de BIN (ex: <code>49999999</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>brand</code></td>
+<td align="left">ENUM</td>
+<td align="left">VISA, MASTERCARD, ELO, AMEX, HIPERCARD</td>
+</tr>
+<tr>
+<td align="left"><code>product_type</code></td>
+<td align="left">ENUM</td>
+<td align="left"><code>CREDIT</code>, <code>DEBIT</code>, <code>PREPAID</code>, <code>VOUCHER</code>, <code>MULTIPLE</code> (débito+crédito)</td>
+</tr>
+<tr>
+<td align="left"><code>issuer_id</code></td>
+<td align="left">VARCHAR(11)</td>
+<td align="left">Identificador do emissor (BIN do emissor ou código proprietário)</td>
+</tr>
+<tr>
+<td align="left"><code>issuer_name</code></td>
+<td align="left">VARCHAR(30)</td>
+<td align="left">Nome do emissor (para display e métricas)</td>
+</tr>
+<tr>
+<td align="left"><code>emv_supported</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">Se o BIN suporta chip EMV</td>
+</tr>
+<tr>
+<td align="left"><code>contactless_supported</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">Se o BIN suporta contactless</td>
+</tr>
+<tr>
+<td align="left"><code>international</code></td>
+<td align="left">BOOLEAN</td>
+<td align="left">Se o BIN é internacional</td>
+</tr>
+<tr>
+<td align="left"><code>country_code</code></td>
+<td align="left">VARCHAR(3)</td>
+<td align="left">País do emissor (ISO 3166)</td>
+</tr>
+</tbody></table></div>
+<h3>APIs de Tabelas EMV</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/tables/version</code></td>
+<td align="left">GET</td>
+<td align="left">Retorna hashes das tabelas atuais (<code>aids_hash</code>, <code>capks_hash</code>, <code>bins_hash</code>) para verificação de atualização</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/aids</code></td>
+<td align="left">GET</td>
+<td align="left">Lista completa de AIDs configurados</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/capks</code></td>
+<td align="left">GET</td>
+<td align="left">Lista completa de CAPKs</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/bins</code></td>
+<td align="left">GET</td>
+<td align="left">Lista completa de BIN ranges</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/aids</code></td>
+<td align="left">POST/PUT</td>
+<td align="left">Gestão de AIDs (criação/atualização)</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/capks</code></td>
+<td align="left">POST/PUT</td>
+<td align="left">Gestão de CAPKs (criação/atualização)</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/bins</code></td>
+<td align="left">POST/PUT</td>
+<td align="left">Gestão de BIN ranges (criação/atualização)</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Nota:</strong> Alterações nas tabelas EMV geram evento <code>MasterDataChanged</code> no Kafka Global. O <a href="huginn.html">Huginn</a> consome este evento para invalidar o cache L2 da tabela de BINs. O <a href="muninn.html">Muninn</a> verifica versões periodicamente via <code>GET /api/v1/tables/version</code>.</p>
+</blockquote>
+<hr>
+<h2 id="h6">Interfaces</h2><h3>Expõe (REST/JSON)</h3><p><strong>Master Data:</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/merchants</code></td>
+<td align="left">POST/GET</td>
+<td align="left">CRUD de Merchants</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/merchants/{id}</code></td>
+<td align="left">PUT/GET</td>
+<td align="left">Gestão de Merchant individual</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/devices</code></td>
+<td align="left">POST/GET</td>
+<td align="left">CRUD de Devices</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/topology/stamps</code></td>
+<td align="left">GET</td>
+<td align="left">Catálogo de Stamps</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/topology/merchants/{id}/placement</code></td>
+<td align="left">GET</td>
+<td align="left">Regra de placement do Merchant</td>
+</tr>
+</tbody></table></div>
+<p><strong>Tabelas EMV (ver seção acima):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Endpoint</th>
+<th align="left">Método</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>/api/v1/tables/version</code></td>
+<td align="left">GET</td>
+<td align="left">Hashes das tabelas para versionamento</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/aids</code></td>
+<td align="left">GET/POST/PUT</td>
+<td align="left">Gestão de AIDs</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/capks</code></td>
+<td align="left">GET/POST/PUT</td>
+<td align="left">Gestão de CAPKs</td>
+</tr>
+<tr>
+<td align="left"><code>/api/v1/tables/bins</code></td>
+<td align="left">GET/POST/PUT</td>
+<td align="left">Gestão de BIN ranges</td>
+</tr>
+</tbody></table></div>
+<h3>Publica Eventos (Kafka Global)</h3><p><code>MerchantCreated</code>, <code>MerchantUpdated</code>, <code>MerchantSuspended</code>, <code>DeviceActivated</code>, <code>CellUp</code>, <code>CellDown</code>, <code>HomeAssigned</code>, <code>MasterDataChanged</code>.</p>
+<h3>Consome (Requires)</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Origem</th>
+<th align="left">Interface</th>
+<th align="left">Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><a href="sindri.html">Sindri</a></td>
+<td align="left">API REST</td>
+<td align="left">Consulta capacidade para Placement</td>
+</tr>
+</tbody></table></div>
+<h2 id="h7">Consistência</h2><ul>
+<li><strong>No Stamp-MGMT:</strong> consistência forte (escrita direto no PostgreSQL Global).</li>
+<li><strong>Nos Stamps regionais:</strong> consistência eventual (segundos) via Kafka.</li>
+<li><strong>Topologia:</strong> controlada por eventos de placement. <a href="huginn.html">Huginn</a> invalida cache L2 ao receber <code>MasterDataChanged</code> via Kafka.</li>
+</ul>
+<h2 id="h8">Dependências</h2><h3>Hard (Obrigatórias)</h3><ul>
+<li>PostgreSQL Global</li>
+<li>Kafka Global</li>
+</ul>
+<h3>Soft (Degradáveis)</h3><ul>
+<li><a href="sindri.html">Sindri</a> (consulta capacidade para Placement)</li>
+</ul>
+<h2 id="h9">Localização</h2><p><strong>Stamp-MGMT</strong> (Nível 2 — Control Plane Global).</p>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

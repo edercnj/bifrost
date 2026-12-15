@@ -1,0 +1,36 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comece aqui · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a aria-current="page" href="index.html"><span>00</span>Comece aqui</a><a href="livro.html"><span>01</span>A história da filial 05</a><a href="pessoas.html"><span>02</span>Pessoas e canais</a><a href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a href="infra.html"><span>07</span>Provisão automática</a><a href="entrada.html"><span>08</span>Cadastro e ativação</a><a href="seguranca.html"><span>09</span>Identidade e criptografia</a><a href="alocacao.html"><span>10</span>Alocação e quarentena</a><a href="incidentes.html"><span>11</span>Falhas e retorno</a><a href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a href="emv.html"><span>14</span>EMV e leitura do cartão</a><a href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a href="decisoes.html"><span>16</span>Incompatibilidades</a><a href="requisitos.html"><span>17</span>Requisitos e aceite</a><a href="plano.html"><span>18</span>Ordem de implementação</a><a href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a href="jornadas.html"><span>20</span>Jornadas</a><a href="trilhas.html"><span>21</span>Fluxos por domínio</a><a href="acervo.html"><span>22</span>Fontes e desenhos</a><a href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　00　COMECE AQUI</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><a class="readbook" href="continuo.html">Ler em página única ↗</a><div class="eyebrow">GUIA DE ARQUITETURA E PRODUTO　 /　 DEZ 2026</div><h1>Uma venda, um destino.</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Uma autorização ainda não encerra a venda</a><a href="#h1">A primeira prova de valor</a><a href="#h2">Comece pela história</a><a href="#h3">Três caminhos de leitura</a></details><p>Às 18h, a Rede Aurora começa uma promoção. O volume dispara. Dois caixas da Padaria Ipê, no mesmo ambiente, precisam continuar vendendo. E se a região toda parar, para onde vão as próximas compras?</p>
+<div class="map"><div class="eyebrow">Laboratório de rotas　 /　 Cenário fictício</div><div class="controls" id="scenes"><button>Normal</button><button>Rajada na filial</button><button>Rajada na integradora</button><button>Fraude</button><button>Queda regional</button></div><svg viewBox="0 0 780 294" role="img" aria-label="Destinos de três lojas conforme o cenário"><defs><pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#315061"/></pattern></defs><rect width="100%" height="100%" fill="url(#grid)"/><g id="lines"></g><g id="nodes"></g></svg><div id="caption" aria-live="polite"></div></div>
+
+<h2 id="h0">Uma autorização ainda não encerra a venda</h2><p>O sistema da loja pede autorização, conclui a última etapa no seu canal e envia uma segunda requisição para confirmar. Se a comunicação falhar, <a href="confirmacao.html">o que a adquirente faz no silêncio</a> muda o desfecho. O Bifrost precisa conseguir recuperar a venda sem cobrá-la duas vezes.</p>
+<h2 id="h1">A primeira prova de valor</h2><p>Monte duas lojas de teste. Faça uma venda em cada uma. Agora tire a resposta da venda da Aurora depois que a adquirente a recebeu. Troque o destino da Aurora e acompanhe três coisas, na mesma tela de operação.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>O que observar</th>
+<th>O que precisa acontecer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A venda de R$ 100 já enviada</td>
+<td>O sistema consulta a venda e recupera o comprovante se ela foi efetivada. A troca de destino, por si só, jamais dispara outra cobrança.</td>
+</tr>
+<tr>
+<td>A próxima venda da Aurora</td>
+<td>Só entra no destino autorizado, com a configuração da loja e capacidade reservada.</td>
+</tr>
+<tr>
+<td>A fila da Ipê</td>
+<td>Permanece no mesmo lugar. Meça quantas vendas falharam e quanto tempo os clientes esperaram antes, durante e depois.</td>
+</tr>
+</tbody></table></div>
+<p>O gateway vale pelo que continua funcionando quando um cliente ou uma infraestrutura falha. Réplicas ainda são úteis <strong>dentro</strong> do ambiente escolhido. A decisão sobre <strong>quem divide esse ambiente</strong> pertence ao produto.</p>
+<h2 id="h2">Comece pela história</h2><p>Leia <a href="livro.html">A história da filial 05</a> e siga a seta no fim de cada capítulo. Para localizar uma operação específica, abra as <a href="jornadas.html">17 jornadas completas</a> ou os <a href="trilhas.html">97 fluxos por domínio</a>.</p>
+<h2 id="h3">Três caminhos de leitura</h2><ul>
+<li><strong>Para decidir o produto</strong>, comece pelas <a href="perguntas.html">perguntas de balcão</a>. Cada resposta muda uma regra de projeto.</li>
+<li><strong>Para desenhar o sistema</strong>, acompanhe <a href="pessoas.html">as pessoas</a>, <a href="arquitetura.html">os módulos</a> e <a href="venda.html">uma compra completa</a>.</li>
+<li><strong>Para começar o desenvolvimento</strong>, abra a <a href="plano.html">sequência de entregas</a> e o <a href="forge.html">primeiro pacote para o Forge</a>. Consulte as <a href="acervo.html">fontes e desenhos</a> quando precisar do detalhe de um contrato.</li>
+</ul>
+<blockquote>
+<p><strong>Como ler esta edição.</strong> A base documental vem do Bifrost em <code>6fb9104</code>. Os cenários com lojas são fictícios. Os capítulos descrevem o sistema pretendido. As propostas desta edição ainda precisam de validação. Nenhum indicador aqui é medição de produção.</p>
+</blockquote>
+<footer><b>Bifrost · v3</b><a href="livro.html">A história da filial 05 →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

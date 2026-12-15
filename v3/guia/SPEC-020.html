@@ -1,0 +1,432 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Simulador — Infraestrutura Socket TCP e Echo Test (1804) · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-020</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-2-simulador/SPEC-020-simulador-socket-echo.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-010.html">SPEC-010</a>, <a href="SPEC-011.html">SPEC-011</a>, <a href="SPEC-001.html">SPEC-001</a><br>Operações propostas · <a href="forge.html#OP04">OP04</a></div><h1>SPEC-020 — Simulador — Infraestrutura Socket TCP e Echo Test (1804)</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Entregar a fundação do <code>bifrost-simulator</code>: um servidor Socket TCP compatível com ISO 8583:1993 que aceita conexões persistentes e não-persistentes, aplica framing por header de tamanho e processa mensagens de Network Management (Echo Test, <code>1804</code> → <code>1814</code>). Toda mensagem recebida e enviada é persistida em PostgreSQL 16 para auditoria e certificação. O simulador é um componente de <strong>teste/homologação</strong> — fica fora do runtime produtivo e será o autorizador sintético usado para certificar o Huginn (v2).</p>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> hoje não existe um endpoint ISO 8583 controlável para testar o Huginn ponta-a-ponta. Testes contra adquirentes reais (Cielo, Rede) dependem de ambientes de homologação instáveis, lentos e sem determinismo.</li>
+<li><strong>Beneficiários:</strong> desenvolvedores do Huginn e do b8583, QA/certificação, SRE (testes de resiliência do connection pool e circuit breaker).</li>
+<li><strong>Métrica de sucesso:</strong> Huginn conecta no simulador via pool TCP persistente, executa health probing por echo (X800/1804) e 100% das mensagens trocadas ficam auditáveis no banco do simulador.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li>Servidor TCP com suporte a conexão <strong>persistente</strong> (keep-alive, múltiplas mensagens por conexão) e <strong>não-persistente</strong> (uma mensagem por conexão, close após resposta).</li>
+<li><strong>Framing:</strong> header de tamanho de 2 bytes (big-endian) precedendo cada mensagem ISO, na leitura e na escrita.</li>
+<li><strong>Concorrência:</strong> múltiplas conexões simultâneas (NIO/event-loop), sem cross-talk entre respostas.</li>
+<li><strong>Read timeout</strong> configurável para derrubar conexões zumbi (proteção slowloris).</li>
+<li>Handler de Echo Test: <code>1804</code> → <code>1814</code>, com echo dos DEs 7, 11, 24 e 70 e geração de DE 39 = <code>00</code>.</li>
+<li>Persistência de <strong>100% das requests e responses</strong> (RULE de DoD global do épico BIF-001) na tabela <code>iso_messages</code> em PostgreSQL 16.</li>
+<li>Instrumentação OpenTelemetry (traces, métricas, logs estruturados) desde a primeira mensagem.</li>
+<li><code>docker-compose</code> local com simulador + PostgreSQL 16 para desenvolvimento e CI.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Transações financeiras <code>1200/1210</code> — coberto por <a href="SPEC-021.html">SPEC-021</a>.</li>
+<li>Cancelamento/desfazimento <code>1420</code> e pré-autorização <code>1100</code> — coberto por <a href="SPEC-022.html">SPEC-022</a>.</li>
+<li>API REST de cadastro de MID/TID e flags de comportamento — coberto por <a href="SPEC-023.html">SPEC-023</a>.</li>
+<li>Sign-on/sign-off e gestão de chaves (Function Codes 801/802) — futuro, se a certificação exigir.</li>
+<li>TLS no socket ISO — o simulador roda em rede de laboratório; mTLS aplica-se apenas à API REST (SPEC-023).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-001</td>
+<td align="left">Fundação de projeto/CI/observabilidade da fase 0.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-010</td>
+<td align="left">Biblioteca b8583 (pack/unpack ISO 8583:1993) usada pelo parser do simulador.</td>
+</tr>
+<tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-011</td>
+<td align="left">Dialetos configuráveis do b8583 (o simulador valida o dialeto que o Huginn emite).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">PostgreSQL 16</td>
+<td align="left">Persistência de logs ISO (substitui o YugabyteDB citado no legado).</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left">Huginn (consumidor)</td>
+<td align="left">O pool TCP do Huginn com health probing por echo é o cliente-alvo.</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>O simulador é um serviço Java 21 / Quarkus 3.x standalone (mesmo runtime padrão da plataforma, ver <a href="padroes.html">padrões globais</a>), implantado apenas em ambientes de teste/homologação — nunca em Stamp/Cell produtivo. Camadas:</p>
+<ol>
+<li><strong>Transport:</strong> servidor NIO com decoder/encoder de framing (2 bytes de length).</li>
+<li><strong>Codec:</strong> pack/unpack via <code>com.bifrost:b8583</code> com dialeto ISO 8583:1993.</li>
+<li><strong>Dispatcher:</strong> roteia por MTI para handlers (<code>EchoHandler</code> nesta spec).</li>
+<li><strong>Persistence:</strong> repositório <code>iso_messages</code> (PostgreSQL 16).</li>
+</ol>
+<figure><a href="figuras/SPEC-020-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-020-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-020-1.svg">Ampliar ↗</a></figcaption></figure><p>Decisões:</p>
+<ul>
+<li><strong>Header de 2 bytes big-endian</strong> (<code>[Len High][Len Low]</code>), excluindo o próprio header — idêntico ao contrato da STORY-001 e ao esperado pelo pool do Huginn.</li>
+<li>Mensagem incompleta (fim prematuro do stream) é <strong>descartada sem persistência</strong> — não se auditam bytes corrompidos, apenas mensagens parseáveis.</li>
+<li>Persistência síncrona no caminho do echo: o <code>1814</code> só é enviado após o INSERT da request, provando que a base está acessível (função de health check do echo).</li>
+</ul>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>REST:</strong> N/A nesta spec (API REST entra na SPEC-023).</li>
+<li><strong>Eventos Kafka:</strong> N/A — o simulador não publica eventos; é um sistema fechado de teste.</li>
+<li><strong>ISO 8583</strong> (ver <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_E_Message_Class_Definitions.md"><code>Annex E — Message Class Definitions</code></a> e <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>Annex C — Data Elements</code></a>):</li>
+</ul>
+<h3>7.1 Protocolo de framing (byte-a-byte)</h3><p>Layout de cada mensagem no stream TCP, idêntico na leitura e na escrita:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Offset</th>
+<th align="left">Tamanho</th>
+<th align="left">Campo</th>
+<th align="left">Conteúdo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">0</td>
+<td align="left">1 byte</td>
+<td align="left">Len High</td>
+<td align="left">Byte mais significativo do tamanho do corpo</td>
+</tr>
+<tr>
+<td align="left">1</td>
+<td align="left">1 byte</td>
+<td align="left">Len Low</td>
+<td align="left">Byte menos significativo do tamanho do corpo</td>
+</tr>
+<tr>
+<td align="left">2</td>
+<td align="left">N bytes</td>
+<td align="left">Corpo ISO</td>
+<td align="left">MTI + bitmaps + DEs, packed pelo b8583</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Length em <strong>big-endian sem sinal</strong>: <code>N = (LenHigh &lt;&lt; 8) | LenLow</code>. O valor conta <strong>apenas o corpo</strong> — os 2 bytes do header não se incluem.</li>
+<li>Faixa válida: <code>1 &lt;= N &lt;= 4096</code> (<code>max-frame-bytes</code>). <code>N = 0</code> ou <code>N &gt; 4096</code> é <strong>erro de framing</strong>: incrementa <code>simulator_framing_errors_total</code> e <strong>fecha a conexão</strong> — com o stream dessincronizado não há como localizar o próximo frame com segurança.</li>
+<li>Exemplos: corpo de 87 bytes ⇒ header <code>0x00 0x57</code>; corpo de 300 bytes ⇒ <code>0x01 0x2C</code>.</li>
+<li>Escrita: o simulador faz o pack do corpo, calcula o tamanho e faz <em>prepend</em> do header; nunca envia frame sem header.</li>
+<li>Corpo lido por completo mas <strong>não parseável</strong> pelo b8583: sem resposta, conexão fechada, nada persistido (decisão da §6 — não se auditam bytes corrompidos).</li>
+</ul>
+<h3>7.2 Ciclo de vida da conexão</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Estado</th>
+<th align="left">Transição</th>
+<th align="left">Gatilho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>ACCEPTED</code></td>
+<td align="left">→ <code>READING_LENGTH</code></td>
+<td align="left">Handshake TCP concluído (e abaixo de <code>max-connections</code>)</td>
+</tr>
+<tr>
+<td align="left"><code>READING_LENGTH</code></td>
+<td align="left">→ <code>READING_BODY</code></td>
+<td align="left">2 bytes de length lidos e dentro da faixa válida</td>
+</tr>
+<tr>
+<td align="left"><code>READING_BODY</code></td>
+<td align="left">→ <code>PROCESSING</code></td>
+<td align="left">N bytes do corpo lidos</td>
+</tr>
+<tr>
+<td align="left"><code>PROCESSING</code></td>
+<td align="left">→ <code>WRITING</code></td>
+<td align="left">Handler produziu a resposta</td>
+</tr>
+<tr>
+<td align="left"><code>WRITING</code></td>
+<td align="left">→ <code>READING_LENGTH</code></td>
+<td align="left">Resposta enviada; conexão permanece aberta (modo persistente)</td>
+</tr>
+<tr>
+<td align="left">qualquer</td>
+<td align="left">→ <code>CLOSED</code></td>
+<td align="left">Read timeout de frame parcial, erro de framing, unpack inválido, EOF, fechamento pelo cliente</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Persistente vs não-persistente:</strong> o simulador <strong>nunca</strong> fecha a conexão por iniciativa própria após responder. Conexões não-persistentes caracterizam-se pelo <strong>cliente</strong> fechar após a resposta; os dois modos funcionam sem flag de configuração.</li>
+<li><strong>Read timeout (slowloris):</strong> aplica-se somente a frame <strong>parcialmente lido</strong> (length incompleto ou corpo incompleto por mais de <code>read-timeout</code>) ⇒ conexão fechada. Conexão ociosa sem frame pendente permanece aberta (keep-alive é responsabilidade do cliente, via echo), a menos que <code>idle-timeout</code> &gt; 0.</li>
+<li><strong>Limite de conexões:</strong> ao atingir <code>max-connections</code>, novas conexões são aceitas e imediatamente fechadas (sem bytes), e <code>simulator_connections_rejected_total</code> é incrementada.</li>
+</ul>
+<p>Parâmetros de configuração (todos sobrescritíveis por variável de ambiente):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Parâmetro</th>
+<th align="left">Default</th>
+<th align="left">Descrição</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>simulator.socket.port</code></td>
+<td align="left"><code>9000</code></td>
+<td align="left">Porta TCP ISO (STORY-001)</td>
+</tr>
+<tr>
+<td align="left"><code>simulator.socket.read-timeout</code></td>
+<td align="left"><code>30s</code></td>
+<td align="left">Timeout para completar um frame parcial</td>
+</tr>
+<tr>
+<td align="left"><code>simulator.socket.idle-timeout</code></td>
+<td align="left"><code>0</code> (desabilitado)</td>
+<td align="left">Derruba conexão ociosa sem frame pendente</td>
+</tr>
+<tr>
+<td align="left"><code>simulator.socket.max-connections</code></td>
+<td align="left"><code>500</code></td>
+<td align="left">Conexões simultâneas máximas</td>
+</tr>
+<tr>
+<td align="left"><code>simulator.socket.max-frame-bytes</code></td>
+<td align="left"><code>4096</code></td>
+<td align="left">Tamanho máximo do corpo ISO</td>
+</tr>
+</tbody></table></div>
+<h3>7.3 Mapa de bits 1804 → 1814</h3><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Bit</th>
+<th align="left">Nome</th>
+<th align="left">Formato</th>
+<th align="left">Req (1804)</th>
+<th align="left">Resp (1814)</th>
+<th align="left">Origem / Regra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">MTI</td>
+<td align="left">Message Type</td>
+<td align="left">n 4</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (<code>1814</code>)</td>
+</tr>
+<tr>
+<td align="left">7</td>
+<td align="left">Transmission Date/Time</td>
+<td align="left">n 10</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (valor exato da request)</td>
+</tr>
+<tr>
+<td align="left">11</td>
+<td align="left">STAN</td>
+<td align="left">n 6</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong></td>
+</tr>
+<tr>
+<td align="left">24</td>
+<td align="left">Function Code</td>
+<td align="left">n 3</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (<code>831</code> — Echo Test)</td>
+</tr>
+<tr>
+<td align="left">39</td>
+<td align="left">Response Code</td>
+<td align="left">an 2</td>
+<td align="left">-</td>
+<td align="left">M</td>
+<td align="left"><strong>Generate</strong> (<code>00</code>)</td>
+</tr>
+<tr>
+<td align="left">70</td>
+<td align="left">Network Mgmt Info Code</td>
+<td align="left">n 3</td>
+<td align="left">M</td>
+<td align="left">M</td>
+<td align="left"><strong>Echo</strong> (<code>301</code> — Echo Test)</td>
+</tr>
+</tbody></table></div>
+<p>Tratamento de desvios no handler de echo:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Condição</th>
+<th align="left">Comportamento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">DE 24 ≠ <code>831</code></td>
+<td align="left">Responde <code>1814</code> normalmente (validar <code>831</code> é boa prática, não obrigação — STORY-001); loga WARN</td>
+</tr>
+<tr>
+<td align="left">Campo mandatório (7/11/24/70) ausente no <code>1804</code></td>
+<td align="left">Responde <code>1814</code> com DE 39 = <code>30</code> (Format Error), ecoando os DEs presentes; request e response persistidas</td>
+</tr>
+<tr>
+<td align="left">Corpo não parseável (unpack falha)</td>
+<td align="left">Sem resposta; fecha a conexão; nada persistido (§7.1)</td>
+</tr>
+</tbody></table></div>
+<h2 id="h7">8. Modelo de Dados</h2><p>PostgreSQL 16 (CloudNativePG em ambientes gerenciados; container simples no docker-compose local):</p>
+<pre><code>CREATE TABLE iso_messages (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY,
+    direction     TEXT        NOT NULL CHECK (direction IN ('INBOUND','OUTBOUND')),
+    mti           CHAR(4)     NOT NULL,
+    stan          CHAR(6),
+    terminal_id   VARCHAR(8),
+    merchant_id   VARCHAR(15),
+    response_code CHAR(2),
+    raw_payload   BYTEA       NOT NULL,
+    parsed_fields JSONB       NOT NULL,
+    connection_id UUID        NOT NULL,
+    trace_id      TEXT,
+    received_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (id, received_at)
+) PARTITION BY RANGE (received_at);
+
+CREATE INDEX idx_iso_messages_stan ON iso_messages (stan, received_at);
+CREATE INDEX idx_iso_messages_conn ON iso_messages (connection_id, received_at);</code></pre><ul>
+<li>Particionamento diário por <code>received_at</code> (partições nomeadas <code>iso_messages_YYYYMMDD</code>); retenção de 30 dias (ambiente de teste), com <code>DROP PARTITION</code> agendado.</li>
+<li>Modelo append-only (somente INSERT), alinhado ao padrão da plataforma.</li>
+</ul>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herda os padrões de <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>; deltas:</p>
+<ul>
+<li><strong>Latência:</strong> resposta do echo em &lt; 1s p99 (DoD global do épico BIF-001), incluindo os dois INSERTs.</li>
+<li><strong>Concorrência:</strong> mínimo de 100 conexões simultâneas sem degradação nem cross-talk.</li>
+<li><strong>Disponibilidade:</strong> best-effort (ambiente de teste); sem SLO formal, mas restart limpo em &lt; 10s.</li>
+<li><strong>Throughput:</strong> 500 TPS sustentados em laboratório (suficiente para testes de carga do Huginn).</li>
+<li><strong>Estabelecimento de conexão:</strong> accept + pronto para ler em &lt; 100ms p99 (o pool do Huginn recria conexões sob falha).</li>
+<li><strong>Footprint:</strong> ≤ 64 KiB de buffers por conexão (100 conexões ≤ ~6,4 MiB de buffers de I/O).</li>
+</ul>
+<h2 id="h9">10. Segurança</h2><ul>
+<li>Componente de laboratório: <strong>nunca</strong> exposto à internet nem implantado em Stamp/Cell produtivo; acesso restrito à rede de teste (NetworkPolicy).</li>
+<li>Sem dados reais de portador: apenas PANs de teste — ainda assim, <code>parsed_fields</code> mascara o PAN (BIN + 4 últimos) por higiene PCI-DSS e para evitar vazamento de massa de teste.</li>
+<li>Segredos (credenciais de banco) via mecanismo padrão da plataforma (referenciar SPEC-004); nada hardcoded no docker-compose além de defaults locais.</li>
+<li>Ameaça específica: exaustão de conexões (slowloris) — mitigada por read timeout e limite máximo de conexões.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li><strong>Traces (OTel):</strong> um span por mensagem (<code>iso.mti</code>, <code>iso.stan</code>, <code>iso.response_code</code>, <code>net.connection.id</code>); propagação de <code>trace_id</code> gravado em <code>iso_messages</code>.</li>
+<li><strong>Métricas (OTel):</strong> <code>simulator_connections_active</code>, <code>simulator_messages_total{mti,response_code}</code>, <code>simulator_message_duration_seconds{mti}</code>, <code>simulator_framing_errors_total</code>.</li>
+<li><strong>Logs:</strong> estruturados (JSON), com MTI, STAN e connection id; payload completo apenas em nível DEBUG.</li>
+<li><strong>Alertas/Dashboards:</strong> dashboard &quot;Simulador — Socket&quot; com taxa de echo, erros de framing e conexões ativas; alerta se echo falhar em ambiente de certificação ativo.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Processamento de Echo Test com sucesso
+  Dado que o simulador está rodando na porta TCP configurada
+  Quando recebo uma mensagem 1804 com os campos mandatórios (7, 11, 24, 70)
+  Então devo responder com uma mensagem 1814
+  E o Response Code (DE 39) deve ser &quot;00&quot;
+  E os campos DE 7, DE 11, DE 24 e DE 70 devem ser idênticos aos recebidos
+
+Cenário: Persistência de logs de auditoria
+  Dado que recebi um Echo Test válido
+  Quando processo a resposta
+  Então devo salvar a request e a response na tabela iso_messages
+  E os registros devem conter timestamp, MTI, payload bruto e campos parseados
+
+Cenário: Mensagem malformada (length header errado)
+  Dado que o cliente envia um length header indicando 500 bytes
+  Mas envia apenas 10 bytes e fecha a conexão
+  Quando o servidor tenta ler o corpo
+  Então deve detectar o fim prematuro e descartar a mensagem incompleta
+  E não deve persistir log de mensagem corrompida
+
+Cenário: Concorrência sem cross-talk
+  Dado que 10 clientes enviam mensagens 1804 simultaneamente
+  Quando o servidor processa as requisições
+  Então deve responder corretamente a todas as 10 conexões
+  E cada resposta deve corresponder ao STAN da respectiva request
+
+Cenário: Conexão persistente com múltiplos echos
+  Dado uma conexão TCP persistente aberta
+  Quando envio 3 mensagens 1804 em sequência na mesma conexão
+  Então devo receber 3 respostas 1814 na mesma conexão, na ordem
+  E a conexão deve permanecer aberta após as respostas
+
+Cenário: Conexão não-persistente
+  Dado uma conexão TCP aberta
+  Quando envio um 1804, recebo o 1814 e fecho a conexão do lado cliente
+  Então o simulador deve liberar a conexão sem erro
+  E uma nova conexão subsequente deve funcionar normalmente
+
+Cenário: Read timeout de frame parcial (slowloris)
+  Dado uma conexão que enviou apenas 1 byte do length header
+  Quando nenhum byte adicional chega por mais que o read-timeout (30s)
+  Então o simulador deve fechar a conexão
+  E incrementar a métrica de conexões derrubadas por timeout
+
+Cenário: Length header fora da faixa válida
+  Dado que o cliente envia length header 0x0000 (ou maior que max-frame-bytes)
+  Quando o servidor valida o length
+  Então deve fechar a conexão imediatamente
+  E incrementar simulator_framing_errors_total
+  E não deve persistir nenhuma mensagem
+
+Cenário: Limite de conexões simultâneas excedido
+  Dado que max-connections conexões já estão abertas
+  Quando um novo cliente tenta conectar
+  Então a conexão excedente deve ser fechada sem bytes de resposta
+  E as conexões existentes devem continuar funcionando
+
+Cenário: Echo com Function Code diferente de 831
+  Dado um 1804 válido com DE 24 = &quot;899&quot;
+  Quando processado
+  Então o simulador deve responder 1814 com DE 39 = &quot;00&quot; ecoando o DE 24
+  E registrar um log de WARN</code></pre><h2 id="h12">13. Plano de Entrega</h2><p>Fatias nomeadas (tamanhos: P = pequena, M = média, G = grande):</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Escopo</th>
+<th align="left">Tamanho</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">S1 — Transporte e framing</td>
+<td align="left">Servidor NIO, encoder/decoder de 2 bytes (§7.1), estados de conexão (§7.2), read timeout, <code>max-connections</code>/<code>max-frame-bytes</code></td>
+<td align="left">M</td>
+</tr>
+<tr>
+<td align="left">S2 — Codec e EchoHandler</td>
+<td align="left">Integração b8583 (unpack/pack <code>1804</code>/<code>1814</code>), dispatcher por MTI, echo dos DEs 7/11/24/70, DE 39 e desvios (§7.3)</td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S3 — Persistência</td>
+<td align="left">Tabela <code>iso_messages</code> + migrations Flyway + particionamento diário + job de retenção</td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S4 — Observabilidade e compose</td>
+<td align="left">Spans/métricas/logs OTel + <code>docker-compose</code> simulador + PostgreSQL 16</td>
+<td align="left">P</td>
+</tr>
+<tr>
+<td align="left">S5 — Carga e resiliência</td>
+<td align="left">Suíte de 100 conexões simultâneas, 500 TPS, frames inválidos e timeouts</td>
+<td align="left">M</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR (verificável antes de iniciar S1):</strong><ul>
+<li><input disabled="" type="checkbox"> Porta ISO <code>9000</code> e parâmetros default (§7.2) aprovados com o time do Huginn.</li>
+<li><input disabled="" type="checkbox"> Dialeto b8583 do simulador registrado (SPEC-011); artefatos SPEC-010/011 publicados como dependência Maven.</li>
+<li><input disabled="" type="checkbox"> DDL de <code>iso_messages</code> (§8) revisada pela plataforma.</li>
+</ul>
+</li>
+<li><strong>DoD (verificável ao concluir S5):</strong><ul>
+<li><input disabled="" type="checkbox"> Cobertura &gt; 90% em testes unitários (relatório da CI).</li>
+<li><input disabled="" type="checkbox"> Testes de integração com pacote binário real: sucesso, <code>N=0</code>, <code>N&gt;max-frame</code>, EOF prematuro, concorrência, conexão persistente e não-persistente.</li>
+<li><input disabled="" type="checkbox"> 100% das mensagens parseáveis persistidas (asserção por contagem no teste E2E).</li>
+<li><input disabled="" type="checkbox"> <code>docker compose up</code> sobe simulador + PostgreSQL e responde echo em &lt; 60s.</li>
+<li><input disabled="" type="checkbox"> Diagramas C4/sequência atualizados; porta e framing documentados.</li>
+</ul>
+</li>
+</ul>
+<h2 id="h13">14. Referências</h2><ul>
+<li>Fontes legadas: <code>v1/Bifrost/docs/stories/BIF-001/BIF-001.md</code>, <code>v1/Bifrost/docs/stories/BIF-001/STORY-001.md</code>.</li>
+<li>Norma: <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2023_Main_Document.md"><code>../referencias/iso8583/ISO_8583_2023_Main_Document.md</code></a>, <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_E_Message_Class_Definitions.md"><code>Annex E</code></a>.</li>
+<li>Documentos v2: <a href="padroes.html"><code>../../v2/02-padroes-globais.md</code></a>, <a href="huginn.html"><code>../../v2/services/huginn.md</code></a>.</li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>

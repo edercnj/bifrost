@@ -1,0 +1,535 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>b8583 — Engine Core de Parsing/Packing ISO 8583 · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a  href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a aria-current="page" href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　ACERVO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class="ref"><div class="eyebrow">DOCUMENTO DE ORIGEM</div><div class="history"><b>Acervo · SPEC-010</b>　Estado original ready · <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/fase-1-nucleo-iso8583/SPEC-010-b8583-engine-core.md">Fonte 6fb9104 ↗</a><br>Leitura histórica. Em caso de conflito, consultar <a href="perguntas.html">regras atuais</a> e <a href="decisoes.html">divergências</a>.<br>Depende de <a href="SPEC-002.html">SPEC-002</a><br>Operações propostas · <a href="forge.html#OP03">OP03</a></div><h1>SPEC-010 — b8583 — Engine Core de Parsing/Packing ISO 8583</h1><details class="toc"><summary>Nesta página · 14 seções</summary><a href="#h0">1. Objetivo</a><a href="#h1">2. Valor de Negócio</a><a href="#h2">3. Escopo</a><a href="#h3">4. Fora de Escopo</a><a href="#h4">5. Dependências</a><a href="#h5">6. Arquitetura e Design</a><a href="#h6">7. Contratos</a><a href="#h7">8. Modelo de Dados</a><a href="#h8">9. Requisitos Não-Funcionais</a><a href="#h9">10. Segurança</a><a href="#h10">11. Observabilidade</a><a href="#h11">12. Critérios de Aceite</a><a href="#h12">13. Plano de Entrega</a><a href="#h13">14. Referências</a></details><h2 id="h0">1. Objetivo</h2><p>Entregar o núcleo da biblioteca <strong>b8583</strong> (<code>com.bifrost:b8583</code>, Java 21): uma engine robusta, performática e reutilizável de <em>parsing</em> (unpack) e <em>packing</em> (pack) de mensagens ISO 8583, abstraindo a complexidade de serialização de bytes brutos em objetos de negócio e vice-versa. A biblioteca é agnóstica a regras de negócio (autorização, roteamento) e foca exclusivamente na integridade estrutural da mensagem, validação forte de tipos e eficiência de processamento — é o &quot;coração&quot; ISO 8583 consumido pelo <a href="huginn.html">Huginn</a> e pelo Simulador.</p>
+<blockquote>
+<p><strong>Nota de transformação:</strong> as stories legadas BIF-000 já assumiam biblioteca JAR/Java. Esta spec consolida esse legado para <strong>Java 21</strong> (records, sealed interfaces, pattern matching), alinhado ao runtime do Huginn (Java 21 / Quarkus 3.x).</p>
+</blockquote>
+<h2 id="h1">2. Valor de Negócio</h2><ul>
+<li><strong>Problema:</strong> sem uma engine própria, cada conector de adquirente reimplementa serialização ISO 8583 ad-hoc, com bugs de offset, padding e encoding que corrompem mensagens financeiras e são difíceis de diagnosticar em produção.</li>
+<li><strong>Beneficiários:</strong> desenvolvedores do Huginn (conector ISO 8583/TCP), do Simulador de adquirentes e de futuras integrações; SRE (erros tipados com contexto aceleram diagnóstico de mensagens malformadas).</li>
+<li><strong>Métrica de sucesso:</strong> roundtrip pack→unpack sem perda para 100% dos vetores de teste; P99 de pack/unpack de mensagem completa &lt; 5ms; cobertura de testes unitários &gt; 95%; zero dependências de frameworks pesados.</li>
+</ul>
+<h2 id="h2">3. Escopo</h2><ul>
+<li><strong>Interfaces core:</strong> <code>IsoMessage</code> (MTI + mapa de campos, <code>getField</code>/<code>hasField</code>), <code>Packager</code> (contrato que une registry + encodings), <code>IsoPacker</code>, <code>IsoUnpacker</code>, <code>IsoCursor</code>, <code>IsoBitmap</code>, <code>IsoFormatter</code>, <code>MessageTypeIndicator</code>.</li>
+<li><strong>Tipos primitivos ISO</strong> com validação forte de charset: <code>a</code>, <code>n</code>, <code>s</code>, <code>an</code>, <code>as</code>, <code>ns</code>, <code>ans</code>, <code>b</code>, <code>z</code>, <code>x+n</code> (RULE-004).</li>
+<li><strong>Encodings:</strong> ASCII, EBCDIC, BCD (packed, 2 dígitos/byte) e binário puro, configuráveis por componente da mensagem — MTI, bitmap, prefixo e dados (RULE-001).</li>
+<li><strong>Padding/alinhamento por tipo:</strong> <code>n</code>/<code>x+n</code> right-justified com <code>&#39;0&#39;</code> à esquerda; <code>a</code>/<code>an</code>/<code>ans</code> left-justified com <code>&#39; &#39;</code> à direita; <code>z</code> com nibble <code>&#39;F&#39;</code> à direita; <code>b</code> sem padding (tamanho exato).</li>
+<li><strong>Bitmaps automáticos:</strong> primário (bits 1–64), secundário (bits 65–128) com auto-set/auto-clear do Bit 1 (Continuation Bit) e extensibilidade para terciário (bits 129–192, Bit 65) sem redesign (RULE-003).</li>
+<li><strong>Prefixos de comprimento:</strong> FIXED, LVAR, LLVAR, LLLVAR, LLLLVAR, com prefixo em ASCII ou BCD.</li>
+<li><strong>Dicionário de Data Elements</strong> (<code>DataElementRegistry</code>) com as 128 definições base e suporte a campos compostos: posicional (DE-43, DE-54), TLV (DE-48), BER-TLV/EMV (DE-55) e sub-bitmap (DE-127).</li>
+<li><strong>Processador de MTI:</strong> decomposição em versão/classe/função/origem, matching request↔response (<code>1200</code>→<code>1210</code>, <code>1420</code>→<code>1430</code>, <code>1804</code>→<code>1814</code>).</li>
+<li><strong>Engine pack/unpack thread-safe:</strong> packagers imutáveis e compartilháveis entre threads (RULE-005); performance P99 &lt; 5ms por mensagem completa.</li>
+<li><strong>Exceptions tipadas com nome do campo</strong> e contexto (posição do cursor, bit em processamento, dados brutos): <code>InvalidMTIException</code>, <code>InvalidBitmapException</code>, <code>InvalidFieldValueException</code>, <code>FieldOverflowException</code>, <code>InvalidLengthPrefixException</code>, <code>UnexpectedEndOfMessageException</code>, <code>UnknownFieldException</code>, <code>MissingMtiException</code>, <code>DuplicateFieldException</code>, <code>FieldNotDefinedException</code>.</li>
+<li>Modos de validação <strong>STRICT</strong> (lança exceção) e <strong>LENIENT</strong> (warning e continua) no unpack.</li>
+</ul>
+<h2 id="h3">4. Fora de Escopo</h2><ul>
+<li>Carregamento de dialetos via JSON/XML, suporte multi-versão de MTI (X-notation) e utilitários de dump/mascaramento → <strong>SPEC-011</strong>.</li>
+<li>Dialeto Cielo (packager completo, subcampos e golden files) → <strong>SPEC-012</strong>.</li>
+<li>Transporte TCP, connection pool, keep-alive e X800 echo test → responsabilidade do conector ISO 8583 do Huginn (v2, seções 3.10/3.11 do serviço).</li>
+<li>Detokenização de PAN/Track2 e criptografia de PIN block → conector ISO 8583 do Huginn (ambiente PCI DSS).</li>
+</ul>
+<h2 id="h4">5. Dependências</h2><div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Tipo</th>
+<th align="left">Dependência</th>
+<th align="left">Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Spec</td>
+<td align="left">SPEC-002</td>
+<td align="left">Fundação da fase (estrutura de repositório, CI, convenções de build da plataforma)</td>
+</tr>
+<tr>
+<td align="left">Serviço/Infra v2</td>
+<td align="left"><a href="huginn.html">Huginn</a></td>
+<td align="left">Consumidor primário da lib (<code>com.bifrost:b8583</code>) no conector ISO 8583</td>
+</tr>
+<tr>
+<td align="left">Norma</td>
+<td align="left"><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md">ISO 8583:2021 — Annex C</a></td>
+<td align="left">Referência normativa do dicionário de Data Elements</td>
+</tr>
+</tbody></table></div>
+<h2 id="h5">6. Arquitetura e Design</h2><p>A b8583 é uma biblioteca <strong>sem dependências pesadas</strong> (sem framework de DI, sem I/O de rede), empacotada como JAR e consumida dentro do deployment <code>huginn-core</code> em cada Cell. Nenhum componente novo de topologia é introduzido — a lib roda in-process.</p>
+<p><strong>Camadas (bottom-up, espelhando as stories BIF-000):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Camada</th>
+<th align="left">Componentes</th>
+<th align="left">Origem</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Tipos e formatação</td>
+<td align="left"><code>IsoFieldType</code>, <code>IsoFormatter</code> (padding, charset, encoding por tipo)</td>
+<td align="left">STORY-001</td>
+</tr>
+<tr>
+<td align="left">Bitmaps</td>
+<td align="left"><code>IsoBitmap</code>, <code>IsoBitmapParser</code> (MSB-first, auto Bit 1, hex ↔ bytes)</td>
+<td align="left">STORY-002</td>
+</tr>
+<tr>
+<td align="left">Dicionário</td>
+<td align="left"><code>DataElementRegistry</code>, <code>DataElementDef</code>, <code>SubElementParser</code> (Positional/Tlv/BerTlv/Bitmapped), <code>RegistryBuilder</code></td>
+<td align="left">STORY-003</td>
+</tr>
+<tr>
+<td align="left">MTI</td>
+<td align="left"><code>MessageTypeIndicator</code> + enums <code>MtiVersion</code>, <code>MtiClass</code>, <code>MtiFunction</code>, <code>MtiOrigin</code></td>
+<td align="left">STORY-004</td>
+</tr>
+<tr>
+<td align="left">Engine</td>
+<td align="left"><code>IsoPacker</code>, <code>IsoUnpacker</code>, <code>IsoCursor</code>, <code>IsoMessage</code></td>
+<td align="left">STORY-005/006</td>
+</tr>
+</tbody></table></div>
+<figure><a href="figuras/SPEC-010-1.svg" target="_blank" rel="noopener"><img src="figuras/SPEC-010-1.svg" alt="6. Arquitetura e Design"></a><figcaption>6. Arquitetura e Design · <a target="_blank" rel="noopener" href="figuras/SPEC-010-1.svg">Ampliar ↗</a></figcaption></figure><p><strong>Decisões de design:</strong></p>
+<ol>
+<li><strong>Imutabilidade (RULE-005):</strong> <code>DataElementRegistry</code>/packagers são imutáveis após <code>build()</code>; um único packager por dialeto é compartilhado por todas as threads do conector. <code>IsoMessage</code> é mutável apenas durante construção.</li>
+<li><strong>Cursor explícito:</strong> o <code>IsoUnpacker</code> navega o buffer via <code>IsoCursor</code> (<code>read</code>, <code>peek</code>, <code>remaining</code>, <code>ensureRemaining</code>) — invariante: qualquer leitura além do buffer lança <code>UnexpectedEndOfMessageException</code> imediatamente, com posição e campo corrente.</li>
+<li><strong>Bit numbering MSB-first:</strong> bit <code>N</code> mapeado por <code>byteIndex = (N-1)/8</code>, <code>bitMask = 0x80 &gt;&gt; ((N-1)%8)</code>. Bit 1 é reservado (gerenciado automaticamente) — tentativa de set manual lança <code>IllegalArgumentException</code>.</li>
+<li><strong>Ordem canônica de serialização:</strong> MTI → bitmap(s) → campos em ordem crescente de bit (2..128), obrigatória para o unpack.</li>
+<li><strong>Buffer management:</strong> pré-cálculo do tamanho máximo (<code>4 + 16/32 + Σ maxLength</code>) com <code>ByteBuffer</code>/<code>ByteArrayOutputStream</code>; sem alocação por campo no hot path.</li>
+</ol>
+<h2 id="h6">7. Contratos</h2><ul>
+<li><strong>REST:</strong> N/A — biblioteca embarcada, sem endpoints.</li>
+<li><strong>Eventos Kafka:</strong> N/A — sem mensageria.</li>
+<li><strong>ISO 8583:</strong><ul>
+<li>Registry base cobre os bits 2–128 conforme <a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>Annex C</code></a> — ex.: DE-2 (PAN, <code>n..19</code> LLVAR), DE-3 (Processing Code, <code>n 6</code> FIXED), DE-4 (Amount, <code>n 12</code> FIXED), DE-35 (Track 2, <code>z..37</code> LLVAR), DE-48 (<code>ans..999</code> LLLVAR, TLV), DE-55 (EMV, BER-TLV LLLVAR), DE-64/128 (MAC, <code>b 8</code>).</li>
+<li>MTIs suportados no core: todos os 4 dígitos válidos <code>[V][C][F][O]</code>, com matching por incremento do dígito de função (<code>x200</code>→<code>x210</code>, <code>x220</code>→<code>x230</code>, <code>x420</code>→<code>x430</code>, <code>x800</code>→<code>x810</code>).</li>
+<li>Exemplo canônico de pack (STORY-005): <code>1200</code> + bitmap <code>7224048008C08000</code> + DE-2..DE-49 = mensagem de 119 bytes; <code>1804</code> com DE-70 gera bitmap secundário automático (<code>8220000001000000</code> + <code>0400000000000000</code>).</li>
+</ul>
+</li>
+</ul>
+<p><strong>API pública (Java 21 — pacote <code>com.bifrost.b8583</code>):</strong></p>
+<pre><code>// ── Tipos e enums fundamentais ────────────────────────────────────────────────
+public enum IsoFieldType { A, N, S, AN, AS, NS, ANS, B, Z, XN }   // RULE-004
+
+public enum LengthType {
+    FIXED, LVAR, LLVAR, LLLVAR, LLLLVAR;
+    public int prefixDigits();     // 0, 1, 2, 3, 4
+    public int maxValue();         // ilimitado(=maxLength), 9, 99, 999, 9999
+}
+
+public enum Encoding { ASCII, EBCDIC, BCD, BINARY }               // RULE-001
+public enum ValidationMode { STRICT, LENIENT }
+
+// ── Dicionário de Data Elements (imutável após build — RULE-005) ─────────────
+public record DataElementDef(int bitNumber, String name, IsoFieldType format,
+        int maxLength, LengthType lengthType, Encoding encoding,
+        String description, SubElementParser subElementParser) {
+    public boolean hasSubElements();                              // subElementParser != null
+}
+
+public sealed interface SubElementParser
+        permits PositionalParser, TlvParser, BerTlvParser, BitmappedParser {
+    Map&lt;String, String&gt; parse(byte[] data);
+    byte[] pack(Map&lt;String, String&gt; subFields);
+}
+public record PositionalParser(List&lt;SubFieldDef&gt; subFields) implements SubElementParser {}  // DE-43, DE-54
+public record TlvParser(int tagLength, int lengthDigits,
+        Map&lt;String, SubFieldDef&gt; tagDefs) implements SubElementParser {}                    // DE-48
+public record BerTlvParser(Map&lt;String, EmvTagDef&gt; emvTags) implements SubElementParser {}   // DE-55
+public record BitmappedParser(int bitmapSize,
+        DataElementRegistry subRegistry) implements SubElementParser {}                     // DE-127
+
+public final class DataElementRegistry {                          // imutável, thread-safe
+    public DataElementDef getDefinition(int bitNumber);           // FieldNotDefinedException
+    public boolean hasDefinition(int bitNumber);
+    public List&lt;DataElementDef&gt; getAllDefinitions();              // ordem crescente de bit
+    public String getDialectName();
+}
+
+public final class RegistryBuilder {                              // API fluente (RULE-002)
+    public static RegistryBuilder create(String dialectName);
+    public RegistryBuilder extend(DataElementRegistry base);      // herança + override por bit
+    public FieldBuilder field(int bit, String name);              // DuplicateFieldException no build
+    public DataElementRegistry build();
+    // FieldBuilder: .format(IsoFieldType) .maxLength(int) .lengthType(LengthType)
+    //               .encoding(Encoding) .description(String) .subParser(SubElementParser) .add()
+}
+
+// ── MTI ──────────────────────────────────────────────────────────────────────
+public record MessageTypeIndicator(MtiVersion version, MtiClass clazz,
+        MtiFunction function, MtiOrigin origin) {
+    public static MessageTypeIndicator parse(String mti);         // InvalidMTIException
+    public String toMtiString();
+    public boolean isRequest();  public boolean isResponse();
+    public boolean isAdvice();   public boolean isReversal();
+    public MessageTypeIndicator toResponse();                     // 1200→1210, 1420→1430, 1804→1814
+}
+public enum MtiVersion { ISO_1987, ISO_1993, ISO_2021 }
+// MtiClass { AUTHORIZATION, FINANCIAL, FILE_ACTION, REVERSAL, RECONCILIATION,
+//            ADMINISTRATIVE, FEE_COLLECTION, NETWORK_MANAGEMENT }
+// MtiFunction { REQUEST, REQUEST_RESPONSE, ADVICE, ADVICE_RESPONSE, NOTIFICATION, ... }
+// MtiOrigin { ACQUIRER, ACQUIRER_REPEAT, ISSUER, ISSUER_REPEAT, OTHER }
+
+// ── Mensagem ─────────────────────────────────────────────────────────────────
+public final class IsoMessage {                    // mutável apenas durante construção
+    public String mti();
+    public String getField(int bit);               // null se ausente
+    public boolean hasField(int bit);
+    public void setField(int bit, String value);   // valida contra registry (RULE-004)
+    public void removeField(int bit);
+    public Map&lt;String, String&gt; getSubFields(int bit); // exige subParser; FieldNotDefinedException
+    public Map&lt;Integer, String&gt; fields();          // visão imutável (Map.copyOf)
+}
+
+// ── Packager: registry + encodings por componente — imutável, compartilhável ─
+public interface Packager {
+    String dialectName();
+    DataElementRegistry registry();
+    Encoding mtiEncoding();          // MTI: 4 bytes ASCII ou 2 bytes BCD
+    Encoding bitmapEncoding();       // bitmap: 16/32 hex chars ou 8/16 bytes raw
+    Encoding lengthPrefixEncoding(); // prefixo LLVAR/LLLVAR em ASCII ou BCD
+    IsoPacker packer();
+    IsoUnpacker unpacker();
+    static Packager of(DataElementRegistry reg, Encoding mti, Encoding bitmap, Encoding prefix);
+}
+
+public final class IsoPacker {                     // thread-safe, sem estado mutável
+    public byte[] pack(String mti, Map&lt;Integer, String&gt; fields);
+    public byte[] pack(IsoMessage message);
+}
+public final class IsoUnpacker {
+    public IsoMessage unpack(byte[] raw);                          // ValidationMode.STRICT
+    public IsoMessage unpack(byte[] raw, ValidationMode mode);
+}
+public final class IsoCursor {                     // navegação explícita do buffer
+    public byte[] read(int n);  public byte[] peek(int n);
+    public int position();      public int remaining();
+    public boolean hasRemaining(int n);
+    public void ensureRemaining(int n);            // UnexpectedEndOfMessageException
+}
+
+// ── Exceptions (todas carregam bit e posição quando aplicável) ───────────────
+public abstract sealed class IsoException extends RuntimeException
+        permits InvalidMTIException, InvalidBitmapException, InvalidFieldValueException,
+                FieldOverflowException, InvalidLengthPrefixException,
+                UnexpectedEndOfMessageException, UnknownFieldException,
+                MissingMtiException, DuplicateFieldException, FieldNotDefinedException {
+    public OptionalInt bit();        // bit em processamento, se houver
+    public OptionalInt position();   // posição do cursor no buffer, se houver
+}
+
+// ── Hooks de instrumentação (conectados pelo Huginn — seção 11) ──────────────
+public interface IsoMetricsListener {
+    void onPack(Duration elapsed);
+    void onUnpack(Duration elapsed);
+    void onError(Class&lt;? extends IsoException&gt; type, int bit);
+}</code></pre><p><strong>Exemplo de uso — pack e unpack de mensagem realista (vetor canônico da STORY-005):</strong></p>
+<pre><code>// 1. Construção (uma vez, no startup) — packager imutável compartilhado (RULE-005)
+DataElementRegistry base = RegistryBuilder.create(&quot;iso1993-base&quot;)
+    .field(2, &quot;PAN&quot;).format(IsoFieldType.N).maxLength(19)
+        .lengthType(LengthType.LLVAR).encoding(Encoding.ASCII).add()
+    .field(3, &quot;Processing Code&quot;).format(IsoFieldType.N).maxLength(6)
+        .lengthType(LengthType.FIXED).encoding(Encoding.ASCII).add()
+    // ... demais bits 4..128 (o registry base completo é empacotado na lib)
+    .build();
+Packager packager = Packager.of(base, Encoding.ASCII, Encoding.ASCII, Encoding.ASCII);
+
+// 2. Pack — mensagem financeira 1200 (resultado: 119 bytes, ver seção &quot;Exemplo canônico&quot;)
+byte[] wire = packager.packer().pack(&quot;1200&quot;, Map.ofEntries(
+    Map.entry(2,  &quot;4111111111111111&quot;), Map.entry(3,  &quot;003000&quot;),
+    Map.entry(4,  &quot;000000015050&quot;),     Map.entry(7,  &quot;0212073000&quot;),
+    Map.entry(11, &quot;123456&quot;),           Map.entry(14, &quot;2612&quot;),
+    Map.entry(22, &quot;051&quot;),              Map.entry(25, &quot;00&quot;),
+    Map.entry(37, &quot;000000123456&quot;),     Map.entry(41, &quot;TERM0001&quot;),
+    Map.entry(42, &quot;000000000012345&quot;),  Map.entry(49, &quot;986&quot;)));
+// wire = &quot;1200&quot; + bitmap &quot;7224048008C08000&quot; + &quot;16&quot;+&quot;4111111111111111&quot; + &quot;003000&quot; + ...
+
+// 3. Unpack (STRICT) e leitura tipada
+IsoMessage msg = packager.unpacker().unpack(wire);
+assert msg.mti().equals(&quot;1200&quot;) &amp;&amp; msg.getField(4).equals(&quot;000000015050&quot;);
+assert MessageTypeIndicator.parse(msg.mti()).toResponse().toMtiString().equals(&quot;1210&quot;);
+
+// 4. Bitmap secundário automático — 1804 com DE-70 (RULE-003)
+byte[] echo = packager.packer().pack(&quot;1804&quot;, Map.of(
+    7, &quot;0212080000&quot;, 11, &quot;000001&quot;, 48, &quot;NETWORK TEST DATA&quot;, 70, &quot;301&quot;));
+// bitmaps emitidos: &quot;8220000001000000&quot; + &quot;0400000000000000&quot; (Bit 1 setado automaticamente)</code></pre><h2 id="h7">8. Modelo de Dados</h2><p>N/A — biblioteca stateless, sem persistência própria. O registro de transações (<code>payment_events</code>) permanece no Huginn (v2 §3.6).</p>
+<h2 id="h8">9. Requisitos Não-Funcionais</h2><p>Herdar padrões de <a href="padroes.html"><code>v2/02-padroes-globais.md</code></a>. Deltas específicos:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Requisito</th>
+<th align="left">Alvo</th>
+<th align="left">Verificação</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Latência pack/unpack (mensagem completa)</td>
+<td align="left"><strong>P50 &lt; 0,5ms; P99 &lt; 5ms</strong> (contribui para o span <code>huginn.serialize</code>/<code>huginn.deserialize</code> do budget de 200ms do authorize)</td>
+<td align="left">Benchmark JMH com a mensagem 1200 de referência (119 bytes), 1 core, no CI</td>
+</tr>
+<tr>
+<td align="left">Throughput</td>
+<td align="left"><strong>≥ 50.000 msg/s por core</strong> (pack ou unpack da mensagem 1200 de referência)</td>
+<td align="left">JMH throughput mode</td>
+</tr>
+<tr>
+<td align="left">Thread-safety</td>
+<td align="left">Packagers imutáveis; pack/unpack concorrentes sem lock global; teste com 100 threads sem falha</td>
+<td align="left">Teste de concorrência + jcstress opcional</td>
+</tr>
+<tr>
+<td align="left">Cobertura de testes</td>
+<td align="left"><strong>&gt; 95% de linha, &gt; 90% de branch</strong> (biblioteca core — acima do padrão global)</td>
+<td align="left">JaCoCo gate no CI</td>
+</tr>
+<tr>
+<td align="left">Dependências</td>
+<td align="left">Zero frameworks pesados; apenas JDK 21 (JMH e JUnit somente em <code>test</code>)</td>
+<td align="left">Análise do POM no CI</td>
+</tr>
+<tr>
+<td align="left">Alocação</td>
+<td align="left"><strong>&lt; 2KB alocados por operação</strong> no hot path (buffer pré-dimensionado, sem alocação por campo)</td>
+<td align="left">JMH GC profiler (<code>-prof gc</code>)</td>
+</tr>
+<tr>
+<td align="left">Memória residente</td>
+<td align="left"><strong>&lt; 1MB por packager</strong> carregado (registry de 128 DEs + sub-parsers)</td>
+<td align="left">Teste de footprint</td>
+</tr>
+<tr>
+<td align="left">Inicialização</td>
+<td align="left">Registry base (128 DEs) construído em <strong>&lt; 50ms</strong></td>
+<td align="left">Teste de startup</td>
+</tr>
+</tbody></table></div>
+<h2 id="h9">10. Segurança</h2><ul>
+<li><strong>PCI-DSS:</strong> a engine nunca escreve conteúdo de campos em log por conta própria; mensagens de exceção citam <strong>número do bit e posição</strong>, nunca o valor completo de DE-2 (PAN), DE-35/45 (trilhas) ou DE-52 (PIN block). Dump com mascaramento é entregue na SPEC-011.</li>
+<li><strong>Robustez contra entrada hostil (referenciar SPEC-004):</strong> o unpack lida com bytes externos potencialmente malformados — prefixo de comprimento é validado contra <code>maxLength</code> (<code>InvalidLengthPrefixException</code>) antes de qualquer alocação, prevenindo <em>over-read</em> e alocação descontrolada; buffer truncado falha rápido com <code>UnexpectedEndOfMessageException</code>.</li>
+<li>Sem segredos, sem mTLS próprio — a lib não abre conexões.</li>
+</ul>
+<h2 id="h10">11. Observabilidade</h2><ul>
+<li>A lib não emite métricas diretamente (sem dependências); expõe <strong>hooks de instrumentação</strong> (callback de duração de pack/unpack e contadores de erro por tipo de exceção) que o Huginn conecta aos spans <code>huginn.serialize</code>/<code>huginn.deserialize</code> e ao histogram <code>huginn_phase_duration_seconds{phase}</code> (v2 §3.9).</li>
+<li>Exceções carregam contexto estruturado (bit, posição, tamanho lido) para logs do consumidor sem dados sensíveis.</li>
+</ul>
+<h2 id="h11">12. Critérios de Aceite</h2><pre><code>Cenário: Formatação de valor monetário (n 12)
+  Dado o valor decimal &quot;150.50&quot;
+  Quando formatado para o campo ISO tipo n com tamanho 12
+  Então o resultado deve ser &quot;000000015050&quot;
+
+Cenário: Rejeição de caractere inválido para tipo n
+  Dado o valor &quot;12A45&quot;
+  Quando formatado para campo ISO tipo n com tamanho 10
+  Então deve lançar exceção informando o caractere inválido e o nome do campo
+
+Cenário: Encoding BCD para campo numérico ímpar
+  Dado o valor &quot;123&quot;
+  Quando formatado para campo ISO tipo n com encoding BCD
+  Então o resultado binário deve ser 0x01 0x23
+
+Cenário: Ativação automática de bitmap secundário
+  Dado que o campo 70 está presente
+  Quando gerar o bitmap
+  Então o Bit 1 deve estar ativo automaticamente
+  E o tamanho total do hex deve ser 32 caracteres
+  E o bitmap secundário deve ter o Bit 70 ativo
+
+Cenário: Desativar campo e reverificar bitmap
+  Dado que os campos 3, 4 e 70 estão presentes
+  E o Bit 1 está ativo
+  Quando eu desativar o campo 70
+  Então o Bit 1 deve ser automaticamente desativado
+  E o tamanho hex deve ser 16 caracteres
+
+Cenário: Rejeição de tentativa de setar Bit 1 manualmente
+  Dado um bitmap vazio
+  Quando eu tentar setar o bit 1 manualmente
+  Então deve lançar IllegalArgumentException
+  E a mensagem deve informar que o Bit 1 é gerenciado automaticamente
+
+Cenário: Matching de request para response
+  Dado o MTI &quot;1200&quot;
+  Quando chamar toResponse()
+  Então o MTI resultante deve ser &quot;1210&quot;
+
+Cenário: Validação de MTI inválido
+  Dado o MTI &quot;12AB&quot;
+  Quando a engine tentar processar
+  Então deve disparar InvalidMTIException
+  E informar que o MTI deve conter apenas dígitos
+
+Cenário: Montagem de mensagem 1200 com campos LLVAR e LLLVAR
+  Dado MTI=&quot;1200&quot;, DE-2=&quot;4111111111111111&quot; e DE-48=&quot;DADOS ADICIONAIS&quot;
+  Quando eu chamar o método pack
+  Então o prefixo LLVAR do DE-2 deve ser &quot;16&quot;
+  E o prefixo LLLVAR do DE-48 deve ser correto
+  E os campos devem estar na ordem numérica dos bits
+
+Cenário: Erro ao pack com valor inválido
+  Dado MTI=&quot;1200&quot; e DE-3=&quot;ABCDEF&quot; (não numérico)
+  Quando eu chamar o método pack
+  Então deve lançar InvalidFieldValueException
+  E a mensagem deve indicar &quot;Field 3: Expected numeric&quot;
+
+Cenário: Parse de mensagem com bitmap secundário
+  Dado uma mensagem 1804 com DE-70 (Network Mgmt Code)
+  Quando o Unpacker ler o bitmap primário
+  Então o Bit 1 deve estar ativo
+  E deve ler 16 caracteres adicionais de bitmap
+  E o DE-70 deve ser processado corretamente
+
+Cenário: Erro de buffer truncado
+  Dado uma mensagem truncada com apenas 10 bytes
+  Quando o Unpacker tentar processar
+  Então deve disparar UnexpectedEndOfMessageException
+  E a mensagem deve indicar a posição do cursor
+  E o campo que estava sendo processado
+
+Cenário: Prefixo de comprimento excede o máximo
+  Dado uma mensagem onde o prefixo LLVAR indica 99
+  Mas a definição do campo permite máximo 19
+  Quando o Unpacker processar o campo
+  Então deve disparar InvalidLengthPrefixException
+  E informar o comprimento lido versus o máximo permitido
+
+Cenário: Parsing BER-TLV do DE-55 com length multi-byte
+  Dado dados EMV com length byte 0x81 seguido de 0x20
+  Quando o BerTlvParser processar
+  Então deve interpretar o comprimento como 32
+  E ler 32 bytes de dados
+
+Cenário: Roundtrip unpack → pack → unpack
+  Dado uma mensagem ISO 8583 válida e completa
+  Quando deserializar com o Unpacker
+  E serializar novamente com o Packer
+  E deserializar uma segunda vez
+  Então o resultado final deve ser idêntico ao primeiro
+
+Cenário: Thread-safety do packager
+  Dado um único packager imutável compartilhado
+  Quando 100 threads executarem pack e unpack concorrentemente
+  Então todas as mensagens devem ser serializadas corretamente
+  E nenhum estado deve vazar entre threads
+
+Cenário: Encoding incompatível detectado no unpack
+  Dado um packager com DE-3 configurado como BCD (3 bytes)
+  E uma mensagem cujo DE-3 chega em ASCII (6 bytes &quot;303030303030&quot;)
+  Quando o Unpacker processar em modo STRICT
+  Então deve lançar InvalidFieldValueException (nibble inválido para BCD)
+  E o contexto deve citar o bit 3, a posição do cursor e o encoding esperado
+
+Cenário: Bitmap inconsistente com o conteúdo da mensagem
+  Dado um bitmap primário com o Bit 1 (Continuation) ativo
+  E a mensagem terminando antes do bitmap secundário completo
+  Quando o Unpacker processar
+  Então deve lançar InvalidBitmapException
+  E informar quantos bytes de bitmap secundário eram esperados versus lidos
+
+Cenário: Bit ativo sem dados correspondentes
+  Dado um bitmap indicando o DE-49 presente
+  E a mensagem terminando antes do início do DE-49
+  Quando o Unpacker processar
+  Então deve lançar UnexpectedEndOfMessageException
+  E o contexto deve indicar &quot;Field 49&quot; e a posição do cursor
+
+Cenário: Modo LENIENT prossegue com warning
+  Dado uma mensagem com DE-3 contendo caractere inválido para o tipo n
+  Quando o Unpacker processar em modo LENIENT
+  Então nenhuma exceção deve ser lançada
+  E o campo deve ser exposto com o valor bruto lido
+  E um warning estruturado deve ser reportado via IsoMetricsListener
+
+Cenário: Performance de pack/unpack sob benchmark
+  Dado o benchmark JMH com a mensagem 1200 de referência (119 bytes)
+  Quando executar pack e unpack continuamente em um único core
+  Então o P99 deve ser inferior a 5ms e o P50 inferior a 0,5ms
+  E o throughput deve ser de no mínimo 50.000 mensagens/segundo por core
+  E a alocação média deve ser inferior a 2KB por operação</code></pre><h2 id="h12">13. Plano de Entrega</h2><p><strong>Fatias nomeadas (ordem de implementação, herdada de BIF-000; tamanho: P ≈ ≤2 dias, M ≈ 3–5 dias, G ≈ 1–2 semanas):</strong></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th align="left">Fatia</th>
+<th align="left">Conteúdo</th>
+<th align="left">Tam.</th>
+<th align="left">DoR (verificável)</th>
+<th align="left">DoD (verificável)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>S1</strong></td>
+<td align="left">Interfaces core e estrutura do projeto: <code>IsoMessage</code>, <code>Packager</code>, enums, hierarquia <code>IsoException</code></td>
+<td align="left">P</td>
+<td align="left">SPEC-002 entregue (repo/CI); API da seção 7 revisada pelo time do Huginn</td>
+<td align="left">Projeto compila no CI; Javadoc das interfaces públicas; POM sem dependências pesadas</td>
+</tr>
+<tr>
+<td align="left"><strong>S2</strong></td>
+<td align="left">Tipos primitivos + <code>IsoFormatter</code> (padding, charset, encodings ASCII/EBCDIC/BCD/binário) — STORY-001</td>
+<td align="left">M</td>
+<td align="left">S1 mergeada; tabela de padding/encoding da seção 3 aprovada</td>
+<td align="left">Todos os cenários de formatação da seção 12 verdes; cobertura da camada &gt; 95%</td>
+</tr>
+<tr>
+<td align="left"><strong>S3</strong></td>
+<td align="left"><code>IsoBitmap</code> + <code>IsoBitmapParser</code> (MSB-first, auto Bit 1, hex ↔ bytes, extensível a terciário) — STORY-002</td>
+<td align="left">M</td>
+<td align="left">S1 mergeada</td>
+<td align="left">Cenários de bitmap (auto-set/auto-clear/rejeição de Bit 1 manual) verdes</td>
+</tr>
+<tr>
+<td align="left"><strong>S4</strong></td>
+<td align="left"><code>DataElementRegistry</code> + <code>RegistryBuilder</code> + sub-parsers (Positional/Tlv/BerTlv/Bitmapped) com os 128 DEs base — STORY-003</td>
+<td align="left">G</td>
+<td align="left">S2 mergeada; Annex C disponível como referência do dicionário</td>
+<td align="left">Consulta dos 128 DEs testada; 4 sub-parsers com testes dedicados (DE-43, DE-48, DE-54, DE-55, DE-127); <code>DuplicateFieldException</code> coberta</td>
+</tr>
+<tr>
+<td align="left"><strong>S5</strong></td>
+<td align="left"><code>MessageTypeIndicator</code> + enums de MTI e matching request↔response — STORY-004</td>
+<td align="left">P</td>
+<td align="left">S1 mergeada</td>
+<td align="left">Matching <code>x200→x210</code>, <code>x420→x430</code>, <code>x800→x810</code> testado; <code>InvalidMTIException</code> coberta</td>
+</tr>
+<tr>
+<td align="left"><strong>S6</strong></td>
+<td align="left"><code>IsoPacker</code> (ordem canônica, prefixos ASCII/BCD, buffer pré-dimensionado) — STORY-005</td>
+<td align="left">M</td>
+<td align="left">S2–S5 mergeadas</td>
+<td align="left">Vetores canônicos 1200 (119 bytes) e 1804 (75 bytes) byte a byte; exceptions de pack cobertas</td>
+</tr>
+<tr>
+<td align="left"><strong>S7</strong></td>
+<td align="left"><code>IsoUnpacker</code> + <code>IsoCursor</code> + modos STRICT/LENIENT — STORY-006</td>
+<td align="left">G</td>
+<td align="left">S6 mergeada</td>
+<td align="left">Cenários de erro (truncada, prefixo inválido, bitmap inconsistente, encoding errado) verdes; LENIENT reporta warning via hook</td>
+</tr>
+<tr>
+<td align="left"><strong>S8</strong></td>
+<td align="left">Benchmark JMH, suíte de roundtrip e teste de concorrência (100 threads)</td>
+<td align="left">M</td>
+<td align="left">S7 mergeada; targets de RNF da seção 9 acordados</td>
+<td align="left">JMH no CI comprovando P50/P99/throughput/alocação da seção 9; roundtrip e concorrência verdes; README &quot;Getting Started&quot; publicado</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>DoR da spec (atendido):</strong> API pública definida na seção 7 (builder fluente, records, sealed interfaces); regras de padding, encoding e prefixos especificadas na seção 3; estratégia de exceptions tipadas definida (hierarquia sealed com contexto bit/posição); depende apenas de SPEC-002 entregue para iniciar S1.</li>
+<li><strong>DoD da spec:</strong> cobertura &gt; 95% linha / &gt; 90% branch; roundtrip pack↔unpack verde para as mensagens <code>1200</code> e <code>1804</code> de referência; benchmark JMH comprovando os alvos da seção 9; teste de concorrência sem falhas; Javadoc/README &quot;Getting Started&quot; publicados; zero dependências pesadas no POM.</li>
+</ul>
+<h2 id="h13">14. Referências</h2><p><strong>Fontes legadas transformadas:</strong></p>
+<ul>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/BIF-000.md"><code>v1/Bifrost/docs/stories/BIF-000/BIF-000.md</code></a> — épico e regras RULE-001..005</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-001.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-001.md</code></a> — tipos primitivos e formatação</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-002.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-002.md</code></a> — engine de bitmaps</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-003.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-003.md</code></a> — dicionário de data elements</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-004.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-004.md</code></a> — processador de MTI</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-005.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-005.md</code></a> — packer/serializador</li>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v1/Bifrost/docs/stories/BIF-000/STORY-006.md"><code>v1/Bifrost/docs/stories/BIF-000/STORY-006.md</code></a> — unpacker/parser</li>
+</ul>
+<p><strong>Documentos v2 relacionados:</strong></p>
+<ul>
+<li><a href="huginn.html"><code>v2/services/huginn.md</code></a> — §3.7 (mapeamento REST ↔ ISO 8583 via b8583), §3.9 (spans de serialização)</li>
+<li><a href="padroes.html"><code>v2/02-padroes-globais.md</code></a> — padrões não-funcionais herdados</li>
+</ul>
+<p><strong>Referências normativas:</strong></p>
+<ul>
+<li><a href="https://github.com/edercnj/bifrost/blob/6fb9104360141f11dcf22770274e3ec40120e717/v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md"><code>v3/referencias/iso8583/ISO_8583_2021_Annex_C_Data_Element_Definitions.md</code></a></li>
+</ul>
+<footer><a href="acervo.html">← Fontes e desenhos</a><a href="acervo.html">Fontes e desenhos →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>
