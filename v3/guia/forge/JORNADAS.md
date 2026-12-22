@@ -34,7 +34,7 @@ Regras de produto e proposta de aceitação · 15/12/2026
 
 **Se falhar** — Código de ativação reaproveitado ou identidade vencida impede ativação. Atualização incompleta conserva o conjunto anterior válido.
 
-**Regra** — O pinpad apenas lê o cartão. A integração web não depende de equipamento físico. A identidade não autoriza outra loja.
+**Regra** — O pinpad guarda as tabelas e conduz a leitura EMV. O caixa conclui a venda. A integração web não depende de equipamento físico. A identidade não autoriza outra loja.
 
 **Estados** — vinculado → identificado → configurado → apto
 

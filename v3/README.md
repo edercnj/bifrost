@@ -10,6 +10,11 @@ Comece por [A história da filial 05](guia/capitulos/livro.md). O guia distingue
 
 > **O que é o v3:** o v3 **não é uma terceira arquitetura**. É o **backlog implementável da arquitetura v2** ([SAD v6.0.0](../v2/README.md)): todo o conteúdo de valor que estava fora do v2 (acervo legado `v1/` e documentos da raiz do repositório) foi transformado em **specs de feature** — cada uma entregável, testável e ordenada pelas dependências entre os sistemas da plataforma.
 
+## Venda presencial e acervo TEF
+
+- [Pinpad ABECS na venda com várias adquirentes](fase-3-control-plane/pinpad-abecs.md) acompanha uma compra com o mesmo AID em duas redes, incluindo carga, seleção, autorização e recuperação.
+- [SPEC-032](fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md) define a separação de parâmetros e versões por adquirente. O [índice de manuais](referencias/tef-pinpad/README.md) permite obter e conferir as 12 fontes oficiais no clone.
+
 ## 1. Princípios
 
 1. **Alinhamento total ao v2.** Todas as specs assumem os 7 serviços vigentes (Muninn, Heimdall, Svalinn, Vanir, Sindri, Brokkr, Huginn) e a stack atual: Kubernetes 1.29+, PostgreSQL 16 (CloudNativePG), Kafka 3.7 KRaft, Dragonfly (L2), Vault, Keycloak.
@@ -26,6 +31,7 @@ v3/
 ├── _TEMPLATE-spec.md              # template obrigatório de spec
 ├── FORGE-GAP-ANALYSIS.md          # ferramental: lacunas do Forge × v3 e plano de habilitação
 ├── referencias/
+│   ├── tef-pinpad/                # índice, origens verificáveis e cópias locais ignoradas pelo Git
 │   ├── iso8583/                   # norma ISO 8583:2023 + anexos B–J (verbatim do v1)
 │   └── dialeto-cielo/             # mapa de bits e matriz de mensagens Cielo (movidos da raiz)
 ├── fase-0-fundacao/               # SPEC-001..004
@@ -78,7 +84,7 @@ v3/
 | :-- | :-- | :-- | :-- | :-- |
 | [SPEC-030](fase-3-control-plane/SPEC-030-svalinn-pki-componentes.md) | Svalinn — Componentes Internos de PKI | svalinn | SPEC-001..004 | PKI é a primeira dependência dura de todos os serviços |
 | [SPEC-031](fase-3-control-plane/SPEC-031-vanir-onboarding-merchants.md) | Vanir — Onboarding de Merchants (PJ/PF) c/ Receita Federal | vanir, tools | SPEC-030, 002 | Entrada de clientes reais na plataforma |
-| [SPEC-032](fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md) | Vanir — Cargas de Dados Mestre EMV/BIN/MCC | vanir, huginn, muninn | SPEC-031 | Sem tabelas EMV/BIN não há derivação de brand nem init de terminal |
+| [SPEC-032](fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md) | Vanir — Cargas de Dados Mestre EMV/BIN/MCC | vanir, huginn, muninn | SPEC-031 | Inicialização do pinpad com AIDs e CAPKs por adquirente e identificação de bandeira por BIN |
 | [SPEC-033](fase-3-control-plane/SPEC-033-sindri-brokkr-crds-provisionamento.md) | Sindri/Brokkr — CRDs e Máquinas de Estado | sindri, brokkr | SPEC-003, 030 | Stamp e Cell como recursos declarativos |
 | [SPEC-034](fase-3-control-plane/SPEC-034-bff-portal-operacional.md) | BFF (bifrost-api) e Portal Operacional | tools | SPEC-031, 033 | Visibilidade operacional para SRE/ops |
 | [SPEC-035](fase-3-control-plane/SPEC-035-evacuacao-stamp-rehome.md) | Evacuação de Stamp (ReHome / DR) | sindri, heimdall, vanir, muninn | SPEC-033 | DR de unidade física inteira — disponibilidade 24/7 |

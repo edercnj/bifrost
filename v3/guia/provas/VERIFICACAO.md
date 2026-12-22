@@ -21,3 +21,23 @@ Compilação isolada de 144 fontes da b8583 em `2652ee8019229eb9cc47c945253cd384
 A evidência acima é a fotografia anterior às correções. Na [biblioteca a5eecb4](https://github.com/bifrost-project/b8583/commit/a5eecb47059794daa679a829a303053ce42f9336), o Maven Wrapper concluiu `clean verify` com 1.669 testes, sem falhas, erros ou testes ignorados. A cobertura JaCoCo foi de 98,18% em linhas e 95,80% em ramos. O comparador de API não encontrou versão anterior publicada para a comparação.
 
 No [simulador f500123](https://github.com/bifrost-project/authorizer-simulator/commit/f500123bd94dc1fc81a3b1821750f02aeb820102), `mvn clean verify` executou 899 testes, sem falhas, erros ou testes ignorados. A dependência empacotada e o JAR testado da biblioteca tinham o mesmo SHA-256, `1b943cc7ab8a11648864ff3f517b36bc2a7881d773a278ec5c0590ad6deb941c`. Nenhum pacote foi publicado no registro com esse ensaio.
+
+## Revisão do pinpad e das tabelas por adquirente em 22/12/2026
+
+Sobre a base do guia `aa13bf3`, o [capítulo de EMV](../emv.html#pinpad) incorpora o [anexo de pinpad](../../fase-3-control-plane/pinpad-abecs.md). O [acervo de TEF](../../referencias/tef-pinpad/README.md) tem inventário próprio. A consulta histórica preserva o modelo inicial da SPEC-032 e aponta para o contrato atualizado.
+
+- O Chrome abriu 67 páginas a 1440 × 1040 e 390 × 844. Sem exceções de JavaScript, imagens locais quebradas ou estouro horizontal da página. A busca por `PP_AIDTABINFO`, o sumário e o link da abertura chegaram ao anexo. A inspeção estática validou 5.428 destinos locais incluindo imagens, scripts e folhas de estilo.
+- Conferidos os vínculos das 23 especificações e 18 operações e as referências entre operações, 17 jornadas e 97 fluxos. O ensaio local de download comparou as 12 edições oficiais por SHA-256. A verificação falhou como esperado com arquivo ausente e com conteúdo alterado, preservando o arquivo divergente.
+- O PostgreSQL 16.16 criou as oito tabelas do DDL. A [prova SQL](pinpad.sql) insere AIDs, CAPKs e certificados de duas redes, altera uma delas, verifica a outra e rejeita índice repetido, rede de origem 00 e versão global de AID.
+
+Para repetir o último ensaio, use um banco PostgreSQL 16 de teste vazio. A partir da raiz do clone, com `PGDATABASE` apontando para esse banco, execute o DDL e os dados fictícios na mesma sessão. O comando abaixo descarta também o esquema ao final.
+
+```sh
+{
+  echo 'BEGIN;'
+  sed -n '/^CREATE TABLE emv_tags/,/^-- Carga inicial:/p' v3/fase-3-control-plane/SPEC-032-*.md
+  sed '/^BEGIN;$/d' v3/guia/provas/pinpad.sql
+} | psql -X -v ON_ERROR_STOP=1
+```
+
+Os ensaios validam o modelo de dados e a documentação. A implementação do fluxo, a execução em pinpad físico e a homologação por adquirente permanecem no plano.

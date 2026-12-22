@@ -10,6 +10,10 @@ Abra [index.html](index.html) em um navegador. A leitura principal e os desenhos
 4. Consulte [as divergências](decisoes.html), [o teste da biblioteca](biblioteca.html), [os requisitos](requisitos.html) e [a ordem de construção](plano.html).
 5. Localize uma [jornada](jornadas.html), seu [fluxo individual](trilhas.html), [operação para refinamento](forge.html) e [fonte](cobertura.html).
 
+## Pinpad e adquirentes
+
+O [capítulo 14](emv.html#pinpad) incorpora o [anexo da SPEC-032](../fase-3-control-plane/pinpad-abecs.md). A OP08 exercita o cliente com um dispositivo simulado, a OP10 publica os dados por rede e a OP12 integra as duas frentes. O [acervo TEF e ABECS](../referencias/tef-pinpad/README.md) fica ao lado das demais referências. O inventário e as páginas de origem continuam retratando a revisão histórica indicada. Consulte o Markdown atual para o schema por adquirente.
+
 ## Entrega para planejamento
 
 - [Missão e cinco objetivos](forge/MISSAO.md), 18 operações com três tarefas candidatas cada e [dados estruturados](forge/plano.json).

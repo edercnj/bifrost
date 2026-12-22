@@ -1,0 +1,13 @@
+arquivo	sha256	url
+ABECS-2.20-Manual.pdf	9e0b05d98f3b169e3cc7bf405b28fd08cb5db2c8f42b3fb60d7312cd82262146	https://abecs.org.br/storage/pages/Pinpad%20Abecs%20-%20Protocolo_de_Comunica%C3%A7%C3%A3o_Funcionamento-V220(28-fev-2025).pdf
+ABECS-2.20-SU001.pdf	be3d1c63815a9ea008b0c2cf9f7c859836616258870115a3e8b76457fe0bdfc0	https://abecs.org.br/storage/pages/Pinpad%20Abecs-Protocolo-de_Comunica%C3%A7%C3%A3o_e_Funcionamento-v2.20-SU001(17-dez-2025).pdf
+ABECS-2.20-SU002.pdf	e3a0ed4b39ad15900c2ad7e637d335b773b008a0bb2b44f21b04c7dd4b218f22	https://abecs.org.br/storage/pages/Pinpad_Abecs_Protocolo_de_Comunica%C3%A7%C3%A3o_e_Funcionamento_v2.20_SU002-(17-dez-2025).pdf
+Cielo-01-Fluxos.md	05464ac9c63ed2f9355550b252b61a3b775b36390aad8ad5de749a749592dfad	https://docs.cielo.com.br/conecta/docs/fluxos.md
+Cielo-02-Tabelas-EMV.md	0ba9da66e582788a1a1898a354999397c3b5371bda877223075fd88805085d64	https://docs.cielo.com.br/conecta/docs/comandos-para-manutencao-de-tabelas-emv.md
+Cielo-03-Versao.md	26fd110bf68085f6b1f5a1f5a9b8d3c8c147fb6c2ebcad12a86cd307465ac789	https://docs.cielo.com.br/conecta/docs/ppc_cmd_tab_ver.md
+Cielo-04-Carga-AID-CAPK.md	78e662405df4ec6c9045d41664fe683f329fa8bc1d60da2ba96ab60627826a91	https://docs.cielo.com.br/conecta/docs/ppc_cmd_tab_load.md
+Stone-01-TEF.md	30521bc8bb827d384fb762a175d94ca2bfd83ab452ded97fa5c1b24c28a853e1	https://tefdoc.stone.com.br/docs/getting-started.md
+Stone-02-Integracao.md	ab3d9c0c496c33fb5072044b9456d25702e8337364d06853640e9209eae5374f	https://tefdoc.stone.com.br/docs/client-tef-com-a-automa%C3%A7%C3%A3o-comercial.md
+Stone-03-Atualizacao.md	f0821aa942360ecaa554cb1b72a7c111eb0670cb98ffe98fa55af619335c084f	https://tefdoc.stone.com.br/reference/for%C3%A7ar-atualiza%C3%A7%C3%A3o-de-tabelas.md
+PagBank-01-TEF.md	9af7c8fd775c3b4a6b64e18e72386661ab326ce8e2aac3bea7e24dae4e4e05ce	https://developer.pagbank.com.br/docs/tef.md
+PagBank-02-Software-Houses.md	23c3553ea8cec3eff8e0e52deb4afc8e365d53fb90dc28810edf526d3fd4a1f5	https://developer.pagbank.com.br/v1/docs/tef-requisitos.md

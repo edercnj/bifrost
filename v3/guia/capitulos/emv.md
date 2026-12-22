@@ -45,3 +45,9 @@ No exemplo didático da tag `9F02`, o identificador ocupa dois bytes. `06` dá o
 O catálogo da EMVCo identifica [Book 3, Application Specification, v4.4](https://www.emvco.com/documents-search/?post_id=80375&type=specifications) para contato. O download completo exige acesso no catálogo consultado. Não se presume que esse livro cubra todos os kernels de aproximação. Registrar livro, boletins aplicáveis, kernel, versão do leitor e perfil da adquirente na matriz de ensaio. Os exemplos de tags acima vêm do acervo Bifrost. Validar o detalhe normativo vigente antes de certificar.
 
 A carga de aplicações, chaves públicas e faixas de cartões segue a [SPEC-032](../SPEC-032.html). Testar uma atualização interrompida e o retorno à última configuração íntegra. Observar o identificador da versão usada em cada caso sem registrar o conteúdo bruto da compra.
+
+## Pinpad ABECS na venda com várias adquirentes
+
+A filial 05 aceita a mesma aplicação em duas redes, cada uma com seus limites. O pinpad combina parâmetros durante a seleção e usa a rede escolhida para continuar. O [anexo da SPEC-032](../../fase-3-control-plane/pinpad-abecs.md) detalha a carga, os comandos e os ensaios de interrupção. A edição HTML incorpora o anexo neste capítulo.
+
+[Manuais TEF e ABECS](../../referencias/tef-pinpad/README.md)

@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMV e leitura do cartão · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a aria-current="page" href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　14　EMV E LEITURA DO CARTÃO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 14　/　 BIFROST V3</div><h1>O que vem do cartão</h1><details class="toc"><summary>Nesta página · 3 seções</summary><a href="#h0">Do leitor à resposta</a><a href="#h1">Um exemplo de nove bytes</a><a href="#h2">O que precisa de versão</a></details><p>A aplicação que lê o cartão e o conector que fala com a adquirente têm tarefas diferentes. O Bifrost precisa saber quais dados recebeu, como preservá-los e onde encaixá-los na mensagem de cada parceiro.</p>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMV e leitura do cartão · Bifrost</title><link rel="stylesheet" href="atlas.css"><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside><a class="brand" href="index.html"><i></i>Bifrost <em>V3</em></a><button id="find">Buscar no guia <kbd>/</kbd></button><nav><div class="group">O produto</div><a  href="index.html"><span>00</span>Comece aqui</a><a  href="livro.html"><span>01</span>A história da filial 05</a><a  href="pessoas.html"><span>02</span>Pessoas e canais</a><a  href="perguntas.html"><span>03</span>Regras e perguntas</a><div class="group">A compra</div><a  href="confirmacao.html"><span>04</span>Autorizar e confirmar</a><a  href="venda.html"><span>05</span>Recuperar e desfazer</a><div class="group">A plataforma</div><a  href="arquitetura.html"><span>06</span>Mapa da arquitetura</a><a  href="infra.html"><span>07</span>Provisão automática</a><a  href="entrada.html"><span>08</span>Cadastro e ativação</a><a  href="seguranca.html"><span>09</span>Identidade e criptografia</a><a  href="alocacao.html"><span>10</span>Alocação e quarentena</a><a  href="incidentes.html"><span>11</span>Falhas e retorno</a><a  href="operacao.html"><span>12</span>Capacidade e operação</a><div class="group">Os protocolos</div><a  href="iso.html"><span>13</span>ISO 8583 e adquirentes</a><a aria-current="page" href="emv.html"><span>14</span>EMV e leitura do cartão</a><a  href="biblioteca.html"><span>15</span>Teste da b8583</a><div class="group">A implementação</div><a  href="decisoes.html"><span>16</span>Incompatibilidades</a><a  href="requisitos.html"><span>17</span>Requisitos e aceite</a><a  href="plano.html"><span>18</span>Ordem de implementação</a><a  href="forge.html"><span>19</span>Pacotes para o Forge</a><div class="group">Caderno de consulta</div><a  href="jornadas.html"><span>20</span>Jornadas</a><a  href="trilhas.html"><span>21</span>Fluxos por domínio</a><a  href="acervo.html"><span>22</span>Fontes e desenhos</a><a  href="cobertura.html"><span>23</span>Matriz de cobertura</a></nav></aside><main><header><button id="menu" aria-expanded="false">☰ Índice</button><span>BIFROST　/　14　EMV E LEITURA DO CARTÃO</span><button id="print">Imprimir ↗</button></header><article id="conteudo" class=""><div class="eyebrow">CAPÍTULO 14　/　 BIFROST V3</div><h1>O que vem do cartão</h1><details class="toc"><summary>Nesta página · 4 seções</summary><a href="#h0">Do leitor à resposta</a><a href="#h1">Um exemplo de nove bytes</a><a href="#h2">O que precisa de versão</a><a href="#pinpad">Pinpad ABECS e adquirentes</a></details><p>A aplicação que lê o cartão e o conector que fala com a adquirente têm tarefas diferentes. O Bifrost precisa saber quais dados recebeu, como preservá-los e onde encaixá-los na mensagem de cada parceiro.</p>
 <h2 id="h0">Do leitor à resposta</h2><figure><a href="figuras/emv-1.svg" target="_blank" rel="noopener"><img src="figuras/emv-1.svg" alt="Do leitor à resposta"></a><figcaption>Do leitor à resposta · <a target="_blank" rel="noopener" href="figuras/emv-1.svg">Ampliar ↗</a></figcaption></figure><p>O componente de leitura executa a interação com cartão ou dispositivo conforme sua especificação. O PDV acompanha a jornada. O gateway preserva os dados necessários e valida o que está no contrato. Não pressupor o mesmo encerramento para <a href="https://www.emvco.com/emv-technologies/emv-contact-chip/">chip com contato</a> e <a href="https://www.emvco.com/emv-technologies/emv-contactless-chip/">aproximação</a>. Uma compra web digitada não tem essa leitura.</p>
 <h2 id="h1">Um exemplo de nove bytes</h2><pre><code>9F 02   06   00 00 00 01 00 00
 └ tag   └ n  └ seis bytes de valor</code></pre><p>No exemplo didático da tag <code>9F02</code>, o identificador ocupa dois bytes. <code>06</code> dá o comprimento em bytes do valor. Interpretar os seis bytes como doze dígitos decimais compactados resulta em 10000 unidades menores. Com BRL e duas casas, são R$ 100,00. A moeda e o expoente não são determinados pela tag sozinha. O exemplo não representa uma transação completa. <a href="huginn.html">Campos usados pelo Huginn, seção 4.7</a>.</p>
@@ -34,4 +34,142 @@
 </tbody></table></div>
 <h2 id="h2">O que precisa de versão</h2><p>O catálogo da EMVCo identifica <a href="https://www.emvco.com/documents-search/?post_id=80375&amp;type=specifications">Book 3, Application Specification, v4.4</a> para contato. O download completo exige acesso no catálogo consultado. Não se presume que esse livro cubra todos os kernels de aproximação. Registrar livro, boletins aplicáveis, kernel, versão do leitor e perfil da adquirente na matriz de ensaio. Os exemplos de tags acima vêm do acervo Bifrost. Validar o detalhe normativo vigente antes de certificar.</p>
 <p>A carga de aplicações, chaves públicas e faixas de cartões segue a <a href="SPEC-032.html">SPEC-032</a>. Testar uma atualização interrompida e o retorno à última configuração íntegra. Observar o identificador da versão usada em cada caso sem registrar o conteúdo bruto da compra.</p>
+<h2 id="pinpad">Pinpad ABECS na venda com várias adquirentes</h2>
+<p>A filial 05 aceita a mesma aplicação de cartão em duas redes. Na compra A17, o caixa precisa saber <strong>quais redes podem processar aquele cartão</strong> antes de escolher uma delas. O AID identifica a aplicação do cartão. A rede escolhida determina quais parâmetros usar para continuar.</p>
+<p>Este anexo da <a href="../fase-3-control-plane/SPEC-032-vanir-cargas-emv-bin-mcc.md">SPEC-032</a> define o fluxo proposto para PDV com TEF. As regras do dispositivo vêm do <a href="../referencias/tef-pinpad/README.md">manual ABECS 2.20 e atualizações</a>. O vínculo com a loja, as verificações e os critérios de bloqueio abaixo são decisões de projeto do Bifrost.</p>
+<h3>Quem faz o quê</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Responsabilidade</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vanir</td>
+<td>Recebe os parâmetros de cada parceiro, valida a origem, conserva o perfil original e publica o conjunto permitido para a integradora, o estabelecimento e a filial.</td>
+</tr>
+<tr>
+<td>Muninn e integração TEF do PDV</td>
+<td>Verificam o vínculo e o pacote. Um único controlador local abre a sessão, consulta o pinpad, carrega as tabelas e conduz a leitura. Se uma biblioteca já controla o dispositivo, usar a API dela e evitar comandos concorrentes na porta.</td>
+</tr>
+<tr>
+<td>Pinpad</td>
+<td>Armazena os registros, executa a seleção EMV, trata o chip e a aproximação e captura a senha quando solicitada.</td>
+</tr>
+<tr>
+<td>Huginn</td>
+<td>Confere vínculo, produto, versão e adquirente escolhida antes de enviar ao autorizador pelo dialeto contratado. Rejeita uma rota incompatível.</td>
+</tr>
+<tr>
+<td>Caixa</td>
+<td>Guarda a referência A17, conclui a venda no canal e pede a confirmação comercial. A integração web digitada continua independente do leitor.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>O mesmo AID em duas redes</h3>
+<p>Exemplo fictício de uma carga unificada. Os números das redes são locais a essa configuração. Os limites são valores de teste em reais.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Rede</th>
+<th>Registro</th>
+<th>Aplicação</th>
+<th>AID</th>
+<th>Limite de aproximação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01</td>
+<td>01</td>
+<td>01</td>
+<td>A0000000031010</td>
+<td>R$ 500</td>
+</tr>
+<tr>
+<td>02</td>
+<td>07</td>
+<td>01</td>
+<td>A0000000031010</td>
+<td>R$ 300</td>
+</tr>
+</tbody>
+</table></div>
+<p>O Vanir mantém os dois registros. Na interface do pinpad, a identidade é a combinação de tipo de tabela (<code>TAB_ID</code>), rede (<code>TAB_ACQ</code>, de 01 a 99) e registro (<code>TAB_RECIDX</code>, de 01 a ZZ). O tipo 1 contém AIDs e parâmetros. O tipo 2 contém chaves públicas das autoridades certificadoras (CAPKs). O tipo 3 contém certificados de emissor revogados. A lista de revogados é específica da rede e difere da revogação de uma CAPK.</p>
+<p>Se ambas forem candidatas, o pinpad usa temporariamente o menor limite de transação por aproximação, R$ 300, na seleção inicial. Outros campos seguem regras próprias, como a interseção das capacidades do terminal. A etapa seguinte usa os parâmetros originais da adquirente escolhida. Nunca gravar o resultado provisório sobre os perfis de origem (§6.9.5.2, pp. 279–281).</p>
+<h3>Preparar as tabelas e conferir a carga</h3>
+<ol>
+<li>O Muninn valida a configuração da loja e a permissão para cada rede. O adaptador converte a versão do conjunto em um identificador estável de dez caracteres, sem truncar hashes. Alterar rede, parâmetros, revogações ou modo exige nova versão. Se o identificador conflitar com conteúdo distinto, rejeitar a publicação.</li>
+<li>Abrir a sessão e consultar capacidades e versões via <code>GIX</code> e <code>PP_TABVERnn</code>. Se o conjunto ativo e o vínculo ainda forem válidos e coincidirem, dispensar a carga. Conferir capacidade antes de enviar. O mínimo de armazenamento é de 160 AIDs e 80 CAPKs no total. Para seleção, prever até 128 registros candidatos. Não descartar registros em silêncio (pp. 191 e 252).</li>
+<li>Reservar o dispositivo entre vendas. Iniciar com <code>TLI</code> e a versão pretendida. Prosseguir apenas com <code>ST_OK</code> ou <code>ST_TABVERDIF</code>. Enviar todos os lotes por <code>TLR</code> respeitando o tamanho dos registros e mensagens. Exigir sucesso em cada lote. Enviar <code>TLE</code> só após o último lote validado. <strong>TLE sem TLR apaga as tabelas do escopo</strong> (pp. 111–115).</li>
+<li>Consultar a versão novamente antes de liberar o dispositivo. Se a resposta de <code>TLE</code> se perder, reconectar e consultar antes de repetir a carga. Uma versão anterior só permite operar se continuar autorizada e válida. Bloquear o perfil em caso de dúvida, expiração ou revogação. Versionamento confirma a versão declarada, sem provar a aceitação individual de cada registro. Validar a composição antes do envio e ensaiar os perfis no equipamento.</li>
+</ol>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Modo (§4.2)</th>
+<th>Carga e versão</th>
+<th>Início da venda</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Apartado</td>
+<td>Uma rede por vez. Usar seu índice em <code>TLI_ACQIDX</code> e conferir sua versão. Preservar as demais redes.</td>
+<td>Informar essa rede em <code>SPE_ACQREF</code> no GCX.</td>
+</tr>
+<tr>
+<td>Unificado</td>
+<td>Carregar todas as redes juntas com <code>TLI_ACQIDX=00</code> e uma versão comum. Os AIDs conservam os índices das respectivas redes.</td>
+<td>Omitir <code>SPE_ACQREF</code> no GCX. Filtrar por produto ou por lista de registros autorizados quando necessário.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ao remover uma rede ou mudar de modo, reconciliar o conjunto completo e impedir o uso de registros residuais. O índice 00 na abertura da carga indica abrangência. Num registro de CAPK ele identifica a tabela compartilhada.</p>
+<h3>Quando compartilhar uma CAPK</h3>
+<p>Consultar por RID e índice da chave dentro da rede. No modo unificado, o sistema pode mover cópias idênticas de duas ou mais redes para a tabela 00 e retirar as respectivas duplicatas do pacote. Comparar RID, índice, expoente, módulo, presença de checksum e checksum. Preservar no Vanir a origem, validade e situação de cada cópia. No modo apartado, manter só tabelas específicas (§4.1.2, pp. 166–168).</p>
+<ul>
+<li><strong>Contato, durante GOX.</strong> Procurar primeiro na rede selecionada. Consultar a tabela 00 se a rede não tiver a chave (pp. 267–268).</li>
+<li><strong>Aproximação, durante GCX.</strong> Com aglutinação, o dispositivo usa exclusivamente a tabela 00. Sem ela, usa as redes candidatas. A especificação deixa a resolução de chaves duplicadas nessa segunda situação a cargo do kernel (p. 261).</li>
+</ul>
+<p>Antes de aglutinar, conferir se 00 cobre todas as chaves requeridas para aproximação e se cada chave é permitida para as redes que poderão usá-la. Se duas redes divergirem para o mesmo RID e índice, conservar ambas na origem. Quando houver ambiguidade no kernel, pré-selecionar uma rede em modo apartado ou impedir a ativação desse perfil. Nunca escolher pela ordem de importação. Usar os comandos ABECS para a carga aglutinada. Os comandos transacionais obsoletos não reconhecem essa tabela.</p>
+<h3>Da leitura à confirmação</h3>
+<ol>
+<li><strong>GCX.</strong> Identificar o cartão e selecionar a aplicação. Para o exemplo, <code>PP_AIDTABINFO</code> pode devolver <code>010101020701</code>. Cada grupo de seis caracteres informa rede, registro e tipo de aplicação. Validar tamanho, até 20 grupos, índices e vínculo com a versão carregada. O campo difere da lista de candidatos anterior à seleção.</li>
+<li><strong>Escolha da rede.</strong> Cruzar os registros devolvidos com o produto e as rotas autorizadas para A17. Se nenhuma rede for elegível, encerrar sem autorização. Se a política escolher 02, fixar a rede, o registro 07 e a versão na tentativa. Uma mudança de destino de infraestrutura não troca a adquirente.</li>
+<li><strong>GOX.</strong> Continuar com <code>SPE_ACQREF=02</code>. A rede precisa constar na resposta anterior. Só solicitar autorização online ao Huginn quando <code>PP_GOXRES</code> começar por 2. Tratar recusa e resultado offline conforme o perfil. O piloto não habilita aprovação offline por conta própria.</li>
+<li><strong>FCX.</strong> Após a resposta online, devolver ao pinpad o resultado e os dados do emissor previstos pelo perfil, inclusive na recusa. A aproximação pode exigir reapresentação. A finalização EMV é distinta da confirmação comercial do caixa. Se faltar resposta ou o leitor cair após autorização, consultar A17 e tratar a pendência ou o desfazimento conforme o contrato. Não iniciar outra cobrança.</li>
+</ol>
+<p>Aplicar SU001 ao tratamento de mensagens e medição de tempo em aproximação. SU002 torna obsoleto o modo de aproximação que simula tarja. Não converter falha de leitura em digitação automática. Registrar apenas referência, perfil, versão, etapa e resultado técnico. Excluir PIN, bloco de PIN, trilhas, número do cartão e conteúdo bruto das mensagens dos registros de diagnóstico.</p>
+<h3>Como provar a integração</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Ensaio</th>
+<th>Resultado verificável</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OP08 • Simular a compra A17 e desconectar o leitor depois da aprovação</td>
+<td>Recuperar a mesma referência. Contar uma autorização e nenhuma confirmação automática pelo dispositivo.</td>
+</tr>
+<tr>
+<td>OP10 • Importar as duas redes, inverter a ordem e trocar só o limite de 02</td>
+<td>Preservar o registro de 01. Repetir a carga sem mudanças conserva a versão. Retirar uma CAPK revogada também do pacote compartilhado.</td>
+</tr>
+<tr>
+<td>OP12 • Interromper o segundo lote e perder a resposta final em ensaios separados</td>
+<td>No primeiro caso não emitir TLE. No segundo consultar GIX antes de prosseguir. Recusar versão desconhecida.</td>
+</tr>
+<tr>
+<td>OP12 • Exercitar contato e aproximação com CAPKs iguais, distintas e ausentes</td>
+<td>Conferir a busca por interface, impedir aglutinação incompleta e rejeitar a rede 03 antes do envio financeiro.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Executar primeiro com um simulador do dispositivo e um autorizador de teste separados. Depois registrar modelo, firmware, kernel, perfil da adquirente, versão carregada e evidência sanitizada no pinpad físico. A simulação sozinha não certifica o equipamento.</p>
+
 <footer><a href="iso.html">← ISO 8583 e adquirentes</a><a href="biblioteca.html">Teste da b8583 →</a></footer></article></main><dialog><form method="dialog"><input type="search" aria-label="Buscar no guia" placeholder="Venda, confirmação, SPEC-035…" autocomplete="off"><button>Fechar</button></form><div id="results"></div></dialog><script src="busca.js"></script><script src="atlas.js"></script></body></html>
