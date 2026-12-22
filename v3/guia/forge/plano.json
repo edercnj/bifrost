@@ -448,11 +448,11 @@
       ],
       "problem": "O fluxo antigo pressupõe equipamento e papel.",
       "tasks": [
-        "Criar clientes de teste para POS, PDV com pinpad e servidor web.",
+        "Criar clientes de teste para POS, PDV com TEF e servidor web. Simular o pinpad ABECS com duas redes e o mesmo AID.",
         "Executar a mesma história com conclusão por documento fiscal, envio digital ou finalização da aplicação.",
-        "Reiniciar o cliente em cada fronteira. Recuperar A17 sem cobrar novamente, inclusive depois da confirmação."
+        "Reiniciar o cliente em cada fronteira e desconectar o pinpad após a aprovação. Recuperar A17 sem nova cobrança, inclusive após a confirmação."
       ],
-      "test": "Reiniciar o cliente em cada fronteira. Recuperar A17 sem cobrar novamente, inclusive depois da confirmação.",
+      "test": "Reiniciar o cliente em cada fronteira e desconectar o pinpad após a aprovação. Recuperar A17 sem nova cobrança, inclusive após a confirmação.",
       "proof": "Relatório por canal e perfil com causa, referência, resultado e versão.",
       "rollback": "Retirar a integração de teste sem apagar o histórico sintético.",
       "journeys": [
@@ -545,11 +545,11 @@
       "problem": "O destino por estabelecimento sozinho não delimita integradora e filial.",
       "tasks": [
         "Persistir relações, versões e políticas nas duas granularidades. Integrar cadastro e ativação.",
-        "Publicar regras assinadas, faixas de cartão e tabelas com atualização integral.",
-        "Verificar filial com duas integrações e integradora com várias filiais. Cadastro pendente não vende."
+        "Publicar regras assinadas, faixas de cartão e manifesto EMV por vínculo. Isolar AIDs, CAPKs e revogações por adquirente.",
+        "Verificar filial com duas integrações e integradora com várias filiais. Variar o limite do mesmo AID em uma única rede. Cadastro pendente não vende."
       ],
-      "test": "Verificar filial com duas integrações e integradora com várias filiais. Cadastro pendente não vende.",
-      "proof": "Eventos versionados, contrato de leitura e casos de atualização incompleta.",
+      "test": "Verificar filial com duas integrações e integradora com várias filiais. Variar o limite do mesmo AID em uma única rede. Cadastro pendente não vende.",
+      "proof": "Eventos por rede, contrato de leitura e prova de que a carga incompleta preserva o conjunto válido.",
       "rollback": "Manter última versão íntegra sem restaurar permissão revogada.",
       "journeys": [
         "J01",
@@ -638,16 +638,17 @@
       "sources": [
         "SPEC-030",
         "SPEC-031",
+        "SPEC-032",
         "SPEC-033"
       ],
       "problem": "Um mapa antigo ainda pode mandar compras ao destino anterior.",
       "tasks": [
         "Publicar mapa por vínculo, versão, validade e assinatura e validar no cliente.",
-        "Conferir geração na entrada, transferir referências e consultar a origem de uma compra antiga.",
+        "Conferir geração, transferir referências e consultar a origem de compras antigas. Validar a carga ABECS e manter a rede escolhida entre GCX, GOX e autorização.",
         "Mapa vencido não autoriza escrita. Uma mudança durante A17 não duplica o efeito. As três integrações recuperam a via."
       ],
       "test": "Mapa vencido não autoriza escrita. Uma mudança durante A17 não duplica o efeito. As três integrações recuperam a via.",
-      "proof": "Prova de escrita exclusiva e devolução parcial após troca.",
+      "proof": "Prova de escrita exclusiva, devolução parcial após troca e leitura com contato e aproximação nas duas redes.",
       "rollback": "Transferir para a origem com versão maior e conferir pendências de ambos os lados.",
       "journeys": [
         "J01",
@@ -956,7 +957,7 @@
         "Consultar rota assinada"
       ],
       "error": "Código de ativação reaproveitado ou identidade vencida impede ativação. Atualização incompleta conserva o conjunto anterior válido.",
-      "rule": "O pinpad apenas lê o cartão. A integração web não depende de equipamento físico. A identidade não autoriza outra loja.",
+      "rule": "O pinpad guarda as tabelas e conduz a leitura EMV. O caixa conclui a venda. A integração web não depende de equipamento físico. A identidade não autoriza outra loja.",
       "modules": "Svalinn, Vanir, Muninn e Heimdall",
       "states": "vinculado → identificado → configurado → apto",
       "accept": "Ativar o PDV e a aplicação web. Tentar trocar a filial no pedido e provar que não sai mensagem financeira.",
@@ -1881,7 +1882,7 @@
         "Iniciar conexão"
       ],
       "exception": "Reinício do pinpad não perde a referência do PDV.",
-      "accept": "Remover leitor após autorização e recuperar a mesma operação no sistema cliente.",
+      "accept": "Conferir o vínculo e a versão com GIX. Remover o pinpad após autorização e recuperar a mesma operação no caixa.",
       "operations": [
         "OP08",
         "OP12"
@@ -2429,7 +2430,7 @@
         "Publicar versão"
       ],
       "exception": "Sobreposição ou referência ausente interrompe publicação.",
-      "accept": "Repetir importação, comparar totais e rejeitar intervalos de cartão conflitantes.",
+      "accept": "Repetir a importação, preservar o mesmo AID em redes distintas e rejeitar intervalos de cartão conflitantes.",
       "operations": [
         "OP10"
       ],
@@ -2450,7 +2451,7 @@
         "Retirar expirada"
       ],
       "exception": "Equipamento atrasado deve atualizar antes de usar a aplicação afetada.",
-      "accept": "Validar período de coexistência e ausência da chave expirada na carga seguinte.",
+      "accept": "Validar coexistência e retirada da chave expirada. Compartilhar apenas CAPKs idênticas com cobertura completa para aproximação.",
       "operations": [
         "OP10"
       ],
@@ -2492,7 +2493,7 @@
         "Trocar conjunto local"
       ],
       "exception": "Falha intermediária não mistura gerações de tabelas.",
-      "accept": "Repetir com versão atual e comprovar ausência de nova carga desnecessária.",
+      "accept": "Conferir TLI, TLR, TLE e versão final com GIX. Interromper um lote e repetir com versão atual sem recarga.",
       "operations": [
         "OP10"
       ],
@@ -2577,7 +2578,7 @@
         "Encaminhar retorno ao leitor"
       ],
       "exception": "Leitura incompleta não vira compra digitada automaticamente.",
-      "accept": "Testar retorno de dados do emissor e interrupção após autorização sem nova venda.",
+      "accept": "Escolher uma rede de PP_AIDTABINFO, conferir GOX e FCX com retorno do emissor e interromper após autorização sem nova venda.",
       "operations": [
         "OP08",
         "OP12"
@@ -2599,7 +2600,7 @@
         "Usar perfil compatível"
       ],
       "exception": "Pedido de outro meio de leitura precisa de tratamento explícito.",
-      "accept": "Distinguir aproximação de transporte e de varejo com os respectivos prazos.",
+      "accept": "Distinguir prazos de transporte e varejo. Testar CAPKs distintas e impedir uso de tabela compartilhada incompleta.",
       "operations": [
         "OP08",
         "OP12"

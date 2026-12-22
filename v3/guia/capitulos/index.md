@@ -24,6 +24,8 @@ O gateway vale pelo que continua funcionando quando um cliente ou uma infraestru
 
 Leia [A história da filial 05](../livro.html) e siga a seta no fim de cada capítulo. Para localizar uma operação específica, abra as [17 jornadas completas](../jornadas.html) ou os [97 fluxos por domínio](../trilhas.html).
 
+Para acompanhar a venda presencial, abra [Pinpad ABECS e adquirentes](../emv.html#pinpad).
+
 ## Três caminhos de leitura
 
 - **Para decidir o produto**, comece pelas [perguntas de balcão](../perguntas.html). Cada resposta muda uma regra de projeto.

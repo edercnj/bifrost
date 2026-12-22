@@ -23,9 +23,9 @@ Origem documental 6fb9104360141f11dcf22770274e3ec40120e717. Regras do operador d
 - [OP07 · Restituir a venda e o comprovante](OP07.md) — Uma venda externa, zero desfazimentos indevidos, evidência da via e um caso de compensação solicitada.
 - [OP08 · Demonstrar os canais de ponta a ponta](OP08.md) — Relatório por canal e perfil com causa, referência, resultado e versão.
 - [OP09 · Estabelecer confiança mínima](OP09.md) — Contratos e ensaio de renovação, revogação e recusa em reserva.
-- [OP10 · Vincular integradora, filial e produto](OP10.md) — Eventos versionados, contrato de leitura e casos de atualização incompleta.
+- [OP10 · Vincular integradora, filial e produto](OP10.md) — Eventos por rede, contrato de leitura e prova de que a carga incompleta preserva o conjunto válido.
 - [OP11 · Preparar origem, reserva e contenção](OP11.md) — Inventário de recursos por domínio de falha e testes de prontidão e isolamento.
-- [OP12 · Distribuir destino e proteger a origem](OP12.md) — Prova de escrita exclusiva e devolução parcial após troca.
+- [OP12 · Distribuir destino e proteger a origem](OP12.md) — Prova de escrita exclusiva, devolução parcial após troca e leitura com contato e aproximação nas duas redes.
 - [OP13 · Conter a rajada sem perder vendas](OP13.md) — Séries antes, durante e depois, destino por vínculo e auditoria de saída.
 - [OP14 · Evacuar e retornar sem dois donos](OP14.md) — Cronologia completa, versões, pendências, janela de indisponibilidade e prova de retorno.
 - [OP15 · Qualificar falhas parciais](OP15.md) — Contagem por referência, ritmo de drenagem e limites medidos sob carga.

@@ -406,7 +406,7 @@ Caixa precisa capturar cartão.
 
 **Exceção** · Reinício do pinpad não perde a referência do PDV.
 
-**Aceite** · Remover leitor após autorização e recuperar a mesma operação no sistema cliente.
+**Aceite** · Conferir o vínculo e a versão com GIX. Remover o pinpad após autorização e recuperar a mesma operação no caixa.
 
 muninn · OP08, OP12
 
@@ -788,7 +788,7 @@ Ambiente novo precisa de dados de referência.
 
 **Exceção** · Sobreposição ou referência ausente interrompe publicação.
 
-**Aceite** · Repetir importação, comparar totais e rejeitar intervalos de cartão conflitantes.
+**Aceite** · Repetir a importação, preservar o mesmo AID em redes distintas e rejeitar intervalos de cartão conflitantes.
 
 SPEC-032 · OP10
 
@@ -803,7 +803,7 @@ Chave de aplicação próxima do vencimento.
 
 **Exceção** · Equipamento atrasado deve atualizar antes de usar a aplicação afetada.
 
-**Aceite** · Validar período de coexistência e ausência da chave expirada na carga seguinte.
+**Aceite** · Validar coexistência e retirada da chave expirada. Compartilhar apenas CAPKs idênticas com cobertura completa para aproximação.
 
 SPEC-032 · OP10
 
@@ -833,7 +833,7 @@ Primeiro uso ou retorno após longo período.
 
 **Exceção** · Falha intermediária não mistura gerações de tabelas.
 
-**Aceite** · Repetir com versão atual e comprovar ausência de nova carga desnecessária.
+**Aceite** · Conferir TLI, TLR, TLE e versão final com GIX. Interromper um lote e repetir com versão atual sem recarga.
 
 SPEC-032 · OP10
 
@@ -892,7 +892,7 @@ Cliente insere cartão.
 
 **Exceção** · Leitura incompleta não vira compra digitada automaticamente.
 
-**Aceite** · Testar retorno de dados do emissor e interrupção após autorização sem nova venda.
+**Aceite** · Escolher uma rede de PP_AIDTABINFO, conferir GOX e FCX com retorno do emissor e interromper após autorização sem nova venda.
 
 muninn · OP08, OP12
 
@@ -907,7 +907,7 @@ Cliente aproxima cartão ou dispositivo.
 
 **Exceção** · Pedido de outro meio de leitura precisa de tratamento explícito.
 
-**Aceite** · Distinguir aproximação de transporte e de varejo com os respectivos prazos.
+**Aceite** · Distinguir prazos de transporte e varejo. Testar CAPKs distintas e impedir uso de tabela compartilhada incompleta.
 
 muninn · OP08, OP12
 
